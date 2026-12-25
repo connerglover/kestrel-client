@@ -2,6 +2,7 @@
 use crate::{
     files::{self, Listing},
     last::{self, Last, Now},
+    launch,
     sources::{self, Offer, Sources},
     themes,
 };
@@ -84,6 +85,8 @@ pub struct Saved {
     /// The tone and theme from before every profile had its own.
     light: bool,
     pub calm: bool,
+    /// How large the launcher is, in percent.
+    pub larger: u32,
     pub after: After,
     /// Back up profiles once a day.
     daily: bool,
@@ -119,6 +122,7 @@ impl Default for Saved {
             player: "Player".into(),
             light: false,
             calm: false,
+            larger: 100,
             after: After::Hide,
             daily: true,
             offer: true,
@@ -171,6 +175,8 @@ pub struct Library {
     pub damaged: Option<(String, PathBuf)>,
     /// What restoring the backup that the player looks at would change.
     preview: Value,
+    /// What servers of the list said about who is playing.
+    pub status: BTreeMap<u64, String>,
 }
 
 fn file_name(path: &Path) -> String {
@@ -217,6 +223,28 @@ fn set_in(all: &mut Map<String, serde_json::Value>, part: &str, name: &str, to: 
         *part = Map::new().into();
     }
     part[name] = to;
+}
+
+/// How long someone played in all, or nothing if they didn't yet.
+fn long(seconds: Option<&u64>) -> String {
+    let some = |n: u64, one: &str| format!("{n} {one}{}", if n == 1 { "" } else { "s" });
+    match seconds.map_or(0, |s| s / 60) {
+        0 => String::new(),
+        m if m < 60 => some(m, "minute"),
+        m if m < 600 && m % 60 > 0 => {
+            format!("{} {}", some(m / 60, "hour"), some(m % 60, "minute"))
+        }
+        m => some(m / 60, "hour"),
+    }
+}
+#[test]
+fn time_played_reads_well() {
+    let all = [59, 60, 3600, 5 * 3600 + 120, 100 * 3600 + 120];
+    let all = all.map(|s| long(Some(&s)));
+    assert_eq!(
+        all,
+        ["", "1 minute", "1 hour", "5 hours 2 minutes", "100 hours"]
+    );
 }
 
 impl Library {
@@ -311,6 +339,7 @@ impl Library {
             choices,
             rules,
             sources: Sources::open(root),
+            status: BTreeMap::new(),
             own,
             look,
             backups,
@@ -648,7 +677,8 @@ impl Library {
         let mut last = self.last();
         let now = last.now(&self.root);
         if now == Now::Closed {
-            let _ = last.end(&self.root, Some(self.on_in(last.profile)));
+            let log = launch::log(self, last.build);
+            let _ = last.end(&self.root, &log, Some(self.on_in(last.profile)));
         }
         (now, last)
     }
@@ -658,7 +688,8 @@ impl Library {
         let mut last = self.last();
         let on = self.on_in(last.profile);
         let good = last.good.clone();
-        last.end(&self.root, well.then(|| on.clone()))?;
+        let log = launch::log(self, last.build);
+        last.end(&self.root, &log, well.then(|| on.clone()))?;
         self.settle()?;
         let (Some(good), false) = (good, well || last.safe) else {
             return Ok(Vec::new());
@@ -1670,6 +1701,9 @@ impl Library {
                 ("updates", _) => self.saved.updates = args[1].truthy(),
                 ("tests", _) => self.saved.tests = args[1].truthy(),
                 ("calm", _) => self.saved.calm = args[1].truthy(),
+                ("larger", size @ ("100" | "125" | "150")) => {
+                    self.saved.larger = size.parse().unwrap_or(100);
+                }
                 ("setup", _) => self.saved.setup = args[1].truthy(),
                 ("keep", count @ ("10" | "30" | "0")) => {
                     self.saved.keep = count.parse().unwrap_or(own::AUTOMATIC);
@@ -1718,6 +1752,7 @@ impl Library {
     pub fn data(&self) -> BTreeMap<String, Value> {
         let selected = self.profiles.selected().id;
         let list = self.profiles.profiles();
+        let played = self.last().played;
         let profile = |(index, p): (usize, &kestrel_store::Profile)| {
             let mut choices = self.choices.clone();
             choices.profile(p.id);
@@ -1739,6 +1774,7 @@ impl Library {
                 ("look", facts.look.as_str().into()),
                 ("look_changed", facts.changed.into()),
                 ("backups", (saves as f64).into()),
+                ("played", long(played.get(&p.id)).as_str().into()),
                 ("hud", (facts.hud || facts.menu).into()),
                 ("theme", themes::name(&look.theme).into()),
                 ("account", who.map_or("", |a| &a.name).into()),
@@ -1774,6 +1810,7 @@ impl Library {
                 ("id", (s.id as f64).into()),
                 ("name", s.name.as_str().into()),
                 ("address", s.address.as_str().into()),
+                ("status", self.status.get(&s.id).map_or("", |s| s).into()),
             ])
         });
         let rule = |r: &kestrel_store::rules::Rule| {
@@ -1828,6 +1865,7 @@ impl Library {
                     ("daily", s.daily.into()),
                     ("updates", s.updates.into()),
                     ("tests", s.tests.into()),
+                    ("larger", f64::from(s.larger).into()),
                     ("offer", s.offer.into()),
                     ("keep", (s.keep as f64).into()),
                     ("start", s.start.data()),

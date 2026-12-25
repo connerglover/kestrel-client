@@ -827,6 +827,8 @@ part Profile(p) {
       Rule()
       row { min_height: 50  gap: 8  align: center  padding: [7, 0]  shrink: 0  Words("Plugins", len(p.plugins) == 0 ? "None on" : len(p.plugins) + " on")  if here { row { radius: 2  label: "Change the plugins"  on click { set group = "Yours"  set page = "plugins" }  Button("Change", false) } } }
       Rule()
+      row { min_height: 50  gap: 8  align: center  padding: [7, 0]  shrink: 0  Words("Time played", p.played == "" ? "Not yet" : p.played) }
+      Rule()
       row { min_height: 50  gap: 8  align: center  padding: [7, 0]  shrink: 0  Words("Account", p.account == "" ? "The one you signed in with last" : "Always plays as")  Drop("account", "Account", p.account == "" ? "Any" : p.account) }
       if dropped == "account" {
         column {
@@ -1339,19 +1341,29 @@ part Typed(c) {
 
 // ---------- Files ----------
 let kind_icons = [i_world, i_picture, i_chest, i_look, i_menu, i_clock, i_file]
+state browsing = false
+state pack_word = ""
 part Files() {
+  let shop = browsing and files.kind == "packs"
   row {
     grow: 1  min_height: 0
     column {
       width: small ? 178 : 190  padding: small ? [12, 6] : [16, 8]  gap: 2  fill: night  scroll: true  shrink: 0
       row { padding: [2, 10, 12, 10]  shrink: 0  Title("Files") }
-      each k in file_kinds { row { radius: 2  shrink: 0  label: "Show " + lower(k.name)  on click { set look_for = ""  files_show(k.id) }  Side(pick(kind_icons, index), k.name, k.count, files.kind == k.id) } }
+      each k in file_kinds { row { radius: 2  shrink: 0  label: "Show " + lower(k.name)  on click { set look_for = ""  set browsing = false  files_show(k.id) }  Side(pick(kind_icons, index), k.name, k.count, files.kind == k.id) } }
     }
     column {
       grow: 1  width: 0  min_height: 0  padding: [18, 12, 0, 18]
       row {
         align: center  gap: 8  shrink: 0  max_width: 900  padding: [0, 6, 0, 0]  margin: [0, 0, 12, 0]
         each k in file_kinds { if k.id == files.kind { Title(k.name) } }
+        if files.kind == "packs" {
+          row {
+            radius: 2  padding: 2  gap: 2  fill: sunk  shrink: 0
+            row { radius: 2  label: "Your packs"  on click { set browsing = false }  Choice("Yours", not browsing) }
+            row { radius: 2  label: "Get more packs"  on click { set browsing = true  if len(packs.rows) == 0 { set pack_word = ""  packs_find("") } }  Choice("Get more", browsing) }
+          }
+        }
         row { radius: 2  on click { import_clear()  set asking = "import" }  Push(i_drop, "Import", "") }
         row { radius: 2  on click { files_open() }  Push(i_folder, "Open folder", "") }
       }
@@ -1359,6 +1371,7 @@ part Files() {
         grow: 1  min_height: 0  scroll: true  padding: [0, 6, 18, 10]  margin: [0, 0, 0, -10]
         column {
           max_width: 900  shrink: 0
+          if shop { Packs() } else {
           box { height: 40  margin: [0, 0, 12, 0]  shrink: 0  Field()  Lens()  input { bind: look_for  label: "Search files"  placeholder: "Find by name"  height: 40  padding: [0, 12, 0, 38]  limit: 80  on change { files_find(look_for) } } }
           if files.kind == "screenshots" {
             let across = max(1, floor((min(900, width - (small ? 178 : 190) - 2 * inset - 46) + 12) / 212))
@@ -1387,6 +1400,7 @@ part Files() {
               if files.kind != "backups" and files.kind != "logs" { row { justify: center  margin: [14, 0]  row { radius: 2  on click { import_clear()  set asking = "import" }  Button("Import from a launcher", false) } } }
             }
           }
+          }
           if files.kind == "backups" and look_for == "" {
             box { height: 10  shrink: 0 }
             row {
@@ -1402,6 +1416,36 @@ part Files() {
       }
     }
   }
+}
+// Resource packs that can be had from Modrinth.
+part Packs() {
+  box { height: 40  margin: [0, 0, 12, 0]  shrink: 0  Field()  Lens()  input { bind: pack_word  label: "Search Modrinth"  placeholder: "Search packs for 1.8.9 on Modrinth"  height: 40  padding: [0, 12, 0, 38]  limit: 80  on submit { packs_find(pack_word) } } }
+  if packs.mine > 0 {
+    row {
+      min_height: 50  gap: 10  align: center  padding: [7, 0]  margin: [0, 0, 8, 0]  shrink: 0
+      Words(packs.mine == 1 ? "You have 1 pack from here" : "You have " + packs.mine + " packs from here", "Kestrel only looks for newer versions when you ask")
+      row { radius: 2  disabled: packs.updating  on click { packs_update() }  Push("", packs.updating ? "Looking" : "Update them", packs.updating ? "off" : "") }
+    }
+  }
+  each p in packs.rows {
+    row {
+      min_height: 64  gap: 8  align: center  padding: [8, 10]  margin: [0, 0, 4, 0]  radius: 2  shrink: 0  fill: raised
+      row { width: 48  height: 48  radius: 2  clip: true  align: center  justify: center  shrink: 0  fill: sunk  color: soft  margin: [0, 4, 0, 0]  if p.picture != "" { image { source: p.picture  width: 48  height: 48 } } else { Glyph(i_chest, 16) } }
+      column {
+        grow: 1  width: 0  gap: 1
+        Name(p.name)
+        text { text: p.note  size: 13  color: soft }
+        text { text: "By " + p.author + ", " + p.downloads  size: 13  color: soft }
+      }
+      row { radius: 2  label: "Read about " + p.name  on click { link_open("https://modrinth.com/resourcepack/" + p.id) }  Button("Read more", false) }
+      if p.have { row { width: 84  justify: center  shrink: 0  Tag("You have it") } }
+      else { row { radius: 2  label: "Get " + p.name  disabled: p.coming  on click { pack_get(p.id) }  Push(i_drop, p.coming ? "Coming" : "Get", p.coming ? "off" : "") } }
+    }
+  }
+  if packs.more { row { justify: center  margin: [14, 0, 0, 0]  row { radius: 2  on click { packs_more() }  Button("Show more", false) } } }
+  if packs.looking { row { justify: center  padding: [26, 0]  Tag("Looking") } }
+  else if packs.problem != "" { row { justify: center  padding: [26, 0, 10, 0]  Note(packs.problem) }  row { justify: center  row { radius: 2  on click { packs_find(pack_word) }  Button("Try again", false) } } }
+  else if len(packs.rows) == 0 { row { justify: center  padding: [26, 0]  Tag("Nothing with that name. Try a shorter word.") } }
 }
 part FileRow(f) {
   row {
@@ -1461,6 +1505,15 @@ part General() {
     row {
       radius: 2  padding: 2  gap: 2  fill: sunk  shrink: 0
       each c in [["hide", "Hide"], ["stay", "Stay"], ["close", "Close"]] { row { radius: 2  label: pick(c, 1) + " it when the game starts"  on click { setting("after", pick(c, 0)) }  Choice(pick(c, 1), settings.after == pick(c, 0)) } }
+    }
+  }
+  Rule()
+  row {
+    min_height: 50  gap: 10  align: center  padding: [7, 0]
+    Words("Size of this window's text", "Everything else in it grows too, as far as the window has room")
+    row {
+      radius: 2  padding: 2  gap: 2  fill: sunk  shrink: 0
+      each c in [[100, "Usual"], [125, "Larger"], [150, "Largest"]] { row { radius: 2  label: pick(c, 1) + " text"  on click { setting("larger", pick(c, 0)) }  Choice(pick(c, 1), settings.larger == pick(c, 0)) } }
     }
   }
   Rule()
@@ -1661,12 +1714,13 @@ part ServersPage() {
     row {
       min_height: 56  gap: 8  align: center  padding: [8, 10, 8, 14]  margin: [0, 0, 4, 0]  radius: 2  fill: raised
       Label(s.name, s.address)
+      if s.status != "" { Tag(s.status) }
       row { radius: 2  label: "Put a shortcut to " + s.name + " on the desktop"  on click { shortcut("server", s.id) }  Button("Shortcut", false) }
       row { radius: 2  label: "Remove " + s.name  on click { server_remove(s.id) }  Square(i_trash) }
     }
   }
   if len(servers) == 0 { Empty(i_server, "No servers yet", "The ones you add are also in the game's list.") }
-  row { margin: [14, 0, 0, 0]  justify: len(servers) == 0 ? "center" : "start"  row { radius: 2  on click { set new_name = ""  set new_address = ""  set asking = "server" }  Push(i_plus, "Add a server", "") } }
+  row { margin: [14, 0, 0, 0]  gap: 8  justify: len(servers) == 0 ? "center" : "start"  if len(servers) > 0 { row { radius: 2  on click { servers_ask() }  Push(i_person, "See who is playing", "") } }  row { radius: 2  on click { set new_name = ""  set new_address = ""  set asking = "server" }  Push(i_plus, "Add a server", "") } }
 }
 
 part Fact(name, note) { column { padding: [10, 0]  shrink: 0  row { shrink: 0  Words(name, note) } }  Rule() }
@@ -1708,8 +1762,9 @@ part PrivacyPage() {
   Heading("Who gets something, and when")
   Fact("Mojang", "The files of Minecraft when you first play, news on Home, and your name and skin when you are signed in. Names and skins of players come from there too.")
   Fact("Microsoft", "Your sign-in, in your own browser. Kestrel never sees your password. It asks again before you play when the sign-in is about to run out.")
-  Fact("Servers in your list", "The menus of the game ask them who is playing and how fast they answer. A server you join gets what Minecraft always sends.")
+  Fact("Servers in your list", "The menus of the game ask them who is playing and how fast they answer. The launcher only does when you ask it to. A server you join gets what Minecraft always sends.")
   Fact("Sources of plugins", "Only the ones you add, and only when you look at them or get a plugin.")
+  Fact("Modrinth", "The words you search for and which resource packs you get, only when you open Get more on the page of your packs. Nothing about you or the packs you already had.")
   Fact("mclo.gs", "Your report after a crash, if you choose to share it. Names, sign-ins and addresses are taken out first.")
   Fact("Where Kestrel's updates are", "Only when you look for one, or if you turned on looking when Kestrel opens.")
   Heading("On this computer")
@@ -1757,7 +1812,7 @@ part Hit(name, kind, lit) {
   }
 }
 // What a word can lead to besides the names of things.
-let ways_there = [["General", "Settings", "motion crash backup recommended first setup"], ["Accounts", "Settings", "sign in out microsoft player"], ["Theme", "Settings", "menus familiar kestrel look"], ["Game", "Settings", "build java rust launch options"], ["Servers", "Settings", "address"], ["Updates", "Settings", "new version go back test"], ["Privacy", "Settings", "data connections tracking"], ["About Kestrel", "Settings", "philosophy license version"]]
+let ways_there = [["General", "Settings", "motion larger text size crash backup recommended first setup"], ["Accounts", "Settings", "sign in out microsoft player"], ["Theme", "Settings", "menus familiar kestrel look"], ["Game", "Settings", "build java rust launch options"], ["Servers", "Settings", "address"], ["Updates", "Settings", "new version go back test"], ["Privacy", "Settings", "data connections tracking"], ["About Kestrel", "Settings", "philosophy license version"]]
 part Search() {
   let all = "updates new version go back test privacy data connections tracking about kestrel philosophy license play home profiles plugins files settings general accounts theme game servers import from a launcher add a server motion crash backup recommended first setup sign in out microsoft player menus familiar kestrel look build java rust launch options address lunar badlion feather prism modrinth"
   let any = contains(all, query) or len(filter(profiles, "name", query)) > 0 or len(filter(plugins, len(query) > 2 ? "find" : "name", query)) > 0 or len(filter(places, "name", query)) > 0 or len(filter(file_kinds, "name", query)) > 0

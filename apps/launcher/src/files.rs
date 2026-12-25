@@ -115,6 +115,10 @@ pub enum Work {
     Read(PathBuf),
     /// Look for a new version of Kestrel, or get it.
     Update(crate::update::Job),
+    /// Who is playing on these.
+    Ping(Vec<Server>),
+    /// Packs from Modrinth.
+    Shop(crate::shop::Job),
     /// Put a report online for others to read.
     Report(String),
     /// Put a file or folder from elsewhere where it belongs.
@@ -131,6 +135,8 @@ pub enum Work {
 #[derive(Debug)]
 pub enum Done {
     Update(crate::update::Done),
+    Shop(crate::shop::Done),
+    Pinged(Vec<(u64, String)>),
     Listed(String, Vec<Row>),
     Counted(Vec<(String, usize)>),
     Pictures(String, Vec<(String, u64, Option<Picture>)>),
@@ -224,6 +230,8 @@ impl Work {
                 Done::Copied(done.map_err(|e| e.to_string()))
             }
             Self::Update(job) => Done::Update(job.run()),
+            Self::Ping(servers) => Done::Pinged(crate::ping::all(servers)),
+            Self::Shop(job) => Done::Shop(job.run()),
             Self::Report(text) => Done::Link(kestrel_stock::share_log(&text)),
             Self::Read(path) => Done::Shared(Box::new(read_shared(&path))),
             Self::Take { path, root, play } => match take(&path, &root, &play) {
@@ -251,7 +259,7 @@ fn bases() -> Option<import::Bases> {
     import::Bases::find()
 }
 
-fn file_name(path: &Path) -> String {
+pub fn file_name(path: &Path) -> String {
     let name = path.file_name().unwrap_or_default();
     name.to_string_lossy().into_owned()
 }
@@ -709,11 +717,11 @@ pub const BIN: &str = if cfg!(all(windows, not(test))) {
     "the folder called deleted files"
 };
 #[cfg(all(windows, not(test)))]
-fn recycle(path: &Path) -> Result<()> {
+pub fn recycle(path: &Path) -> Result<()> {
     kestrel_store::recycle(path)
 }
 #[cfg(not(all(windows, not(test))))]
-fn recycle(path: &Path) -> Result<()> {
+pub fn recycle(path: &Path) -> Result<()> {
     // Kestrel's data is the folder with the launcher's own settings in it.
     let root = path
         .ancestors()

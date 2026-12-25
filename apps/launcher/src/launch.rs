@@ -151,7 +151,7 @@ pub fn start_official(library: &Library, build: &Build, game: &Game, way: &Way) 
     Last::begin(&library.root, library.profile().0, build.id, way.safe)?;
     begin(library, build, command, way).inspect_err(|_| {
         // It never started, so it can't have crashed.
-        let _ = Last::read(&library.root).end(&library.root, None);
+        let _ = Last::read(&library.root).end(&library.root, &log(library, build.id), None);
     })
 }
 

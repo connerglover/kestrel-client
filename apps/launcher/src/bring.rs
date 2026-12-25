@@ -4,6 +4,7 @@ use crate::{
     desk::{After, Ask, Desk, Stop},
     files::{Done, Files, KINDS, Work, names, size},
     library::Result,
+    shop::Shop,
     themes,
 };
 use kestrel_interface::Value;
@@ -105,6 +106,7 @@ fn lines(m: &Machine) -> Vec<(String, String)> {
 #[derive(Default)]
 pub struct Bring {
     pub files: Files,
+    pub shop: Shop,
     import: Import,
     /// The launcher that the player picked, by name.
     from: String,
@@ -358,6 +360,7 @@ impl Desk {
             ("launchers", LAUNCHERS.iter().map(launcher).collect()),
             ("import", b.import_data(profile)),
             ("files", b.files.data()),
+            ("packs", b.shop.data()),
             ("file_kinds", KINDS.iter().map(kind).collect()),
             ("share", share.unwrap_or_default()),
             ("shared", shared.unwrap_or_default()),
@@ -391,6 +394,9 @@ impl Desk {
         match name {
             "files_show" => {
                 self.bring.files.show(&text(0))?;
+                if self.bring.files.kind == "packs" {
+                    self.bring.shop.look(&self.library.folder_of("packs"));
+                }
                 self.list_files(asks);
             }
             "files_find" => {
@@ -405,6 +411,36 @@ impl Desk {
                 let folder = self.library.folder_of(&self.bring.files.kind);
                 std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
                 asks.push(Ask::Open(folder));
+            }
+            "servers_ask" => {
+                let servers = self.library.saved.servers.clone();
+                self.talk(&crate::ping::names(&servers)?, "To see who is playing");
+                for s in &servers {
+                    self.library.status.insert(s.id, "Asking".into());
+                }
+                asks.push(Ask::Do(Work::Ping(servers)));
+            }
+            "packs_find" => {
+                let folder = self.library.folder_of("packs");
+                self.bring.shop.look(&folder);
+                self.talk("Modrinth", "To find resource packs");
+                asks.push(Ask::Do(Work::Shop(self.bring.shop.find(&text(0)))));
+            }
+            "packs_more" => {
+                let job = self.bring.shop.more();
+                asks.extend(job.map(|j| Ask::Do(Work::Shop(j))));
+            }
+            "pack_get" => {
+                let folder = self.library.folder_of("packs");
+                let job = self.bring.shop.get(&text(0), folder)?;
+                self.talk("Modrinth", "To get a resource pack");
+                asks.push(Ask::Do(Work::Shop(job)));
+            }
+            "packs_update" => {
+                let folder = self.library.folder_of("packs");
+                let job = self.bring.shop.update(folder)?;
+                self.talk("Modrinth", "To look for newer resource packs");
+                asks.push(Ask::Do(Work::Shop(job)));
             }
             "file_show" => {
                 let row = self.bring.files.row(&text(0))?;
@@ -689,6 +725,21 @@ impl Desk {
                 if let Err(e) = self.updates.done(done) {
                     self.fail(e);
                 }
+            }
+            Done::Pinged(all) => self.library.status.extend(all),
+            Done::Shop(done) => {
+                let (next, said) = self.bring.shop.done(done);
+                asks.extend(next.map(|j| Ask::Do(Work::Shop(j))));
+                let changed = said.is_some();
+                match said {
+                    Some(Ok(say)) => self.say(say, None),
+                    Some(Err(e)) => self.fail(e),
+                    None => {}
+                }
+                if self.bring.files.kind == "packs" && changed {
+                    self.list_files(&mut asks);
+                }
+                self.show_pictures();
             }
             Done::Said(said, kind) => {
                 match said {

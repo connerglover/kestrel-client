@@ -12,7 +12,9 @@ mod last;
 mod launch;
 mod library;
 mod making;
+mod ping;
 mod shell;
+mod shop;
 mod shortcut;
 mod sources;
 mod starting;
@@ -155,7 +157,10 @@ fn start() -> Result<()> {
         desk.edit()?;
     }
     match file {
-        Some(file) => capture::save(&mut desk, &file, size, dpi, &sets, &clicks, hour),
+        Some(file) => {
+            let dpi = dpi * desk.larger(size, dpi);
+            capture::save(&mut desk, &file, size, dpi, &sets, &clicks, hour)
+        }
         None => {
             if shell::run(desk)? {
                 let same = place.map(|p| ["--data".into(), p.into_os_string()]);

@@ -554,3 +554,69 @@ fn setup_and_dialogs_fit_at_each_size() {
         w.fits();
     }
 }
+
+#[test]
+fn packs_come_from_modrinth_when_asked() {
+    use crate::shop::tests::serve;
+    let dir = tempfile::tempdir().unwrap();
+    let mut w = Walk::new(dir.path(), "kestrel");
+    serve("v1", "one", None);
+    w.go("Files");
+    w.go("Show resource packs");
+    assert!(!w.sees("Someone"));
+    w.go("Get more packs");
+    assert!(w.sees("Calm colors") && w.sees("By Someone, 19.0 million downloads"));
+    // What isn't an id never becomes part of an address.
+    assert!(!w.has("Get No"));
+    w.go("Get Soft");
+    assert!(w.sees("Soft is in your resource packs") && w.sees("You have it"));
+    assert!(w.play().join("resourcepacks/Soft.zip").is_file());
+    serve("v2", "two", None);
+    w.go("Update them");
+    assert!(w.sees("1 pack is newer now"));
+    w.click("Search Modrinth");
+    w.write("nothing like it");
+    w.desk.ui.press(Press::Enter);
+    let asks = w.done();
+    w.run(asks);
+    assert!(w.sees("Nothing with that name"));
+    w.go("Your packs");
+    assert!(w.sees("Soft.zip") || w.sees("Soft"));
+}
+
+#[test]
+fn servers_are_only_asked_when_the_player_wants_it() {
+    use crate::ping::tests::{serve, status};
+    let dir = tempfile::tempdir().unwrap();
+    let mut w = Walk::new(dir.path(), "kestrel");
+    let address = serve(status(r#"{"players":{"online":3,"max":20}}"#));
+    let apply = |w: &mut Walk| {
+        let args = ["Mine".into(), address.as_str().into()];
+        w.desk.library.apply("server_add", &args).unwrap();
+        w.desk.refresh();
+    };
+    apply(&mut w);
+    w.go("Settings");
+    w.go("Servers settings");
+    assert!(w.sees("Mine") && !w.sees("playing, "));
+    w.go("See who is playing");
+    assert!(w.sees("3 of 20 playing, "));
+}
+
+#[test]
+fn text_grows_as_far_as_the_window_has_room() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut w = Walk::new(dir.path(), "kestrel");
+    w.go("Settings");
+    w.click("Largest text");
+    let [x, y] = w.desk.window.least.map(|n| n as f32);
+    let large = |by: f32, dpi: f32| {
+        let size = [x, y].map(|n| (n * by * dpi).ceil() as u32);
+        w.desk.larger(size, dpi)
+    };
+    assert_eq!(
+        [large(3., 1.), large(3., 2.), large(0.5, 1.)],
+        [1.5, 1.5, 1.]
+    );
+    assert!((large(1.2, 1.) - 1.2).abs() < 0.01);
+}

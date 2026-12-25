@@ -87,9 +87,10 @@ pub enum Ask {
 }
 
 /// Themes come from anyone, so they can only open pages on these sites.
-const LINKS: [&str; 12] = [
+const LINKS: [&str; 13] = [
     "www.facebook.com",
     "www.reddit.com",
+    "modrinth.com",
     "minecraft.wiki",
     "www.minecraftforum.net",
     "www.minecraft.net",
@@ -736,6 +737,8 @@ impl Desk {
             .pictures()
             .map(|(name, picture)| (name, picture));
         let looks = self.looks.iter().map(|(name, picture)| (name, picture));
+        let shop = self.bring.shop.pictures().map(|(name, p)| (name, p));
+        let files = files.chain(shop);
         for (name, picture) in sky.chain(faces).chain(home).chain(files).chain(looks) {
             self.ui.set_picture(name, picture.clone());
         }
@@ -815,6 +818,14 @@ impl Desk {
             }
         }
         bytes
+    }
+    /// How much larger everything is than usual. A theme always gets the least size it asks
+    /// for, so in a small window it is less than what the player chose.
+    pub fn larger(&self, size: [u32; 2], dpi: f32) -> f32 {
+        let least = self.window.least.map(|n| n as f32);
+        let fits = [0, 1].map(|i| size[i] as f32 / (least[i] * dpi).max(1.));
+        let wanted = self.library.saved.larger as f32 / 100.;
+        wanted.min(fits[0]).min(fits[1]).max(1.)
     }
     /// Whether the flight is on screen.
     pub fn flies(&self) -> bool {

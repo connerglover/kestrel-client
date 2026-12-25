@@ -5,6 +5,7 @@ use crate::library::{Result, write_whole};
 use kestrel_store::own::now;
 use serde::{Deserialize, Serialize};
 use std::{
+    collections::BTreeMap,
     fs::{self, File, OpenOptions, TryLockError},
     path::Path,
 };
@@ -25,6 +26,8 @@ pub struct Last {
     pub ended: bool,
     /// Plugins that were on when a game last closed the normal way.
     pub good: Option<Vec<String>>,
+    /// Seconds of play since Kestrel counts, by the profile each game started with.
+    pub played: BTreeMap<u64, u64>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -65,13 +68,16 @@ impl Last {
     }
     /// The original game is about to start.
     pub fn begin(root: &Path, profile: u64, build: u64, safe: bool) -> Result<()> {
+        let mut before = Self::read(root);
+        before.count(&root.join(LOCK));
         let last = Self {
             profile,
             build,
             safe,
             started: now(),
             ended: false,
-            good: Self::read(root).good,
+            good: before.good,
+            played: before.played,
         };
         // Nothing from the game before may count for this one.
         let empty = OpenOptions::new()
@@ -94,13 +100,26 @@ impl Last {
     }
     /// How long it ran, going by when it last wrote in its log.
     pub fn minutes(&self, log: &Path) -> u64 {
-        let wrote = fs::metadata(log).and_then(|m| m.modified()).ok();
+        self.seconds(log) / 60
+    }
+    fn seconds(&self, file: &Path) -> u64 {
+        let wrote = fs::metadata(file).and_then(|m| m.modified()).ok();
         let wrote = wrote.and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok());
-        let seconds = wrote.map_or(0, |t| t.as_secs().saturating_sub(self.started));
-        seconds / 60
+        wrote.map_or(0, |t| t.as_secs().saturating_sub(self.started))
+    }
+    /// Add the time of a game that is over, once.
+    fn count(&mut self, file: &Path) {
+        if !self.ended && self.started != 0 {
+            let time = self.seconds(file);
+            *self.played.entry(self.profile).or_default() += time;
+        }
     }
     /// The game is over. After a normal end, its plugins count as working.
-    pub fn end(&mut self, root: &Path, plugins: Option<Vec<String>>) -> Result<()> {
+    pub fn end(&mut self, root: &Path, log: &Path, plugins: Option<Vec<String>>) -> Result<()> {
+        // The add-on writes its last word when the game closes. After a crash only the log
+        // tells.
+        let lock = root.join(LOCK);
+        self.count(if plugins.is_some() { &lock } else { log });
         self.ended = true;
         if plugins.is_some() && !self.safe {
             self.good = plugins;
@@ -133,7 +152,14 @@ fn a_closed_launcher_still_learns_how_the_game_ended() {
     fs::write(root.join(LOCK), "closed").unwrap();
     assert_eq!(last.now(root), Now::Closed);
     let mut last = Last::read(root);
-    last.end(root, Some(vec!["fps".into()])).unwrap();
+    last.started -= 600;
+    let log = root.join("log");
+    last.end(root, &log, Some(vec!["fps".into()])).unwrap();
+    let time = last.played[&1];
+    assert!((600..700).contains(&time), "{time}");
+    // It ends only once.
+    last.end(root, &log, Some(vec!["fps".into()])).unwrap();
+    assert_eq!(Last::read(root).played[&1], time);
     assert_eq!(Last::read(root).now(root), Now::Quiet);
     // The next game remembers which plugins worked.
     assert_eq!(start().good, Some(vec!["fps".into()]));

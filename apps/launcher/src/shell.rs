@@ -473,12 +473,16 @@ impl App {
     fn follow_desktop(&mut self) {
         let Some(window) = &self.window else { return };
         if let Ok(at) = window.inner_position() {
-            let dpi = window.scale_factor() as f32;
-            self.desk.place_desktop([at.x, at.y], dpi);
+            self.desk.place_desktop([at.x, at.y], self.scale());
         }
     }
+    /// How many pixels there are to one of the interface's.
     fn scale(&self) -> f32 {
-        self.window.as_ref().map_or(1., |w| w.scale_factor() as f32)
+        self.window.as_ref().map_or(1., |w| {
+            let size = w.inner_size();
+            let dpi = w.scale_factor() as f32;
+            dpi * self.desk.larger([size.width, size.height], dpi)
+        })
     }
 
     fn redraw(&mut self) -> Result<()> {
@@ -593,7 +597,7 @@ impl App {
         if window.is_maximized() {
             return None;
         }
-        let size = window.inner_size().to_logical::<f32>(window.scale_factor());
+        let size = window.inner_size().to_logical::<f32>(self.scale().into());
         let near = 5.;
         let (left, right) = (x < near, x >= size.width - near);
         let (top, bottom) = (y < near, y >= size.height - near);

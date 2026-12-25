@@ -12,7 +12,7 @@ mod steps;
 mod web;
 
 pub use keep::face;
-pub use web::{Body, Online, Reply, Web};
+pub use web::{Body, Online, Reply, Web, encode};
 
 use serde::{Deserialize, Serialize};
 use std::{
