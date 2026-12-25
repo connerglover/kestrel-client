@@ -1900,7 +1900,7 @@ Share	Teilen
 Share this profile	Dieses Profil teilen
 Share {}	{} teilen
 Sharpness	Schärfe
-Shift and drag moves every stack you pass. Dragging one gathers its kind. The wheel moves single items.	Shift und Ziehen verschiebt jeden Stapel, über den du fährst. Zieht man einen, sammelt er seine Art. Das Rad verschiebt einzelne Items.
+Shift and drag moves stacks. Dragging one gathers its kind, or with the right button drops single items, like the wheel.	Shift und Ziehen verschiebt jeden Stapel, über den du fährst. Ziehen sammelt seine Art oder legt mit der rechten Taste einzelne Items ab. Das Rad auch.
 Shine	Glanz
 Short mark after a hit	Kurze Markierung nach Treffer
 Short messages in a corner.	Kurze Nachrichten in einer Ecke.

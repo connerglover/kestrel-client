@@ -144,6 +144,7 @@ public final class Agent implements ClassFileTransformer {
         head("bec.a(Lcj;Lcq;)V", EXTRAS + " dust", "()Z", ""); // addBlockBreakingParticles
         head("avo.e(Lavr;)V", EXTRAS + " pumpkin", "()Z", ""); // renderPumpkinBlur
         head("avo.b(FLavr;)V", EXTRAS + " portal", "()Z", ""); // renderNausea
+        head("bfr.r()V", "kestrel/Skies ended", "()Z", ""); // renderEndSky
         head("bfn.e(F)V", EXTRAS + " water", "()Z", ""); // renderUnderwaterOverlay
         head("bcy.a(Lhm;)V", EXTRAS + " pushed", "(Ljava/lang/Object;)V", "A1"); // onVelocityUpdate
         head("bcy.a(Lgg;)V", "kestrel/Cut heard", "(Ljava/lang/Object;)V", "A1"); // onCustomPayload

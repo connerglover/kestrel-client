@@ -26,8 +26,9 @@ import org.lwjgl.opengl.GL11;
  * Skies that a resource pack brings in the files that OptiFine and MCPatcher read, for
  * the game's own sky. Written from the public description of those files.
  */
-final class Skies {
+public final class Skies {
     private static final int DAY = 24000;
+    private static final Identifier END = new Identifier("textures/environment/end_sky.png");
     private static final Pattern RANGE = Pattern.compile("\\(?(-?\\d+)\\)?(?:-\\(?(-?\\d+)\\)?)?");
     private static final List<String> WAYS = Arrays.asList("add", "subtract", "multiply", "dodge", "burn", "screen",
             "replace", "overlay", "alpha");
@@ -64,6 +65,11 @@ final class Skies {
     }
 
     private static List<Layer> layers;
+    /** The same for the End, whose skies the packs keep in a folder of their own. */
+    private static List<Layer> end;
+    /** What a pack wants instead of the sun and the moon, or null. */
+    private static Layer sun;
+    private static Layer moon;
 
     private Skies() {}
 
@@ -72,11 +78,50 @@ final class Skies {
         layers = null;
     }
 
+    private static void ready(MinecraftClient client) {
+        if (layers == null) {
+            layers = read(client, "world0/");
+            end = read(client, "world1/");
+            sun = body(client, "sun");
+            moon = body(client, "moon_phases");
+        }
+    }
+
+    /** Instead of the sky of the End, if a pack has one. */
+    public static boolean ended() {
+        MinecraftClient client = MinecraftClient.getInstance();
+        ready(client);
+        World world = client.world;
+        Entity eye = client.getCameraEntity();
+        if (end.isEmpty() || world == null || eye == null) {
+            return false;
+        }
+        GlStateManager.disableFog();
+        GlStateManager.disableAlphaTest();
+        GlStateManager.disableBlend();
+        GlStateManager.depthMask(false);
+        GlStateManager.enableTexture();
+        // The pack's layers lie over Minecraft's own sky, a picture 16 times across each side.
+        client.getTextureManager().bindTexture(END);
+        GlStateManager.color(40 / 255f, 40 / 255f, 40 / 255f, 1);
+        sides(16, 16, false);
+        for (Layer each : end) {
+            float seen = seen(each, world, eye, 0, 0);
+            if (seen > 0.001f) {
+                draw(client, each, seen, turned(world.getTimeOfDay(), 0));
+            }
+        }
+        GlStateManager.enableBlend();
+        GlStateManager.blendFuncSeparate(770, 771, 1, 0);
+        GlStateManager.color(1, 1, 1, 1);
+        GlStateManager.depthMask(true);
+        GlStateManager.enableAlphaTest();
+        return true;
+    }
+
     /** The game is about to draw the sun, with the sky turned to where it is. */
     static void draw(MinecraftClient client) {
-        if (layers == null) {
-            layers = read(client);
-        }
+        ready(client);
         World world = client.world;
         Entity eye = client.getCameraEntity();
         if (layers.isEmpty() || world == null || eye == null || world.dimension.getType() != 0) {
@@ -95,10 +140,7 @@ final class Skies {
             }
         }
         GlStateManager.popMatrix();
-        // What the game set for the sun.
-        GlStateManager.enableBlend();
-        GlStateManager.blendFuncSeparate(770, 1, 1, 0);
-        GlStateManager.color(1, 1, 1, 1 - rain);
+        usual(1 - rain);
     }
 
     /** How often the sky went around since the world began. */
@@ -168,6 +210,12 @@ final class Skies {
             double turn = turned * l.speed;
             GlStateManager.rotate((float) ((turn - Math.floor(turn)) * 360), l.axis[0], l.axis[1], l.axis[2]);
         }
+        sides(1 / 3f, 1 / 2f, true);
+        GlStateManager.popMatrix();
+    }
+
+    /** A box around the camera. Each side shows this much of the picture, or a part of its own. */
+    private static void sides(float wide, float high, boolean parts) {
         GL11.glBegin(GL11.GL_QUADS);
         for (int part = 0; part < 6; part++) {
             int[] at = CORNERS[part];
@@ -175,12 +223,44 @@ final class Skies {
             for (int i = 3; i >= 0; i--) {
                 float right = i == 1 || i == 2 ? 1 : 0;
                 float down = i > 1 ? 1 : 0;
-                GL11.glTexCoord2f((part % 3 + right) / 3, (part / 3 + down) / 2);
+                GL11.glTexCoord2f(((parts ? part % 3 : 0) + right) * wide, ((parts ? part / 3 : 0) + down) * high);
                 GL11.glVertex3f(at[i * 3] * 100, at[i * 3 + 1] * 100, at[i * 3 + 2] * 100);
             }
         }
         GL11.glEnd();
-        GlStateManager.popMatrix();
+    }
+
+    /** Draw a pack's sun or moon, and leave nothing of the game's to see. */
+    private static void body(MinecraftClient client, Layer l, boolean day) {
+        World world = client.world;
+        float clear = 1 - world.getRainGradient(Reach.<ClientTickTracker>get(client, MinecraftClient.class, "Y").tickDelta);
+        blend(l.way, clear);
+        client.getTextureManager().bindTexture(l.picture);
+        int phase = world.getMoonPhase();
+        float size = day ? 30 : 20;
+        float up = day ? 100 : -100;
+        // The moon's picture has its eight shapes in two rows, and is seen from the other side.
+        float left = day ? 0 : phase % 4 / 4f;
+        float top = day ? 0 : phase / 4 % 2 / 2f;
+        float wide = day ? 1 : 1 / 4f;
+        float high = day ? 1 : 1 / 2f;
+        GL11.glBegin(GL11.GL_QUADS);
+        for (int i = 0; i < 4; i++) {
+            float across = i == 1 || i == 2 ? 1 : 0;
+            float down = i > 1 ? 1 : 0;
+            float z = day ? down * 2 - 1 : 1 - down * 2;
+            GL11.glTexCoord2f(left + (day ? across : 1 - across) * wide, top + (day ? down : 1 - down) * high);
+            GL11.glVertex3f((across * 2 - 1) * size, up, z * size);
+        }
+        GL11.glEnd();
+        usual(0);
+    }
+
+    /** What the game set before the sun, with this much of it to see. */
+    private static void usual(float seen) {
+        GlStateManager.enableBlend();
+        GlStateManager.blendFuncSeparate(770, 1, 1, 0);
+        GlStateManager.color(1, 1, 1, seen);
     }
 
     private static void blend(String way, float seen) {
@@ -215,9 +295,39 @@ final class Skies {
 
     // The files
 
-    private static List<Layer> read(MinecraftClient client) {
-        List<Layer> all = new ArrayList<Layer>();
+    private static Layer body(MinecraftClient client, String name) {
         for (String folder : new String[] {"mcpatcher/sky/world0/", "optifine/sky/world0/"}) {
+            InputStream from = open(client, new Identifier(folder + name + ".properties"));
+            if (from == null) {
+                continue;
+            }
+            try {
+                Properties p = load(from);
+                if (p.getProperty("source") == null) {
+                    // Without a picture of its own, only the way it is laid over the sky changes.
+                    p.setProperty("source", "textures/environment/" + name + ".png");
+                }
+                return layer(client, p, folder, folder + name);
+            } catch (Exception problem) {
+                Hooks.say("Left out " + folder + name + ". " + problem);
+            }
+        }
+        return null;
+    }
+
+    private static Properties load(InputStream from) throws IOException {
+        try {
+            Properties p = new Properties();
+            p.load(from);
+            return p;
+        } finally {
+            from.close();
+        }
+    }
+
+    private static List<Layer> read(MinecraftClient client, String world) {
+        List<Layer> all = new ArrayList<Layer>();
+        for (String folder : new String[] {"mcpatcher/sky/" + world, "optifine/sky/" + world}) {
             if (!all.isEmpty()) {
                 break; // Packs for several versions have the same files in both places.
             }
@@ -231,13 +341,7 @@ final class Skies {
                 }
                 missing = 0;
                 try {
-                    Properties p = new Properties();
-                    try {
-                        p.load(from);
-                    } finally {
-                        from.close();
-                    }
-                    all.add(layer(client, p, folder, file));
+                    all.add(layer(client, load(from), folder, file));
                 } catch (Exception problem) {
                     Hooks.say("Left out " + file + ". " + problem);
                 }
@@ -358,8 +462,18 @@ final class Skies {
 
     /** Instead of the game's own call that takes the picture of the sun or moon. */
     static void bind(Object textures, Object picture) {
-        if (((Identifier) picture).getPath().endsWith("/sun.png")) {
-            draw(MinecraftClient.getInstance());
+        MinecraftClient client = MinecraftClient.getInstance();
+        boolean day = ((Identifier) picture).getPath().endsWith("/sun.png");
+        if (day || ((Identifier) picture).getPath().endsWith("/moon_phases.png")) {
+            if (day) {
+                draw(client);
+            }
+            Layer own = day ? sun : moon;
+            if (own != null) {
+                body(client, own, day);
+            } else if (!day && sun != null) {
+                usual(1 - client.world.getRainGradient(Reach.<ClientTickTracker>get(client, MinecraftClient.class, "Y").tickDelta));
+            }
         }
         ((TextureManager) textures).bindTexture((Identifier) picture);
     }

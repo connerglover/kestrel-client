@@ -1900,7 +1900,7 @@ Share	Compartilhar
 Share this profile	Compartilhar este perfil
 Share {}	Compartilhar {}
 Sharpness	Nitidez
-Shift and drag moves every stack you pass. Dragging one gathers its kind. The wheel moves single items.	Shift e arrastar move cada pilha por onde passa. Arrastar uma junta as do mesmo tipo. A roda move itens avulsos.
+Shift and drag moves stacks. Dragging one gathers its kind, or with the right button drops single items, like the wheel.	Shift e arrastar move cada pilha por onde passa. Arrastar uma junta as do mesmo tipo, ou solta itens avulsos com o botão direito. A roda também.
 Shine	Lustro
 Short mark after a hit	Marca curta depois de um golpe
 Short messages in a corner.	Mensagens curtas em um canto.

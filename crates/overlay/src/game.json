@@ -40,7 +40,7 @@
       {"id": "up_down", "label": "Up and down speed", "kind": "slider", "min": 0.1, "max": 2, "step": 0.05, "default": 1, "note": "Next to looking left and right."},
       {"id": "raw_mouse", "label": "Raw mouse input", "kind": "toggle", "default": false, "note": "Reads the mouse directly, without the pointer speed and acceleration set in Windows."},
       {"id": "invert", "label": "Invert vertical look", "kind": "toggle", "default": false},
-      {"id": "quick_items", "label": "Move items by dragging and scrolling", "kind": "toggle", "default": true, "note": "Shift and drag moves every stack you pass. Dragging one gathers its kind. The wheel moves single items."},
+      {"id": "quick_items", "label": "Move items by dragging and scrolling", "kind": "toggle", "default": true, "note": "Shift and drag moves stacks. Dragging one gathers its kind, or with the right button drops single items, like the wheel."},
       {"id": "keep_cursor", "label": "Pointer stays where it was", "kind": "toggle", "default": false, "note": "When one screen follows another, such as in shops. Minecraft puts it in the middle each time."},
       {"id": "touch", "label": "Touchscreen", "kind": "toggle", "default": false}
     ]},

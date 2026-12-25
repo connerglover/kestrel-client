@@ -1900,7 +1900,7 @@ Share	Partager
 Share this profile	Partager ce profil
 Share {}	Partager {}
 Sharpness	Netteté
-Shift and drag moves every stack you pass. Dragging one gathers its kind. The wheel moves single items.	Maj et glisser déplace chaque pile survolée. En glisser une rassemble son type. La molette déplace un objet à la fois.
+Shift and drag moves stacks. Dragging one gathers its kind, or with the right button drops single items, like the wheel.	Maj et glisser déplace chaque pile survolée. En glisser une rassemble son type, ou dépose un objet à la fois avec le bouton droit. La molette aussi.
 Shine	Brillance
 Short mark after a hit	Petite marque après un coup
 Short messages in a corner.	Courts messages dans un coin.

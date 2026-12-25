@@ -29,9 +29,10 @@ Tried on 2026-12-25 in one's own world: a glass wall with a hole and another blo
 `mod/src/kestrel/Skies.java` draws the skies that packs bring for OptiFine and MCPatcher, in `mcpatcher/sky/world0` or, if that is empty, `optifine/sky/world0`. It shows in Competitive and Classic, where Minecraft draws the sky. The other shaders have skies of their own.
 
 - It knows `source`, the four times, the nine ways to `blend`, `rotate`, `speed`, `axis`, `days`, `daysLoop`, `weather`, `biomes`, `heights` and `transition`. It was written from the public description, and the order of the six sides from the template there.
-- Left out: files for the sun and moon alone, and skies for the End.
+- `sun.properties` and `moon_phases.properties` replace those two, with `source` and `blend`.
+- The End has its own folder, `world1`. Its layers lie over Minecraft's sky there.
 
-Tried on 2026-12-25 in one's own world with Classic: the labelled template pointed the right way to the north, east and top, and a real pack with nine layers changed from day to sunset to night. The other blends than `alpha`, `add` and `replace`, days, biomes and heights were not tried. Nothing was compared with OptiFine side by side.
+Tried on 2026-12-25 in one's own world with Classic: the labelled template pointed the right way to the north, east and top, and a real pack with nine layers changed from day to sunset to night. The other blends than `alpha`, `add` and `replace`, days, biomes and heights were not tried. A made-up pack showed its own sun, the right shape of the moon, and labelled sides in the End. Nothing was compared with OptiFine side by side.
 
 ## 3D skins
 

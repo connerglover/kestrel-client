@@ -629,6 +629,12 @@ final class Boxes {
             return;
         }
         if (button >= 0) {
+            if (sweep == DROP && !down) {
+                // Everything is already where it belongs.
+                sweep = 0;
+                pressed = -1;
+                return;
+            }
             sweep = 0;
         } else if (sweep != 0 && slot != swept) {
             sweep(screen, slot);
@@ -652,6 +658,13 @@ final class Boxes {
                     return;
                 }
             }
+            if (button == 1 && slot != null && Plugins.on(quick) && takes(slot, carried())
+                    && !(screen instanceof CreativeInventoryScreen)
+                    && !MinecraftClient.getInstance().options.touchscreen) {
+                sweep = DROP;
+                sweep(screen, slot);
+                return;
+            }
             Reach.call(screen, Screen.class, "a", POINT, to[0], to[1], button);
         } else if (button >= 0) {
             pressed = -1;
@@ -667,6 +680,8 @@ final class Boxes {
     static int quick;
     private static final int MOVE = 1;
     private static final int GATHER = 2;
+    /** One item for each slot, and one more each time the pointer comes back to it. */
+    private static final int DROP = 3;
     /** What the slots do that the pointer passes. */
     private static int sweep;
     private static Slot swept;
@@ -685,8 +700,21 @@ final class Boxes {
         Reach.call(screen, HandledScreen.class, "a", CLICK, slot, slot.id, button, action);
     }
 
+    /** Whether one of these can go into the slot. */
+    private static boolean takes(Slot slot, ItemStack held) {
+        ItemStack there = slot.getStack();
+        return held != null && slot.canInsert(held) && (there == null
+                || fitting(held, there) && there.count < Math.min(there.getMaxCount(), slot.getMaxStackAmount()));
+    }
+
     private static void sweep(HandledScreen screen, Slot slot) {
         swept = slot;
+        if (sweep == DROP) {
+            if (slot != null && takes(slot, carried())) {
+                press(screen, slot, 1, 0);
+            }
+            return;
+        }
         if (slot == null || !slot.hasStack() || !slot.canTakeItems(MinecraftClient.getInstance().player)) {
             return;
         }

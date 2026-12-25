@@ -71,7 +71,7 @@ Built 2026-12-24 and tried in one's own world.
 | Sound subtitles | Subtitles: what you hear and from which side, on the HUD. On Hypixel without the side |
 | Sound tweaks, sound filters | Single sounds: 16 kinds, each from silent to twice as loud |
 | Now playing | Now playing: the song or video of another app, with its picture. Themes see it and plugins don't |
-| Mouse Tweaks | Settings, Controls: Shift and drag moves each stack you pass, dragging a stack gathers its kind, and the wheel moves single items. Left out: dropping onto the same slot twice with the right button |
+| Mouse Tweaks | Settings, Controls: Shift and drag moves each stack you pass, dragging a stack gathers its kind, the wheel moves single items, and dragging with the right button leaves one more in a slot each time you come back to it |
 | AppleSkin | Food and air: Saturation, with a gold edge and what the food in your hand would add |
 | Custom text | Your text: three lines on the HUD |
 | Confirm disconnect | Settings, Menus, Ask before leaving a server. Checked only in a test of the menu, not on a server |
