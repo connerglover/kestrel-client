@@ -26,7 +26,7 @@ use kestrel_plugins::{
     About, Choices, Kind, Plugins, Row,
     about::{self, CHANGES, Found, PAUSE},
     choices::{self, THEME},
-    live::{Act, Card, FRAMES, Frames, Game, News, Places, Pressed, SETTINGS, Wheel, Wire},
+    live::{Act, Card, FRAMES, Frames, Game, Heard, News, Places, Pressed, SETTINGS, Wheel, Wire},
     panel,
 };
 use kestrel_render::Part;
@@ -226,7 +226,8 @@ fn game(block: &mut Block) -> Result<Game, String> {
         + long::<News>()
         + long::<Wheel>()
         + long::<Pressed>()
-        + long::<Act>();
+        + long::<Act>()
+        + long::<Heard>();
     let whole = long::<Game>();
     let mut bytes = vec![0; own];
     bytes.extend_from_slice(block.bytes(whole - own - later)?);
@@ -238,6 +239,8 @@ fn facing(yaw: f32) -> &'static str {
     ["south", "west", "north", "east"][((yaw / 90.).round() as i32).rem_euclid(4) as usize]
 }
 
+/// The plugin whose lines are the player's own words.
+const OWN_TEXT: &str = "own_text";
 /// How long the key for a plugin's screen waits for the menu, in seconds.
 const OPENING: f64 = 0.5;
 /// The add-on adds this to the key that opens the quick menu.
@@ -2051,10 +2054,8 @@ impl Host {
             };
             game.wheel.turned = block.int()?;
             let mined = block.int()?;
-            game.act = Act {
-                creature: block.on()?.into(),
-                bow: block.num()?,
-            };
+            game.act = Act::take(&mut block.bytes(long::<Act>())?);
+            game.heard = Heard::take(&mut block.bytes(long::<Heard>())?);
             game.frames = Frames {
                 count: self.frames,
                 times: self.times,
@@ -2125,6 +2126,21 @@ impl Host {
                     jump: held("jump"),
                 }
             });
+        }
+        if let Some(rows) = self.shown.plugins.get_mut(OWN_TEXT)
+            && let Some(about) = self.plugins.all().find(|a| a.id == OWN_TEXT)
+        {
+            // The plugin can't know the words, since it only sees numbers.
+            let lines = ["line_1", "line_2", "line_3"].map(|l| self.choices.value(about, l));
+            let lines = lines
+                .iter()
+                .filter_map(|l| l.as_str().filter(|l| !l.is_empty()));
+            let row = |line: &str| Row::Text {
+                label: String::new(),
+                value: line.into(),
+                tint: None,
+            };
+            *rows = lines.map(row).collect();
         }
         self.shown.calm = self.options.on("calm");
         self.shown.style = self.options.style();

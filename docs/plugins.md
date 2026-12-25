@@ -132,6 +132,7 @@ A theme reads every setting of a plugin in `plugins.ID.opt`, such as `plugins.ke
 | `card` | `g.card` | Name, load, heat and memory of the graphics card. What its driver doesn't say is -1 |
 | `places` | `g.places` | Up to 16 places you marked in your notes, nearest first |
 | `wheel` | `g.wheel` | How far the mouse wheel turned |
+| `sounds` | `g.heard` | Up to 8 sounds you could hear in the last ten seconds, with the side they came from. On Hypixel without the side |
 | `news` | `g.news` | The last short message from Kestrel, such as the totals after a match |
 
 It never learns who other players are or where they are. `aim` is a yes or no about the player under your crosshair, within your own reach and not invisible.

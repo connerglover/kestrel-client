@@ -233,6 +233,18 @@ groups! {
         /// How far your bow is drawn, up to 1. 0 without one.
         bow: f32,
     }
+    Sound {
+        /// The game's own name for it, such as mob.cow.say. Empty when there is none.
+        name: Text<40>,
+        /// Where it came from, in degrees from the way you look. Right is above 0.
+        side: f32,
+        /// In blocks. 0 when it has no place, and on servers that forbid such help.
+        far: f32,
+        /// Milliseconds since it was last heard.
+        age: i32,
+    }
+    /// `sounds`: what the player could hear in the last ten seconds, at any volume.
+    Heard { list: [Sound; 8], }
     Game {
         settings: [f32; SETTINGS],
         /// Whether each key that belongs to a setting is held.
@@ -252,6 +264,7 @@ groups! {
         wheel: Wheel,
         pressed: Pressed,
         act: Act,
+        heard: Heard,
     }
 }
 

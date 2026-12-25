@@ -171,6 +171,10 @@ impl Book {
             if here.server.as_deref().is_some_and(forbids) {
                 game.aim = Aim { player: 0, off: 1 };
                 game.act.creature = 0;
+                game.heard
+                    .list
+                    .iter_mut()
+                    .for_each(|s| (s.side, s.far) = (0., 0.));
             }
         }
         if now - self.told > NEXT
@@ -430,10 +434,12 @@ mod tests {
         book.see(1.5, &mut game, Seen::default());
         assert_eq!((game.news.kind, game.aim.player), (PLUGIN, 1));
 
+        game.heard.list[0].far = 5.;
         let strict = json!({"server": "mc.hypixel.net", "name": "Hypixel"});
         book.joined(&strict, 0., |_| true);
         book.see(2., &mut game, Seen::default());
         assert_eq!((game.aim.player, game.aim.off), (0, 1));
+        assert_eq!(game.heard.list[0].far, 0.);
         assert!(!forbids("nothypixel.net"));
         assert!(ACTIONS.iter().all(|a| knows(a)));
         assert!(book.act("shot_delete", &["../rules.json".into()]).is_err());

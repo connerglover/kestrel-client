@@ -850,7 +850,7 @@ part Pause() {
             if len(profiles) > 0 { row { grow: 1  width: 0  radius: 2  label: "Profile, " + profile.name  on click { set dropped = "profile" }  Tall("Profile", dropped == "profile", i_down) } }
           }
         }
-        row { radius: 2  on click { quit() }  Tall(here and here.server ? "Disconnect" : "Save and quit", false, "") }
+        row { radius: 2  on click { if leave_ask and here and here.server { set asking = "leave" } else { quit() } }  Tall(here and here.server ? "Disconnect" : "Save and quit", false, "") }
       }
     }
     if dropped == "profile" {
@@ -913,7 +913,7 @@ part Ended() {
         row { radius: 4  label: "Try again"  on click { save() }  Launch("Try again", i_undo) }
         row { radius: 2  on click { discard() }  Act("Quit without saving", "", true) }
       } else if over {
-        row { radius: 4  on click { quit() }  Launch(here.server ? "Disconnect" : "Leave world", i_right) }
+        row { radius: 4  on click { if leave_ask and here and here.server { set asking = "leave" } else { quit() } }  Launch(here.server ? "Disconnect" : "Leave world", i_right) }
         if not here.server { row { radius: 2  on click { set asking = "delete" }  Tool("Delete world", i_trash, true) } }
       } else {
         row { radius: 4  on click { respawn() }  Launch("Respawn", i_heart) }
@@ -921,7 +921,7 @@ part Ended() {
           if kept == death.at { row { radius: 2  disabled: true  opacity: 0.5  Act("In your notes", "", false) } }
           else { row { radius: 2  on click { note_mark("Where I died")  set kept = death.at }  Act("Keep the place in notes", "", false) } }
         }
-        row { radius: 2  on click { quit() }  Act(here and here.server ? "Disconnect" : "Save and quit", "", false) }
+        row { radius: 2  on click { if leave_ask and here and here.server { set asking = "leave" } else { quit() } }  Act(here and here.server ? "Disconnect" : "Save and quit", "", false) }
       }
     }
   }
@@ -1175,7 +1175,7 @@ part OldPause() {
       row { gap: 9  margin: [short ? 6 : 14, 0, 0, 0]  To("Progress", "progress")  To(here.server ? "Server" : "This world", "here") }
       row { gap: 9  To("Options", "options")  if len(profiles) > 0 { To("Profiles", "profile") } }
       if shots { row { gap: 9  To("Screenshots", "shots")  To("Notes", "notes")  To("PvP stats", "stats") } }
-      row { radius: 2  margin: [short ? 6 : 14, 0, 0, 0]  label: here.server ? "Disconnect" : "Save and quit to title"  on click { quit() }  Slab(here.server ? "Disconnect" : "Save and quit to title") }
+      row { radius: 2  margin: [short ? 6 : 14, 0, 0, 0]  label: here.server ? "Disconnect" : "Save and quit to title"  on click { if leave_ask and here and here.server { set asking = "leave" } else { quit() } }  Slab(here.server ? "Disconnect" : "Save and quit to title") }
     }
   }
 }
@@ -2959,7 +2959,7 @@ part Ask(name, about, go) {
       if about != "" { text { text: about  color: soft  wrap: true } }
       row {
         gap: 8  margin: [6, 0, 0, 0]
-        row { radius: 2  autofocus: asking == "exit"  on click { if asking == "exit" { exit() } else if asking == "world" { world_delete(picked)  set picked = "" } else if asking == "delete" { here_delete() } else if asking == "stats" { stats_clear() } else { options_reset() }  set asking = "" }  Choose(go, asking != "exit") }
+        row { radius: 2  autofocus: asking == "exit"  on click { if asking == "exit" { exit() } else if asking == "world" { world_delete(picked)  set picked = "" } else if asking == "delete" { here_delete() } else if asking == "stats" { stats_clear() } else if asking == "leave" { quit() } else { options_reset() }  set asking = "" }  Choose(go, asking != "exit") }
         row { radius: 2  autofocus: asking != "exit"  on click { set asking = "" }  Btn("Cancel", false) }
       }
     }
@@ -3758,13 +3758,17 @@ part View() {
 screen over {
   pixel: 2  color: ink  size: 13.5  weight: 560
   if tip {
+    // Long ones move up until they end in the window, and get smaller if they still don't fit.
+    let tall = 20 + 19 * len(tip)
+    let fit = min(1, (height - 16) / tall)
+    let above = pointer.y > height * 0.62 and pointer.y + 12 > tall
     column {
       absolute: true  padding: [8, 12]  radius: 2  fill: night  border: 2  border_color: lit  max_width: 420
       left: pointer.x + (pointer.x > width - 330 ? -12 : 16)  x: pointer.x > width - 330 ? -100% : 0
-      top: pointer.y + (pointer.y > height * 0.62 ? 12 : -10)  y: pointer.y > height * 0.62 ? -100% : 0
+      top: above ? pointer.y + 12 : max(8, min(pointer.y - 10, height - 8 - tall * fit))  y: above ? -100% : 0
       each l in tip {
         let top_line = index == 0
-        row { min_height: 19  each w in l { text { text: w.text  color: w.color  font: top_line ? px : ""  size: top_line ? 18.667 : 13.5  weight: top_line ? 400 : w.bold ? 760 : 540  line: top_line ? 1.1 : 1.4 } } }
+        row { min_height: 19 * fit  each w in l { text { text: w.text  color: w.color  font: top_line ? px : ""  size: (top_line ? 18.667 : 13.5) * fit  weight: top_line ? 400 : w.bold ? 760 : 540  line: top_line ? 1.1 : 1.4 } } }
       }
     }
   }
@@ -3797,6 +3801,7 @@ screen game {
   if asking == "world" { each w in worlds { if w.id == picked { Ask("Delete " + w.name + "?", "You can restore it under Deleted.", "Delete") } } }
   if shot != "" { each s in shots.list { if s.id == shot { Shot(s, index) } } }
   if asking == "advice" { Advice() }
+  if asking == "leave" and here and here.server { Ask("Leave this server?", here.name, "Disconnect") }
   if asking == "stats" { Ask("Delete all PvP stats?", "This can't be undone.", "Delete") }
   if asking == "delete" { Ask("Delete " + here.name + "?", "You can restore it under Deleted, in your worlds.", "Delete") }
   if asking == "reset" { Ask("Reset every setting?", full ? "Your worlds, servers and packs stay." : "", "Reset") }

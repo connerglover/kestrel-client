@@ -117,6 +117,7 @@ final class Views {
 
     /** Lines of text with the game's color codes, as pieces of one color each. */
     static JsonArray spans(String text, int usual) {
+        text = Names.hide(text);
         JsonArray list = new JsonArray();
         int color = usual;
         boolean bold = false;

@@ -27,6 +27,7 @@ pub const READS: &[(&str, &str)] = &[
     ("places", "the places you marked in your notes"),
     ("news", "short messages from Kestrel"),
     ("wheel", "when you turn the mouse wheel"),
+    ("sounds", "which sounds you hear"),
 ];
 /// Everything a plugin can change, and the lowest and highest value.
 /// Nothing here moves, aims or acts for the player beyond holding the sprint
@@ -79,6 +80,25 @@ pub const CHANGES: &[(&str, f32, f32)] = &[
     ("chunk_lines", 0., 1.),
     // Which sound a defeated enemy makes. See Marks.java.
     ("kill_sound", 0., 6.),
+    // How loud these sounds are next to the rest. See Ears.java.
+    ("loud_explosions", 0., 2.),
+    ("loud_fuses", 0., 2.),
+    ("loud_rain", 0., 2.),
+    ("loud_thunder", 0., 2.),
+    ("loud_steps", 0., 2.),
+    ("loud_hurt", 0., 2.),
+    ("loud_bows", 0., 2.),
+    ("loud_orbs", 0., 2.),
+    ("loud_anvils", 0., 2.),
+    ("loud_doors", 0., 2.),
+    ("loud_portals", 0., 2.),
+    ("loud_endermen", 0., 2.),
+    ("loud_notes", 0., 2.),
+    ("loud_fireworks", 0., 2.),
+    ("loud_pistons", 0., 2.),
+    ("loud_carts", 0., 2.),
+    // 1 hides the player's own name, and 2 everyone's.
+    ("hide_names", 0., 2.),
     ("hitboxes", 0., 1.),
     ("own_name", 0., 1.),
     ("name_size", 0.5, 2.),

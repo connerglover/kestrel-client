@@ -35,6 +35,7 @@ pub const CONTRACT: Contract = Contract {
         "options",
         "shader",
         "calm",
+        "leave_ask",
         "solid",
         "style",
         // The look of the HUD, and the fonts that this computer has.
@@ -768,6 +769,7 @@ impl Menu {
         self.recent = None;
         self.ui.set_state("query", "".into());
         self.ui.set_state("page", "".into());
+        self.ui.set_state("asking", "".into());
         self.heard = Default::default();
         self.ui.pointer_moved(None);
         // Everything goes, so the menu starts at its top with its own focus.
@@ -2264,6 +2266,24 @@ mod tests {
         w.ui.insert("200");
         w.click("Menus");
         assert_eq!(w.options.lens("fov"), 120.);
+    }
+
+    #[test]
+    fn leaving_a_server_asks_first_if_the_player_wants_that() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut w = Walk::new(dir.path());
+        w.options.press("leave_ask");
+        // Never in the player's own world.
+        assert_eq!(w.click("Save and quit"), ["quit"]);
+        let here = serde_json::json!({"server": "play.example.org", "name": "Example"});
+        w.facts = [("here".to_string(), value(&here))].into();
+        w.wait();
+        assert!(w.click("Disconnect").is_empty());
+        w.click("Cancel");
+        assert!(w.click("Disconnect").is_empty());
+        w.ui.press(Press::Tab { back: true });
+        w.ui.press(Press::Enter);
+        assert_eq!(w.done(), ["quit"]);
     }
 
     #[test]

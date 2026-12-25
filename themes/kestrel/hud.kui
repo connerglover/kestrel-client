@@ -14,7 +14,7 @@ let soft = look.words
 let accent = look.text
 
 // Plugins with a place of their own below. Others go to the end of the list.
-let known = ["fps", "cps", "ping", "coordinates", "direction", "clock", "speed", "reach", "combo", "food", "day", "memory", "address", "pack", "stopwatch", "keystrokes", "armor", "supplies", "effects", "sprint", "sneak", "graphics_card", "frame_graph", "compass", "inventory", "notifications", "hotbar", "health", "hunger", "experience", "item_name", "boss_bar", "titles", "debug", "scoreboard", "tablist", "chat"]
+let known = ["fps", "cps", "ping", "coordinates", "direction", "clock", "speed", "reach", "combo", "food", "day", "memory", "address", "pack", "stopwatch", "keystrokes", "armor", "supplies", "effects", "sprint", "sneak", "graphics_card", "frame_graph", "compass", "inventory", "notifications", "playtime", "own_text", "subtitles", "hotbar", "health", "hunger", "experience", "item_name", "boss_bar", "titles", "debug", "scoreboard", "tablist", "chat"]
 
 // Names and numbers are `big`, and the words beside them aren't. `z` makes both larger.
 part T(words, k, big, c, z) {
@@ -622,7 +622,11 @@ screen hud {
   if plugins.graphics_card.on { box { label: "Graphics card"  absolute: true  left: 8  top: y15  Plate(plugins.graphics_card, true) } }
   let y16 = y15 + (plugins.graphics_card.on ? plugins.graphics_card.look.high : 0)
   if plugins.frame_graph.on { box { label: "Frame graph"  absolute: true  left: 8  top: y16  Graph(plugins.frame_graph) } }
-  let y17 = y16 + (plugins.frame_graph.on ? (56 * plugins.frame_graph.look.u + max(plugins.frame_graph.look.size, plugins.frame_graph.look.word_size)) : 0)
+  let y16b = y16 + (plugins.frame_graph.on ? (56 * plugins.frame_graph.look.u + max(plugins.frame_graph.look.size, plugins.frame_graph.look.word_size)) : 0)
+  if plugins.playtime.on { box { label: "Playtime"  absolute: true  left: 8  top: y16b  Plate(plugins.playtime, true) } }
+  let y16c = y16b + (plugins.playtime.on ? plugins.playtime.look.high : 0)
+  if plugins.own_text.on { box { label: "Your text"  absolute: true  left: 8  top: y16c  Plate(plugins.own_text, false) } }
+  let y17 = y16c + (plugins.own_text.on ? plugins.own_text.look.high + (len(plugins.own_text.rows) - 1) * (3 * plugins.own_text.look.u + plugins.own_text.look.size) : 0)
   if plugins.keystrokes.on { box { label: "Keystrokes"  absolute: true  left: 8  top: y17 + 4  Keys(plugins.keystrokes) } }
   // Where the time goes, from the page about speed. It moves the rest down.
   if speed {
@@ -637,7 +641,7 @@ screen hud {
   }
   // Plugins that this theme doesn't know yet.
   column {
-    label: "Other plugins"  absolute: true  left: 8  top: y17 + (plugins.keystrokes.on ? 108 * plugins.keystrokes.look.u : 0)  gap: 2 * look.u  align: start
+    label: "Other plugins"  absolute: true  left: 8  top: y17 + (plugins.keystrokes.on ? 118 * plugins.keystrokes.look.u : 0)  gap: 2 * look.u  align: start
     each id in shown { if not contains(known, id) { Plate(pick(plugins, id), false) } }
   }
 
@@ -649,6 +653,7 @@ screen hud {
   if plugins.inventory.on { box { label: "Inventory"  absolute: true  right: 8  bottom: 8 + worn  Bag(plugins.inventory) } }
   if plugins.armor.on { box { label: "Armor"  absolute: true  right: 8  bottom: 8  Plate(plugins.armor, plugins.armor.opt.across) } }
   if plugins.supplies.on { box { label: "Supplies"  absolute: true  right: plugins.armor.on and not plugins.armor.opt.across ? 8 + (plugins.armor.opt.wear == "Left of all" ? 100 : 84) * plugins.armor.look.u : 8  bottom: plugins.armor.on and plugins.armor.opt.across ? 8 + plugins.armor.look.high : 8  Plate(plugins.supplies, false) } }
+  if plugins.subtitles.on { box { label: "Subtitles"  absolute: true  right: 8  bottom: 8 + worn + (plugins.inventory.on ? 96 * plugins.inventory.look.u : 0)  Plate(plugins.subtitles, false) } }
   if plugins.sprint.on { box { label: "Sprint"  absolute: true  left: 8  bottom: 8  Plate(plugins.sprint, true) } }
   if plugins.sneak.on { box { label: "Sneak"  absolute: true  left: 8  bottom: plugins.sprint.on ? 8 + plugins.sprint.look.high : 8  Plate(plugins.sneak, true) } }
 

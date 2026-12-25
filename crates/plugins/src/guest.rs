@@ -143,6 +143,7 @@ impl Guest {
                 "places" => seen.places = game.places,
                 "news" => seen.news = game.news,
                 "wheel" => seen.wheel = game.wheel,
+                "sounds" => seen.heard = game.heard,
                 _ => {}
             }
         }

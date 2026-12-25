@@ -60,6 +60,8 @@ public final class Agent implements ClassFileTransformer {
         CALLS.put("bld", 1); // SlimeFeatureRenderer
         CALLS.put("bjf", 1); // ItemEntityRenderer
         CALLS.put("bkf", 1); // TntEntityRenderer
+        CALLS.put("avn", 2); // TextRenderer
+        CALLS.put("bpx", 2); // SoundSystem
         CALLS.put(ARMOR, 7);
         CALLS.put(CLIENT, 16);
         CALLS.put("bnn", 1); // ReloadableResourceManagerImpl
@@ -220,6 +222,16 @@ public final class Agent implements ClassFileTransformer {
                     break;
                 case "bnn.a(Ljy;)Lbnh;": // getResource
                     call("kestrel/Start", "breathe", "()V");
+                    break;
+                case "avn.a(Ljava/lang/String;FFIZ)I": // draw
+                case "avn.a(Ljava/lang/String;)I": // getStringWidth
+                    super.visitVarInsn(Opcodes.ALOAD, 1);
+                    call("kestrel/Names", "hide", "(Ljava/lang/String;)Ljava/lang/String;");
+                    super.visitVarInsn(Opcodes.ASTORE, 1);
+                    break;
+                case "bpx.c(Lbpj;)V": // play
+                    super.visitVarInsn(Opcodes.ALOAD, 1);
+                    call("kestrel/Ears", "hear", "(Ljava/lang/Object;)V");
                     break;
                 case "ave.a(Lbmj;)V": // loadLogo
                     leave("kestrel/Start", "draws", "()Z");
@@ -675,6 +687,10 @@ public final class Agent implements ClassFileTransformer {
             if (code == Opcodes.FRETURN && id.equals("bfk.a(FZ)F")) { // getFov
                 super.visitVarInsn(Opcodes.ILOAD, 2);
                 call(WORLD, "fov", "(FZ)F");
+            }
+            if (code == Opcodes.FRETURN && id.equals("bpx.a(Lbpj;Lbpw;Lbpg;)F")) { // method_7100, the volume
+                super.visitVarInsn(Opcodes.ALOAD, 1);
+                call("kestrel/Ears", "loud", "(FLjava/lang/Object;)F");
             }
             if (code == Opcodes.FRETURN && id.equals("bet.o()F")) { // getSpeed, which only widens the view
                 call(PLUGINS, "steady", "(F)F");

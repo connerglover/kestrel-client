@@ -149,9 +149,11 @@ public final class Plugins {
         Marks.fillFace = place("outline_face");
         Marks.chunks = place("chunk_lines");
         Marks.kill = place("kill_sound");
+        Names.hide = place("hide_names");
+        Ears.places();
     }
 
-    private static int place(String name) {
+    static int place(String name) {
         Integer at = PLACES.get(name);
         if (at == null) {
             throw new IllegalStateException("The add-on and its library don't match (" + name + ").");
@@ -276,7 +278,7 @@ public final class Plugins {
         b.put((byte) (on ? 1 : 0));
     }
 
-    private static void words(ByteBuffer b, String text, int room) {
+    static void words(ByteBuffer b, String text, int room) {
         byte[] bytes = (text == null ? "" : text.replaceAll("§.", "")).getBytes(StandardCharsets.UTF_8);
         int length = Math.min(bytes.length, room);
         // Don't cut a character in half.
@@ -383,6 +385,7 @@ public final class Plugins {
         float drawn = used != null && used.getItem() instanceof net.minecraft.item.BowItem ? p.getItemUseTicks() / 20f : 0;
         // As the bow works it out for the arrow.
         b.putFloat(drawn > 0 ? Math.min(1, Math.max(0.01f, (drawn * drawn + drawn * 2) / 3)) : 0);
+        Ears.tell(b, p);
     }
 
     private static int chunks;

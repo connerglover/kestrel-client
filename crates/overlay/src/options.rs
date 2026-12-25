@@ -109,6 +109,7 @@ const BASIC: &[&str] = &[
     "sensitivity",
     "invert",
     "calm",
+    "leave_ask",
     "menu_size",
     "creative_view",
     "adaptive",
@@ -861,7 +862,7 @@ impl Options {
     }
 
     /// Everything the menu shows.
-    pub fn data(&self) -> [(String, Value); 4] {
+    pub fn data(&self) -> [(String, Value); 5] {
         let pages = |shader: bool| -> Value {
             let settings = if shader {
                 &self.pack().settings
@@ -982,6 +983,7 @@ impl Options {
             ("options".into(), pages(false)),
             ("shader".into(), shader),
             ("calm".into(), calm.into()),
+            ("leave_ask".into(), self.on("leave_ask").into()),
             ("hud".into(), self.hud_data()),
         ]
     }
@@ -1002,6 +1004,7 @@ fn also(id: &str) -> &'static str {
         "s_master" => "master volume mute",
         "bright" => "gamma dark darker brighter",
         "calm" => "animation accessibility",
+        "leave_ask" => "confirm disconnect quit",
         "creative_view" => "items blocks search split side by side survival inventory",
         "view" => "chunks lag slow fps",
         "fullbright" => "gamma night dark darker brighter bright",

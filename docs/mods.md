@@ -60,9 +60,22 @@ Built 2026-12-24. The first three are off until the player turns them on.
 
 Only messages from the server start them, so other players can't. Hypixel's rules don't name such helpers as allowed. Whether to use them there is up to the player, and the notes say so. Tried in one's own world with messages made for it. Never tried on Hypixel or any other server.
 
+# Small helpers
+
+Built 2026-12-24 and tried in one's own world.
+
+| Mod | In Kestrel |
+| --- | --- |
+| Stream hider, name hider | Hide names: You and Player instead of names in chat, the player list, the scoreboard, labels and signs. Skins stay, and so do names that a server splits with color codes |
+| Sound subtitles | Subtitles: what you hear and from which side, on the HUD. On Hypixel without the side |
+| Sound tweaks, sound filters | Single sounds: 16 kinds, each from silent to twice as loud |
+| Custom text | Your text: three lines on the HUD |
+| Confirm disconnect | Settings, Menus, Ask before leaving a server. Checked only in a test of the menu, not on a server |
+| Tooltip scroll, overflow tooltips | Long descriptions move until they fit the window, and get smaller when they still don't. Nothing to scroll |
+
 # Later, if the owner wants them
 
-Tooltip scrolling and previews, confirm before leaving a server, hiding names while streaming, item cooldowns, custom text and pictures on the HUD, mouse strokes, a list of entities, sound volumes for single sounds, media player, minimap, WorldEdit selection, menu search in creative.
+Item cooldowns, pictures on the HUD, mouse strokes, a list of entities, media player, minimap, WorldEdit selection, menu search in creative.
 
 A minimap may show only what a server allows.
 

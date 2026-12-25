@@ -1,7 +1,7 @@
 //! Runs the built client plugins. Build them first with tools/build-client-plugins.py.
 use kestrel_plugins::{
     Guest, Row, Shown, folder,
-    live::{BAD, Effect, Game, Item, News, Place, Slot, Text, WARN},
+    live::{BAD, Effect, Game, Item, News, Place, Slot, Sound, Text, WARN},
 };
 use std::{collections::BTreeMap, path::Path, time::Instant};
 
@@ -558,4 +558,38 @@ fn supplies_count_the_blocks_like_the_one_in_the_hand() {
     let shown = with(&mut all, "supplies", &game, &[("held", 1.)]);
     assert_eq!(texts(&shown), ["80"]);
     assert!(run(&mut all, "supplies", &game).rows.is_empty());
+}
+
+#[test]
+fn subtitles_name_what_was_heard_and_its_side() {
+    let Some(mut all) = all() else { return };
+    let mut game = Game::default();
+    let sound = |name: &str, side, far, age| Sound {
+        name: Text::new(name),
+        side,
+        far,
+        age,
+    };
+    game.heard.list[0] = sound("mob.cow.hurt", 90., 5., 10);
+    game.heard.list[1] = sound("game.tnt.primed", 170., 5., 10);
+    game.heard.list[2] = sound("random.bowhit", -90., 5., 10);
+    // Under the player's own feet, too old, unknown, and footsteps.
+    game.heard.list[3] = sound("random.pop", 0., 0.5, 10);
+    game.heard.list[4] = sound("random.explode", 0., 5., 9000);
+    game.heard.list[5] = sound("server.jingle", 0., 5., 10);
+    game.heard.list[6] = sound("mob.zombie.step", 0., 5., 10);
+    let shown = run(&mut all, "subtitles", &game);
+    let rows: Vec<_> = { shown.rows.iter() }
+        .map(|r| match r {
+            Row::Text { label, value, .. } => format!("{label}: {value}"),
+            _ => String::new(),
+        })
+        .collect();
+    let heard = [
+        "Right: Cow is hurt",
+        "Behind: TNT hisses",
+        "Left: Arrow lands",
+        ": Item picked up",
+    ];
+    assert_eq!(rows, heard);
 }
