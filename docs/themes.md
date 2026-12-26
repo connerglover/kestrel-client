@@ -115,6 +115,7 @@ A theme is a folder with `theme.kui` and any fonts (`.ttf`, `.otf`) and pictures
 - `hover`, `pressed`, `focus` and `primed` describe the element they are used in. `primed` is true for the `default` element Enter would activate.
 - `animate fill, x 200ms spring` eases those properties whenever they change. Choices are `smooth`, `out`, `linear` and `spring`.
 - `enter 300ms { opacity: 0 y: 10 }` sets where a new element starts.
+- `flow: 200` makes everything inside an element take that many milliseconds to change by itself. What is new fades in unless it has an `enter`, what goes away fades out, and what gets another place or size moves there. Set it on the screen, and `flow: 0` on parts that should change at once. Absolute elements only move along while what they are in changes its size, so a slider's knob stays at the pointer. Nothing waits while the window is resized, something is dragged, or the player chose reduced motion.
 - `width`, `height` and `time` are the window size and a running clock. Using `time` keeps the launcher drawing.
 - `scroll: end` keeps showing the end while more is added, unless the player scrolled up. With `default: true` it also takes the wheel and the page keys while the pointer is elsewhere.
 - `bind: name` on a scrolling element keeps its place, from 0 to 1, in a state. Setting the state scrolls. A state called `name_size` gets the share that fits, for drawing a scrollbar.
@@ -124,7 +125,7 @@ A theme is a folder with `theme.kui` and any fonts (`.ttf`, `.otf`) and pictures
 
 | Data | Contents |
 |---|---|
-| `player` `dark` `calm` | Name of the player who is signed in, or else the chosen one, dark appearance, reduced motion |
+| `player` `dark` `calm` `sounds` | Name of the player who is signed in, or else the chosen one, dark appearance, reduced motion, and whether the launcher clicks. The sounds come from the controls themselves, so every theme has them |
 | `account` | `state` (`out`, `waiting` while the browser is open, or `in`) `id` `name` `face` (a picture, or empty) `guest` (the name used while signed out) `needed` (Play needs a sign-in first). Themes never see anything secret |
 | `profile` `profiles` | `id` `index` `name` `plugins` `game` (its game settings in short) `look` `look_changed` `hud` (true once the player changed the HUD or menus) `theme` `account` `account_id` (both empty when it plays as whoever is signed in) `backups` (how many) `played` (such as `5 hours 2 minutes`, or empty) |
 | `profile_names` | Every profile's name in lower case, to tell that a name is taken |

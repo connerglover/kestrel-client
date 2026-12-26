@@ -1,4 +1,5 @@
 //! The native window: input, presentation and processes.
+use crate::sounds::Sounds;
 use crate::{
     aloud,
     desk::{Ask, Desk, Stop},
@@ -265,6 +266,7 @@ impl Graphics {
 
 struct App {
     desk: Desk,
+    sounds: Sounds,
     events: EventLoopProxy<Event>,
     watched: Arc<Mutex<Option<PathBuf>>>,
     window: Option<Arc<Window>>,
@@ -304,6 +306,7 @@ pub fn run(desk: Desk) -> Result<bool> {
     watch(watched.clone(), events.create_proxy());
     let mut app = App {
         desk,
+        sounds: Sounds::new(),
         events: events.create_proxy(),
         watched,
         window: None,
@@ -519,7 +522,13 @@ impl App {
         let now = self.start.elapsed().as_secs_f64();
         match &mut self.desk.editor {
             Some(editor) => editor.update(&mut self.desk.ui, now, logical, logical, 1.),
-            None => self.desk.ui.update(now, logical),
+            None => {
+                self.desk.ui.update(now, logical);
+                // Nothing clicks below a game or another window.
+                if let Some(sound) = self.desk.hear().filter(|_| window.has_focus()) {
+                    self.sounds.play(sound);
+                }
+            }
         }
         use wgpu::CurrentSurfaceTexture as Frame;
         match gpu.surface.get_current_texture() {

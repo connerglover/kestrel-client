@@ -1795,6 +1795,7 @@ PvP today	PvP aujourd'hui
 Quality is lowered right now, {} FPS wanted	Qualité réduite pour le moment, {} FPS voulus
 Quick menu	Menu rapide
 Quick messages	Messages rapides
+Quiet clicks when you point at something or press it	De légers clics quand vous pointez ou pressez quelque chose
 Quiet while you listen to something else	Silencieux quand tu écoutes autre chose
 Quit	Quitter
 Quit Kestrel?	Quitter Kestrel ?
@@ -2129,6 +2130,9 @@ Sort	Trier
 Sound	Son
 Sound device	Périphérique audio
 Sound when a player writes your name	Son quand un joueur écrit ton nom
+Sounds	Sons
+Sounds, off	Sons, désactivé
+Sounds, on	Sons, activé
 Sources	Sources
 Sources of plugins	Sources de plugins
 Space between keys	Espace entre les touches

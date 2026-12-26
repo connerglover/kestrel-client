@@ -17,6 +17,7 @@ mod ping;
 mod shell;
 mod shop;
 mod shortcut;
+mod sounds;
 mod sources;
 mod starting;
 mod talks;

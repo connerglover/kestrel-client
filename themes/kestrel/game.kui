@@ -686,7 +686,7 @@ part Said(words) { row { self: start  min_height: 30  padding: [4, 10]  radius: 
 part Dim() { box { absolute: true  left: 0  top: 0  right: 0  bottom: 0  fill: #0b0e1299  enter 260ms { opacity: 0 } } }
 part Home() {
   column {
-    absolute: true  left: 0  top: 0  right: 0  bottom: 0
+    flow: 0  absolute: true  left: 0  top: 0  right: 0  bottom: 0
     // The portal hides whatever would be here.
     if not staged and not (stage and stage.veil == "portal") {
       column {
@@ -910,7 +910,7 @@ part Skins() {
     }
   }
 }
-part Loading() { column { absolute: true  left: 0  right: 0  bottom: 0  fill: night  enter 300ms out { y: 100% }  Band(loading, "Opening the world", false, "open", false) } }
+part Loading() { column { flow: 0  absolute: true  left: 0  right: 0  bottom: 0  fill: night  enter 300ms out { y: 100% }  Band(loading, "Opening the world", false, "open", false) } }
 
 // What just happened, over the main menu and its pages.
 part Toast() {
@@ -4091,7 +4091,7 @@ part Band(name, note, late, how, cancel) {
     if cancel { row { radius: 2  on click { view_press("cancel") }  Btn("Cancel", false) } }
   }
 }
-part Light() { if light and light.picture != "" { image { absolute: true  left: 0  top: 0  width: light.w  height: light.h  source: light.picture  crisp: true } } }
+part Light() { if light and light.picture != "" { image { flow: 0  absolute: true  left: 0  top: 0  width: light.w  height: light.h  source: light.picture  crisp: true } } }
 part Wait() {
   if view.title != "" {
     if way == "open" or way == "make" {
@@ -4212,9 +4212,11 @@ screen over {
 
 screen game {
   pixel: 2  color: ink  size: 14  weight: 560  ring: lamp
+  // Bags and signs open at once, as a player expects in a fight.
+  flow: status == "view" ? 0 : 200
   // The portal takes over the picture as it was, so nothing fades below it.
   if not (stage and stage.veil == "portal") {
-    box { absolute: true  left: 0  top: 0  right: 0  bottom: 0  fill: status == "view" ? (boxed or kind == "command" or kind == "link" ? #0b0e1260 : kind == "credits" ? #0f141bf2 : kind == "sign" or kind == "book" ? #0b0e1248 : kind == "pack" ? #0b0e1280 : clear) : status == "home" or away or (status == "quick" and page == "") or playing ? clear : status == "dead" ? #3d0f0bb8 : #0b0e1280  animate fill 260ms }
+    box { flow: 0  absolute: true  left: 0  top: 0  right: 0  bottom: 0  fill: status == "view" ? (boxed or kind == "command" or kind == "link" ? #0b0e1260 : kind == "credits" ? #0f141bf2 : kind == "sign" or kind == "book" ? #0b0e1248 : kind == "pack" ? #0b0e1280 : clear) : status == "home" or away or (status == "quick" and page == "") or playing ? clear : status == "dead" ? #3d0f0bb8 : #0b0e1280  animate fill 260ms }
   }
   if status == "view" { View() }
   if status == "home" { Home()  Light() }

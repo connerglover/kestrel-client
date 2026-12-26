@@ -282,7 +282,7 @@ part Words(name, note) {
 }
 
 screen launcher {
-  pixel: 2  color: ink  size: 14  weight: 560  ring: lamp
+  pixel: 2  color: ink  size: 14  weight: 560  ring: lamp  flow: 200
   radius: maximized ? 0 : 8  clip: true
   fill: night
 
@@ -333,7 +333,7 @@ screen launcher {
     }
     if pop == "accounts" { Accounts() }
   }
-  if opening.on { image { absolute: true  left: 0  top: 0  width: opening.w  height: opening.h  source: opening.picture  crisp: true  label: "Kestrel starts" } }
+  if opening.on { image { flow: 0  absolute: true  left: 0  top: 0  width: opening.w  height: opening.h  source: opening.picture  crisp: true  label: "Kestrel starts" } }
 
   if dropping {
     column {
@@ -1571,6 +1571,12 @@ part General() {
   }
   Rule()
   Calm()
+  Rule()
+  row {
+    min_height: 50  gap: 10  align: center  padding: [7, 0]
+    Words("Sounds", "Quiet clicks when you point at something or press it")
+    row { radius: 2  label: "Sounds" + (sounds ? ", on" : ", off")  on click { setting("sounds", not sounds) }  Switch(sounds) }
+  }
   Rule()
   row {
     min_height: 50  gap: 10  align: center  padding: [7, 0]

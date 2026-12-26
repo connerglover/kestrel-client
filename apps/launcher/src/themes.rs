@@ -15,6 +15,7 @@ pub const CONTRACT: Contract = Contract {
     data: &[
         "dark",
         "calm",
+        "sounds",
         "player",
         "account",
         "profile",

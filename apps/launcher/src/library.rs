@@ -91,6 +91,8 @@ pub struct Saved {
     /// The tone and theme from before every profile had its own.
     light: bool,
     pub calm: bool,
+    /// Clicks when something is pressed.
+    pub sounds: bool,
     /// How large the launcher is, in percent.
     pub larger: u32,
     /// The code of the language it speaks, such as "de".
@@ -130,6 +132,7 @@ impl Default for Saved {
             player: "Player".into(),
             light: false,
             calm: false,
+            sounds: true,
             larger: 100,
             language: "en".into(),
             after: After::Hide,
@@ -1714,6 +1717,7 @@ impl Library {
                 ("offer", _) => self.saved.offer = args[1].truthy(),
                 ("updates", _) => self.saved.updates = args[1].truthy(),
                 ("tests", _) => self.saved.tests = args[1].truthy(),
+                ("sounds", _) => self.saved.sounds = args[1].truthy(),
                 ("calm", _) => self.saved.calm = args[1].truthy(),
                 ("larger", size @ ("100" | "125" | "150")) => {
                     self.saved.larger = size.parse().unwrap_or(100);
@@ -1855,6 +1859,7 @@ impl Library {
         [
             ("dark", (!self.look.light).into()),
             ("calm", s.calm.into()),
+            ("sounds", s.sounds.into()),
             ("player", self.player().into()),
             // States can start from this, so it is here from the first moment.
             ("account", self.who(false)),

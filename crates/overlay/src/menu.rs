@@ -400,8 +400,6 @@ pub struct Menu {
     /// Recently changed settings, as they were when the menu opened. The list
     /// must not move while someone uses it.
     recent: Option<Vec<String>>,
-    /// What the pointer was on and which page was open, for the sounds.
-    heard: (Option<u64>, String),
     toggled: bool,
     /// The flight that shows where no place does: its size in cells, when it was drawn
     /// and the name of its picture.
@@ -644,7 +642,6 @@ impl Menu {
             zoom: 1.,
             quick,
             recent: None,
-            heard: Default::default(),
             toggled: false,
             flight: None,
             glow: None,
@@ -842,7 +839,7 @@ impl Menu {
         self.ui.set_state("query", "".into());
         self.ui.set_state("page", "".into());
         self.ui.set_state("asking", "".into());
-        self.heard = Default::default();
+        self.ui.forget_heard();
         self.ui.pointer_moved(None);
         // Everything goes, so the menu starts at its top with its own focus.
         self.ui.set_datum("status", "closed".into());
@@ -1063,28 +1060,13 @@ impl Menu {
     /// Let the game play a sound for what the player just did in the menu.
     fn hear(&mut self, status: Status, options: &Options) {
         let page = self.ui.state("page").text().to_string();
-        let (at, click) = (self.ui.touched(), self.ui.take_click());
         let toggled = std::mem::take(&mut self.toggled);
-        let sound = if page.is_empty() && !self.heard.1.is_empty() {
-            "back".into()
-        } else if toggled {
-            "toggle".into()
-        } else if click {
-            "press".into()
-        } else if let Some((key, area)) = at
-            && self.heard.0 != Some(key)
-        {
-            // Moving along a row or a list plays a small scale.
-            format!(
-                "hover{}",
-                ((area.x / 160. + area.y / 48.) as i32).rem_euclid(6)
-            )
-        } else {
-            String::new()
-        };
-        self.heard = (at.map(|a| a.0), page);
+        let sound = self.ui.hear(page, toggled);
         // A backpack has too much in it for that.
-        if !sound.is_empty() && status != Status::View && options.on("home_sounds") {
+        if let Some(sound) = sound
+            && status != Status::View
+            && options.on("home_sounds")
+        {
             self.request("home_sound", vec![sound.into()]);
         }
     }

@@ -162,6 +162,10 @@ Built 2026-12-25 from the owner's examples, Keybind Atlas and The Division. The 
 
 **Even outlines.** The owner saw an outline of two pixels on the right and one on the left. At an odd interface size, edges fell on half pixels. Everything straight is now placed in whole pixels. Minecraft's own shape was also drawn at half its size as soon as any setting changed, and now keeps it. Compared side by side at 854 x 480 and 1600 x 900.
 
+**Transitions.** On 2026-12-26 the owner asked for an animation on every transition, such as the settings window moving left for Graphics. `flow` in `crates/interface/src/ui.rs` does it for whole screens, so new pages have it by themselves ([themes.md](themes.md)). It is on in the launcher and in every menu of the game, for 200 ms. Bags, chests, signs and the chat still open at once, and so do the parts of the main menu that already have flights and light of their own. Tried slowed down: HUD to Graphics and back, folding a section, the launcher's pages, and its search. Not tried: how it feels at full speed on a real graphics card.
+
+**Sounds in the launcher.** `apps/launcher/src/sounds.rs` makes the same clicks as the game's menu, and a short chord for Play. They only play while the window is in front, and Settings, General has a switch. Without a sound card it stays silent. Tried on Linux with a recorded sound card: pointing, pressing and going back had the right notes. Not tried: by ear, on Windows and on a Mac.
+
 Tried in the test game at 1918 x 1055: every page, a comparison of Competitive with Fantasy in the main menu, and moving Attack to H and seeing it there. Not tried: the comparison in an open world, dragging the line with a real mouse, a German or French keyboard (the letters are those of an American one) and languages with long names.
 
 ### Every setting of every plugin

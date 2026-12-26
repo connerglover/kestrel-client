@@ -202,6 +202,8 @@ pub struct Desk {
     /// The profile's choice that `theme` comes from.
     wanted: String,
     pub notice: String,
+    /// The player switched something, or went into the game, since the last sound.
+    sounding: (bool, bool),
     /// Set for good news. Everything else stays until the player closes it.
     passing: Option<Passing>,
     /// A plugin's setting that takes the next key.
@@ -292,6 +294,7 @@ impl Desk {
             words: Default::default(),
             wanted: String::new(),
             notice,
+            sounding: (false, false),
             passing: None,
             listening: None,
             adding: None,
@@ -1402,6 +1405,21 @@ impl Desk {
         asks
     }
 
+    /// The sound for what the player just did, if they want any.
+    pub fn hear(&mut self) -> Option<String> {
+        let (toggled, plays) = std::mem::take(&mut self.sounding);
+        let mut open = self.ui.named("dialog").text().to_string();
+        for name in ["pop", "naming", "dropped"] {
+            open.push_str(&self.ui.state(name).text());
+        }
+        if self.ui.state("finding").truthy() {
+            open.push_str("finding");
+        }
+        let sound = self.ui.hear(open, toggled);
+        let sound = if plays { Some("arrive".into()) } else { sound };
+        sound.filter(|_| self.library.saved.sounds)
+    }
+
     /// Carry out what the theme asked for since the last call.
     pub fn work(&mut self) -> Vec<Ask> {
         if self.editor.is_some() {
@@ -1415,6 +1433,10 @@ impl Desk {
         }
         let busy = !commands.is_empty();
         for command in commands {
+            let switched = command.args.iter().any(|a| matches!(a, Value::Bool(_)));
+            self.sounding.0 |= switched || &*command.name == "option_press";
+            let plays = ["play", "play_safe", "play_with", "join", "world_play"];
+            self.sounding.1 |= plays.contains(&&*command.name);
             if let Err(e) = self.act(&command, &mut asks) {
                 self.notice = e;
                 self.log = None;

@@ -1680,3 +1680,28 @@ fn a_screen_reader_can_use_the_launcher() {
     w.wait();
     assert_ne!(w.desk.ui.shown_text(), before);
 }
+
+#[test]
+fn the_launcher_clicks_until_the_player_turns_it_off() {
+    let root = tempfile::tempdir().unwrap();
+    let mut w = Walk::new(root.path(), "kestrel");
+    w.point("Settings");
+    w.wait();
+    assert!(w.desk.hear().unwrap().starts_with("hover"));
+    assert_eq!(w.desk.hear(), None);
+    w.click("Settings");
+    assert_eq!(w.desk.hear().as_deref(), Some("press"));
+    w.click("Search");
+    w.desk.hear();
+    w.desk.ui.shortcut("escape");
+    w.done();
+    assert_eq!(w.desk.hear().as_deref(), Some("back"));
+    w.click("Reduce motion, off");
+    assert_eq!(w.desk.hear().as_deref(), Some("toggle"));
+    w.click("Sounds, on");
+    assert_eq!(w.desk.hear(), None);
+    w.click("Settings");
+    assert_eq!(w.desk.hear(), None);
+    w.click("Sounds, off");
+    assert_eq!(w.desk.hear().as_deref(), Some("toggle"));
+}

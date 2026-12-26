@@ -283,6 +283,10 @@ struct Node {
     scale: f32,
     shown: bool,
     disabled: bool,
+    /// It wasn't there before.
+    fresh: bool,
+    /// How far it has faded in by itself.
+    fade: f32,
 }
 
 /// Values that pass from an element to everything inside it.
@@ -295,6 +299,8 @@ struct Look {
     ring: Rgba,
     /// Corners go in steps of this size. 0 makes them round.
     pixel: f32,
+    /// How long things take to come, go and move, in milliseconds. 0 is at once.
+    flow: f32,
 }
 
 impl Node {
@@ -422,6 +428,64 @@ struct Keep {
     /// What the bound state said last, to notice when someone sets it.
     told: f64,
     frame: u64,
+    /// When it came, if it fades in by itself.
+    born: Option<f64>,
+    place: Option<Place>,
+}
+
+/// Where an element is in its parent, on the way there from where it was.
+#[derive(Clone, Copy)]
+struct Place {
+    from: [f32; 4],
+    to: [f32; 4],
+    start: f64,
+}
+impl Place {
+    fn still(to: [f32; 4]) -> Self {
+        let (from, start) = (to, f64::MIN);
+        Self { from, to, start }
+    }
+    /// The place at a time, and whether it still moves.
+    fn at(&self, now: f64, ms: f32) -> ([f32; 4], bool) {
+        let t = part(now, self.start, ms);
+        if t >= 1. {
+            return (self.to, false);
+        }
+        let e = 1. - (1. - t).powi(3);
+        let one = |i: usize| self.from[i] + (self.to[i] - self.from[i]) * e;
+        (std::array::from_fn(one), true)
+    }
+}
+/// How much of a time has passed, from 0 to 1.
+fn part(now: f64, start: f64, ms: f32) -> f32 {
+    (((now - start) * 1000. / f64::from(ms.max(0.001))) as f32).clamp(0., 1.)
+}
+
+/// Something that went away and still fades. It can't be touched.
+struct Ghost {
+    nodes: Vec<Node>,
+    /// What it was in, where that was, and how many elements came before it there.
+    parent: Key,
+    at: [f32; 2],
+    slot: usize,
+    start: f64,
+}
+impl Ghost {
+    fn left(&self, now: f64) -> f32 {
+        1. - part(now, self.start, self.nodes[0].look.flow * 0.4)
+    }
+    /// Follow what it was in, and stay inside `limit`.
+    fn follow(&mut self, [x, y]: [f32; 2], limit: Area) {
+        let by = [x - self.at[0], y - self.at[1]];
+        self.at = [x, y];
+        for node in &mut self.nodes {
+            for area in [&mut node.area, &mut node.clip] {
+                area.x += by[0];
+                area.y += by[1];
+            }
+            node.clip = node.clip.cut(&limit);
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -502,10 +566,13 @@ pub struct Ui {
     data: Rc<BTreeMap<String, Value>>,
     keep: HashMap<Key, Keep>,
     nodes: Vec<Node>,
+    ghosts: Vec<Ghost>,
     globals: Env,
     now: f64,
     frame: u64,
     size: [f32; 2],
+    /// The window changes its size, or the player drags something, so nothing may lag behind.
+    rigid: bool,
     pointer: Option<[f32; 2]>,
     over: Vec<Key>,
     pressed: Option<Key>,
@@ -515,6 +582,8 @@ pub struct Ui {
     earlier: Vec<Key>,
     keyboard: bool,
     clicked: bool,
+    /// What the pointer was on and what was open, for the sounds.
+    heard: (Option<Key>, String),
     primed: Option<Key>,
     caret: usize,
     anchor: usize,
@@ -564,10 +633,12 @@ impl Ui {
             data: Rc::new(data),
             keep: HashMap::new(),
             nodes: Vec::new(),
+            ghosts: Vec::new(),
             globals: Vec::new(),
             now: 0.,
             frame: 0,
             size: [0.; 2],
+            rigid: false,
             pointer: None,
             over: Vec::new(),
             pressed: None,
@@ -576,6 +647,7 @@ impl Ui {
             earlier: Vec::new(),
             keyboard: false,
             clicked: false,
+            heard: Default::default(),
             primed: None,
             caret: 0,
             follow: false,
@@ -995,6 +1067,7 @@ impl Ui {
     /// Build, animate and lay out one frame. Sizes are in logical pixels.
     pub fn update(&mut self, now: f64, size: [f32; 2]) {
         self.now = now;
+        self.rigid = self.size != size || self.drags();
         self.size = size;
         self.frame += 1;
         self.moving = false;
@@ -1018,7 +1091,7 @@ impl Ui {
         let Some((_, items)) = theme.file.screens.iter().find(|s| s.0 == self.screen) else {
             return;
         };
-        self.nodes.clear();
+        let old = std::mem::take(&mut self.nodes);
         let mut build = Build {
             env: Vec::new(),
             calls: Calls::default(),
@@ -1036,6 +1109,105 @@ impl Ui {
         if std::mem::take(&mut self.follow) && self.show_caret() {
             self.layout();
         }
+        self.haunt(old);
+    }
+    /// Whether the player holds a slider or carries something.
+    fn drags(&self) -> bool {
+        let held = self.pressed.and_then(|k| self.index(k));
+        held.is_some_and(|i| self.nodes[i].handles("slide") || self.nodes[i].handles("carry"))
+    }
+    /// Whether things may take their time.
+    fn flows(&self) -> bool {
+        !self.calm && !self.watched && !self.reveal
+    }
+    /// Keep what is gone from the last frame for a moment, so that it can fade.
+    fn haunt(&mut self, old: Vec<Node>) {
+        let (now, keep, flows) = (self.now, &self.keep, self.flows());
+        self.ghosts.retain(|g| {
+            let back = keep.contains_key(&g.nodes[0].key);
+            flows && !back && g.left(now) > 0. && keep.contains_key(&g.parent)
+        });
+        // Whatever is gone, with everything in it.
+        let mut gone = Vec::new();
+        let mut i = 0;
+        while flows && i < old.len() {
+            let first = i;
+            i += 1;
+            if keep.contains_key(&old[first].key) {
+                continue;
+            }
+            while i < old.len() && old[i].parent.is_some_and(|p| p >= first) {
+                i += 1;
+            }
+            if let Some(p) = old[first].parent
+                && old[first].shown
+                && old[first].look.flow > 0.
+                && keep.contains_key(&old[p].key)
+            {
+                let slot = old[p].children.iter().position(|c| *c == first);
+                let at = [old[p].area.x, old[p].area.y];
+                gone.push((first..i, old[p].key, at, slot.unwrap_or(0)));
+            }
+        }
+        let mut old = old.into_iter().enumerate();
+        for (range, parent, at, slot) in gone {
+            let first = range.start;
+            let nodes = old.by_ref().skip_while(|(i, _)| *i < first);
+            let nodes = nodes.take(range.len()).map(|(_, mut node)| {
+                node.parent = node.parent.and_then(|p| p.checked_sub(first));
+                node.children.iter_mut().for_each(|c| *c -= first);
+                node
+            });
+            self.ghosts.push(Ghost {
+                nodes: nodes.collect(),
+                parent,
+                at,
+                slot,
+                start: now,
+            });
+        }
+        // What takes its place waits a moment, so that nobody reads both at once.
+        for ghost in self.ghosts.iter().filter(|g| g.start == now) {
+            let Some(p) = self.index(ghost.parent) else {
+                continue;
+            };
+            for child in &self.nodes[p].children {
+                let keep = self.keep.get_mut(&self.nodes[*child].key);
+                if let Some(born) = keep.and_then(|k| k.born.as_mut())
+                    && *born == now
+                {
+                    *born += f64::from(ghost.nodes[0].look.flow) * 0.0003;
+                }
+            }
+        }
+        self.moving |= !self.ghosts.is_empty();
+    }
+    /// Where an element shows inside its parent, which `stretches` while its own size changes.
+    /// Also says whether this one's size changes.
+    fn glide(&mut self, i: usize, to: [f32; 4], stretches: bool) -> ([f32; 4], bool) {
+        let (now, flow, flows) = (self.now, self.nodes[i].look.flow, self.flows());
+        let absolute = self.nodes[i].yes("absolute");
+        let rigid = self.rigid || flow <= 0. || !flows || absolute && !stretches;
+        let Some(keep) = self.keep.get_mut(&self.nodes[i].key) else {
+            return (to, false);
+        };
+        let place = keep.place.get_or_insert(Place::still(to));
+        if rigid {
+            *place = Place::still(to);
+        } else if place.to != to {
+            let from = place.at(now, flow).0;
+            *place = Place {
+                from,
+                to,
+                start: now,
+            };
+        }
+        let (at, moves) = place.at(now, flow);
+        let born = keep.born.filter(|_| flow > 0.);
+        let fade = born.map_or(1., |b| part(now, b, flow * 0.8));
+        self.nodes[i].fade = if flows { fade } else { 1. };
+        self.moving |= moves || self.nodes[i].fade < 1.;
+        (at, moves && place.from[2..] != place.to[2..])
     }
     /// Scroll to the line with the caret. Returns whether anything moved.
     fn show_caret(&mut self) -> bool {
@@ -1068,6 +1240,7 @@ impl Ui {
                     font: self.texts.family.clone(),
                     ring: [0.45, 0.65, 1., 1.],
                     pixel: 0.,
+                    flow: 0.,
                 },
             };
             let node = &mut self.nodes[i];
@@ -1081,6 +1254,7 @@ impl Ui {
                 },
                 ring: node.get("ring").color().unwrap_or(look.ring),
                 pixel: node.num("pixel", look.pixel),
+                flow: node.num("flow", look.flow).clamp(0., 2000.),
             };
             node.text = match node.kind {
                 "text" if node.yes("runs") => Some(joined(node.get("runs"))),
@@ -1162,8 +1336,18 @@ impl Ui {
             w: self.size[0],
             h: self.size[1],
         };
+        let mut stretches = vec![false; ids.len()];
         for (i, id) in ids.iter().enumerate() {
-            let l = *tree.layout(*id).expect("known nodes");
+            let mut l = *tree.layout(*id).expect("known nodes");
+            let to = [l.location.x, l.location.y, l.size.width, l.size.height];
+            let above = self.nodes[i].parent.is_some_and(|p| stretches[p]);
+            let ([x, y, w, h], stretched) = self.glide(i, to, above);
+            stretches[i] = stretched;
+            (l.location.x, l.location.y) = (x, y);
+            // Words and pictures would bend.
+            if matches!(self.nodes[i].kind, "box" | "row" | "column") {
+                (l.size.width, l.size.height) = (w, h);
+            }
             let (mut at, mut scale, mut clip, mut shown) = ([0.; 2], 1., window, true);
             let (mut turn, mut clip_turn, mut blend) = (Turn::NONE, Turn::NONE, Blend::Normal);
             if let Some(p) = self.nodes[i].parent {
@@ -1335,9 +1519,28 @@ impl Ui {
         }?;
         Some((self.nodes[i].key, self.nodes[i].area))
     }
-    /// Whether something was clicked since the last call.
-    pub fn take_click(&mut self) -> bool {
-        std::mem::take(&mut self.clicked)
+    /// The sound for what the player just did: `press`, `toggle`, `back` or `hover0` to `hover5`.
+    /// `open` names what is open, and nothing is what the player goes back to.
+    pub fn hear(&mut self, open: String, toggled: bool) -> Option<String> {
+        let (at, click) = (self.touched(), std::mem::take(&mut self.clicked));
+        let closed = open.is_empty() && !self.heard.1.is_empty();
+        let sound = match at {
+            _ if closed => "back".into(),
+            _ if toggled => "toggle".into(),
+            _ if click => "press".into(),
+            // Moving along a row or a list plays a small scale.
+            Some((key, area)) if self.heard.0 != Some(key) => {
+                let step = (area.x / 160. + area.y / 48.) as i32;
+                format!("hover{}", step.rem_euclid(6))
+            }
+            _ => String::new(),
+        };
+        self.heard = (at.map(|a| a.0), open);
+        Some(sound).filter(|s| !s.is_empty())
+    }
+    /// Start over, so that nothing counts as closed.
+    pub fn forget_heard(&mut self) {
+        self.heard = Default::default();
     }
 
     pub fn pointer_moved(&mut self, at: Option<[f32; 2]>) {
@@ -2061,16 +2264,54 @@ impl Ui {
     /// Drawing order for the current frame at the given display scale.
     pub fn paint(&mut self, dpi: f32) -> Vec<Mark> {
         let mut out = Vec::new();
+        let mut ghosts = std::mem::take(&mut self.ghosts);
+        self.paint_all(dpi, [1., 0.], &mut ghosts, &mut out);
+        self.ghosts = ghosts;
+        out
+    }
+
+    /// `under` is the opacity and the rounding of what all of it is in.
+    fn paint_all(&mut self, dpi: f32, under: [f32; 2], ghosts: &mut [Ghost], out: &mut Vec<Mark>) {
+        // Each ghost goes below whatever came after it.
+        let mut due: Vec<(usize, usize, &mut Ghost)> = Vec::new();
+        for ghost in ghosts {
+            let Some(p) = self.index(ghost.parent) else {
+                continue;
+            };
+            let next = self.nodes[p].children.get(ghost.slot).copied();
+            let mut end = p + 1;
+            while next.is_none() && end < self.nodes.len() && self.inside(end, p) {
+                end += 1;
+            }
+            due.push((next.unwrap_or(end), p, ghost));
+        }
+        due.sort_by_key(|d| d.0);
+        let mut due = due.into_iter().peekable();
         let mut opacity = vec![1.; self.nodes.len()];
         let mut clip_radius = vec![0.; self.nodes.len()];
-        for i in 0..self.nodes.len() {
-            let node = &self.nodes[i];
-            let above = node.parent.map_or(1., |p| opacity[p]);
-            opacity[i] = above * node.num("opacity", 1.).clamp(0., 1.);
+        for i in 0..=self.nodes.len() {
+            while let Some((_, p, ghost)) = due.next_if(|d| d.0 == i) {
+                let parent = &self.nodes[p];
+                let limit = if parent.clips() {
+                    parent.clip.cut(&parent.shape())
+                } else {
+                    parent.clip
+                };
+                ghost.follow([parent.area.x, parent.area.y], limit);
+                let under = [opacity[p] * ghost.left(self.now), clip_radius[p]];
+                if parent.shown {
+                    std::mem::swap(&mut self.nodes, &mut ghost.nodes);
+                    self.paint_all(dpi, under, &mut [], out);
+                    std::mem::swap(&mut self.nodes, &mut ghost.nodes);
+                }
+            }
+            let Some(node) = self.nodes.get(i) else { break };
+            let above = node.parent.map_or(under[0], |p| opacity[p]);
+            opacity[i] = above * node.num("opacity", 1.).clamp(0., 1.) * node.fade;
             if node.yes("hidden") {
                 opacity[i] *= 0.35;
             }
-            clip_radius[i] = node.parent.map_or(0., |p| {
+            clip_radius[i] = node.parent.map_or(under[1], |p| {
                 let parent = &self.nodes[p];
                 if parent.clips() {
                     // A square scroller keeps the rounding of what it fills.
@@ -2088,9 +2329,8 @@ impl Ui {
             if !node.shown || opacity[i] <= 0.01 {
                 continue;
             }
-            self.mark(i, opacity[i], clip_radius[i], dpi, &mut out);
+            self.mark(i, opacity[i], clip_radius[i], dpi, out);
         }
-        out
     }
 
     fn mark(&mut self, i: usize, opacity: f32, clip_radius: f32, dpi: f32, out: &mut Vec<Mark>) {
@@ -2579,6 +2819,7 @@ impl Build<'_> {
                 font: "".into(),
                 ring: [1.; 4],
                 pixel: 0.,
+                flow: 0.,
             },
             area: Area {
                 x: 0.,
@@ -2598,6 +2839,8 @@ impl Build<'_> {
             scale: 1.,
             shown: true,
             disabled: above.unwrap_or(false),
+            fresh: false,
+            fade: 1.,
         });
         if let Some(p) = parent {
             self.ui.nodes[p].children.push(index);
@@ -2676,8 +2919,14 @@ impl Build<'_> {
         let ui = &mut *self.ui;
         let frame = ui.frame;
         let fresh = !ui.keep.contains_key(&key);
+        ui.nodes[node].fresh = fresh;
+        let within = ui.nodes[node].parent.is_none_or(|p| ui.nodes[p].fresh);
         let keep = ui.keep.entry(key).or_default();
         keep.frame = frame;
+        // What says itself how it comes in does that alone.
+        if fresh && !within && changes.iter().all(|c| c.2.is_none()) {
+            keep.born = Some(ui.now);
+        }
         let quick = |t: Timing| Timing {
             ms: if ui.calm { 0. } else { t.ms },
             ..t
@@ -3095,4 +3344,79 @@ screen main { column {
     assert_eq!(now(&ui), "Loud, please");
     ui.press(Press::Down);
     assert_eq!(now(&ui), "Your name");
+}
+
+#[test]
+fn everything_flows_in_out_and_to_its_place() {
+    let source = r##"theme { api: 1  name: "Flowing" }
+state open = false
+state wide = 100
+screen main {
+  flow: 100  fill: #000000
+  column {
+    width: wide  fill: #111111
+    if open { box { height: 40  fill: #ff0000  label: "New"  on click { set open = false } } }
+    box { height: 20  fill: #00ff00  label: "Below"  on click { set open = true } }
+    box { absolute: true  left: wide / 2  top: 0  width: 5  height: 5  fill: #0000ff }
+  }
+}"##;
+    let contract = syntax::Contract {
+        data: &[],
+        actions: &[],
+    };
+    let none = |_: &str| Err(std::io::ErrorKind::NotFound.into());
+    let theme = Rc::new(Theme::from_source(source, none, contract, None).unwrap());
+    let start = || {
+        let mut ui = Ui::new(theme.clone(), "main", BTreeMap::new(), &BTreeMap::new());
+        ui.update(0., [400.; 2]);
+        assert!(!ui.moving(), "the first picture stands still");
+        ui
+    };
+    let red = |ui: &mut Ui| {
+        let marks = ui.paint(1.).into_iter();
+        let mut red =
+            marks.filter(|m| matches!(&m.paint, Paint::Fill { a, .. } if a[0] == 1. && a[1] == 0.));
+        red.next().map(|m| m.opacity)
+    };
+    let below = |ui: &Ui| {
+        let all = ui.controls();
+        all.iter().find(|c| c.0 == "Below").unwrap().2.y
+    };
+    let mut ui = start();
+    ui.set_state("open", true.into());
+    ui.update(1., [400.; 2]);
+    assert!(ui.moving() && below(&ui) == 0. && red(&mut ui).is_none());
+    ui.update(1.04, [400.; 2]);
+    assert!((1. ..39.).contains(&below(&ui)));
+    assert!((0.1..0.9).contains(&red(&mut ui).unwrap()));
+    ui.update(1.2, [400.; 2]);
+    assert!(!ui.moving() && below(&ui) == 40. && red(&mut ui) == Some(1.));
+    // What goes away still shows for a moment, but can't be pressed.
+    ui.set_state("open", false.into());
+    ui.update(2., [400.; 2]);
+    ui.update(2.03, [400.; 2]);
+    assert!((0.1..0.9).contains(&red(&mut ui).unwrap()));
+    assert!(!ui.controls().iter().any(|c| c.0 == "New"));
+    ui.update(2.2, [400.; 2]);
+    assert!(!ui.moving() && below(&ui) == 0. && red(&mut ui).is_none());
+    // A window that is being resized takes everything along at once.
+    ui.set_state("open", true.into());
+    ui.update(3., [500.; 2]);
+    assert_eq!(below(&ui), 40.);
+    // Its size flows too.
+    ui.update(3.5, [500.; 2]);
+    ui.set_state("wide", 200f64.into());
+    ui.update(4., [500.; 2]);
+    ui.update(4.03, [500.; 2]);
+    let w = ui.controls()[0].2.w;
+    assert!((101. ..199.).contains(&w), "{w}");
+    // Reduced motion does without.
+    let mut ui = start();
+    ui.calm = true;
+    ui.set_state("open", true.into());
+    ui.update(1., [400.; 2]);
+    assert!(!ui.moving() && below(&ui) == 40. && red(&mut ui) == Some(1.));
+    ui.set_state("open", false.into());
+    ui.update(2., [400.; 2]);
+    assert!(!ui.moving() && red(&mut ui).is_none());
 }

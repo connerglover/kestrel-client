@@ -1795,6 +1795,7 @@ PvP today	PvP heute
 Quality is lowered right now, {} FPS wanted	Qualität gerade gesenkt, {} FPS gewünscht
 Quick menu	Schnellmenü
 Quick messages	Schnellnachrichten
+Quiet clicks when you point at something or press it	Leise Klicks, wenn du auf etwas zeigst oder es drückst
 Quiet while you listen to something else	Leise, während du etwas anderes hörst
 Quit	Beenden
 Quit Kestrel?	Kestrel beenden?
@@ -2129,6 +2130,9 @@ Sort	Sortieren
 Sound	Ton
 Sound device	Audiogerät
 Sound when a player writes your name	Ton, wenn ein Spieler deinen Namen schreibt
+Sounds	Töne
+Sounds, off	Töne, aus
+Sounds, on	Töne, an
 Sources	Quellen
 Sources of plugins	Quellen für Plugins
 Space between keys	Abstand zwischen Tasten

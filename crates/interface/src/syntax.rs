@@ -215,6 +215,7 @@ pub const PROPS: &[&str] = &[
     "shadow_y",
     "shadow_tint",
     "glow",
+    "flow",
     "glow_color",
     "rotate",
     "mask",
