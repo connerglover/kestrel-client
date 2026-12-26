@@ -76,7 +76,7 @@ public final class Layers {
 
     /** The game draws one part of any model. */
     public static void part(int list, Object part) {
-        if (now != null) {
+        if (now != null && !Shapes.covers(list)) {
             for (int i = 0; i < PARTS.length; i++) {
                 if (PARTS[i] == part) {
                     list = now.lists + i;

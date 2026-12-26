@@ -98,6 +98,14 @@ public final class Faces {
     /** Whether something that glows was bound since a block entity began, and whether that is drawn now. */
     private static boolean shines;
     private static boolean shining;
+    /** Whether what glows is drawn over a creature now. */
+    private static boolean laid;
+    /** The picture that was bound last. */
+    private static Identifier bound;
+    /** Whether a picture is to be bound as it is. */
+    private static boolean direct;
+    /** Whether the armor below the other is drawn, that of the legs. */
+    private static boolean inner;
     private static Identifier empty;
     private static final FloatBuffer BRIGHT = BufferUtils.createFloatBuffer(16);
 
@@ -115,11 +123,13 @@ public final class Faces {
         }
         deep++;
         glow = null;
+        Shapes.begin();
     }
 
     public static boolean end(boolean drawn) {
         deep = Math.max(0, deep - 1);
         glow = null;
+        Shapes.end();
         return drawn;
     }
 
@@ -127,6 +137,7 @@ public final class Faces {
     public static void block(Object who) {
         begin(who);
         shines = false;
+        Shapes.block((BlockEntity) who);
     }
 
     public static void blocked(Object dispatcher, Object who, double x, double y, double z, float part, int breaking) {
@@ -147,6 +158,11 @@ public final class Faces {
 
     /** The picture that the game binds instead of this one. */
     public static Object swap(Object id) {
+        bound = direct ? (Identifier) id : (Identifier) other(id);
+        return bound;
+    }
+
+    private static Object other(Object id) {
         if (deep == 0 || deep > WHO.length) {
             return Windows.swap((Identifier) id);
         }
@@ -159,6 +175,7 @@ public final class Faces {
                     if (kind == KINDS[2]) {
                         Identifier own = Wares.armor(usual, path);
                         path = own.getPath();
+                        inner = path.contains("_layer_2");
                     }
                     Look look = look(WHO[deep - 1], path);
                     glow = look.glow;
@@ -186,19 +203,62 @@ public final class Faces {
         return empty;
     }
 
+    /** Binds a picture of a pack for good, or one that shows nothing for null. */
+    static void bind(Identifier picture) {
+        direct = true;
+        try {
+            MinecraftClient.getInstance().getTextureManager().bindTexture(picture == null ? empty() : picture);
+        } finally {
+            direct = false;
+        }
+    }
+
+    static Identifier bound() {
+        return bound;
+    }
+
+    static boolean laid() {
+        return laid || shining;
+    }
+
+    static boolean inner() {
+        return inner;
+    }
+
+    /** Something of this block glows. */
+    static void shines() {
+        shines = true;
+    }
+
+    /** What is drawn over a picture as bright as by day, or null. */
+    static Identifier glow(Identifier picture) {
+        return plain(picture.getPath()).glow;
+    }
+
     /** Instead of the game's own call that draws a creature's shape in the picture that is bound. */
     public static void model(Object model, Object who, float a, float b, float c, float d, float e, float f) {
         EntityModel shape = (EntityModel) model;
         Entity body = (Entity) who;
+        Identifier own = Shapes.wear(model, who, a, b, c, d, e, f);
+        if (own != null) {
+            bind(own);
+            glow = glow(own);
+        }
         shape.render(body, a, b, c, d, e, f);
         Identifier over = glow;
-        if (over == null || body != null && body.isInvisible()) {
+        if (over == null && !Shapes.glows(model) || body != null && body.isInvisible()) {
             return;
         }
         boolean blends = bright();
-        MinecraftClient.getInstance().getTextureManager().bindTexture(empty == over ? empty() : over);
-        shape.render(body, a, b, c, d, e, f);
-        dark(blends);
+        bind(over);
+        laid = true;
+        try {
+            Shapes.again();
+            shape.render(body, a, b, c, d, e, f);
+        } finally {
+            laid = false;
+            dark(blends);
+        }
         glow = null;
     }
 
@@ -282,6 +342,40 @@ public final class Faces {
         return (int) (mixed >>> 33);
     }
 
+    /** The files of an animal's shape in `place`, by the same rules as its pictures. */
+    static Object models(String place) {
+        Kin kin = new Kin();
+        kin.looks.put(1, new Look());
+        kin.numbers.add(1);
+        for (int i = 2; Packs.has(variant(place, i, ".jem")); i++) {
+            kin.looks.put(i, new Look());
+            kin.numbers.add(i);
+        }
+        if (Packs.has(place + ".properties")) {
+            try {
+                read(kin, Packs.read(place + ".properties"), place, "models.", ".jem");
+                kin.ruled = true;
+            } catch (Exception problem) {
+                Hooks.say("Left out the rules of " + place + ". " + problem);
+            }
+        }
+        return kin;
+    }
+
+    static java.util.Set<Integer> numbers(Object kin) {
+        return ((Kin) kin).looks.keySet();
+    }
+
+    /** The number of the file for this body, and that of the rule which picked it or 0. */
+    static int[] chosen(Object who, Object from) {
+        Kin kin = (Kin) from;
+        if (who == null || kin.numbers.size() == 1 && !kin.ruled) {
+            return new int[] {1, 0};
+        }
+        int number = number(who, kin);
+        return new int[] {number, seen.get(who).chosen.get(kin)[2]};
+    }
+
     private static int number(Object who, Kin kin) {
         Seen known = seen.get(who);
         if (known == null) {
@@ -294,17 +388,19 @@ public final class Faces {
             return chosen[0];
         }
         int number = 1;
+        int by = 0;
         if (!kin.ruled) {
             number = kin.numbers.get(known.luck % kin.numbers.size());
         } else {
             for (Rule rule : kin.rules) {
                 if (fits(rule, who, known)) {
                     number = pick(rule.numbers, rule.odds, known.luck);
+                    by = kin.rules.indexOf(rule) + 1;
                     break;
                 }
             }
         }
-        known.chosen.put(kin, new int[] {number, now});
+        known.chosen.put(kin, new int[] {number, now, by});
         return number;
     }
 
@@ -429,7 +525,7 @@ public final class Faces {
             }
             if (p != null) {
                 try {
-                    read(kin, p, place);
+                    read(kin, p, place, "textures.", ".png");
                     kin.ruled = true;
                 } catch (RuntimeException problem) {
                     Hooks.say("Left out the rules of " + place + ". " + problem);
@@ -443,7 +539,11 @@ public final class Faces {
     }
 
     private static String variant(String place, int number) {
-        return place + (Character.isDigit(place.charAt(place.length() - 1)) ? "." : "") + number + ".png";
+        return variant(place, number, ".png");
+    }
+
+    static String variant(String place, int number, String end) {
+        return place + (Character.isDigit(place.charAt(place.length() - 1)) ? "." : "") + number + end;
     }
 
     /** The rules for a picture. What belongs to it, such as `wolf_tame`, uses those of `wolf` without its own. */
@@ -466,19 +566,18 @@ public final class Faces {
         }
     }
 
-    private static void read(Kin kin, Properties p, String place) {
+    private static void read(Kin kin, Properties p, String place, String which, String end) {
         for (int n = 1;; n++) {
-            String[] numbers = Packs.words(p, "textures." + n);
-            numbers = numbers == null ? Packs.words(p, "skins." + n) : numbers;
+            String numbers = Packs.word(p, which + n, Packs.word(p, "skins." + n, null));
             if (numbers == null) {
                 return;
             }
             Rule r = new Rule();
             List<Integer> found = new ArrayList<Integer>();
-            for (int[] each : Packs.ranges(p.getProperty(p.containsKey("textures." + n) ? "textures." + n : "skins." + n))) {
+            for (int[] each : Packs.ranges(numbers)) {
                 for (int i = each[0]; i <= each[1] && found.size() < 4096; i++) {
-                    if (i != 1 && !kin.looks.containsKey(i) && Packs.has(variant(place, i))) {
-                        kin.looks.put(i, look(variant(place, i)));
+                    if (i != 1 && !kin.looks.containsKey(i) && Packs.has(variant(place, i, end))) {
+                        kin.looks.put(i, end.equals(".png") ? look(variant(place, i)) : new Look());
                     }
                     found.add(kin.looks.containsKey(i) ? i : 1);
                 }

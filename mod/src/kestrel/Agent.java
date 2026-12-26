@@ -242,6 +242,8 @@ public final class Agent implements ClassFileTransformer {
         head("avh.a(Lavb;)Z", FIXES + " pressed", "=(Ljava/lang/Object;)Z", "A0");
         head("pk.b(F)I", FIXES + " light", "=(Ljava/lang/Object;)I", "A0"); // getLightmapCoordinates
         head("bln.b(Lbet;)V", FIXES + " arm", "(Ljava/lang/Object;)V", "A0"); // renderRightArm
+        head("bct.a(F)V", "kestrel/Shapes part", "()V", ""); // ModelPart.render
+        head("bhk.a(FFFLcq;FILcom/mojang/authlib/GameProfile;I)V", "kestrel/Shapes skull", "(I)V", "I6");
         head("pk.Z()V", FIXES + " air", "(Ljava/lang/Object;)Z", "A0"); // spawnSprintingParticles
         head("ave.b(Ljava/lang/String;)V", FIXES + " calm", "()Z", ""); // setGlErrorMessage
         // Boats, crystals, dragons, knots, creatures, minecarts, skulls, armor, lightning, saddles, wool, slimes,

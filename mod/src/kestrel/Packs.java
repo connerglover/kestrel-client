@@ -47,6 +47,7 @@ final class Packs {
         glows = null;
         Moving.forget();
         Faces.forget();
+        Shapes.forget();
         Windows.forget();
         Skies.forget();
     }

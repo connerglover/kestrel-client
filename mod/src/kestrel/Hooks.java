@@ -410,6 +410,7 @@ public final class Hooks {
     /** The game finished drawing a frame, and it isn't on the display yet. */
     public static void frame() {
         Plugins.end();
+        Shapes.tick();
         if (!tried) {
             start();
         }

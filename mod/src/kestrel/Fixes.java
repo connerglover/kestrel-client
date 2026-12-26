@@ -356,6 +356,7 @@ public final class Fixes {
     /** The own hand stays in place while riding. */
     public static void arm(Object renderer) {
         ((PlayerEntityRenderer) renderer).getModel().riding = false;
+        Shapes.hand(renderer);
     }
 
     /** Running in the air raises no dust. */
