@@ -114,6 +114,10 @@ public final class Agent implements ClassFileTransformer {
     }
 
     private static final String EXTRAS = "kestrel/Extras";
+    private static final String FACES = "kestrel/Faces";
+    private static final String WARES = "kestrel/Wares";
+    /** Those that draw a creature's shape. */
+    private static final java.util.Set<String> SHAPES = new java.util.HashSet<String>();
 
     private static final String FIXES = "kestrel/Fixes";
     private static final String SOUND = "paulscode/sound/libraries/LibraryLWJGLOpenAL";
@@ -141,6 +145,12 @@ public final class Agent implements ClassFileTransformer {
         head("awm.a(Lavr;)V", "kestrel/Plugins watching", "()Z", "");
         head("ave.a(J)V", "kestrel/Plugins timed", "()Z", ""); // drawProfilerResults
         head("bfk.h(F)V", "kestrel/Facts keeps", "()Z", ""); // renderDebugCrosshair
+        head("bmj.e()V", "kestrel/Moving tick", "()V", ""); // TextureManager.tick
+        head("bjh.a(Lzx;Lboq;)V", WARES + " draws", "(Ljava/lang/Object;)V", "A1"); // ItemRenderer.renderItem
+        head("bjh.a(Lboq;)V", WARES + " shine", "(Ljava/lang/Object;Ljava/lang/Object;)Z", "A0A1"); // renderGlint
+        head("bkn.a(Lpr;FFFFFFFI)V", WARES + " wears", "(Ljava/lang/Object;I)V", "A1I9"); // renderFeature
+        head("biu.a(Lpk;DDDFFZ)Z", FACES + " begin", "(Ljava/lang/Object;)V", "A1"); // EntityRenderDispatcher.render
+        head("bhc.a(Lakw;DDDFI)V", FACES + " block", "(Ljava/lang/Object;)V", "A1"); // BlockEntityRenderDispatcher.renderEntity
         head("bjl.a(Lpr;DDDFF)V", "kestrel/Limbs turn", "(Ljava/lang/Object;)V", "A1"); // LivingEntityRenderer.render
         head("bky.a(Lpr;FFFFFFF)V", "kestrel/Limbs map", "(Ljava/lang/Object;Ljava/lang/Object;)Z", "A0A1"); // HeldItemRenderer.render
         head("bko.a(Lpr;FFFFFFF)V", EXTRAS + " stuck", "()Z", ""); // StuckArrowsFeatureRenderer.render
@@ -178,6 +188,20 @@ public final class Agent implements ClassFileTransformer {
         head("bln.b(Lbet;)V", FIXES + " arm", "(Ljava/lang/Object;)V", "A0"); // renderRightArm
         head("pk.Z()V", FIXES + " air", "(Ljava/lang/Object;)Z", "A0"); // spawnSprintingParticles
         head("ave.b(Ljava/lang/String;)V", FIXES + " calm", "()Z", ""); // setGlErrorMessage
+        // Boats, crystals, dragons, knots, creatures, minecarts, skulls, armor, lightning, saddles, wool, slimes,
+        // the wither's shield and collars
+        String[] shapes = {"bhk", "bik", "biq", "bir", "bir", "bir", "bjj", "bjl", "bjm", "bkk", "bkn", "bkn", "bkn", "bkr",
+            "bla", "blc", "bld", "blj", "blk"};
+        for (String shape : shapes) {
+            SHAPES.add(shape);
+            CALLS.put(shape, CALLS.containsKey(shape) ? CALLS.get(shape) + 1 : 1);
+        }
+        CALLS.put("bfo", 1); // ItemModels
+        CALLS.put(ITEMS, CALLS.get(ITEMS) + 1); // renderItem
+        CALLS.put(ARMOR, CALLS.get(ARMOR) + 1); // renderGlint
+        CALLS.put("bmj", CALLS.get("bmj") + 1); // TextureManager.bindTexture
+        CALLS.put("bhc", CALLS.get("bhc") + 1); // The end of renderEntity
+        CALLS.put(DISPATCHER, CALLS.get(DISPATCHER) + 2); // The two ends of render
         for (String[] each : SWAPS) {
             String owner = each[0].substring(0, each[0].indexOf('.'));
             CALLS.put(owner, (CALLS.containsKey(owner) ? CALLS.get(owner) : 0) + Integer.parseInt(each[4]));
@@ -352,6 +376,12 @@ public final class Agent implements ClassFileTransformer {
                         super.visitInsn(Opcodes.ACONST_NULL);
                     }
                     call("kestrel/Layers", "begin", "(Ljava/lang/Object;Ljava/lang/Object;)V");
+                    break;
+                case "bmj.a(Ljy;)V": // TextureManager.bindTexture: id = Faces.swap(id)
+                    super.visitVarInsn(Opcodes.ALOAD, 1);
+                    call(FACES, "swap", "(Ljava/lang/Object;)Ljava/lang/Object;");
+                    super.visitTypeInsn(Opcodes.CHECKCAST, "jy");
+                    super.visitVarInsn(Opcodes.ASTORE, 1);
                     break;
                 case "bnn.a(Ljy;)Lbnh;": // getResource
                     call("kestrel/Start", "breathe", "()V");
@@ -553,7 +583,22 @@ public final class Agent implements ClassFileTransformer {
                     call(PLUGINS, "arm", "(F)V");
                     leave("handless", "()Z");
                     break;
+                case "bjh.a(Lzx;Lboq;Lbgr$b;)V": // renderItem, where a bow that is drawn has another shape
+                    super.visitVarInsn(Opcodes.ALOAD, 2);
+                    super.visitVarInsn(Opcodes.ALOAD, 1);
+                    call(WARES, "model", "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;");
+                    super.visitTypeInsn(Opcodes.CHECKCAST, "boq");
+                    super.visitVarInsn(Opcodes.ASTORE, 2);
+                    break;
                 case "bkn.a(Lpr;Lbbo;FFFFFFF)V": // renderGlint
+                    super.visitVarInsn(Opcodes.ALOAD, 1);
+                    super.visitVarInsn(Opcodes.ALOAD, 2);
+                    for (int i = 3; i <= 9; i++) {
+                        if (i != 5) { // The part of the tick isn't for the model.
+                            super.visitVarInsn(Opcodes.FLOAD, i);
+                        }
+                    }
+                    leave(WARES, "shines", "(Ljava/lang/Object;Ljava/lang/Object;FFFFFF)Z");
                     super.visitInsn(Opcodes.ICONST_1);
                     call(WORLD, "glint", "(Z)V");
                     break;
@@ -724,6 +769,11 @@ public final class Agent implements ClassFileTransformer {
                     call(FIXES, swap[2], swap[3]);
                     return;
                 }
+            }
+            if (name.equals("a") && type.equals("(Lpk;FFFFFF)V") && SHAPES.contains(id.substring(0, 3))
+                    && code == Opcodes.INVOKEVIRTUAL) { // EntityModel.render
+                call(FACES, "model", "(Ljava/lang/Object;Ljava/lang/Object;FFFFFF)V");
+                return;
             }
             if (id.equals("bcy.a(Lhw;)V") && to.equals("bew.a(Leu;)V")) { // onUpdateSign: sendMessage
                 made[0]++; // A sign that is gone already is nothing to tell the player.
@@ -912,6 +962,24 @@ public final class Agent implements ClassFileTransformer {
                     super.visitVarInsn(Opcodes.DLOAD, i);
                 }
                 call("kestrel/Sight", "draws", "(ZLjava/lang/Object;DDD)Z");
+            }
+            if (code == Opcodes.ARETURN && id.equals("bfo.a(Lzx;)Lboq;")) { // ItemModels.getModel
+                super.visitVarInsn(Opcodes.ALOAD, 1);
+                call(WARES, "model", "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;");
+                super.visitTypeInsn(Opcodes.CHECKCAST, "boq");
+            }
+            if (code == Opcodes.IRETURN && id.equals("biu.a(Lpk;DDDFFZ)Z")) { // render
+                call(FACES, "end", "(Z)Z");
+            }
+            if (code == Opcodes.RETURN && id.equals("bhc.a(Lakw;DDDFI)V")) { // renderEntity
+                super.visitVarInsn(Opcodes.ALOAD, 0);
+                super.visitVarInsn(Opcodes.ALOAD, 1);
+                for (int i = 2; i <= 6; i += 2) {
+                    super.visitVarInsn(Opcodes.DLOAD, i);
+                }
+                super.visitVarInsn(Opcodes.FLOAD, 8);
+                super.visitVarInsn(Opcodes.ILOAD, 9);
+                call(FACES, "blocked", "(Ljava/lang/Object;Ljava/lang/Object;DDDFI)V");
             }
             if (code == Opcodes.IRETURN && id.equals("avo.b()Z")) { // showCrosshair
                 call(PLUGINS, "crosshair", "(Z)Z");

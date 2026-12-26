@@ -77,6 +77,9 @@ final class Boxes {
 
     static boolean owns(Object screen) {
         Class<?> c = screen == null ? null : screen.getClass();
+        if (Windows.wants(screen)) {
+            return false;
+        }
         return c == SurvivalInventoryScreen.class || c == CreativeInventoryScreen.class
                 || c == CraftingTableScreen.class || c == ChestScreen.class || c == DispenserScreen.class
                 || c == HopperScreen.class || c == FurnaceScreen.class || c == BrewingStandScreen.class

@@ -1478,7 +1478,9 @@ public final class World {
                 f.setAccessible(true);
                 for (Object name : ((Map<?, ?>) f.get(atlas)).keySet()) {
                     Sprite sprite = atlas.getSprite((String) name);
-                    all.put(sprite.getName(), sprite);
+                    if (!sprite.getName().startsWith(Wares.SHEET)) {
+                        all.put(sprite.getName(), sprite);
+                    }
                 }
             }
         }

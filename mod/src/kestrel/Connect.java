@@ -131,7 +131,7 @@ public final class Connect {
     /** Instead of the game's own call that places all pictures on one sheet. */
     public static void stitch(Object stitcher, Object atlas, Object resources) {
         Layers.forget();
-        Skies.forget();
+        Packs.forget();
         TextureStitcher to = (TextureStitcher) stitcher;
         now = null;
         All all = new All();
@@ -146,6 +146,11 @@ public final class Connect {
             }
         } catch (Exception problem) {
             Hooks.say("Could not read connected textures. " + problem);
+        }
+        try {
+            Wares.stitch(to, Reach.<Integer>get(atlas, SpriteAtlasTexture.class, "n"));
+        } catch (RuntimeException problem) {
+            Hooks.say("Items keep their usual looks. " + problem);
         }
         to.stitch();
         all.wide = to.getWidth();
@@ -275,7 +280,7 @@ public final class Connect {
 
     private static List<Rule> packed(All all, TextureStitcher to, int mip, ResourceManager from) {
         List<Rule> rules = new ArrayList<Rule>();
-        for (String path : files(from)) {
+        for (String path : Packs.files("ctm/", ".properties")) {
             try {
                 Rule rule = rule(all, to, mip, from, path);
                 if (rule != null) {
@@ -295,70 +300,6 @@ public final class Connect {
             list(all, rule);
         }
         return rules;
-    }
-
-    private static boolean wanted(String path) {
-        return path.endsWith(".properties")
-                && (path.startsWith(PACKS + "mcpatcher/ctm/") || path.startsWith(PACKS + "optifine/ctm/"));
-    }
-
-    private static TreeSet<String> files(ResourceManager from) {
-        TreeSet<String> found = new TreeSet<String>();
-        if (!(from instanceof ReloadableResourceManagerImpl)) {
-            return found;
-        }
-        Map<?, ?> spaces = Reach.get(from, ReloadableResourceManagerImpl.class, "c");
-        Object space = spaces.get("minecraft");
-        if (space == null) {
-            return found;
-        }
-        List<?> packs = Reach.get(space, FallbackResourceManager.class, "a");
-        for (Object pack : packs) {
-            if (!(pack instanceof AbstractFileResourcePack)) {
-                continue;
-            }
-            File base = Reach.get(pack, AbstractFileResourcePack.class, "a");
-            if (base.isDirectory()) {
-                walk(new File(base, PACKS + "mcpatcher/ctm"), PACKS + "mcpatcher/ctm/", found, 0);
-                walk(new File(base, PACKS + "optifine/ctm"), PACKS + "optifine/ctm/", found, 0);
-                continue;
-            }
-            try {
-                ZipFile zip = new ZipFile(base);
-                try {
-                    for (Enumeration<? extends ZipEntry> e = zip.entries(); e.hasMoreElements();) {
-                        String path = e.nextElement().getName();
-                        if (wanted(path)) {
-                            found.add(path.substring(PACKS.length()));
-                        }
-                    }
-                } finally {
-                    zip.close();
-                }
-            } catch (IOException problem) {
-                Hooks.say("Could not look into " + base.getName() + ". " + problem);
-            }
-        }
-        return found;
-    }
-
-    private static void walk(File in, String path, TreeSet<String> found, int depth) {
-        File[] all = depth < 12 ? in.listFiles() : null;
-        if (all == null) {
-            return;
-        }
-        for (File one : all) {
-            if (one.isDirectory()) {
-                walk(one, path + one.getName() + "/", found, depth + 1);
-            } else if (wanted(path + one.getName())) {
-                found.add((path + one.getName()).substring(PACKS.length()));
-            }
-        }
-    }
-
-    private static int number(Properties p, String name, int usual) {
-        String text = p.getProperty(name, "").trim();
-        return text.isEmpty() ? usual : Integer.parseInt(text);
     }
 
     private static String[] words(String text) {
@@ -459,8 +400,8 @@ public final class Connect {
             least = 1;
         } else if (way.equals("repeat") || way.equals("pattern")) {
             rule.way = Way.REPEAT;
-            rule.wide = number(p, "width", 0);
-            rule.high = number(p, "height", 0);
+            rule.wide = Packs.number(p, "width", 0);
+            rule.high = Packs.number(p, "height", 0);
             least = rule.wide * rule.high;
             if (rule.wide < 1 || rule.high < 1 || least > 4096) {
                 throw new IOException("Its pattern has no size.");
@@ -495,9 +436,9 @@ public final class Connect {
         rule.byPicture = join.equals("tile");
         rule.sameKind = join.equals("state") || p.containsKey("metadata");
         rule.seams = p.getProperty("innerSeams", "").trim().equals("true");
-        rule.weight = number(p, "weight", 0);
-        rule.low = number(p, "minHeight", rule.low);
-        rule.top = number(p, "maxHeight", rule.top);
+        rule.weight = Packs.number(p, "weight", 0);
+        rule.low = Packs.number(p, "minHeight", rule.low);
+        rule.top = Packs.number(p, "maxHeight", rule.top);
         Matcher heights = NUMBERS.matcher(p.getProperty("heights", "").trim());
         if (heights.matches()) {
             rule.low = Integer.parseInt(heights.group(1));

@@ -263,7 +263,7 @@ public final class Skies {
         GlStateManager.color(1, 1, 1, seen);
     }
 
-    private static void blend(String way, float seen) {
+    static void blend(String way, float seen) {
         GlStateManager.enableBlend();
         // Most ways don't use how clear a picture is, so its colors get weaker instead.
         float color = seen;
