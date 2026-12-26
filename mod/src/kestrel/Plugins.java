@@ -99,6 +99,7 @@ public final class Plugins {
         time = place("time");
         rain = place("rain");
         around = place("look_around");
+        Free.places();
         sprint = place("sprint");
         sneak = place("sneak");
         Old.swing = place("old_swing");
@@ -627,8 +628,8 @@ public final class Plugins {
             } else if (what == 9 && Parts.watching != null) {
                 GlStateManager.scale(at[2] / 16, at[2] / 16, 1);
                 Parts.watch(client, id);
-            } else if (what == 9 && id >= 0 && id < 9 && client.getCameraEntity() instanceof PlayerEntity) {
-                hotbar(client, (PlayerEntity) client.getCameraEntity(), id, at[2] / 16);
+            } else if (what == 9 && id >= 0 && id < 9 && Free.body(client) instanceof PlayerEntity) {
+                hotbar(client, (PlayerEntity) Free.body(client), id, at[2] / 16);
             } else if (what == 10) {
                 Chart.draw(client, Math.max(16, Math.min(80, id)), kind == 1, at[2], at[3]);
             } else if (what == MOB) {
@@ -781,12 +782,12 @@ public final class Plugins {
     }
 
     public static float gamma(float usual) {
-        float more = get(bright, 0);
+        float more = Free.bright() ? 1 : get(bright, 0);
         return more > 0 ? Math.max(usual, 1 + more * 14) : usual;
     }
 
     static float seeing(float usual) {
-        return Math.max(usual, get(bright, 0));
+        return Free.bright() ? 1 : Math.max(usual, get(bright, 0));
     }
 
     // Looking around without turning
@@ -826,6 +827,9 @@ public final class Plugins {
         float slower = 1 + (zoom() - 1) * get(zoomSlow, 1);
         x /= slower;
         y = y / slower * get(upDown, 1);
+        if (Free.turns(x, y)) {
+            return;
+        }
         MinecraftClient client = client();
         boolean want = on(around) && client.currentScreen == null;
         if (want != looking) {

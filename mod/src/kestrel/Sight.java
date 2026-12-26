@@ -57,6 +57,9 @@ public final class Sight {
         if (usual) {
             DRAWN.put(entity, System.nanoTime());
         }
+        if (Free.on()) {
+            return usual && !Free.hides(entity);
+        }
         if (usual && client.player != null && Extras.leaves(entity, x, y, z)) {
             return false;
         }

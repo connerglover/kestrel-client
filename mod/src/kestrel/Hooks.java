@@ -433,6 +433,7 @@ public final class Hooks {
         Sounds.step();
         Way.close(client);
         Pad.frame(client);
+        Free.frame(client);
         boolean view = Views.owns(client.currentScreen);
         int menu = client.currentScreen instanceof MenuScreen ? ((MenuScreen) client.currentScreen).kind
                 : view ? MenuScreen.VIEW : 0;

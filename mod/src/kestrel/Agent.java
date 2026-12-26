@@ -120,6 +120,7 @@ public final class Agent implements ClassFileTransformer {
     private static final java.util.Set<String> SHAPES = new java.util.HashSet<String>();
 
     private static final String FIXES = "kestrel/Fixes";
+    private static final String FREE = "kestrel/Free";
     private static final String SOUND = "paulscode/sound/libraries/LibraryLWJGLOpenAL";
     /** Calls that go somewhere else: the method they are in, the call, where it goes, its type, and how many there are. */
     private static final String[][] SWAPS = {
@@ -174,6 +175,9 @@ public final class Agent implements ClassFileTransformer {
             "(Ljava/lang/Object;Ljava/lang/String;III)I", "2", TINTS, ""},
         {"bfk.a(Lbfr;FI)V", "avh.e()I", "clouds", "(Ljava/lang/Object;)I", "1", TINTS, ""}, // getCloudMode
         {"bfr.b(FI)V", "avh.e()I", "clouds", "(Ljava/lang/Object;)I", "1", TINTS, ""},
+        {"bln.a(Lbet;DDDFF)V", "bet.cc()Z", "main", "(Ljava/lang/Object;)Z", "1", FREE, ""}, // render: isMainPlayer
+        {"avo.a(Lavr;F)V", "ave.ac()Lpk;", "owner", "(Ljava/lang/Object;)Lpk;", "2", FREE, ""}, // renderHotbar
+        {"avo.d(Lavr;)V", "ave.ac()Lpk;", "owner", "(Ljava/lang/Object;)Lpk;", "2", FREE, ""}, // renderStatusBars
     };
     /** Numbers in the game's code that a pack can change: the method, the number and who knows better. */
     private static final Object[][] NUMBERS = {
@@ -226,6 +230,13 @@ public final class Agent implements ClassFileTransformer {
         head("bdb.b(III)V", "kestrel/Replay calm", "(Ljava/lang/Object;)Z", "A0"); // spawnRandomParticles
         head("bec.a()V", "kestrel/Replay calm", "(Ljava/lang/Object;)Z", "A0"); // ParticleManager.tick
         head("avf.a()V", EXTRAS + " closes", "()V", ""); // lockMouse
+        head("ave.aw()V", FREE + " idle", "()Z", ""); // doAttack
+        head("ave.ax()V", FREE + " idle", "()Z", ""); // doUse
+        head("ave.az()V", FREE + " idle", "()Z", ""); // doPick
+        head("ave.b(Z)V", FREE + " idle", "()Z", ""); // handleBlockBreaking
+        head("avb.a(I)V", FREE + " takes", "(I)Z", "I0"); // onKeyPressed
+        head("bew.A()Z", FREE + " camera", "=(Ljava/lang/Object;)Z", "A0"); // isCamera
+        head("bfk.a(F)V", FREE + " aims", "(Ljava/lang/Object;F)Z", "A0F1"); // updateTargetedEntity
         head("biu.b(Lpk;DDDFF)V", EXTRAS + " box", "(Ljava/lang/Object;DDDF)Z", "A1D2D4D6F9"); // renderHitbox
         head("bda.a(Lwn;Lpk;)V", EXTRAS + " struck", "(Ljava/lang/Object;Ljava/lang/Object;)V", "A1A2"); // attackEntity
         head("bjl.a(Lpr;DDD)V", EXTRAS + " size", "(Ljava/lang/Object;DDD)V", "A1D2D4D6"); // the place of a creature

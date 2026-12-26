@@ -752,7 +752,7 @@ public final class World {
 
     /** Whether the look hides the hand. */
     public static boolean handless() {
-        return ours() && !hand;
+        return ours() && !hand || Free.handless();
     }
 
     /** The camera is the way the player set it in Kestrel. */

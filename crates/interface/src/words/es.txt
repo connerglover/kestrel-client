@@ -3293,3 +3293,34 @@ Trade	Comerciar
 Warn at a low battery	Avisar si queda poca batería
 What the buttons do right now, in the lower corners.	Lo que hacen los botones en este momento, en las esquinas inferiores.
 Block hits	Bloquear golpes
+Freecam	Freecam
+Fly around with the camera while you stay where you are.	Vuela con la cámara mientras tú te quedas donde estás.
+Start and stop	Empezar y terminar
+Move yourself	Moverte tú
+The camera stays where it is, and the keys and mouse move you until you press this again.	La cámara se queda donde está, y las teclas y el ratón te mueven a ti hasta que vuelvas a pulsar esto.
+Nine cameras	Nueve cámaras
+Hold the first key and press 1 to 9. Each camera stays where you left it.	Mantén la primera tecla y pulsa del 1 al 9. Cada cámara se queda donde la dejaste.
+Direct	Directo
+Gliding	Con inercia
+Sprinting doubles it.	Correr lo duplica.
+Speed up and down	Velocidad al subir y bajar
+Flies through	Atraviesa
+Glass and doors	Cristal y puertas
+Starts	Empieza
+In your eyes	En tus ojos
+Behind you	Detrás de ti
+In front of you	Delante de ti
+What you see	Lo que ves
+Show yourself	Mostrarte
+Show your hand	Mostrar tu mano
+Full brightness	Brillo máximo
+Meanwhile	Mientras tanto
+Stop when you take damage	Terminar cuando recibas daño
+Hold yourself in place	Mantenerte en el sitio
+You don't fall or drift. Only in your own worlds.	No caes ni te desplazas. Solo en tus propios mundos.
+Use and break things	Usar y romper cosas
+What you yourself look at, and not the camera.	Lo que miras tú, y no la cámara.
+Off on servers, because most of them don't allow it.	Desactivado en servidores, porque la mayoría no lo permite.
+Off on servers: {}	Desactivado en servidores: {}
+Joined {}. {} is in use. Off on servers: {}	Has entrado en {}. {} está en uso. Desactivado en servidores: {}
+Camera {}	Cámara {}

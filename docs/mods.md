@@ -30,6 +30,7 @@ The owner listed what Kestrel should have on 2026-12-23, with pictures of Lunar 
 | Better Stats | Progress in the menu: items, creatures and everything else the game counts. Eight numbers can stay on the HUD |
 | Better Block Entities | Chests, ender chests, signs and heads that don't move are drawn a section at a time. Banners wave, so they stay as they were |
 | Controlify | Every button and eight parts of a radial menu can do anything the game or a plugin has a key for. A guide on the screen, a keyboard to type with, vibration, looking by moving the controller, flick stick, measured dead zones, slots that catch the pointer, a battery warning and settings for each controller. Missing: setting up a controller that SDL doesn't know, resistance in DualSense triggers, and two controllers at once |
+| Freecam | A plugin: flying straight or gliding, speeds, what the camera flies through, where it starts, nine cameras that stay, moving yourself meanwhile, full brightness, stopping on damage and holding yourself in place. Off on every server while Kestrel keeps to servers' rules. Missing: turning fog off |
 | Boss bar, scoreboard, tab editor, action bar, titles, chat, health, hunger, air, hotbar, F3 display | A plugin each |
 | Motion blur, fullbright and night vision | Settings, View, with every look |
 | Freelook, FOV changer, hurt cam, damage tint, hitboxes, nametags, particle changer, time and weather changer, low fire, held item position | Plugins |

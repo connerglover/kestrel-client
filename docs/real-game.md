@@ -453,6 +453,12 @@ Not supported: 3D sprites and attachment points in models, `nbt()` and what only
 
 Not tried: a finished pack from the internet, other players' skins on a server, Nether and End colors, sign and boss colors, rain and thunder lightmaps, banner and book models, horses, the dragon, and rules by biome, height or weather.
 
+## Freecam
+
+`Free.java` makes the camera an entity of its own that isn't in the world. The player stays the one who moves, falls and tells the server where they are, with keys that do nothing meanwhile. Clicks do nothing either, unless the plugin allows them, and then they count for what the player looks at. `book.rs` keeps the plugin from every server while "Keep to servers' rules" is on, which a test covers.
+
+Tried in one's own world on 2026-12-26, with pictures: flying and turning while the player's place and direction stayed the same, the player seen from outside, the hotbar and hearts, camera 2 kept its place after camera 3, a closed glass room that stops the camera with "Nothing" and lets it out with "Glass and doors", moving the player meanwhile, damage ending it, and hanging in the air after the floor was removed. Not tried: a real server, another player's view, breaking and placing blocks meanwhile, riding, and Kestrel's shaders.
+
 ## Starting the game
 
 The launcher's settings have these under Game since 2026-12-25: memory, window size, the strongest graphics card, GameMode and MangoHud where Linux has them, Java options, environment variables and a program to start the game through. They are for this computer, not for a profile. Java options come after Kestrel's own, so they win. An option for another garbage collector replaces Kestrel's.

@@ -36,7 +36,7 @@ The owner asked for this plan on 2026-12-22. New screens start as one clickable 
 - [x] Controllers as completely as Controlify does it ([evidence](docs/real-game.md#accessibility)). Open: a real controller, a way to set up one that SDL doesn't know, and resistance in the triggers of a DualSense.
 - [x] A deleted world goes to an archive for 30 days, where it can be brought back, and is only then removed. A box in the delete window removes it at once.
 - [x] Every key as a plain list at the bottom of the controls page.
-- [ ] Freecam (https://modrinth.com/mod/freecam) as a plugin. Own worlds and replays always. On every server it stays off while "Keep to servers' rules" is on.
+- [x] Freecam (https://modrinth.com/mod/freecam) as a plugin ([evidence](docs/real-game.md#freecam)). In replays the player flies already. On every server it stays off while "Keep to servers' rules" is on.
 - [ ] The hotbar moves with what you do, like Immersive Hotbar (https://modrinth.com/mod/immersive-hotbar).
 - [ ] Compare the Pickups plugin with Pickup Notifications (https://modrinth.com/mod/pickup-notifications) and add what is missing.
 - [ ] What Screenshot Gallery (https://modrinth.com/mod/screenshot-gallery) can do and Kestrel's screenshots page can't.

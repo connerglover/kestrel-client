@@ -126,7 +126,7 @@ public final class Parts {
         debug = client.options.debugEnabled;
         JsonObject all = new JsonObject();
         boolean watches = client.interactionManager.isSpectator();
-        boolean plays = client.getCameraEntity() instanceof PlayerEntity;
+        boolean plays = Free.body(client) instanceof PlayerEntity;
         watching = watches ? menu(all, client, hud) : null;
         if (!watches && plays) {
             JsonObject bar = new JsonObject();
@@ -134,7 +134,7 @@ public final class Parts {
             all.add("hotbar", bar);
         }
         if (client.interactionManager.hasStatusBars() && plays) {
-            bars(all, (PlayerEntity) client.getCameraEntity(), now);
+            bars(all, (PlayerEntity) Free.body(client), now);
         }
         boolean rides = client.player.isRidingHorse();
         if (rides) {

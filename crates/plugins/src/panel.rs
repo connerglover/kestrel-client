@@ -642,6 +642,7 @@ mod tests {
         key(&[&about], &mut choices, "plugin.look.key", 30).unwrap();
         assert!(choices.on(&about));
         assert!(!read("look_around").wakes() && !read("speaks").wakes());
+        assert!(!read("free_camera").wakes());
     }
     #[test]
     fn settings_change_through_a_themes_actions() {

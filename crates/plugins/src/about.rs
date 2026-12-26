@@ -57,6 +57,15 @@ pub const CHANGES: &[(&str, f32, f32)] = &[
     // 0 is clear, 1 the world's own, 2 rain and 3 a storm.
     ("rain", 0., 3.),
     ("look_around", 0., 3.),
+    // A camera that flies while the player stays: whether its keys are held, and how it flies. See Free.java.
+    ("free_camera", 0., 1.),
+    ("free_steer", 0., 1.),
+    ("free_style", 0., 1.),
+    ("free_speed", 0.1, 5.),
+    ("free_rise", 0.1, 5.),
+    ("free_through", 0., 2.),
+    ("free_view", 0., 2.),
+    ("free_set", 0., 127.),
     ("sprint", 0., 1.),
     ("sneak", 0., 1.),
     ("old_swing", 0., 1.),
@@ -679,7 +688,7 @@ impl About {
     /// Whether changing one of its settings turns it on, so that the change shows. Not
     /// for what others see, what some servers forbid and what only Kestrel itself does.
     pub fn wakes(&self) -> bool {
-        let asks = |c: &String| c == "speaks" || c == "look_around";
+        let asks = |c: &String| ["speaks", "look_around", "free_camera"].contains(&&**c);
         let shows = LOOKING.contains(&&*self.group) || self.group == "Game HUD";
         (shows || !self.changes.is_empty()) && !self.changes.iter().any(asks)
     }

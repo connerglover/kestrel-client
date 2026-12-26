@@ -1121,7 +1121,7 @@ impl Host {
     /// Show the menu what the book has now.
     /// Which plugins do nothing here because of the server's rules, for the player who has them on.
     fn stopped(&self) -> Option<String> {
-        let server = self.book.strict()?;
+        self.book.guest()?;
         let off = |a: &&kestrel_plugins::About| {
             self.choices.on(a) && self.book.stops(a).is_some_and(|s| s.all)
         };
@@ -1129,7 +1129,13 @@ impl Host {
             .map(|a| &*a.name)
             .collect();
         let names = names.join(", ");
-        (!names.is_empty()).then(|| format!("Off because of the rules of {server}: {names}"))
+        if names.is_empty() {
+            return None;
+        }
+        Some(match self.book.strict() {
+            Some(server) => format!("Off because of the rules of {server}: {names}"),
+            None => format!("Off on servers: {names}"),
+        })
     }
     fn show_book(&mut self) {
         let names = self.profiles.as_ref().map_or_else(Vec::new, |p| p.names());
@@ -2565,6 +2571,10 @@ impl Host {
         changes.insert("color_help", self.options.num("color_help") / 100.);
         if self.book.strict().is_some() {
             changes.remove("look_around");
+        }
+        if self.book.guest().is_some() {
+            changes.remove("free_camera");
+            changes.remove("free_set");
         }
         // Kestrel's own light has this already.
         if !self.options.shaders() {

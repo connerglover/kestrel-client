@@ -177,11 +177,21 @@ impl Book {
     /// The address of the server here, if its rules forbid some of what plugins do
     /// and the player keeps to them.
     pub fn strict(&self) -> Option<&str> {
+        self.guest().filter(|s| forbids(s))
+    }
+    /// The address of any server here, while the player keeps to their rules.
+    pub fn guest(&self) -> Option<&str> {
         let server = self.here.as_ref().and_then(|h| h.server.as_deref());
-        server.filter(|s| self.obey && forbids(s))
+        server.filter(|_| self.obey)
     }
     /// What such a server keeps this plugin from. Nothing for the others.
     pub fn stops(&self, about: &About) -> Option<Stop> {
+        self.guest()?;
+        if about.changes.iter().any(|c| c == "free_camera") {
+            // It shows places that the player couldn't see, so few servers allow it.
+            let text = "Off on servers, because most of them don't allow it.".into();
+            return Some(Stop { all: true, text });
+        }
         let server = self.strict()?;
         let reads = |name: &str| about.reads.iter().any(|r| r == name);
         let (all, text) = match &*about.id {
@@ -554,8 +564,18 @@ mod tests {
         assert!(stop.all && stop.text.contains("mc.hypixel.net"));
         assert!(!book.stops(&about("crosshair")).unwrap().all);
         assert!(book.stops(&about("clock")).is_none());
+        // A camera that flies stays off on every server.
+        let mut fly = about("fly");
+        fly.changes = vec!["free_camera".into()];
+        assert!(book.stops(&fly).unwrap().all);
+        book.joined(&json!({"server": "play.example.net"}), 0., |_| true);
+        assert!(book.stops(&fly).unwrap().all && book.stops(&about("freelook")).is_none());
+        book.joined(&own, 0., |_| true);
+        assert!(book.stops(&fly).is_none());
+        book.joined(&strict, 0., |_| true);
         // The player may decide otherwise.
         book.obey = false;
+        assert!(book.stops(&fly).is_none());
         let mut game = Game::default();
         (game.aim.player, game.land.map) = (1, 1);
         book.see(3., &mut game, Seen::default());
