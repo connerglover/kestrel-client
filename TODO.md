@@ -103,7 +103,7 @@ Later, once the Rust port is good enough to ship: [make its Minecraft files on t
 
 Left out for now: Expert Mode, a plugin network, building plugins from source, cosmetics, music controls, skew, a timeline, movable editor panels and Kestrel's renderer on macOS.
 
-Needed from the owner: a side-by-side session with Lunar for step 4, and a Microsoft Store account for step 8.
+Needed from the owner: a side-by-side session with Lunar for step 4, and sending the package to the Store for step 8.
 
 ### Every plugin made sure of (2026-12-26)
 
@@ -121,7 +121,7 @@ Needed from the owner: a side-by-side session with Lunar for step 4, and a Micro
 - [ ] Comparison suite and broad hardware checks for the [performance goals](docs/benchmarks.md).
 - [ ] The private Rust port. Its state is in `PORT_TRACKER.md` in its own folder, `../minecraft-1.8.9-rust/rust-port`.
 - [ ] Kestrel in the game on a Mac. Apple's OpenGL can't take pictures from Vulkan, so only the launcher and plain Minecraft can work ([packages](docs/shipping.md#packages)).
-- [ ] [Packages](docs/shipping.md#signing): the Microsoft Store and its approval, and the first tagged release. Apple's certificate and the key for updates are set up since 2026-12-25.
+- [ ] [Packages](docs/shipping.md#signing): handing the package to the Microsoft Store and its approval, and the first tagged release. The Store's name, Kestrel Client, is reserved, and Discord's app is set up, since 2026-12-26. Apple's certificate and the key for updates are set up since 2026-12-25.
 - [ ] Clean installs on every platform and a full audit before shipping.
 
 The ledger and checkpoints up to 2026-12-18 covered the first client, Studio and HTML walkthrough, which are gone. They are in git: `git show 50265fe:TODO.md`.

@@ -45,10 +45,12 @@ Everything here is optional. Without it the packages are still built, and the ru
 | | Secret | `MAC_CERTIFICATE_PASSWORD` | The password of that file |
 | | Secret | `MAC_NOTARY_KEY` | The text of the .p8 file of a team key from App Store Connect, Users and Access, Integrations |
 | | Secret | `MAC_NOTARY_ID`, `MAC_NOTARY_ISSUER` | Its Key ID and the Issuer ID above the list |
-| Store | Variable | `KESTREL_STORE_NAME`, `KESTREL_STORE_PUBLISHER`, `KESTREL_STORE_SHOWN` | Package/Identity/Name, Package/Identity/Publisher and PublisherDisplayName, from the app's Product identity page in Partner Center |
+| Store | Variable | `KESTREL_STORE_NAME`, `KESTREL_STORE_PUBLISHER`, `KESTREL_STORE_SHOWN` | Package/Identity/Name, Package/Identity/Publisher and PublisherDisplayName, from the app's Product identity page in Partner Center. The names in `tools/msix/AppxManifest.xml` have to be the one reserved there, Kestrel Client |
 | Updates | Variable | `KESTREL_UPDATE_KEY` | What `pack.py key` prints |
 | | Secret | `KESTREL_SIGNING_KEY` | The text of the file that it makes |
 | Discord | Variable | `KESTREL_DISCORD` | The number of Kestrel's app on Discord, for the plugin Discord status. Without it each player enters one |
+
+The Store also asks for a privacy policy, which is [PRIVACY.md](../PRIVACY.md). Change it together with the page Privacy in `themes/kestrel/theme.kui`.
 
 The Mac's secrets are only used for tags, and when **Release** is started by hand with `sign` on. That tries Apple's certificate and check without keeping the Mac's packages. The Windows installer has no certificate, so Windows warns about it.
 

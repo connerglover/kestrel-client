@@ -9,7 +9,7 @@
          IgnorableNamespaces="uap uap3 desktop desktop6 rescap">
   <Identity Name="{NAME}" Publisher="{PUBLISHER}" Version="{VERSION}" ProcessorArchitecture="x64" />
   <Properties>
-    <DisplayName>Kestrel</DisplayName>
+    <DisplayName>Kestrel Client</DisplayName>
     <PublisherDisplayName>{SHOWN}</PublisherDisplayName>
     <Logo>StoreLogo.png</Logo>
     <!-- Worlds and profiles belong to the player, so removing Kestrel must not remove them. -->
@@ -27,7 +27,7 @@
   </Resources>
   <Applications>
     <Application Id="Kestrel" Executable="kestrel-launcher.exe" EntryPoint="Windows.FullTrustApplication">
-      <uap:VisualElements DisplayName="Kestrel" Description="Play Minecraft 1.8.9" BackgroundColor="transparent"
+      <uap:VisualElements DisplayName="Kestrel Client" Description="Play Minecraft 1.8.9" BackgroundColor="transparent"
                           Square150x150Logo="Square150x150Logo.png" Square44x44Logo="Square44x44Logo.png" />
       <Extensions>
         <!-- Shortcuts to a profile or world start this name, which stays when the version changes. -->
