@@ -120,6 +120,7 @@ pub const FUNCTIONS: &[(&str, usize, usize)] = &[
     ("first", 1, 1),
     ("contains", 2, 2),
     ("filter", 3, 3),
+    ("sort", 2, 2),
     ("toggle", 2, 2),
     ("pick", 2, 2),
     ("pack", 2, 2),
@@ -261,6 +262,16 @@ pub fn call(name: &str, args: &[Value]) -> Value {
             let has = |v: &&Value| v.field(&name).text().to_lowercase().contains(&text);
             args[0].list().iter().filter(has).cloned().collect()
         }
+        // By a field: words from A to Z, and numbers from the largest down.
+        "sort" => {
+            let name = args[1].text();
+            let mut all = args[0].list().to_vec();
+            all.sort_by(|a, b| match (a.field(&name), b.field(&name)) {
+                (Value::Num(a), Value::Num(b)) => b.total_cmp(&a),
+                (a, b) => a.text().to_lowercase().cmp(&b.text().to_lowercase()),
+            });
+            all.into_iter().collect()
+        }
         // The list without this in it, or with it if it wasn't there.
         "toggle" => {
             let other = args[0].list().iter().filter(|v| **v != args[1]);
@@ -280,6 +291,24 @@ pub fn call(name: &str, args: &[Value]) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn lists_are_sorted_by_words_or_by_the_largest_number() {
+        let one = |name: &str, n: f64| Value::map([("name", name.into()), ("n", n.into())]);
+        let all: Value = [one("bow", 2.), one("Apple", 1.), one("cake", 30.)]
+            .into_iter()
+            .collect();
+        let names = |by: &str| -> Vec<String> {
+            let sorted = call("sort", &[all.clone(), by.into()]);
+            let names = sorted
+                .list()
+                .iter()
+                .map(|v| v.field("name").text().to_string());
+            names.collect()
+        };
+        assert_eq!(names("name"), ["Apple", "bow", "cake"]);
+        assert_eq!(names("n"), ["cake", "bow", "Apple"]);
+    }
 
     #[test]
     fn colors_come_back_from_their_tones() {

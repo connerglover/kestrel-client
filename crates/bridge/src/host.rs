@@ -274,6 +274,8 @@ fn facing(yaw: f32) -> &'static str {
 
 /// The plugin whose lines are the player's own words.
 const OWN_TEXT: &str = "own_text";
+/// The one with numbers that only the game knows.
+const STATISTICS: &str = "statistics";
 /// The plugin that shows what plays. Only the theme gets to know that.
 const NOW_PLAYING: &str = "now_playing";
 /// How long the key for a plugin's screen waits for the menu, in seconds.
@@ -2435,6 +2437,19 @@ impl Host {
                 tint: None,
             };
             *rows = lines.map(row).collect();
+        }
+        // Nor what the world or server counted. Without an answer yet, its zeros stay.
+        let pinned = self.shown.game.field("pinned");
+        if let Some(rows) = self.shown.plugins.get_mut(STATISTICS)
+            && !pinned.list().is_empty()
+        {
+            let row = |one: &Value| Row::Text {
+                label: one.field("name").text().to_string(),
+                value: one.field("value").text().to_string(),
+                unit: String::new(),
+                tint: None,
+            };
+            *rows = pinned.list().iter().map(row).collect();
         }
         self.own_picture();
         self.show_discord();

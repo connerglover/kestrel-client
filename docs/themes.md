@@ -119,7 +119,7 @@ A theme is a folder with `theme.kui` and any fonts (`.ttf`, `.otf`) and pictures
 - `width`, `height` and `time` are the window size and a running clock. Using `time` keeps the launcher drawing.
 - `scroll: end` keeps showing the end while more is added, unless the player scrolled up. With `default: true` it also takes the wheel and the page keys while the pointer is elsewhere. In a box with a `max_height` a list also needs `min_height: 0`, so that it may be shorter than what is in it.
 - `bind: name` on a scrolling element keeps its place, from 0 to 1, in a state. Setting the state scrolls. A state called `name_size` gets the share that fits, for drawing a scrollbar.
-- Functions: `mix` `alpha` `min` `max` `clamp` `round` `floor` `ceil` `abs` `number` `sin` `mod` `len` `lower` `upper` `first` `contains` `pick` `filter` `toggle` `pack` `tint` `tones` `code`. `tint(at, strong, bright)` makes a color from its place on the color wheel, its strength and its brightness, each from 0 to 1. `tones(color)` lists the same three, and `code(color)` writes it as `#rrggbb`. `pack(list, columns)` gives each entry its place in a grid: `x` and `y` from its `wide` and `high`, and `lines`, how many the grid has. `filter(list, "name", text)` keeps the items whose `name` has the text in it. With a number, `true` or `false` instead of text, it keeps those that are exactly that. `toggle(list, item)` is the list without the item, or with it if it wasn't in there, for what is folded open. `range(n)` is the list from 0 up to n, for at most 200.
+- Functions: `mix` `alpha` `min` `max` `clamp` `round` `floor` `ceil` `abs` `number` `sin` `mod` `len` `lower` `upper` `first` `contains` `pick` `filter` `sort` `toggle` `pack` `tint` `tones` `code`. `tint(at, strong, bright)` makes a color from its place on the color wheel, its strength and its brightness, each from 0 to 1. `tones(color)` lists the same three, and `code(color)` writes it as `#rrggbb`. `pack(list, columns)` gives each entry its place in a grid: `x` and `y` from its `wide` and `high`, and `lines`, how many the grid has. `filter(list, "name", text)` keeps the items whose `name` has the text in it. With a number, `true` or `false` instead of text, it keeps those that are exactly that. `sort(list, "name")` puts them in order by a field, words from A to Z and numbers from the largest down. `toggle(list, item)` is the list without the item, or with it if it wasn't in there, for what is folded open. `range(n)` is the list from 0 up to n, for at most 200.
 
 ## What the launcher provides
 
@@ -211,7 +211,7 @@ A theme can also have a `game.kui` with a screen called `game`. It replaces the 
 | `packs` | `id` `name` `note` `folder` (inside the pack folder) `picture` `on` `warn` `fixed` |
 | `languages` `speakers` | `id` `name` `on`. `speakers` are the sound devices, and an empty `id` is the computer's own choice |
 | `here` | The open world: `server` `name` `mode`, then `level` `fixed` `seed` `cheats` `port` `rules` or `address` `players` `ping` `packs` (`Ask`, `Always` or `Never`). `death`, while the player is dead, has `cause` `score` `at` and `things` (`kept`, `there` or `empty`) |
-| `progress` | After `progress_check()`: `done` `total` `achievements` `stats` |
+| `progress` | After `progress_check()`: `done` `total` `achievements` (`id` `name` `text` `done` `open` `hard` `column` `row` `item` `data`, the one before it as `after` `after_name` `after_column` `after_row`, and for the one about biomes `have` `all` `left_title` `left` `more`), `main` (numbers that can stay on the HUD: `id` `name` `value`), `went` (ways to travel) and `rest` (`name` `value` `count`), `items` (`name` `kind` `mined` `crafted` `used` `broken` `total`, the same written out in `say`, `how` in a sentence, `item` `data`), `food` never eaten and creatures never `hunted`, and `mobs` (`id` `name` `killed` `by` `say`) |
 | `maker` | After `maker_open(kind, code)`: `layers` `blocks` `height` for a flat world, or `groups` of controls for a customized one |
 | `solid` | The player prefers a plain background over glass |
 | `familiar` | The player wants the menus arranged like Minecraft's |
@@ -301,6 +301,7 @@ Every screen with items also has `bag` and `hot`, the player's own slots. `own` 
 | `figure 0` | The player, or the horse with `figure 1` |
 | `head 0` | A player's face, by place in the player list |
 | `effect 1` | A status effect |
+| `mob 54` | A creature by number |
 | `line 7` | A message, by its `id`, whose links can be clicked |
 | `media` | What plays in another app while Now playing is on, or nothing: `title` `artist` `picture` `playing` `at` `now` `whole` |
 | `messages` | The chat, drawn by Minecraft. A theme that uses the [`messages`](#hud) data draws it itself instead |

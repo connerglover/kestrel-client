@@ -150,6 +150,10 @@ public final class Parts {
             xp.addProperty("wide", client.textRenderer.getStringWidth("" + client.player.experienceLevel));
             all.add("experience", xp);
         }
+        JsonArray pinned = Records.pinned(client);
+        if (pinned != null) {
+            all.add("pinned", pinned);
+        }
         titles(all, client, watches);
         if (BossBar.name != null && BossBar.framesToLive > 0) {
             JsonObject boss = words(client, BossBar.name);

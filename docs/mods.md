@@ -26,6 +26,9 @@ The owner listed what Kestrel should have on 2026-12-23, with pictures of Lunar 
 
 | In other clients | In Kestrel |
 | --- | --- |
+| Better Advancements | Progress in the menu: the achievements as a tree with search, and what each one needs |
+| Better Stats | Progress in the menu: items, creatures and everything else the game counts. Eight numbers can stay on the HUD |
+| Better Block Entities | Chests, ender chests, signs and heads that don't move are drawn a section at a time. Banners wave, so they stay as they were |
 | Boss bar, scoreboard, tab editor, action bar, titles, chat, health, hunger, air, hotbar, F3 display | A plugin each |
 | Motion blur, fullbright and night vision | Settings, View, with every look |
 | Freelook, FOV changer, hurt cam, damage tint, hitboxes, nametags, particle changer, time and weather changer, low fire, held item position | Plugins |

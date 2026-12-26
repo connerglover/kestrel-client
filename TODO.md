@@ -29,10 +29,10 @@ The owner asked for this plan on 2026-12-22. New screens start as one clickable 
 - [x] What a server bans stays off there from the start, but the player can turn that off, and the plugin list says clearly that the server is the reason.
 - [x] Not Enough Animations for 1.8.9: what the first person shows, others see in the third person too.
 - [x] All of OptiFine's resource pack features: animated textures (Animatica), containers (OptiGUI), entity models (Entity Model Features), entity textures and skins (Entity Texture Features), items, colors, glowing parts and natural textures ([evidence](docs/real-game.md#optifine-resource-packs)). Open: a finished pack from the internet.
-- [ ] An achievements screen like Better Advancements (https://modrinth.com/mod/better-advancements), for 1.8.9's achievements. Starts as an HTML preview.
-- [ ] Statistics beyond PvP, like Better Stats (https://modrinth.com/mod/better-stats): everything Minecraft counts, with items and creatures.
+- [x] An achievements screen like Better Advancements, as a tree ([evidence](docs/real-game.md#progress)).
+- [x] Statistics beyond PvP, like Better Stats: everything Minecraft counts, with items and creatures, and eight numbers for the HUD ([evidence](docs/real-game.md#progress)). Open: a real server.
 - [x] Favorite worlds and servers that stay at the top, like Cherished Worlds (https://modrinth.com/mod/cherished-worlds).
-- [ ] Chests, signs, banners, skulls and beds as part of the terrain while nothing moves in them, like Better Block Entities (https://modrinth.com/mod/better-block-entities), if they cost time each frame now.
+- [x] Chests, signs and heads that don't move are drawn a section at a time, like Better Block Entities ([evidence](docs/real-game.md#chests-signs-and-heads)). Open: the gain on a real graphics card.
 - [ ] Controllers as completely as Controlify does it (https://modrinth.com/mod/controlify): compare feature by feature, then add what is missing.
 - [x] A deleted world goes to an archive for 30 days, where it can be brought back, and is only then removed. A box in the delete window removes it at once.
 - [x] Every key as a plain list at the bottom of the controls page.

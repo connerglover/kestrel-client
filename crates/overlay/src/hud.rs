@@ -121,6 +121,8 @@ pub enum Picture {
     Hot(i32),
     /// The land from above: how many blocks across, and whether it turns with the player.
     Map(i32, i32),
+    /// A creature by the game's number for its kind.
+    Mob(i32),
 }
 impl Picture {
     /// Its number and up to three more for the add-on.
@@ -137,6 +139,7 @@ impl Picture {
             Self::Stack { id, kind, count } => ([8, id, kind], count as f32),
             Self::Hot(id) => ([9, id, 0], 0.),
             Self::Map(across, turns) => ([10, across, turns], 0.),
+            Self::Mob(id) => ([11, id, 0], 0.),
         }
     }
     /// From the name that themes pass on as an element's `piece`.
@@ -163,6 +166,7 @@ impl Picture {
             "head" => Some(Self::Head(id)),
             "figure" => Some(Self::Figure(id)),
             "hot" => Some(Self::Hot(id)),
+            "mob" => Some(Self::Mob(id)),
             "map" => Some(Self::Map(id, words.next()?.parse().ok()?)),
             _ => None,
         }

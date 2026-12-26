@@ -160,6 +160,7 @@ public final class Plugins {
         Ears.places();
         quiet = place("quiet");
         Boxes.quick = place("quick_items");
+        Records.shown = place("stats_shown");
         Terrain.match = place("match_view");
         Facts.open = place("debug_open");
         Facts.graphs = place("debug_graphs");
@@ -558,6 +559,8 @@ public final class Plugins {
         uses += code == options.useKey.getCode() ? 1 : 0;
     }
 
+    private static final int MOB = 11;
+
     /** Draw what the theme left room for, in the window's own pixels. */
     static void pictures(MinecraftClient client, ByteBuffer b, boolean menu) {
         int count = b.getInt();
@@ -628,6 +631,8 @@ public final class Plugins {
                 hotbar(client, (PlayerEntity) client.getCameraEntity(), id, at[2] / 16);
             } else if (what == 10) {
                 Chart.draw(client, Math.max(16, Math.min(80, id)), kind == 1, at[2], at[3]);
+            } else if (what == MOB) {
+                Records.mob(client, id, at[2], at[3]);
             } else if (what == Talk.LINE) {
                 Talk.over(id, kind);
             } else if (what > 1 && what < 8) {

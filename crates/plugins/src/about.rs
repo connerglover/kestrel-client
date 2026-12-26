@@ -98,6 +98,8 @@ pub const CHANGES: &[(&str, f32, f32)] = &[
     // 1 lies on the ground, and 2 always faces the player.
     ("drop_style", 0., 2.),
     ("drop_size", 0.25, 3.),
+    // One bit for each number that stays on the HUD. See Records.java.
+    ("stats_shown", 0., 255.),
     ("tnt_timer", 0., 1.),
     ("shine_color", 0., 16777215.),
     ("chunk_lines", 0., 1.),

@@ -3176,3 +3176,47 @@ They stay here for 30 days and are then removed.	Ficam aqui por 30 dias e depois
 Favorites can't be deleted. Remove the star first.	Favoritos não podem ser apagados. Tire a estrela primeiro.
 Your favorite worlds and servers couldn't be read.	Não foi possível ler seus mundos e servidores favoritos.
 Your favorite worlds and servers couldn't be read. The old file is beside the new one.	Não foi possível ler seus mundos e servidores favoritos. O arquivo antigo está ao lado do novo.
+Search achievements	Procurar conquistas
+Search statistics	Procurar estatísticas
+You can do this now	Você pode fazer isto agora
+Comes after	Vem depois de
+Leads to	Leva a
+{} of {} biomes	{} de {} biomas
+Still to find: {}	Falta encontrar: {}
+Not yet: {}	Ainda não: {}
+Not yet: {} and {} more	Ainda não: {} e mais {}
+Mobs	Criaturas
+Collections	Coleções
+Foods eaten	Alimentos provados
+Monsters hunted	Monstros caçados
+Everything else	Todo o resto
+Pin	Fixar
+On HUD	No HUD
+Mined	Minerado
+Made	Fabricado
+Used	Usado
+Worn out	Gasto
+Mined {}	Minerado {}
+Crafted {}	Fabricado {}
+crafted {}	fabricado {}
+Used {}	Usado {}
+used {}	usado {}
+Worn out {}	Gasto {}
+worn out {}	gasto {}
+Most	Mais
+Tools and armor	Ferramentas e armadura
+Other	Outros
+Killed {}	Mortos: {}
+Killed you {}	Matou você {} vezes
+Mobs killed	Criaturas mortas
+Players killed	Jogadores mortos
+Alive for	Vivo há
+Jumps	Pulos
+Damage dealt	Dano causado
+Distance travelled	Distância percorrida
+Time since your last death	Tempo desde a sua última morte
+What counts	O que conta
+{}, on the HUD	{}, no HUD
+{}, keep on the HUD	{}, manter no HUD
+Nothing matches.	Nada corresponde.
+Numbers of this world or server on the HUD. The page about progress has all of them.	Números deste mundo ou servidor no HUD. A página de progresso tem todos.

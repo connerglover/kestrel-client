@@ -1660,6 +1660,63 @@ mod tests {
     }
 
     #[test]
+    fn progress_shows_a_tree_and_everything_the_game_counts() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut w = Walk::new(dir.path());
+        let deed = |id: &str,
+                    name: &str,
+                    row: i32,
+                    done: bool,
+                    open: bool,
+                    after: &str,
+                    before: &str| {
+            serde_json::json!({"id": id, "name": name, "text": "", "done": done, "open": open, "hard": false, "column": 1,
+                "row": row, "after": after, "after_name": before, "after_column": 0, "after_row": 0, "item": 1, "data": 0})
+        };
+        let thing = |name: &str, kind: &str, mined: i32| {
+            serde_json::json!({"name": name, "kind": kind, "item": 1, "data": 0, "mined": mined, "crafted": 0, "used": 0,
+                "broken": 0, "total": mined, "how": "Mined", "say": {"mined": mined.to_string(), "total": mined.to_string()}})
+        };
+        let gone = serde_json::json!({"have": 1, "all": 3, "left_title": "Not yet", "left": "Ghast, Witch", "more": 0});
+        let facts = serde_json::json!({
+            "here": {"name": "Valley", "mode": "Survival", "server": false, "hard": false, "port": ""},
+            "plugins": [{"id": "statistics", "name": "Statistics", "note": "", "on": false, "settings": [
+                {"id": "plugin.statistics.played", "on": true}, {"id": "plugin.statistics.deaths", "on": false}]}],
+            "progress": {"done": 1, "total": 2,
+                "achievements": [deed("a", "Taking Inventory", 0, true, true, "", ""),
+                    deed("ab", "Getting Wood", 1, false, true, "a", "Taking Inventory")],
+                "main": [{"id": "played", "name": "Played", "value": "2.00 h"}, {"id": "deaths", "name": "Deaths", "value": "3"}],
+                "went": [{"name": "Distance Walked", "value": "1.00 km", "count": 100000}],
+                "rest": [{"name": "Cake Slices Eaten", "value": "5", "count": 5}], "food": gone.clone(), "hunted": gone,
+                "items": [thing("Dirt", "Blocks", 5), thing("Cobblestone", "Blocks", 40), thing("Apple", "Food", 1)],
+                "mobs": [{"id": 54, "name": "Zombie", "killed": 7, "by": 1, "say": "7"}]},
+        });
+        let facts = facts.as_object().unwrap().iter();
+        w.facts = facts.map(|(k, v)| (k.clone(), value(v))).collect();
+        w.info.status = Status::Paused;
+        w.ui.set_state("page", "progress".into());
+        w.wait();
+        let sees = |w: &Walk, what: &str| w.ui.shown_text().iter().any(|t| t.contains(what));
+        // What can be done next shows first.
+        assert!(sees(&w, "Comes after") && !sees(&w, "Leads to"));
+        w.click("Taking Inventory, Done");
+        w.wait();
+        assert!(sees(&w, "Leads to") && !sees(&w, "Comes after"));
+        w.click("Statistics");
+        w.wait();
+        assert!(sees(&w, "Cake Slices Eaten") && sees(&w, "Not yet: Ghast, Witch"));
+        assert_eq!(w.click("Deaths, keep on the HUD"), ["plugin_set"]);
+        w.click("Items");
+        w.wait();
+        let shown = w.ui.shown_text();
+        let place = |what: &str| shown.iter().position(|t| t == what).unwrap();
+        assert!(place("Cobblestone") < place("Dirt") && place("Dirt") < place("Apple"));
+        w.click("Mobs");
+        w.wait();
+        assert!(sees(&w, "Killed you 1"));
+    }
+
+    #[test]
     fn the_death_screen_keeps_the_place_in_the_notes() {
         let dir = tempfile::tempdir().unwrap();
         let mut w = Walk::new(dir.path());

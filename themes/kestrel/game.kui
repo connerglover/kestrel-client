@@ -49,6 +49,11 @@ state c_built = true
 state c_chest = false
 state c_cheats = false
 state show = "Achievements"  // The page about progress
+state deed = ""          // The achievement that shows below the others
+state seeking_deed = ""
+state part_of = "General"
+state count_by = "Everything"
+state sorted_by = "Most"
 state r_keep = false
 state r_day = true
 state r_mobs = true
@@ -2746,47 +2751,173 @@ part Value(m) {
     }
   }
 }
-part Deed(a, how) {
+// One achievement on the map, and the line to it from the one before. The game keeps the
+// places of its own window, where the tree stands upright. Here it lies on its side.
+part Branch(a, high, on) {
+  let x = (a.row + 5.65) / 19.3
+  let y = (a.column + 5.3) / 15.5 * high
+  let x0 = (a.after_row + 5.65) / 19.3
+  let y0 = (a.after_column + 5.3) / 15.5 * high
+  let c = on ? lamp : a.done ? good : a.open ? accent : lit
+  box { absolute: true  left: 100% * x0  top: min(y, y0) - 1  width: 3  height: abs(y - y0) + 3  margin: [0, 0, 0, -1]  fill: c }
+  box { absolute: true  left: 100% * min(x, x0)  top: y - 1  width: 100% * abs(x - x0)  height: 3  fill: c }
+}
+part Deed(a, high, on, found) {
+  let size = narrow ? 28 : 38
   row {
-    width: narrow ? 100% : 49.2%  padding: [8, 12, 8, 10]  gap: 12  min_height: 56  align: center  radius: 2  fill: how == "done" ? raised : sunk  opacity: how == "later" ? 0.55 : 1
-    box { width: 32  height: 32  shrink: 0  piece: "item " + a.item + " " + a.data + " 1" }
-    Words(a.name, a.text, "")
-    if how == "done" { row { color: good  Glyph(i_check, 16) } }
+    absolute: true  left: 100% * (a.row + 5.65) / 19.3  top: (a.column + 5.3) / 15.5 * high  margin: [0 - size / 2, 0, 0, 0 - size / 2]
+    width: size  height: size  align: center  justify: center  radius: a.hard ? size / 2 : 2
+    label: a.name + ", " + (a.done ? "Done" : a.open ? "You can do this now" : "Later")
+    fill: a.done ? #3c4a2c : a.open ? #4a432f : led  border: on or hover ? 3 : 2  border_color: on ? lamp : hover ? lighter : a.done ? good : a.open ? accent : lit
+    opacity: found ? 1 : 0.15
+    on click { set deed = a.id }
+    box { width: narrow ? 16 : 24  height: narrow ? 16 : 24  opacity: a.done or a.open ? 1 : 0.4  piece: "item " + a.item + " " + a.data + " 1" }
   }
+}
+part Bar(have, all) { box { grow: 1  min_width: 40  height: 8  fill: lit  box { absolute: true  left: 0  top: 0  height: 8  width: 100% * have / max(all, 1)  fill: accent } } }
+part Swatch(name, c, round) { row { gap: 6  align: center  box { width: 12  height: 12  radius: round ? 6 : 1  border: 2  border_color: c }  text { text: name  size: 13  color: soft } } }
+// What is left of something, such as biomes that were never visited.
+part Left(g) { if g.left != "" { text { text: g.left_title + ": " + g.left + (g.more > 0 ? " and " + g.more + " more" : "")  size: 13  color: soft  wrap: true  line: 1.4 } } }
+part Told(a) {
+  column {
+    gap: 8  padding: [12, 14]  margin: [12, 0, 0, 0]  radius: 2  fill: raised  shrink: 0
+    row {
+      gap: 14  align: center
+      box { width: 48  height: 48  shrink: 0  piece: "item " + a.item + " " + a.data + " 1" }
+      column { grow: 1  width: 0  min_width: 0  gap: 2  Name(a.name)  text { text: a.text  size: 14  wrap: true  line: 1.35 } }
+      text { text: a.done ? "Done" : a.open ? "You can do this now" : "Later"  size: 13  weight: 700  shrink: 0  color: a.done ? good_ink : a.open ? accent : soft }
+    }
+    if a.all { row { gap: 12  align: center  Name(a.have + " of " + a.all + " biomes")  Bar(a.have, a.all) }  Left(a) }
+    let next = filter(progress.achievements, "after_name", a.name)
+    row {
+      gap: 8  wrap: true  align: center
+      if a.after != "" { text { text: "Comes after"  size: 13  color: soft }  row { radius: 2  on click { set deed = a.after }  Small(a.after_name, false) } }
+      if len(next) > 0 { text { text: "Leads to"  size: 13  color: soft }  each n in next { if n.after == a.id { row { radius: 2  on click { set deed = n.id }  Small(n.name, false) } } } }
+    }
+  }
+}
+part Deeds() {
+  let next = filter(filter(progress.achievements, "open", true), "done", false)
+  let which = deed != "" ? deed : pick(len(next) > 0 ? next : progress.achievements, 0).id
+  let high = clamp(height - 340, 270, 620)
+  box {
+    height: high  margin: [12, 0, 0, 0]  radius: 2  shrink: 0  fill: sunk
+    // The tree leaves this corner free.
+    column { absolute: true  left: 12  top: 10  gap: 2  Swatch("Done", good, false)  Swatch(narrow ? "Now" : "You can do this now", accent, false)  if not narrow { row { gap: 14  Swatch("Later", lit, false)  Swatch("Hard", soft, true) } } }
+    each a in progress.achievements { if a.after != "" and not a.open { Branch(a, high, false) } }
+    each a in progress.achievements { if a.after != "" and a.open { Branch(a, high, false) } }
+    each a in progress.achievements { if a.after != "" and a.id == which { Branch(a, high, true) } }
+    each a in progress.achievements { Deed(a, high, a.id == which, contains(a.name + " " + a.text, seeking_deed)) }
+  }
+  each a in progress.achievements { if a.id == which { Told(a) } }
+}
+
+// A choice of this page's own that opens a list.
+part Unfold(id, name, value) {
+  row { let down = pressed  label: name + ", " + value  height: 34  padding: pressed ? [4, 10, 0, 12] : [0, 10, 4, 12]  gap: 10  radius: 2  clip: true  align: center  shrink: 0  fill: hover or dropped == id ? hovered : faint  on click { set dropped = dropped == id ? "" : id }  Edge(down, false)  Name(value)  Glyph(dropped == id ? i_up : i_down, 12) }
+}
+part Keep(m) {
+  let p = pick(filter(plugins, "id", "statistics"), 0)
+  let c = pick(filter(p.settings, "id", "plugin.statistics." + m.id), 0)
+  let first_c = pick(filter(p.settings, "id", "plugin.statistics.played"), 0)
+  let on = p.on and c.on
+  if p { row {
+    radius: 2  label: m.name + (on ? ", on the HUD" : ", keep on the HUD")  shrink: 0
+    // Turned on for this one, so the one that comes with it goes.
+    on click { if not p.on { plugin_set("statistics", true)  if m.id != "played" and first_c.on { option_press(first_c.id) }  if not c.on { option_press(c.id) } } else { option_press(c.id) } }
+    row { height: 24  padding: [0, 8]  radius: 2  align: center  fill: on ? accent : hover ? hovered : faint  color: on ? on_accent : ink  text { text: on ? "On HUD" : "Pin"  size: 13 } }
+  } }
+}
+part Total(m) { row { min_height: 34  gap: 12  align: center  row { grow: 1  width: 0  text { text: m.name  size: 14  min_width: 0 } }  Name(m.value) }  box { height: 1  fill: rule } }
+part Gathered(name, g) {
+  row {
+    min_height: 48  gap: 14  padding: [6, 0]  align: center
+    column { width: 46%  shrink: 0  gap: 2  Name(name)  Left(g) }
+    Bar(g.have, g.all)
+    Name(g.have + " of " + g.all)
+  }
+  box { height: 1  fill: rule }
+}
+part Totals() {
+  let main = filter(progress.main, "name", seeking_deed)
+  row { wrap: true  gap: 8  margin: [12, 0, 0, 0]  each m in main { column {
+    width: narrow ? 48.5% : 24%  padding: [8, 8, 10, 12]  gap: 0  radius: 2  fill: raised
+    row { min_height: 26  align: center  row { grow: 1  width: 0  text { text: m.name  size: 13  color: soft  min_width: 0 } }  Keep(m) }
+    text { text: m.value  font: big  size: 27  weight: 400  line: 1.1 }
+  } } }
+  if seeking_deed == "" { Heading("Collections")  Gathered("Foods eaten", progress.food)  Gathered("Monsters hunted", progress.hunted) }
+  let went = sort(filter(progress.went, "name", seeking_deed), "count")
+  if len(went) > 0 { Heading("Distance")  each m in went { Total(m) } }
+  let rest = sort(filter(progress.rest, "name", seeking_deed), "count")
+  if len(rest) > 0 { Heading("Everything else")  each m in rest { Total(m) } }
+  if len(main) + len(went) + len(rest) == 0 { None() }
+}
+part None() { text { text: seeking_deed == "" ? "Nothing yet" : "Nothing matches."  size: 13  color: soft  margin: [14, 0] } }
+part Counted(r, key) {
+  row {
+    width: narrow ? 100% : width < 1100 ? 49% : 32.4%  min_height: 56  padding: [6, 10]  gap: 12  align: center  radius: 2  fill: raised
+    box { width: 32  height: 32  shrink: 0  piece: "item " + r.item + " " + r.data + " 1" }
+    column {
+      grow: 1  width: 0  min_width: 0  gap: 1
+      Theirs(r.name)
+      text { size: 13  color: soft  wrap: true  line: 1.3  text: key == "total" ? r.how : count_by }
+    }
+    Name(pick(r.say, key))
+  }
+}
+part Things() {
+  let key = count_by == "Everything" ? "total" : count_by == "Made" ? "crafted" : count_by == "Worn out" ? "broken" : lower(count_by)
+  let all = sort(filter(progress.items, "name", seeking_deed), sorted_by == "Name" ? "name" : key)
+  if len(all) == 0 { None() }
+  each g in ["Blocks", "Tools and armor", "Food", "Other"] {
+    let here_all = filter(all, "kind", g)
+    if len(here_all) > 0 {
+      Heading(g)
+      row { wrap: true  gap: 6  each r in here_all { if index < (contains(folds, "all " + g) ? 1000 : 24) and pick(r, key) > 0 { Counted(r, key) } } }
+      if len(here_all) > 24 and not contains(folds, "all " + g) { row { self: start  margin: [8, 0, 0, 0]  radius: 2  on click { set folds = toggle(folds, "all " + g) }  Small("Show all " + len(here_all), false) } }
+    }
+  }
+}
+part Beasts() {
+  let all = sort(filter(progress.mobs, "name", seeking_deed), sorted_by == "Name" ? "name" : "killed")
+  if len(all) == 0 { None() }
+  row { wrap: true  gap: 6  margin: [12, 0, 0, 0]  each m in all { row {
+    width: narrow ? 100% : width < 1100 ? 49% : 32.4%  height: 84  padding: [6, 12, 6, 8]  gap: 12  align: center  radius: 2  fill: raised
+    box { width: 72  height: 72  shrink: 0  piece: "mob " + m.id }
+    column {
+      grow: 1  width: 0  min_width: 0  gap: 1  Name(m.name)
+      text { text: "Killed " + m.say  size: 13  color: soft }
+      if m.by > 0 { text { text: "Killed you " + m.by  size: 13  color: bad_ink } }
+    }
+  } } }
 }
 part Progress() {
   Top("Progress")
   row {
-    gap: 12  align: center  margin: [0, 0, 12, 0]
-    row { radius: 2  padding: 2  gap: 2  fill: sunk  shrink: 0  each n in ["Achievements", "Statistics"] { row { radius: 2  label: n  on click { set show = n }  Pill(n, show == n) } } }
-    if here { text { text: (here.server ? "On " : "In ") + here.name  size: 13  color: soft } }
+    gap: 12  align: center  wrap: true
+    row { radius: 2  padding: 2  gap: 2  fill: sunk  shrink: 0  each n in ["Achievements", "Statistics"] { row { radius: 2  label: n  on click { set show = n  set seeking_deed = ""  set dropped = "" }  Pill(n, show == n) } } }
+    if progress and show == "Achievements" { Name(progress.done + " of " + progress.total + " done")  Bar(progress.done, progress.total) }
+    else { if here { text { text: (here.server ? "On " : "In ") + here.name  size: 13  color: soft } }  box { grow: 1 } }
+    box { width: 200  height: 34  Field()  input { bind: seeking_deed  label: show == "Achievements" ? "Search achievements" : "Search statistics"  placeholder: "Search"  height: 34  padding: [0, 10]  radius: 2  limit: 40  color: ink } }
   }
-  if not progress { text { text: "Looking it up"  color: soft } }
-  else if show == "Achievements" {
+  if not progress { text { text: "Looking it up"  color: soft  margin: [12, 0] } }
+  else if show == "Achievements" { Deeds() }
+  else {
     row {
-      min_height: 40  gap: 14  align: center
-      Name(progress.done + " of " + progress.total + " done")
-      box { grow: 1  height: 8  fill: lit  box { absolute: true  left: 0  top: 0  height: 8  width: 100% * progress.done / max(progress.total, 1)  fill: accent } }
+      gap: 10  align: center  margin: [12, 0, 0, 0]
+      row { radius: 2  padding: 2  gap: 2  fill: sunk  shrink: 0  each n in ["General", "Items", "Mobs"] { row { radius: 2  label: n  on click { set part_of = n  set dropped = "" }  Pill(n, part_of == n) } } }
+      box { grow: 1 }
+      if part_of == "Items" { Unfold("count_by", "What counts", count_by) }
+      if part_of != "General" { Unfold("sorted_by", "Order", sorted_by) }
     }
-    let next = filter(filter(progress.achievements, "open", true), "done", false)
-    let later = filter(filter(progress.achievements, "open", false), "done", false)
-    if len(next) > 0 { Heading("You can do these now")  row { wrap: true  gap: 8  each a in next { Deed(a, "now") } } }
-    if progress.done > 0 { Heading("Done")  row { wrap: true  gap: 8  each a in filter(progress.achievements, "done", true) { Deed(a, "done") } } }
-    if len(later) > 0 { Heading("Later")  row { wrap: true  gap: 8  each a in later { Deed(a, "later") } } }
-  } else {
-    each g in progress.stats {
-      Heading(g.label)
-      if len(g.rows) == 0 { text { text: "Nothing yet"  size: 13  color: soft } }
-      each r in g.rows {
-        row {
-          min_height: 40  gap: 12  align: center
-          if r.item { box { width: 32  height: 32  shrink: 0  piece: "item " + r.item + " " + r.data + " 1" } }
-          row { grow: 1  width: 0  Theirs(r.name) }
-          row { color: soft  Name(r.value) }
-        }
-        box { height: 1  fill: rule }
-      }
-    }
+    if dropped == "count_by" or dropped == "sorted_by" { column {
+      self: end  width: 220  padding: 4  margin: [6, 0, 0, 0]  radius: 2  fill: sunk
+      if dropped == "count_by" { each n in ["Everything", "Mined", "Made", "Used", "Worn out"] { row { radius: 2  label: n  on click { set count_by = n  set dropped = "" }  row { grow: 1  column { grow: 1  Choice(n, count_by == n) } } } } }
+      else { each n in ["Most", "Name"] { row { radius: 2  label: n  on click { set sorted_by = n  set dropped = "" }  row { grow: 1  column { grow: 1  Choice(n, sorted_by == n) } } } } }
+    } }
+    if part_of == "General" { Totals() }
+    if part_of == "Items" { Things() }
+    if part_of == "Mobs" { Beasts() }
   }
 }
 

@@ -136,6 +136,12 @@ Settings are one window with a list of pages. The journal is its other half: pro
 
 Tried on 2026-12-24 in the test game with made-up packs, screenshots and match results: Speed simple and detailed, making a profile and the buttons of two, the rules, using a pack, achievements and statistics of a new world, a screenshot in large, an empty note, and PvP stats of a week. At 1280 x 720, Profiles and PvP stats also at 854 x 480. Switching, deleting and restoring a profile, marking and copying a place, and going from one screenshot to the next were pressed by tests, not in the game. Not tried: many large packs.
 
+### Progress
+
+The page Progress in the menu has what Minecraft counts. Achievements show as a tree that can be dragged, with what comes before each one, and Exploring lists the biomes that are left. Statistics has the travelled ways, every item and block with how often it was mined, crafted, used and worn out, and every creature. `Records.java` collects it from the game, which asks the server. A plugin called Statistics keeps up to eight of the numbers on the HUD.
+
+Tried on 2026-12-26 in a world of one's own whose counts were written into its file: the tree, details, the search, all four lists, sorting, a number on the HUD and 6 of 36 biomes. Not tried: a real server. Biomes only show in one's own worlds, since a server doesn't tell. A number on the HUD is 0 until the server answers for the first time.
+
 ### Replays
 
 Built 2026-12-25 without a preview, so the owner's look is open. The plugin Replays records what the game hears from a server, and the player's own place, turns, items and swings beside it, since servers don't send those back. A replay is one file in the folder `replays` and grows as it goes, so a crash leaves what was there until 5 seconds before. Watching one gives these messages back to the game, which believes it is a spectator. Nothing is ever sent, and stats, notes and the last place in the main menu stay out of it.
@@ -289,6 +295,23 @@ On the test computer all seven plugins together added 0 to 0.1 ms to a frame of 
 Tried in the real game on an RTX 5070 Ti. In 28 recorded moments with the cinematic look (caves, a lava room, under water, hills, dusk) pictures with and without hidden terrain were the same, with a largest difference of 7 of 255. In the 18 moments with more than 40 hidden sections it drew 42% fewer triangles, and the middle frame time was 8% lower. Single moments ranged from 32% lower to 11% higher, which is noise as well as gain. At 2560 x 1440 adaptive quality held 136 FPS with an aim of 120 in the photoreal look, and full quality came back at 1280 x 720.
 
 Not tried: a side-by-side session with Lunar, other graphics cards, a card built into the processor and a display with another refresh rate. The refresh rate is that of the main display. Nothing is measured while the HUD is hidden with F1.
+
+### Chests, signs and heads
+
+Minecraft draws every chest, sign and head anew in every frame. `Still.java` waits until those in a section of the world stay the same for 10 frames, then keeps their shapes together with the graphics driver, sorted by texture. Whatever moves, such as an opening lid, is drawn as before, and any change starts the wait again. Sections with players' heads are kept for two seconds at a time, since skins arrive late. It's off with packs that change these models or make them glow. Banners wave, and beds are ordinary terrain in 1.8.9, so neither is part of it.
+
+Tried on 2026-12-26 with 400 of each, on the software renderer and with other work on the same computer. Time of the game's thread in a frame, in milliseconds:
+
+| | None there | Drawn one by one | Kept |
+| --- | --- | --- | --- |
+| Ender chests | 14.7 | 16.9 | 14.2 |
+| Signs with three lines | 15.4 | 30.3 | 15.6 |
+| Creeper heads | 11.1 | 16.8 | 14.9 |
+| Players' heads | 10.7 | 15.3 | 10.0 |
+
+Pictures with and without it were the same up to what moved by itself (clouds, particles, messages). Also tried: a chest that opens and shuts, a changed sign, another head in the same place, night, a torch put beside them, and breaking them.
+
+Not tried: a graphics card, a real server's lobby and players' own skins on heads.
 
 ### The server's render distance
 

@@ -14,7 +14,7 @@ let soft = look.words
 let accent = look.text
 
 // Plugins with a place of their own below. Others go to the end of the list.
-let known = ["fps", "cps", "ping", "coordinates", "direction", "clock", "speed", "reach", "combo", "food", "day", "memory", "address", "pack", "stopwatch", "keystrokes", "armor", "supplies", "effects", "sprint", "sneak", "graphics_card", "frame_graph", "compass", "inventory", "notifications", "playtime", "now_playing", "own_text", "picture", "subtitles", "block_info", "item_counter", "pickups", "strokes", "warnings", "waypoints", "map", "creatures", "hotbar", "health", "hunger", "experience", "item_name", "boss_bar", "titles", "debug", "scoreboard", "tablist", "chat"]
+let known = ["fps", "cps", "ping", "coordinates", "direction", "clock", "speed", "reach", "combo", "food", "day", "memory", "address", "pack", "stopwatch", "keystrokes", "armor", "supplies", "effects", "sprint", "sneak", "graphics_card", "frame_graph", "compass", "inventory", "notifications", "playtime", "statistics", "now_playing", "own_text", "picture", "subtitles", "block_info", "item_counter", "pickups", "strokes", "warnings", "waypoints", "map", "creatures", "hotbar", "health", "hunger", "experience", "item_name", "boss_bar", "titles", "debug", "scoreboard", "tablist", "chat"]
 
 // Names and numbers are `big`, and the words beside them aren't. `z` makes both larger.
 part T(words, k, big, c, z) {
@@ -796,7 +796,9 @@ screen hud {
   let y16c = y16b + (plugins.playtime.on ? plugins.playtime.look.high : 0)
   if plugins.own_text.on { box { label: "Your text"  absolute: true  left: 8  top: y16c  Plate(plugins.own_text, false) } }
   let y17 = y16c + (plugins.own_text.on ? plugins.own_text.look.high + (len(plugins.own_text.rows) - 1) * (3 * plugins.own_text.look.u + plugins.own_text.look.size) : 0)
-  if plugins.keystrokes.on { box { label: "Keystrokes"  absolute: true  left: 8  top: y17 + 4  Keys(plugins.keystrokes) } }
+  if plugins.statistics.on { box { label: "Statistics"  absolute: true  left: 8  top: y17  Plate(plugins.statistics, true) } }
+  let y18 = y17 + (plugins.statistics.on ? plugins.statistics.look.high + (len(plugins.statistics.rows) - 1) * (3 * plugins.statistics.look.u + plugins.statistics.look.size) : 0)
+  if plugins.keystrokes.on { box { label: "Keystrokes"  absolute: true  left: 8  top: y18 + 4  Keys(plugins.keystrokes) } }
   // Where the time goes, from the page about speed. It moves the rest down.
   if speed {
     column {
@@ -810,7 +812,7 @@ screen hud {
   }
   // Plugins that this theme doesn't know yet.
   column {
-    label: "Other plugins"  absolute: true  left: 8  top: y17 + (plugins.keystrokes.on ? 118 * plugins.keystrokes.look.u : plugins.strokes.on ? 68 * plugins.strokes.look.u : 0)  gap: 2 * look.u  align: start
+    label: "Other plugins"  absolute: true  left: 8  top: y18 + (plugins.keystrokes.on ? 118 * plugins.keystrokes.look.u : plugins.strokes.on ? 68 * plugins.strokes.look.u : 0)  gap: 2 * look.u  align: start
     each id in shown { if not contains(known, id) { Plate(pick(plugins, id), false) } }
   }
 
@@ -833,7 +835,7 @@ screen hud {
   let packed = (plugins.armor.on and not plugins.armor.opt.across ? (plugins.armor.opt.wear == "Left of all" ? 100 : 84) * plugins.armor.look.u : 0) + (plugins.supplies.on ? 56 * plugins.supplies.look.u : 0)
   if plugins.item_counter.on { box { label: "Item counter"  absolute: true  right: 8 + packed  bottom: plugins.armor.on and plugins.armor.opt.across ? 8 + plugins.armor.look.high : 8  Plate(plugins.item_counter, false) } }
   if plugins.pickups.on { box { label: "Picked up items"  absolute: true  left: 50%  x: 96 * gui.unit  bottom: 8  Plate(plugins.pickups, false) } }
-  if plugins.strokes.on { box { label: "Mouse strokes"  absolute: true  left: 8 + (plugins.keystrokes.on ? 88 * plugins.keystrokes.look.u : 0)  top: y17 + 4  Strokes(plugins.strokes) } }
+  if plugins.strokes.on { box { label: "Mouse strokes"  absolute: true  left: 8 + (plugins.keystrokes.on ? 88 * plugins.keystrokes.look.u : 0)  top: y18 + 4  Strokes(plugins.strokes) } }
   if plugins.block_info.on { box { label: "Block indicator"  absolute: true  left: 50%  x: -50%  top: 8 + (plugins.compass.on ? 52 * plugins.compass.look.u : 0) + (plugins.boss_bar.on and game.boss ? 24 * gui.unit : 0)  Facing(plugins.block_info) } }
   if plugins.warnings.on { box { label: "Warnings"  absolute: true  left: 50%  x: -50%  bottom: 84 * gui.unit  Plate(plugins.warnings, true) } }
   if plugins.picture.on { box { label: "Your picture"  absolute: true  right: 8  top: 40%  image { source: "own picture"  width: plugins.picture.opt.wide  height: plugins.picture.opt.wide  fit: contain  crisp: plugins.picture.opt.sharp  opacity: plugins.picture.opt.strength / 100 } } }
