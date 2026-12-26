@@ -4,7 +4,7 @@
 const PARTS: [&str; 3] = ["old_swing", "old_pose", "old_third"];
 
 kestrel_sdk::plugin!(
-    r##"{"id": "animations", "name": "Old animations", "note": "Hands and items the way they looked in 1.7.", "group": "View", "changes": ["old_swing", "old_pose", "old_third", "old_items"], "settings": [
+    r##"{"id": "animations", "name": "Old animations", "note": "Hands and items the way they looked in 1.7.", "words": "1.7 blockhit block hit swing old sword rod", "group": "View", "changes": ["old_swing", "old_pose", "old_third", "old_items"], "settings": [
     {"id": "swing", "label": "Block hitting", "note": "Your hand swings while you block, eat, drink or draw a bow, also while you break a block.", "kind": "toggle", "default": true},
     {"id": "pose", "label": "Items in your hand", "note": "Held at the place and angle of 1.7.", "kind": "toggle", "default": true},
     {"id": "third", "label": "Items in third person", "note": "The same for every player you see, with the old blocking arm.", "kind": "toggle", "default": true},

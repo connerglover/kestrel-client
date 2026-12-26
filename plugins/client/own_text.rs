@@ -2,7 +2,7 @@
 #![no_std]
 
 kestrel_sdk::plugin!(
-    r##"{"id": "own_text", "name": "Your text", "note": "Words of your own on the HUD, such as a name or a reminder.", "group": "HUD", "look": ["size"], "settings": [
+    r##"{"id": "own_text", "name": "Your text", "note": "Words of your own on the HUD, such as a name or a reminder.", "words": "custom text label note watermark", "group": "HUD", "look": ["size"], "settings": [
     {"id": "line_1", "label": "First line", "kind": "text", "default": "Your text"},
     {"id": "line_2", "label": "Second line", "kind": "text", "default": ""},
     {"id": "line_3", "label": "Third line", "kind": "text", "default": ""}

@@ -46,7 +46,7 @@ fn lines(s: &Fights, g: &Game, out: &mut Out) {
 }
 
 kestrel_sdk::plugin!(
-    r##"{"id": "fights", "name": "Fights", "note": "Your hits in each life since you started playing.", "group": "HUD", "author": "Kestrel examples", "version": "1.0",
+    r##"{"id": "fights", "name": "Fights", "note": "Your hits in each life since you started playing.", "words": "pvp stats hits graph", "group": "HUD", "author": "Kestrel examples", "version": "1.0",
     "reads": ["fight", "player", "items"], "sizes": ["small", "wide"], "colors": "Good and bad news in the colors of the theme.",
     "screen": {"icon": "shield", "width": 780, "height": 520, "key": "open"}, "settings": [
     {"id": "streak", "label": "Show the streak", "note": "Hits you landed since you were last hit.", "kind": "toggle", "default": true},

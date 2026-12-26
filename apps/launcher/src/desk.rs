@@ -1157,9 +1157,9 @@ impl Desk {
     fn control_data(&self) -> Value {
         self.control.as_ref().map(Control::data).unwrap_or_default()
     }
-    /// Whether the theme has a page for a start.
+    /// Whether launch control opens by itself: the player wants it and the theme has it.
     pub fn shows_launch(&self) -> bool {
-        self.ui.theme().uses("launch")
+        self.library.saved.launch && self.ui.theme().uses("launch")
     }
     /// Go to launch control, or away from it.
     fn turn(&mut self, there: bool) {

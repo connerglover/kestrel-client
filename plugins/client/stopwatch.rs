@@ -11,7 +11,7 @@ struct Watch {
 }
 
 kestrel_sdk::plugin!(
-    r##"{"id": "stopwatch", "name": "Stopwatch", "note": "Starts, stops and clears with one key.", "group": "HUD", "nameless": true, "look": ["size", "word", "back", "color", "shadow"], "settings": [
+    r##"{"id": "stopwatch", "name": "Stopwatch", "note": "Starts, stops and clears with one key.", "words": "timer chronometer speedrun", "group": "HUD", "nameless": true, "look": ["size", "word", "back", "color", "shadow"], "settings": [
     {"id": "key", "label": "Key", "kind": "key", "default": 25}
 ]}"##,
     Watch = Watch {

@@ -5,7 +5,7 @@ use kestrel_sdk::live::Fixed;
 const SHOW: usize = 0;
 
 kestrel_sdk::plugin!(
-    r##"{"id": "graphics_card", "name": "Graphics card", "note": "Its load, heat and memory.", "group": "HUD", "unit": "%", "reads": ["card"], "settings": [
+    r##"{"id": "graphics_card", "name": "Graphics card", "note": "Its load, heat and memory.", "words": "gpu temperature video vram heat", "group": "HUD", "unit": "%", "reads": ["card"], "settings": [
     {"id": "show", "label": "Show", "kind": "choice", "default": "Load and heat", "choices": ["Load", "Load and heat", "All"]}
 ]}"##,
     () = (),

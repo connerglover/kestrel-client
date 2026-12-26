@@ -8,7 +8,7 @@ const LOOK: usize = 3;
 const KINDS: usize = 4;
 
 kestrel_sdk::plugin!(
-    r##"{"id": "hitboxes", "name": "Hitboxes", "note": "Show the box around creatures, like F3 and B.", "group": "View", "changes": ["hitboxes", "hitbox_parts", "hitbox_kinds", "hitbox_color", "hitbox_width"], "settings": [
+    r##"{"id": "hitboxes", "name": "Hitboxes", "note": "Show the box around creatures, like F3 and B.", "words": "hit box boxes f3 b entity", "group": "View", "changes": ["hitboxes", "hitbox_parts", "hitbox_kinds", "hitbox_color", "hitbox_width"], "settings": [
     {"id": "color", "label": "Color", "kind": "color", "default": "#ffffff"},
     {"id": "width", "label": "Thickness", "kind": "slider", "default": 2.0, "min": 1, "max": 6, "step": 0.5},
     {"id": "eyes", "label": "Line at the height of the eyes", "kind": "toggle", "default": true},

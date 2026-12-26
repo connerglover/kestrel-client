@@ -8,7 +8,7 @@ const FAR: usize = 3;
 
 // Kestrel's add-on draws them. The names and places go straight to it. See `marks` in host.rs.
 kestrel_sdk::plugin!(
-    r##"{"id": "waypoints", "name": "Waypoints", "note": "Places from your notes stand in the world, with their name and how far away they are.", "group": "World", "changes": ["marks", "marks_beam", "marks_size", "marks_color", "marks_far"], "settings": [
+    r##"{"id": "waypoints", "name": "Waypoints", "note": "Places from your notes stand in the world, with their name and how far away they are.", "words": "waypoint markers points beacon location", "group": "World", "changes": ["marks", "marks_beam", "marks_size", "marks_color", "marks_far"], "settings": [
     {"id": "beam", "label": "Beam of light", "kind": "toggle", "default": true},
     {"id": "size", "label": "Scale of the names", "kind": "slider", "default": 100.0, "min": 50, "max": 200, "step": 10, "unit": "%"},
     {"id": "color", "label": "Color", "kind": "color", "default": "#ffd27a"},

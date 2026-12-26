@@ -43,7 +43,7 @@ fn floor(n: f64) -> i32 {
 
 // The theme puts `way`, `east` and `south` beside the three numbers.
 kestrel_sdk::plugin!(
-    r##"{"id": "coordinates", "name": "Coordinates", "note": "Where you are in the world.", "group": "HUD", "colors": "The biome has a color of its own, made easier to read on this background.", "reads": ["player", "world"], "look": ["size", "back", "color", "shadow"], "settings": [
+    r##"{"id": "coordinates", "name": "Coordinates", "note": "Where you are in the world.", "words": "coords xyz position location", "group": "HUD", "colors": "The biome has a color of its own, made easier to read on this background.", "reads": ["player", "world"], "look": ["size", "back", "color", "shadow"], "settings": [
     {"id": "x", "label": "X", "kind": "toggle", "default": true},
     {"id": "y", "label": "Y", "note": "How high you are.", "kind": "toggle", "default": true},
     {"id": "z", "label": "Z", "kind": "toggle", "default": true},

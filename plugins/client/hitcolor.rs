@@ -7,7 +7,7 @@ const PLAYERS: usize = 2;
 const THEIRS: usize = 3;
 
 kestrel_sdk::plugin!(
-    r##"{"id": "hitcolor", "name": "Hit color", "note": "The color creatures and players flash when hit.", "group": "View", "changes": ["hurt_color", "hurt_strength", "hurt_players"], "settings": [
+    r##"{"id": "hitcolor", "name": "Hit color", "note": "The color creatures and players flash when hit.", "words": "hit colour damage red flash tint", "group": "View", "changes": ["hurt_color", "hurt_strength", "hurt_players"], "settings": [
     {"id": "color", "label": "Color", "kind": "color", "default": "#ff0000"},
     {"id": "strength", "label": "Strength", "kind": "slider", "default": 30.0, "min": 0, "max": 100, "step": 5, "unit": "%"},
     {"id": "players", "label": "Another color for players", "kind": "toggle", "default": false},

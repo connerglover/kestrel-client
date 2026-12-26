@@ -1700,7 +1700,7 @@ part Inside(p) {
       Fold("place " + p.id, "Scale and position", c.text)
       if contains(folds, "place " + p.id) {
         Control(c, "")
-        row { min_height: 50  gap: 12  align: center  opacity: away ? 0 : 1  Words("Position", home ? "Open a world to move it" : "Move it with the mouse, beside the others", "")  if not home { row { radius: 2  label: "Edit HUD"  on click { hud_arrange() }  Small("Edit HUD", false) } } }
+        row { min_height: 50  gap: 12  align: center  opacity: away ? 0 : 1  Words("Position", "Move it with the mouse, beside the others", "")  row { radius: 2  label: "Edit HUD"  on click { hud_arrange() }  Small("Edit HUD", false) } }
       }
     } }
     Fold("theme " + p.id, "Theme", its ? (its.own ? "Its own" : its.theme) : "Same as the HUD")
@@ -1755,10 +1755,9 @@ part Hud() {
   Top("HUD")
   row {
     gap: 8  align: center  margin: [0, 0, 8, 0]  opacity: away ? 0 : 1
-    row { radius: 2  label: "Edit HUD"  disabled: home  opacity: home ? 0.5 : 1  on click { hud_arrange() }  Btn("Edit HUD", true) }
+    row { radius: 2  label: "Edit HUD"  on click { hud_arrange() }  Btn("Edit HUD", true) }
     row { radius: 2  label: "Theme"  on click { set page = "theme" }  Btn("Theme", false) }
     row { radius: 2  label: "Plugin colors"  on click { set page = "colors" }  Btn("Plugin colors", false) }
-    if home { text { text: "Open a world to move things."  size: 13  color: soft } }
   }
   Control(hud.scale, "")
   Group("hud", "")
@@ -4220,7 +4219,7 @@ screen game {
   }
   if status == "view" { View() }
   if status == "home" { Home()  Light() }
-  if status == "view" { }
+  if status == "view" or on_hud { }
   else if loading { Loading() }
   else if page == "skin" { You() }
   else if page == "create" { Create() }
@@ -4234,7 +4233,7 @@ screen game {
   else if status == "quick" { Quick() }
   else if status != "closed" and familiar and status == "paused" { OldPause() }
   else if status != "closed" { Pause() }
-  if kind == "lost" and status == "view" or status == "home" and not entering and (page == "" or page == "worlds" or page == "servers" or page == "create") or (status == "paused" and (page == "" or here_on) or status == "dead") and not familiar { Toast() }
+  if kind == "lost" and status == "view" or status == "home" and not entering and not on_hud and (page == "" or page == "worlds" or page == "servers" or page == "create") or (status == "paused" and (page == "" or here_on) or status == "dead") and not familiar { Toast() }
   if app_ask != "" { Sure() }
   if asking == "exit" { Ask("Quit Kestrel?", "Everything is saved.", "Quit") }
   if asking == "world" { each w in worlds { if w.id == picked { Ask("Delete " + w.name + "?", "You can restore it under Deleted.", "Delete") } } }

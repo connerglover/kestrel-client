@@ -2,7 +2,7 @@
 #![no_std]
 
 kestrel_sdk::plugin!(
-    r##"{"id": "fov", "name": "Steady view", "note": "Sprinting, effects, bows and steps move your view less, or not at all.", "group": "View", "changes": ["fov_sprint", "fov_speed", "fov_bow", "fov_fly", "bob_view"], "settings": [
+    r##"{"id": "fov", "name": "Steady view", "note": "Sprinting, effects, bows and steps move your view less, or not at all.", "words": "field of view changer dynamic bobbing", "group": "View", "changes": ["fov_sprint", "fov_speed", "fov_bow", "fov_fly", "bob_view"], "settings": [
     {"id": "sprint", "label": "Sprinting", "kind": "slider", "default": 0.0, "min": 0, "max": 100, "step": 10, "unit": "%"},
     {"id": "speed", "label": "Speed and Slowness", "kind": "slider", "default": 0.0, "min": 0, "max": 100, "step": 10, "unit": "%"},
     {"id": "bow", "label": "Drawing a bow", "kind": "slider", "default": 0.0, "min": 0, "max": 100, "step": 10, "unit": "%"},

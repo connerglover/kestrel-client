@@ -16,7 +16,7 @@ fn root(n: f64) -> f64 {
 }
 
 kestrel_sdk::plugin!(
-    r##"{"id": "speed", "name": "Speed", "note": "How fast you move, in blocks per second.", "group": "HUD", "unit": "blocks/s", "nameless": true, "reads": ["player"]}"##,
+    r##"{"id": "speed", "name": "Speed", "note": "How fast you move, in blocks per second.", "words": "bps blocks per second velocity", "group": "HUD", "unit": "blocks/s", "nameless": true, "reads": ["player"]}"##,
     Last = Last {
         x: 0.,
         z: 0.,

@@ -4,7 +4,7 @@
 const DARK: usize = 0;
 
 kestrel_sdk::plugin!(
-    r##"{"id": "light_level", "name": "Light level", "note": "How bright it is where you stand. Monsters can appear below 8.", "group": "HUD", "reads": ["world"], "settings": [
+    r##"{"id": "light_level", "name": "Light level", "note": "How bright it is where you stand. Monsters can appear below 8.", "words": "mob spawn brightness torch", "group": "HUD", "reads": ["world"], "settings": [
     {"id": "dark", "label": "Only show it below 8", "kind": "toggle", "default": false}
 ]}"##,
     () = (),

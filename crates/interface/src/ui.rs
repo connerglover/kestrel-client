@@ -576,6 +576,8 @@ pub struct Ui {
     pointer: Option<[f32; 2]>,
     over: Vec<Key>,
     pressed: Option<Key>,
+    /// What this press changed by closing a menu: the state, and what it was and is.
+    closing: Vec<(Name, Value, Value)>,
     /// Where the pointer was when what it carries last changed places.
     carried: Option<[f32; 2]>,
     focus: Option<Key>,
@@ -642,6 +644,7 @@ impl Ui {
             pointer: None,
             over: Vec::new(),
             pressed: None,
+            closing: Vec::new(),
             carried: None,
             focus: None,
             earlier: Vec::new(),
@@ -1476,7 +1479,15 @@ impl Ui {
     fn hit(&self, at: [f32; 2]) -> Option<usize> {
         let modal = self.modal();
         let i = self.nodes.iter().rposition(|n| n.solid() && n.holds(at))?;
-        modal.is_none_or(|m| self.inside(i, m)).then_some(i)
+        modal
+            .is_none_or(|m| self.inside(i, m) || self.hangs(m))
+            .then_some(i)
+    }
+    /// Whether something modal is a menu that a click elsewhere closes, with the rest in reach.
+    fn hangs(&self, m: usize) -> bool {
+        let (a, [w, h]) = (self.nodes[m].area, self.size);
+        let covers = a.x <= 0. && a.y <= 0. && a.x + a.w >= w && a.y + a.h >= h;
+        self.nodes[m].handles("outside") && !covers
     }
     fn climb(&self, from: Option<usize>, test: impl Fn(&Node) -> bool) -> Option<usize> {
         let mut at = from;
@@ -1596,9 +1607,21 @@ impl Ui {
         let hit = self.pointer.and_then(|p| self.hit(p));
         let target = self.climb(hit, |n| n.focusable() || n.disabled);
         self.keyboard = false;
-        if let Some(i) = hit.filter(|i| self.modal() == Some(*i)) {
-            self.fire(i, "outside");
-            return Grab::None;
+        self.closing.clear();
+        if let Some(m) = self.modal() {
+            if hit == Some(m) {
+                self.fire(m, "outside");
+                return Grab::None;
+            }
+            if self.hangs(m) && hit.is_none_or(|i| !self.inside(i, m)) {
+                let before = self.states.clone();
+                self.fire(m, "outside");
+                let closing = before.into_iter().filter_map(|(name, was)| {
+                    let now = self.states.get(&name).filter(|now| **now != was)?.clone();
+                    Some((name, was, now))
+                });
+                self.closing = closing.collect();
+            }
         }
         let Some(i) = target.filter(|i| self.nodes[*i].focusable()) else {
             if hit.is_some() {
@@ -1630,6 +1653,12 @@ impl Ui {
             && let Some(i) = self.index(key)
         {
             self.fire(i, "click");
+            // The button that opened a menu closes it, instead of opening it again.
+            for (name, was, now) in std::mem::take(&mut self.closing) {
+                if self.states.get(&name) == Some(&was) {
+                    self.states.insert(name, now);
+                }
+            }
         }
     }
 
@@ -3205,6 +3234,8 @@ fn layout_style(node: &Node, reveal: bool) -> taffy::Style {
             Value::Num(n) => n.max(0.) as f32,
             // Fixed sizes stay fixed unless a theme says otherwise.
             _ if node.kind == "text" || node.num("grow", 0.) > 0. => 1.,
+            // A list that may be shorter than what is in it.
+            _ if scroll && !dim("min_height").is_auto() => 1.,
             _ => 0.,
         },
         flex_basis: if node.num("grow", 0.) > 0. {
@@ -3419,4 +3450,69 @@ screen main {
     ui.set_state("open", false.into());
     ui.update(2., [400.; 2]);
     assert!(!ui.moving() && red(&mut ui).is_none());
+}
+
+#[test]
+fn a_menu_closes_with_a_click_elsewhere() {
+    let source = r##"theme { api: 1  name: "Menus" }
+state pop = ""
+state played = 0
+state seen = 0
+screen main {
+  row { absolute: true  left: 0  top: 0  width: 40  height: 40  label: "Play"  on click { set played = played + 1 } }
+  row { absolute: true  left: 50  top: 0  width: 40  height: 40  label: "Ways"  on click { set pop = "ways" } }
+  row { absolute: true  left: 100  top: 0  width: 40  height: 40  label: "Profiles"  on click { set pop = pop == "profiles" ? "" : "profiles" } }
+  if pop != "" {
+    column {
+      absolute: true  left: 0  top: 100  width: 200  max_height: 120  modal: true  on outside { set pop = "" }
+      column { scroll: true  min_height: 0  bind: seen  each n in range(20) { row { height: 30  shrink: 0  label: "Entry " + n  on click { set pop = "" } } } }
+    }
+  }
+}"##;
+    let none = |_: &str| Err(std::io::ErrorKind::NotFound.into());
+    let contract = syntax::Contract {
+        data: &[],
+        actions: &[],
+    };
+    let theme = Theme::from_source(source, none, contract, None).unwrap();
+    let mut ui = Ui::new(Rc::new(theme), "main", BTreeMap::new(), &BTreeMap::new());
+    ui.update(0., [400.; 2]);
+    let mut now = 0.;
+    let mut click = |ui: &mut Ui, at: [f32; 2]| {
+        ui.pointer_moved(Some(at));
+        ui.pointer_down();
+        now += 1.;
+        ui.update(now, [400.; 2]);
+        ui.pointer_up();
+        now += 1.;
+        ui.update(now, [400.; 2]);
+        ui.state("pop").text().to_string()
+    };
+    let [play, ways, profiles, nothing] = [[20., 20.], [70., 20.], [120., 20.], [300., 300.]];
+    assert_eq!(click(&mut ui, ways), "ways");
+    assert_eq!(click(&mut ui, ways), "", "The same button closes it");
+    assert_eq!(click(&mut ui, profiles), "profiles");
+    assert_eq!(click(&mut ui, profiles), "", "So does one that switches");
+    click(&mut ui, ways);
+    assert_eq!(
+        click(&mut ui, profiles),
+        "profiles",
+        "Another one opens its own"
+    );
+    assert_eq!(click(&mut ui, nothing), "");
+    click(&mut ui, ways);
+    assert_eq!(click(&mut ui, play), "");
+    assert_eq!(ui.state("played").num(), Some(1.), "One click is enough");
+    // Its list is longer than it, so it scrolls.
+    click(&mut ui, ways);
+    ui.pointer_moved(Some([20., 150.]));
+    ui.wheel(0., 5000.);
+    ui.update(100., [400.; 2]);
+    let last = ui
+        .controls()
+        .into_iter()
+        .find(|c| c.0 == "Entry 19")
+        .unwrap()
+        .2;
+    assert!(last.y + last.h <= 221., "{last:?}");
 }

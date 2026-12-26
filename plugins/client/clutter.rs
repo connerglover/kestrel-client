@@ -6,7 +6,7 @@ const FAR: usize = 10;
 
 // The first settings are bits, in the order of the constants in Extras.java.
 kestrel_sdk::plugin!(
-    r##"{"id": "clutter", "name": "Hide clutter", "note": "Leaves out things that are in the way. Only what you see changes.", "group": "View", "changes": ["hide_things", "hide_overlays", "hide_early", "creature_size", "mount_strength", "far_players", "far_creatures", "far_things"], "settings": [
+    r##"{"id": "clutter", "name": "Hide clutter", "note": "Leaves out things that are in the way. Only what you see changes.", "words": "potions bossbar fog clean declutter remove", "group": "View", "changes": ["hide_things", "hide_overlays", "hide_early", "creature_size", "mount_strength", "far_players", "far_creatures", "far_things"], "settings": [
     {"id": "stuck", "label": "Arrows stuck in players", "kind": "toggle", "default": true},
     {"id": "arrows", "label": "Arrows in the ground", "kind": "toggle", "default": true},
     {"id": "stands", "label": "Armor stands", "note": "Those that servers write labels with stay.", "kind": "toggle", "default": false},

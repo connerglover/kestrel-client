@@ -5,7 +5,7 @@ const SECONDS: usize = 0;
 const REST: usize = 1;
 
 kestrel_sdk::plugin!(
-    r##"{"id": "reach", "name": "Reach", "note": "How far away your last hit landed.", "group": "HUD", "unit": "blocks", "reads": ["fight"], "settings": [
+    r##"{"id": "reach", "name": "Reach", "note": "How far away your last hit landed.", "words": "distance range hit", "group": "HUD", "unit": "blocks", "reads": ["fight"], "settings": [
     {"id": "seconds", "label": "Show a hit for", "kind": "slider", "default": 3.0, "min": 1, "max": 10, "step": 1, "unit": " s"},
     {"id": "rest", "label": "Stay visible between hits", "kind": "toggle", "default": true}
 ]}"##,

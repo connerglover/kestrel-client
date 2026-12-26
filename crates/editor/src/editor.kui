@@ -524,7 +524,7 @@ part List() {
   column {
     scroll: true  min_height: 0
     each group in ["Yours", "Kestrel", "Minecraft"] {
-      each e in filter(filter(elements, "group", group), "name", find) {
+      each e in filter(filter(elements, "group", group), "find", find) {
         if index == 0 { Title(group == "Minecraft" ? "Minecraft's own" : group) }
         row {
           min_height: 38  gap: 8  align: center  shrink: 0
@@ -533,7 +533,7 @@ part List() {
         }
       }
     }
-    if len(filter(elements, "name", find)) == 0 { Note("No plugin has that name.") }
+    if len(filter(elements, "find", find)) == 0 { Note("No plugin has that name.") }
     Title("Make your own")
     row { gap: 6  shrink: 0
       row { label: "New text"  radius: 2  on click { act("add_text") }  Ico("Text", i_text, false, false) }

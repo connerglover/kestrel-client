@@ -4,7 +4,7 @@
 const HALF: usize = 0;
 
 kestrel_sdk::plugin!(
-    r##"{"id": "clock", "name": "Clock", "note": "The time where you live.", "group": "HUD", "settings": [
+    r##"{"id": "clock", "name": "Clock", "note": "The time where you live.", "words": "time real watch hour", "group": "HUD", "settings": [
     {"id": "half", "label": "Use AM and PM", "kind": "toggle", "default": true}
 ]}"##,
     () = (),

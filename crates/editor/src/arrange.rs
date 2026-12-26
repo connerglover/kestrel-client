@@ -31,7 +31,8 @@ fn text(doc: &Doc, i: usize, prop: &str) -> Option<String> {
     let value = doc.part_of(&doc.value(doc.prop(i, prop)?)).trim();
     Some(value.trim_matches('"').to_string())
 }
-/// The plugin in a condition such as `plugins.fps.on`, or `on.on` after `let on = plugins.fps`.
+/// The plugin in a condition such as `plugins.fps.on`, `on.on` after `let on = plugins.fps`,
+/// or `shows` after `let shows = plugins.fps.on and more`.
 fn plugin(doc: &Doc, test: &str, at: usize) -> Option<String> {
     let word = |s: &str| -> String {
         let end = s.find(|c: char| !c.is_alphanumeric() && c != '_');
@@ -40,7 +41,12 @@ fn plugin(doc: &Doc, test: &str, at: usize) -> Option<String> {
     if let Some((_, rest)) = test.split_once("plugins.") {
         return Some(word(rest)).filter(|w| !w.is_empty());
     }
-    let name = test.split_once(".on")?.0;
+    let Some((name, _)) = test.split_once(".on") else {
+        let set = format!("let {} = ", test.trim());
+        let line = doc.text[doc.text[..at].rfind(&set)?..].lines().next()?;
+        let rest = line.split_once("plugins.")?.1;
+        return Some(word(rest)).filter(|w| !w.is_empty());
+    };
     let name = name
         .rsplit(|c: char| !c.is_alphanumeric() && c != '_')
         .next()?;
@@ -620,9 +626,11 @@ impl Editor {
                 }
                 () => "Kestrel",
             };
+            let find = format!("{} {}", self.title(o), about.field("find").text());
             Value::map([
                 ("n", (n as f64).into()),
                 ("name", self.title(o).as_str().into()),
+                ("find", find.as_str().into()),
                 ("on", self.on(o).into()),
                 ("group", group.into()),
             ])

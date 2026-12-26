@@ -3,7 +3,7 @@
 
 // Kestrel itself writes the messages. See crates/bridge/src/says.rs.
 kestrel_sdk::plugin!(
-    r##"{"id": "quick_messages", "name": "Quick messages", "note": "Says something or runs a command when you press a key. Some servers forbid it.", "group": "Chat", "changes": ["speaks"], "settings": [
+    r##"{"id": "quick_messages", "name": "Quick messages", "note": "Says something or runs a command when you press a key. Some servers forbid it.", "words": "autotext hotkey macro macros command binds", "group": "Chat", "changes": ["speaks"], "settings": [
     {"id": "text_1", "under": "First", "label": "Say", "kind": "text", "default": ""},
     {"id": "key_1", "label": "Key", "kind": "key", "default": 0},
     {"id": "text_2", "under": "Second", "label": "Say", "kind": "text", "default": ""},

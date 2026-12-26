@@ -93,6 +93,8 @@ pub struct Saved {
     pub calm: bool,
     /// Clicks when something is pressed.
     pub sounds: bool,
+    /// Launch control opens by itself after Play.
+    pub launch: bool,
     /// How large the launcher is, in percent.
     pub larger: u32,
     /// The code of the language it speaks, such as "de".
@@ -133,6 +135,7 @@ impl Default for Saved {
             light: false,
             calm: false,
             sounds: true,
+            launch: true,
             larger: 100,
             language: "en".into(),
             after: After::Hide,
@@ -1730,6 +1733,7 @@ impl Library {
                 ("offer", _) => self.saved.offer = args[1].truthy(),
                 ("updates", _) => self.saved.updates = args[1].truthy(),
                 ("tests", _) => self.saved.tests = args[1].truthy(),
+                ("launch", _) => self.saved.launch = args[1].truthy(),
                 ("sounds", _) => self.saved.sounds = args[1].truthy(),
                 ("calm", _) => self.saved.calm = args[1].truthy(),
                 ("larger", size @ ("100" | "125" | "150")) => {
@@ -1915,6 +1919,7 @@ impl Library {
                     ),
                     ("offer", s.offer.into()),
                     ("keep", (s.keep as f64).into()),
+                    ("launch", s.launch.into()),
                     ("start", s.start.data(self.automatic)),
                     (
                         "menus",
@@ -2012,7 +2017,7 @@ pub use kestrel_store::own::ago;
 #[cfg(test)]
 pub fn plugin(root: &Path, folder: &str, id: &str, name: &str) -> PathBuf {
     let about = format!(
-        r##"{{"id":"{id}","name":"{name}","note":"Made for a test.","group":"HUD","settings":[
+        r##"{{"id":"{id}","name":"{name}","note":"Made for a test.","words":"nickname","group":"HUD","settings":[
         {{"id":"key","label":"Key","kind":"key","default":46}},
         {{"id":"shade","label":"Shade","kind":"color","default":"#ffffff"}}]}}"##
     );

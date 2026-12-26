@@ -2,7 +2,7 @@
 #![no_std]
 
 kestrel_sdk::plugin!(
-    r##"{"id": "counter", "name": "Counter", "note": "Counts whatever you like.",
+    r##"{"id": "counter", "name": "Counter", "note": "Counts whatever you like.", "words": "count number tally",
          "group": "Pause menu", "sizes": ["small"]}"##,
     u32 = 0,
     |count, g, out| {

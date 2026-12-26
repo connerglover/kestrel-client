@@ -22,7 +22,7 @@ struct Notes {
 }
 
 kestrel_sdk::plugin!(
-    r##"{"id": "notifications", "name": "Notifications", "note": "Short messages in a corner.", "group": "HUD", "look": ["size", "back", "color", "shadow"], "reads": ["items", "news"], "settings": [
+    r##"{"id": "notifications", "name": "Notifications", "note": "Short messages in a corner.", "words": "toast popup alerts", "group": "HUD", "look": ["size", "back", "color", "shadow"], "reads": ["items", "news"], "settings": [
     {"id": "armor", "label": "Low armor", "note": "Below 15%", "kind": "toggle", "default": true},
     {"id": "totals", "label": "Totals after a match", "kind": "toggle", "default": true},
     {"id": "plugins", "label": "Plugin problems", "kind": "toggle", "default": true},

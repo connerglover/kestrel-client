@@ -486,6 +486,9 @@ public final class Hooks {
             Stage.draw(client, menu == MenuScreen.HOME);
             if (menu == MenuScreen.HOME) {
                 Stage.measure(client);
+                if (Views.editing) {
+                    Plugins.edited(client, scale);
+                }
             }
         }
         Portal.draw(client);

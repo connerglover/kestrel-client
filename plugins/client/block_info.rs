@@ -9,7 +9,7 @@ const PLACE: usize = 4;
 
 // The theme reads `bar` itself.
 kestrel_sdk::plugin!(
-    r##"{"id": "block_info", "name": "Block indicator", "note": "The name of the block in front of you, and how far you broke it.", "group": "HUD", "colors": "Green when what you hold gets something out of the block, and red when it doesn't.", "reads": ["block"], "look": ["size", "back", "color", "shadow"], "settings": [
+    r##"{"id": "block_info", "name": "Block indicator", "note": "The name of the block in front of you, and how far you broke it.", "words": "waila hwyla jade looking at break progress", "group": "HUD", "colors": "Green when what you hold gets something out of the block, and red when it doesn't.", "reads": ["block"], "look": ["size", "back", "color", "shadow"], "settings": [
     {"id": "picture", "label": "Picture", "kind": "toggle", "default": true},
     {"id": "tool", "label": "Say when it needs another tool", "kind": "toggle", "default": true},
     {"id": "time", "label": "Time to break it", "note": "With what you hold.", "kind": "toggle", "default": false},

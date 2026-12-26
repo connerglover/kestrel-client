@@ -206,9 +206,18 @@ public final class Plugins {
         ran = false;
     }
 
+    /** The HUD is edited in the main menu, so it shows with examples. */
+    static void edited(MinecraftClient client, float scale) {
+        Parts.send(client);
+        run(client, scale, true);
+        // Nobody asks for it here, and the next world starts afresh.
+        ran = false;
+    }
+
     private static void run(MinecraftClient client, float scale, boolean seen) {
         ran = true;
-        if (seen) {
+        boolean plays = client.world != null && client.player != null;
+        if (seen && plays) {
             Extras.edges(client);
             Players.tell();
             Parts.tell(client);
@@ -223,7 +232,7 @@ public final class Plugins {
         b.putFloat(chat.getWidth() + 6).putFloat(chat.getHeight());
         Talk.look(b, client.options);
         b.putFloat(board ? boardWide + 4 : 0).putFloat(board ? boardRows : 0);
-        boolean due = now - sampled >= 7000000;
+        boolean due = plays && now - sampled >= 7000000;
         Native.on(due);
         if (due) {
             sampled = now;
@@ -266,7 +275,9 @@ public final class Plugins {
         if (seen) {
             pictures(client, b, false);
         }
-        apply(client);
+        if (plays) {
+            apply(client);
+        }
     }
 
     /** The key for a plugin's own screen went down. */

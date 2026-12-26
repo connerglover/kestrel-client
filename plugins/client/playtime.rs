@@ -2,7 +2,7 @@
 #![no_std]
 
 kestrel_sdk::plugin!(
-    r##"{"id": "playtime", "name": "Playtime", "note": "How long you have been playing since you started the game.", "group": "HUD"}"##,
+    r##"{"id": "playtime", "name": "Playtime", "note": "How long you have been playing since you started the game.", "words": "session time played hours", "group": "HUD"}"##,
     () = (),
     |_, g, out| {
         let minutes = g.always.now / 60_000;

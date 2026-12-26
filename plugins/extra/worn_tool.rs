@@ -4,7 +4,7 @@
 const LIMIT: usize = 0;
 
 kestrel_sdk::plugin!(
-    r##"{"id": "worn_tool", "name": "Worn gear warning", "note": "Shows what you hold or wear once it is about to break.", "group": "HUD", "reads": ["items"], "settings": [
+    r##"{"id": "worn_tool", "name": "Worn gear warning", "note": "Shows what you hold or wear once it is about to break.", "words": "durability break armor alert", "group": "HUD", "reads": ["items"], "settings": [
     {"id": "limit", "label": "Warn below", "kind": "slider", "default": 10.0, "min": 1, "max": 50, "step": 1, "unit": "%"}
 ]}"##,
     () = (),

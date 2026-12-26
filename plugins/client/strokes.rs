@@ -16,7 +16,7 @@ struct Was {
 
 // The theme draws a dot at each place. `at` runs from left to right and the name from top to bottom.
 kestrel_sdk::plugin!(
-    r##"{"id": "strokes", "name": "Mouse strokes", "note": "Shows how you move the mouse, beside your keystrokes.", "group": "HUD", "reads": ["player"], "look": ["size", "back", "color"], "quick": true, "settings": [
+    r##"{"id": "strokes", "name": "Mouse strokes", "note": "Shows how you move the mouse, beside your keystrokes.", "words": "mouse movement trail", "group": "HUD", "reads": ["player"], "look": ["size", "back", "color"], "quick": true, "settings": [
     {"id": "reach", "label": "Sensitivity", "kind": "slider", "default": 100.0, "min": 20, "max": 300, "step": 10, "unit": "%"},
     {"id": "trail", "label": "Leave a trail", "kind": "toggle", "default": true}
 ]}"##,

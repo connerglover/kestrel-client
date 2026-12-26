@@ -3,7 +3,7 @@
 #![no_std]
 
 kestrel_sdk::plugin!(
-    r##"{"id": "health", "name": "Health and armor", "note": "Your hearts and armor.", "group": "Game HUD", "on": true, "settings": [
+    r##"{"id": "health", "name": "Health and armor", "note": "Your hearts and armor.", "words": "hearts hp armour life", "group": "Game HUD", "on": true, "settings": [
     {"id": "size", "label": "Scale", "kind": "slider", "default": 1.0, "min": 0.5, "max": 2.0, "step": 0.05, "unit": "x"},
     {"id": "number", "label": "Show them as numbers too", "kind": "toggle", "default": false},
     {"id": "icons", "label": "Icons", "kind": "choice", "default": "Kestrel", "choices": ["Kestrel", "Resource pack"]}

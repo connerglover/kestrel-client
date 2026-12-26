@@ -2364,6 +2364,19 @@ screen main {
     }
 
     #[test]
+    fn an_element_knows_its_plugin_through_a_name_for_the_condition() {
+        let text = HUD.replace(
+            "  if plugins.fps.on {",
+            "  let shows = plugins.fps.on and not plugins.speed.off\n  if shows {",
+        );
+        let w = Walk::of(
+            &text,
+            true,
+            std::env::temp_dir().join("kestrel-editor-none"),
+        );
+        assert_eq!(w.editor.owned.1[0].plugin, "fps");
+    }
+    #[test]
     fn an_element_has_its_plugins_settings_beside_it() {
         let mut w = hud();
         let of = |w: &Walk| {

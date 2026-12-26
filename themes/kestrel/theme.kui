@@ -132,7 +132,7 @@ let i_look = "M12 1h2v1h-2zM11 2h4v1h-4zM10 3h4v1h-4zM9 4h4v1h-4zM8 5h4v1h-4zM7 
 let i_menu = "M1 3h14v1h-14zM1 4h14v1h-14zM1 7h14v1h-14zM1 8h14v1h-14zM1 11h14v1h-14zM1 12h14v1h-14z"
 let i_grip = "M4 1h2v1h-2zM10 1h2v1h-2zM4 2h2v1h-2zM10 2h2v1h-2zM4 5h2v1h-2zM10 5h2v1h-2zM4 6h2v1h-2zM10 6h2v1h-2zM4 9h2v1h-2zM10 9h2v1h-2zM4 10h2v1h-2zM10 10h2v1h-2zM4 13h2v1h-2zM10 13h2v1h-2zM4 14h2v1h-2zM10 14h2v1h-2z"
 let i_chest = "M2 2h12v1h-12zM1 3h14v1h-14zM1 4h2v1h-2zM13 4h2v1h-2zM1 5h2v1h-2zM13 5h2v1h-2zM1 6h6v1h-6zM9 6h6v1h-6zM1 7h6v1h-6zM9 7h6v1h-6zM1 8h2v1h-2zM6 8h4v1h-4zM13 8h2v1h-2zM1 9h2v1h-2zM7 9h2v1h-2zM13 9h2v1h-2zM1 10h2v1h-2zM13 10h2v1h-2zM1 11h14v1h-14zM1 12h14v1h-14z"
-let pages = [["home", "Home", i_home], ["profiles", "Profiles", i_profile], ["plugins", "Plugins", i_plugins], ["files", "Files", i_files], ["settings", "Settings", i_settings]]
+let pages = [["home", "Home", i_home, "main start"], ["profiles", "Profiles", i_profile, "presets configs instances"], ["plugins", "Plugins", i_plugins, "mods addons modules hud"], ["files", "Files", i_files, "worlds saves maps textures shaders screenshots backups logs folder"], ["settings", "Settings", i_settings, "options preferences config"]]
 let open_id = shown == 0 ? profile.id : shown
 // Something shared can arrive at any time, so it comes first.
 let dialog = adding ? "adding" : shared ? "shared" : share ? "share" : asking
@@ -1618,6 +1618,12 @@ part General() {
   Rule()
   row {
     min_height: 50  gap: 10  align: center  padding: [7, 0]
+    Words("Launch control", "Opens after Play, with the steps of the start and the game's log")
+    row { radius: 2  label: "Launch control" + (settings.launch ? ", on" : ", off")  on click { setting("launch", not settings.launch) }  Switch(settings.launch) }
+  }
+  Rule()
+  row {
+    min_height: 50  gap: 10  align: center  padding: [7, 0]
     Words("Size of this window's text", "Everything else in it grows too, as far as the window has room")
     row {
       radius: 2  padding: 2  gap: 2  fill: sunk  shrink: 0
@@ -1941,9 +1947,9 @@ part Hit(name, kind, lit) {
   }
 }
 // What a word can lead to besides the names of things.
-let ways_there = [["General", "Settings", "motion larger text size language crash backup recommended first setup"], ["Accounts", "Settings", "sign in out microsoft player"], ["Theme", "Settings", "menus familiar kestrel look"], ["Game", "Settings", "build java rust launch options memory ram gigabytes gb window size graphics card"], ["Servers", "Settings", "address"], ["Updates", "Settings", "new version go back test"], ["Privacy", "Settings", "data connections tracking"], ["About Kestrel", "Settings", "philosophy license version"]]
+let ways_there = [["General", "Settings", "launch control log motion larger text size language crash backup recommended first setup"], ["Accounts", "Settings", "sign in out microsoft player"], ["Theme", "Settings", "menus familiar kestrel look"], ["Game", "Settings", "build java rust launch options memory ram gigabytes gb window size graphics card"], ["Servers", "Settings", "address"], ["Updates", "Settings", "new version go back test"], ["Privacy", "Settings", "data connections tracking"], ["About Kestrel", "Settings", "philosophy license version"]]
 part Search() {
-  let all = "updates new version go back test privacy data connections tracking about kestrel philosophy license play home profiles plugins files settings general accounts theme game servers import from a launcher add a server motion crash backup recommended first setup sign in out microsoft player menus familiar kestrel look build java rust launch options memory ram gigabytes gb window size graphics card address lunar badlion feather prism modrinth"
+  let all = "main start presets configs instances mods addons modules hud worlds saves maps textures shaders screenshots backups logs folder options preferences config updates new version go back test privacy data connections tracking about kestrel philosophy license play home profiles plugins files settings general accounts theme game servers import from a launcher add a server launch control log motion crash backup recommended first setup sign in out microsoft player menus familiar kestrel look build java rust launch options memory ram gigabytes gb window size graphics card address lunar badlion feather prism modrinth"
   let any = contains(all, query) or len(filter(profiles, "name", query)) > 0 or len(filter(plugins, len(query) > 2 ? "find" : "name", query)) > 0 or len(filter(places, "name", query)) > 0 or len(filter(file_kinds, "name", query)) > 0
   column {
     absolute: true  left: 0  top: 0  right: 0  bottom: 0  align: center  modal: true  fill: #0b0e12c4
@@ -1957,7 +1963,7 @@ part Search() {
         margin: [8, 0, 0, 0]  max_height: 320  scroll: true
         if contains("Play", query) { row { radius: 2  shrink: 0  label: "Play"  default: true  let lit = primed  on click { set finding = false  if account.needed { sign_in() } else { if build.ready { play() } else { build_add() } } }  Hit("Play", "Start the game", lit) } }
         each p in profiles { if p.id != profile.id and contains(p.name, query) { row { radius: 2  shrink: 0  label: p.name  default: true  let lit = primed  on click { set finding = false  profile_use(p.id) }  Hit(p.name, "Use this profile", lit) } } }
-        each entry in pages { if contains(pick(entry, 1), query) { row { radius: 2  shrink: 0  label: pick(entry, 1)  default: true  let lit = primed  on click { set finding = false  if pick(entry, 0) == "files" { set look_for = ""  files_show("worlds") } set page = pick(entry, 0) }  Hit(pick(entry, 1), "Page", lit) } } }
+        each entry in pages { if contains(pick(entry, 1) + " " + (query == "" ? "" : pick(entry, 3)), query) { row { radius: 2  shrink: 0  label: pick(entry, 1)  default: true  let lit = primed  on click { set finding = false  if pick(entry, 0) == "files" { set look_for = ""  files_show("worlds") } set page = pick(entry, 0) }  Hit(pick(entry, 1), "Page", lit) } } }
         if query != "" {
           each k in filter(file_kinds, "name", query) { row { radius: 2  shrink: 0  label: k.name  default: true  let lit = primed  on click { set finding = false  set look_for = ""  files_show(k.id)  set page = "files" }  Hit(k.name, "Files", lit) } }
           each w in ways_there { if contains(pick(w, 0) + " " + pick(w, 2), query) { row { radius: 2  shrink: 0  label: pick(w, 0) + " settings"  default: true  let lit = primed  on click { set finding = false  set tab = pick(w, 0)  set page = "settings" }  Hit(pick(w, 0), "Settings", lit) } } }

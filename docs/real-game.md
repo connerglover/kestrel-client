@@ -396,6 +396,7 @@ Tried on 2026-12-25 in the real launcher on Linux with `--launch`: the game got 
 
 Since 2026-12-26 a page opens after Play. It shows the six steps of a start with their times, and what the game writes. `apps/launcher/src/control.rs` follows the game's log and knows the steps by Minecraft's own lines and Kestrel's `Ready.` at the end. The launcher hides or closes at that line, not when Java starts as before.
 
+- Settings, General has a switch for it, which is on at first. When it is off, the launcher shows Home and hides as soon as Java starts, as before. Details beside Playing still opens the page.
 - The log can be searched and narrowed to warnings and errors. The last 5,000 lines stay in memory and 200 show. The file has everything.
 - The command that started the game shows without the session, the player's id and the list of libraries. Sessions, the home folder and numeric addresses are taken out of each line. Copying also takes out the player's name.
 - Cancel and Force close end the game's process and what it started. That counts neither as a crash nor as a sign that the plugins work. A check of the files that was cancelled goes on without starting anything, since it can renew the sign-in, and the next start uses it.

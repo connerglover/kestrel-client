@@ -8,7 +8,7 @@ const SHADOW: usize = 3;
 const HUD: usize = 4;
 
 kestrel_sdk::plugin!(
-    r##"{"id": "nametags", "name": "Name tags", "note": "See your own name from behind and size every tag.", "group": "View", "changes": ["own_name", "name_size", "name_back", "name_shadow", "name_hud"], "settings": [
+    r##"{"id": "nametags", "name": "Name tags", "note": "See your own name from behind and size every tag.", "words": "nametag names tag nameplate", "group": "View", "changes": ["own_name", "name_size", "name_back", "name_shadow", "name_hud"], "settings": [
     {"id": "own", "label": "Show your own name", "kind": "toggle", "default": true},
     {"id": "size", "label": "Scale", "kind": "slider", "default": 100.0, "min": 50, "max": 200, "step": 10, "unit": "%"},
     {"id": "back", "label": "Dark plate behind them", "kind": "slider", "default": 25.0, "min": 0, "max": 100, "step": 5, "unit": "%"},

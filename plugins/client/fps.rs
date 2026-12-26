@@ -13,7 +13,7 @@ struct Kept {
 }
 
 kestrel_sdk::plugin!(
-    r##"{"id": "fps", "name": "FPS counter", "note": "Frames drawn each second.", "group": "HUD", "unit": "FPS", "nameless": true, "colors": "Green, orange or red, by how fast it is.", "reads": ["frames"], "on": true, "settings": [
+    r##"{"id": "fps", "name": "FPS counter", "note": "Frames drawn each second.", "words": "frames framerate performance", "group": "HUD", "unit": "FPS", "nameless": true, "colors": "Green, orange or red, by how fast it is.", "reads": ["frames"], "on": true, "settings": [
     {"id": "low", "label": "Slowest 1% too", "note": "The rate of the slowest of the last 1000 frames. It shows stutters that the average hides.", "kind": "toggle", "default": false},
     {"id": "shades", "label": "Color by speed", "kind": "toggle", "default": false}
 ]}"##,

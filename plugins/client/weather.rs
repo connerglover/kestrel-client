@@ -2,7 +2,7 @@
 #![no_std]
 
 kestrel_sdk::plugin!(
-    r##"{"id": "weather", "name": "Weather changer", "note": "Pick the weather you see. The world keeps its own.", "group": "World", "changes": ["rain"], "settings": [
+    r##"{"id": "weather", "name": "Weather changer", "note": "Pick the weather you see. The world keeps its own.", "words": "rain snow thunder clear", "group": "World", "changes": ["rain"], "settings": [
     {"id": "weather", "label": "Weather", "kind": "choice", "default": "Clear", "choices": ["Clear", "Rain", "Storm"]}
 ]}"##,
     () = (),

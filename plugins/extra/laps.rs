@@ -28,7 +28,7 @@ impl core::fmt::Display for Time {
 }
 
 kestrel_sdk::plugin!(
-    r##"{"id": "laps", "name": "Laps", "note": "A stopwatch that keeps each lap.", "group": "Pause menu", "author": "Kestrel examples", "version": "1.0",
+    r##"{"id": "laps", "name": "Laps", "note": "A stopwatch that keeps each lap.", "words": "timer split speedrun", "group": "Pause menu", "author": "Kestrel examples", "version": "1.0",
     "sizes": ["small", "wide"], "screen": {"icon": "clock", "width": 400, "height": 470, "key": "open"}, "settings": [
     {"id": "best", "label": "Mark the fastest lap", "kind": "toggle", "default": true},
     {"id": "open", "label": "Key for its screen", "kind": "key", "default": 38}

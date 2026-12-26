@@ -121,7 +121,7 @@ fn side(s: &Sound) -> &'static str {
 }
 
 kestrel_sdk::plugin!(
-    r##"{"id": "subtitles", "name": "Subtitles", "note": "Shows what you hear, and from which side.", "group": "HUD", "reads": ["sounds"], "settings": [
+    r##"{"id": "subtitles", "name": "Subtitles", "note": "Shows what you hear, and from which side.", "words": "captions sounds hearing deaf accessibility", "group": "HUD", "reads": ["sounds"], "settings": [
     {"id": "stay", "label": "Stay for", "kind": "slider", "default": 3.0, "min": 1, "max": 8, "step": 1, "unit": " s"},
     {"id": "side", "label": "Where it comes from", "kind": "toggle", "default": true, "note": "Not on servers that forbid such help."},
     {"id": "steps", "label": "Footsteps", "kind": "toggle", "default": false},

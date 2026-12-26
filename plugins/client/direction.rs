@@ -4,7 +4,7 @@ use kestrel_sdk::live::Fixed;
 const DEGREES: usize = 0;
 
 kestrel_sdk::plugin!(
-    r##"{"id": "direction", "name": "Direction", "note": "Which way you face.", "group": "HUD", "reads": ["player"], "settings": [
+    r##"{"id": "direction", "name": "Direction", "note": "Which way you face.", "words": "facing compass heading north", "group": "HUD", "reads": ["player"], "settings": [
     {"id": "degrees", "label": "Show degrees", "kind": "toggle", "default": false}
 ]}"##,
     () = (),

@@ -17,7 +17,7 @@ struct Was {
 }
 
 kestrel_sdk::plugin!(
-    r##"{"id": "warnings", "name": "Warnings", "note": "Tells you when your health, your blocks or your armor run low.", "group": "HUD", "colors": "Health is red, the rest is orange.", "reads": ["player", "items"], "changes": ["edge_red", "ring"], "settings": [
+    r##"{"id": "warnings", "name": "Warnings", "note": "Tells you when your health, your blocks or your armor run low.", "words": "alert low health blocks alarm", "group": "HUD", "colors": "Health is red, the rest is orange.", "reads": ["player", "items"], "changes": ["edge_red", "ring"], "settings": [
     {"id": "health", "label": "Health below", "note": "In half hearts. 0 never warns.", "kind": "slider", "default": 6.0, "min": 0, "max": 20, "step": 1},
     {"id": "edge", "label": "Red corners", "note": "They get stronger the less you have.", "kind": "slider", "default": 60.0, "min": 0, "max": 100, "step": 5, "unit": "%"},
     {"id": "health_sound", "label": "Sound", "kind": "choice", "default": "None", "choices": ["None", "Bell", "Chime", "Low note", "Anvil", "Click"]},

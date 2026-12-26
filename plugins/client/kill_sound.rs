@@ -4,7 +4,7 @@
 const SOUND: usize = 0;
 
 kestrel_sdk::plugin!(
-    r##"{"id": "kill_sound", "name": "Kill sound", "note": "A sound when you defeat something.", "group": "World", "changes": ["kill_sound"], "settings": [
+    r##"{"id": "kill_sound", "name": "Kill sound", "note": "A sound when you defeat something.", "words": "killsound death ding effect", "group": "World", "changes": ["kill_sound"], "settings": [
     {"id": "sound", "label": "Sound", "kind": "choice", "default": "Experience", "choices": ["Experience", "Level up", "Bell", "Anvil", "Pop", "Firework", "Thunder"]}
 ]}"##,
     () = (),

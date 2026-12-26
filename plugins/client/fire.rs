@@ -6,7 +6,7 @@ const SAFE: usize = 1;
 const FIRE_RESISTANCE: i32 = 12;
 
 kestrel_sdk::plugin!(
-    r##"{"id": "fire", "name": "Low fire", "note": "Lower the flames that cover the view when you burn.", "group": "View", "reads": ["items"], "changes": ["fire_height"], "settings": [
+    r##"{"id": "fire", "name": "Low fire", "note": "Lower the flames that cover the view when you burn.", "words": "flames burning overlay", "group": "View", "reads": ["items"], "changes": ["fire_height"], "settings": [
     {"id": "height", "label": "Height", "kind": "slider", "default": 45.0, "min": 0, "max": 100, "step": 5, "unit": "%"},
     {"id": "safe", "label": "Hide them with Fire Resistance", "note": "They blink in its last five seconds.", "kind": "toggle", "default": true}
 ]}"##,

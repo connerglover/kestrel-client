@@ -7,7 +7,7 @@ const BETWEEN: usize = 2;
 const IDLE: usize = 3;
 
 kestrel_sdk::plugin!(
-    r##"{"id": "cps", "name": "Clicks per second", "note": "How fast you click with each button.", "group": "HUD", "unit": "CPS", "nameless": true, "reads": ["keys"], "settings": [
+    r##"{"id": "cps", "name": "Clicks per second", "note": "How fast you click with each button.", "words": "cps clicks clicker autoclicker mouse", "group": "HUD", "unit": "CPS", "nameless": true, "reads": ["keys"], "settings": [
     {"id": "left", "label": "Left button", "kind": "toggle", "default": true},
     {"id": "right", "label": "Right button", "kind": "toggle", "default": true},
     {"id": "between", "label": "Between the two", "kind": "choice", "default": "|", "choices": ["|", "/", "-", ":"]},

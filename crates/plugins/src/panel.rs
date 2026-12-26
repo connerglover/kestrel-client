@@ -216,7 +216,7 @@ fn plugin(about: &About, choices: &Choices, added: bool, first: bool, part: usiz
         })
         .collect();
     let sees = about::sees(&about.reads, &about.changes);
-    let mut find = format!("{} {}", about.name, about.note);
+    let mut find = format!("{} {} {}", about.name, about.note, about.words);
     for s in &about.settings {
         find = format!("{find} {}", s.label);
     }
@@ -239,6 +239,7 @@ fn plugin(about: &About, choices: &Choices, added: bool, first: bool, part: usiz
         ("id", about.id.as_str().into()),
         ("name", about.name.as_str().into()),
         ("note", about.note.as_str().into()),
+        ("words", about.words.as_str().into()),
         ("group", about.group.as_str().into()),
         ("on", choices.on(about).into()),
         ("changed", any.into()),

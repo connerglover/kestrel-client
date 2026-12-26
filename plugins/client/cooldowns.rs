@@ -12,7 +12,7 @@ struct Was {
 }
 
 kestrel_sdk::plugin!(
-    r##"{"id": "cooldowns", "name": "Item cooldowns", "note": "Counts down after you use an item. This version has no waits of its own, so set what your server uses.", "group": "HUD", "unit": "s", "reads": ["items", "keys"], "look": ["size", "back", "color", "shadow"], "settings": [
+    r##"{"id": "cooldowns", "name": "Item cooldowns", "note": "Counts down after you use an item. This version has no waits of its own, so set what your server uses.", "words": "timer pearl ender pearl gapple golden apple", "group": "HUD", "unit": "s", "reads": ["items", "keys"], "look": ["size", "back", "color", "shadow"], "settings": [
     {"id": "pearl", "label": "Ender pearl", "note": "0 doesn't count.", "kind": "slider", "default": 16.0, "min": 0, "max": 120, "step": 1, "unit": " s"},
     {"id": "apple", "label": "Golden apple", "kind": "slider", "default": 0.0, "min": 0, "max": 120, "step": 1, "unit": " s"},
     {"id": "potion", "label": "Potion", "kind": "slider", "default": 0.0, "min": 0, "max": 120, "step": 1, "unit": " s"},

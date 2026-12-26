@@ -14,7 +14,7 @@ const ARROW: i32 = 262;
 
 // The theme reads `across` and `shades` itself.
 kestrel_sdk::plugin!(
-    r##"{"id": "armor", "name": "Armor", "note": "What you wear and hold, and how worn it is.", "group": "HUD", "colors": "Things that are nearly broken are red.", "reads": ["items"], "look": ["size", "back", "color", "shadow"], "settings": [
+    r##"{"id": "armor", "name": "Armor", "note": "What you wear and hold, and how worn it is.", "words": "armour status durability gear equipment helmet", "group": "HUD", "colors": "Things that are nearly broken are red.", "reads": ["items"], "look": ["size", "back", "color", "shadow"], "settings": [
     {"id": "hand", "label": "Item in your hand", "kind": "toggle", "default": true},
     {"id": "wear", "label": "Show wear as", "kind": "choice", "default": "Uses left", "choices": ["Uses left", "Percent", "Left of all", "Bar only"]},
     {"id": "helmet", "label": "Helmet", "kind": "toggle", "default": true},

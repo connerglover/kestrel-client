@@ -20,7 +20,7 @@ struct Zoom {
 }
 
 kestrel_sdk::plugin!(
-    r##"{"id": "zoom", "name": "Zoom", "note": "Look closer with a key.", "group": "View", "reads": ["wheel"], "changes": ["zoom", "zoom_slow", "zoom_glide", "zoom_wheel"], "settings": [
+    r##"{"id": "zoom", "name": "Zoom", "note": "Look closer with a key.", "words": "optifine spyglass magnify", "group": "View", "reads": ["wheel"], "changes": ["zoom", "zoom_slow", "zoom_glide", "zoom_wheel"], "settings": [
     {"id": "key", "label": "Key", "kind": "key", "default": 46},
     {"id": "power", "label": "Zoom", "kind": "slider", "default": 4.0, "min": 1.5, "max": 12, "step": 0.5, "unit": "x"},
     {"id": "smooth", "label": "Glide in and out", "kind": "toggle", "default": true},

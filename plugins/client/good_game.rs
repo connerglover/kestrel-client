@@ -3,7 +3,7 @@
 
 // Kestrel itself writes the messages. See crates/bridge/src/says.rs.
 kestrel_sdk::plugin!(
-    r##"{"id": "good_game", "name": "Good game", "note": "Says gg when a match ends, wishes luck when it begins, and tips on Hypixel. A server's rules may forbid it.", "group": "Chat", "changes": ["speaks"], "settings": [
+    r##"{"id": "good_game", "name": "Good game", "note": "Says gg when a match ends, wishes luck when it begins, and tips on Hypixel. A server's rules may forbid it.", "words": "autogg auto gg gl glhf tip autotip", "group": "Chat", "changes": ["speaks"], "settings": [
     {"id": "ends", "label": "When a match ends", "kind": "toggle", "default": true},
     {"id": "end", "label": "Say", "kind": "text", "default": "gg", "needs": ["ends"]},
     {"id": "begins", "label": "When a match begins", "kind": "toggle", "default": false},

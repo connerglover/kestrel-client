@@ -8,7 +8,7 @@ const FLY: usize = 3;
 const RIDE: usize = 4;
 
 kestrel_sdk::plugin!(
-    r##"{"id": "sprint", "name": "Toggle sprint", "note": "Press the game's sprint key once instead of holding it.", "group": "Movement", "reads": ["keys", "player"], "changes": ["sprint"], "look": ["size", "back", "color", "shadow"], "settings": [
+    r##"{"id": "sprint", "name": "Toggle sprint", "note": "Press the game's sprint key once instead of holding it.", "words": "togglesprint run autosprint", "group": "Movement", "reads": ["keys", "player"], "changes": ["sprint"], "look": ["size", "back", "color", "shadow"], "settings": [
     {"id": "show", "label": "Show when it is on", "kind": "toggle", "default": true},
     {"id": "other", "label": "Show other sprinting too", "note": "Such as after pressing forward twice.", "kind": "toggle", "default": false},
     {"id": "how", "label": "Say how", "note": "Sprinting (toggled), for example.", "kind": "toggle", "default": false},

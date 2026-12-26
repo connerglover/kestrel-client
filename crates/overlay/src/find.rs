@@ -261,7 +261,11 @@ pub fn find(query: &str, all: &Places) -> Value {
     }
     for plugin in all.plugins.list() {
         let title = name(plugin, "name");
-        let text = format!("{title} plugin mod {}", name(plugin, "note"));
+        let text = format!(
+            "{title} plugin mod {} {}",
+            name(plugin, "note"),
+            name(plugin, "words")
+        );
         add(text, "plugin", &title, "Plugins".into(), plugin);
         for c in plugin.field("settings").list() {
             let label = name(c, "label");
@@ -332,11 +336,13 @@ mod tests {
         let plugin = Value::map([
             ("id", "fps".into()),
             ("name", "Frames".into()),
+            ("words", "performance media".into()),
             ("settings", [named("plugin.fps.size")].into_iter().collect()),
         ]);
         let (options, plugins) = ([page].into_iter().collect(), [plugin].into_iter().collect());
         all.options = &options;
         all.plugins = &plugins;
+        assert_eq!(titles(&all, "media"), ["Frames"], "By another name");
         let ids = [
             "plugin.fps.size",
             "gone",

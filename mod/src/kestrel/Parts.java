@@ -14,6 +14,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 import java.util.Random;
 import net.minecraft.block.material.Material;
 import net.minecraft.client.MinecraftClient;
@@ -32,6 +33,7 @@ import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.block.Blocks;
 import net.minecraft.client.resource.AnimationMetadata;
 import net.minecraft.client.texture.Sprite;
+import net.minecraft.item.ArmorItem;
 import net.minecraft.item.FoodItem;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
@@ -472,6 +474,19 @@ public final class Parts {
         return one;
     }
 
+    /** What each point of armor is made of, from the helmet down to the boots. */
+    private static List<String> made(PlayerEntity p) {
+        List<String> all = new ArrayList<String>();
+        for (int i = 3; i >= 0; i--) {
+            ItemStack stack = p.inventory.armor[i];
+            if (stack != null && stack.getItem() instanceof ArmorItem) {
+                ArmorItem piece = (ArmorItem) stack.getItem();
+                all.addAll(Collections.nCopies(piece.protection, piece.getMaterial().name().toLowerCase(Locale.ROOT)));
+            }
+        }
+        return all;
+    }
+
     private static void bars(JsonObject all, PlayerEntity p, int now) {
         int has = MathHelper.ceil(p.getHealth());
         boolean blink = blinks > now && (blinks - now) / 3 % 2 == 1;
@@ -529,9 +544,16 @@ public final class Parts {
         int armor = p.getArmorProtectionValue();
         if (armor > 0) {
             JsonArray icons = new JsonArray();
+            List<String> made = made(p);
             for (int i = 0; i < 10; i++) {
                 int part = fill(i, armor, 34, 25);
-                icons.add(icon(i * 8, above, armor - i * 2, "", part < 0 ? 16 : part));
+                JsonObject one = icon(i * 8, above, armor - i * 2, "", part < 0 ? 16 : part);
+                JsonArray halves = new JsonArray();
+                for (int half = i * 2; half < i * 2 + 2 && half < made.size(); half++) {
+                    halves.add(new JsonPrimitive(made.get(half)));
+                }
+                one.add("made", halves);
+                icons.add(one);
             }
             JsonObject worn = new JsonObject();
             worn.addProperty("value", armor);
@@ -641,7 +663,7 @@ public final class Parts {
         }
     }
 
-    private static void send(MinecraftClient client) {
+    static void send(MinecraftClient client) {
         if (!listens) {
             listens = true;
             // Answers right away for the first time.

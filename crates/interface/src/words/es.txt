@@ -1191,6 +1191,7 @@ Last output	Última salida
 Last played	Último jugado
 Later	Más tarde
 Latest screenshots	Últimas capturas
+Launch control	Control de inicio
 Launch options	Opciones de inicio
 Lava and fire	Lava y fuego
 Lava lake rarity	Rareza de lagos de lava
@@ -1659,8 +1660,6 @@ Open a terminal, on	Abrir una terminal, activado
 Open a world	Abrir un mundo
 Open a world first.	Abre primero un mundo.
 Open a world or join a server to add a rule for it here. The launcher can add them for any address.	Abre un mundo o únete a un servidor para añadir aquí una regla. El launcher puede añadirlas para cualquier dirección.
-Open a world to move it	Abre un mundo para moverlo
-Open a world to move things.	Abre un mundo para mover cosas.
 Open folder	Abrir carpeta
 Open in browser	Abrir en el navegador
 Open it	Abrirlo
@@ -1680,6 +1679,7 @@ OpenGL could not {} (error {code:#x}).	OpenGL no pudo {} (error {code:#x}).
 OpenGL refused a shadow picture.	OpenGL rechazó una imagen de sombras.
 OpenGL refused a shared picture.	OpenGL rechazó una imagen compartida.
 Opening the world	Abriendo el mundo
+Opens after Play, with the steps of the start and the game's log	Se abre después de Jugar, con los pasos del inicio y el registro del juego
 Opens beside the running game	Se abre junto al juego en marcha
 Options	Opciones
 Order	Orden

@@ -30,7 +30,7 @@ fn count(all: &[Slot], id: i32, kind: i32) -> i32 {
 }
 
 kestrel_sdk::plugin!(
-    r##"{"id": "pickups", "name": "Picked up items", "note": "What came into your inventory and what left it.", "group": "HUD", "reads": ["items"], "look": ["size", "back", "color", "shadow"], "settings": [
+    r##"{"id": "pickups", "name": "Picked up items", "note": "What came into your inventory and what left it.", "words": "loot item log collected", "group": "HUD", "reads": ["items"], "look": ["size", "back", "color", "shadow"], "settings": [
     {"id": "seconds", "label": "Show for", "kind": "slider", "default": 4.0, "min": 1, "max": 15, "step": 1, "unit": " s"},
     {"id": "lost", "label": "Also what you use up or drop", "kind": "toggle", "default": false}
 ]}"##,

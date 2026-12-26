@@ -12,7 +12,7 @@ const SPRINT: usize = 7;
 
 // The theme reads the settings about keys itself.
 kestrel_sdk::plugin!(
-    r##"{"id": "keystrokes", "name": "Keystrokes", "note": "Your movement keys and mouse buttons as you press them.", "group": "HUD", "reads": ["keys"], "on": true, "look": ["size", "back", "color"], "settings": [
+    r##"{"id": "keystrokes", "name": "Keystrokes", "note": "Your movement keys and mouse buttons as you press them.", "words": "wasd keys buttons input", "group": "HUD", "reads": ["keys"], "on": true, "look": ["size", "back", "color"], "settings": [
     {"id": "mouse", "label": "Show the mouse buttons", "kind": "toggle", "default": true},
     {"id": "clicks", "label": "Clicks per second under", "kind": "choice", "default": "Both buttons", "choices": ["Both buttons", "Left", "Right", "Off"], "needs": ["mouse"]},
     {"id": "word", "label": "Unit of the clicks", "kind": "toggle", "default": true, "needs": ["clicks", "Both buttons", "Left", "Right"]},

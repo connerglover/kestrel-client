@@ -73,6 +73,8 @@ pub const CONTRACT: Contract = Contract {
         // What shows without a place, and what hides the way to another one.
         "flight",
         "mist",
+        // Whether the HUD is being edited in the main menu.
+        "on_hud",
         "light",
         "plugins",
         "layout",

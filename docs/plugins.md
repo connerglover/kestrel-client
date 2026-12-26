@@ -87,6 +87,7 @@ The plugin is also added and turned on, so an open game follows along. When a ne
 | --- | --- |
 | `id` | Up to 32 lowercase letters, digits and `_`. Kestrel's own names are taken |
 | `name` `note` `group` | Its name, one sentence about it and the heading it is listed under |
+| `words` | Optional. What else people call it, so that the search finds it by those names too, such as `media music spotify` |
 | `version` `author` | Optional. Shown when adding it and in the list of earlier versions |
 | `reads` | What it needs to see. The rest stays 0 |
 | `changes` | What it can change. Other changes are ignored |

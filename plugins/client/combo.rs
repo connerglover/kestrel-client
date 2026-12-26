@@ -13,7 +13,7 @@ struct Combo {
 }
 
 kestrel_sdk::plugin!(
-    r##"{"id": "combo", "name": "Combo", "note": "Hits you landed in a row without being hit.", "group": "HUD", "reads": ["fight"], "settings": [
+    r##"{"id": "combo", "name": "Combo", "note": "Hits you landed in a row without being hit.", "words": "hits streak pvp", "group": "HUD", "reads": ["fight"], "settings": [
     {"id": "rest", "label": "Stay visible at 0", "kind": "toggle", "default": true},
     {"id": "seconds", "label": "Ends without a hit for", "kind": "slider", "default": 3.0, "min": 1, "max": 10, "step": 1, "unit": " s"},
     {"id": "least", "label": "Show it from", "kind": "slider", "default": 1.0, "min": 1, "max": 10, "step": 1, "unit": " hits"}

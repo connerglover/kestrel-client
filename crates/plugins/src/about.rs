@@ -293,6 +293,9 @@ pub struct About {
     pub note: String,
     /// The heading it is listed under.
     pub group: String,
+    /// What else people call it, for the search.
+    #[serde(default)]
+    pub words: String,
     /// Such as 1.2.0. Kestrel only shows it.
     #[serde(default)]
     pub version: String,
@@ -572,6 +575,9 @@ impl About {
             return Err("It needs a group.".into());
         }
         let fits = |text: &str, most: usize| text.is_empty() || plain(text, most);
+        if !fits(&self.words, 200) {
+            return Err("Its other names are too long.".into());
+        }
         if !fits(&self.version, 24) || !fits(&self.author, 40) {
             return Err("Its version or its author's name is too long.".into());
         }

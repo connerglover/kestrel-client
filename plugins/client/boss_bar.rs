@@ -3,7 +3,7 @@
 #![no_std]
 
 kestrel_sdk::plugin!(
-    r##"{"id": "boss_bar", "name": "Boss health", "note": "How much health a boss has left.", "group": "Game HUD", "on": true, "settings": [
+    r##"{"id": "boss_bar", "name": "Boss health", "note": "How much health a boss has left.", "words": "bossbar ender dragon wither", "group": "Game HUD", "on": true, "settings": [
     {"id": "size", "label": "Scale", "kind": "slider", "default": 1.0, "min": 0.5, "max": 2.0, "step": 0.05, "unit": "x"},
     {"id": "number", "label": "Show it as a percentage too", "kind": "toggle", "default": false}
 ]}"##,

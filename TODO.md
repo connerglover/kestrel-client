@@ -15,6 +15,16 @@ The owner asked for this plan on 2026-12-22. New screens start as one clickable 
 7. [x] Accessibility and accounts. Screen reader, color blindness, controllers and several accounts. [Tried in the real launcher and game](docs/real-game.md#accessibility) with a made-up controller, a stand-in voice and made-up accounts. Built without a preview, since the owner asked not to be waited for. Still open: the owner's look at it, real screen readers, a real controller, and switching between several real accounts. Mojang approved Kestrel, and the owner signs in with a real account.
 8. [x] Shipping. Installer, portable build, updater with rollback, automated builds, privacy and Philosophy pages. [Tried with real packages](docs/shipping.md#updates) on Linux and, for Windows, under Wine. Nothing is published. Built without a preview, since the owner asked not to be waited for. Still open: the owner's look at the pages, Windows itself, the automated builds on GitHub, and what only the owner can decide: where updates are, the key that signs them, and whether to pay for a certificate.
 
+### The owner's list from 2026-12-26
+
+- [x] Launch control can be turned off, in the launcher's general settings.
+- [x] Edit HUD works in the main menu, with an example of everything that is on. Tried in a real game on Linux.
+- [x] Lists in the HUD editor scroll. They were as long as their contents and hung out below the panel, and so did the launcher's list of profiles.
+- [x] A click beside the launcher's small menus closes them and still does what it was for, and the button that opened one closes it.
+- [x] The armor in the HUD has the color of what each piece is made of, from the helmet down to the boots. Minecraft's own icons stay as they are, and dyed leather has the color of plain leather.
+- [x] The searches find plugins, pages and settings by other names, such as media for Now playing. A plugin names them in its `words`. Only in English so far.
+- [x] The HUD editor took Now playing for a part of Minecraft, so it couldn't be turned off there.
+
 ### Before stage 7: the look and the HUD (asked for on 2026-12-24)
 
 - [x] The main menu shows where a server let the player in. [Tried with two games](docs/real-game.md#servers-in-the-main-menu), not on a real network.

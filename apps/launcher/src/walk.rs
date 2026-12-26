@@ -1741,6 +1741,17 @@ fn launch_control_opens_by_itself_and_can_stop_a_start() {
     w.desk.got(Checked::Same, Err("No connection.".into()));
     w.wait();
     assert!(w.sees("No connection.") && w.has("Play"));
+
+    // It is optional.
+    w.click("Settings");
+    w.click("General settings");
+    w.click("Launch control, on");
+    assert!(!Desk::open(dir.path()).unwrap().library.saved.launch);
+    w.click("Home");
+    w.click("Play");
+    assert!(w.sees("Getting ready, 0%") && !w.sees("Starting Minecraft"));
+    w.click("Open launch control");
+    assert!(w.sees("Starting Minecraft"));
 }
 
 /// Another build has no steps, and its log shows the same.
@@ -1792,4 +1803,57 @@ fn launch_control_shows_the_log_and_ends_a_frozen_game() {
     w.desk.finished(code);
     w.wait();
     assert!(w.sees("You forced it to close") && w.has("Play again"));
+}
+
+#[test]
+fn a_menu_that_hangs_open_never_keeps_the_rest_out_of_reach() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut w = Walk::new(dir.path(), "kestrel");
+    w.desk.add_build(&std::env::current_exe().unwrap());
+    w.desk.refresh();
+    w.wait();
+    let at = |w: &mut Walk, name: &str| {
+        w.point(name);
+        let area = w.desk.ui.controls().into_iter().find(|c| c.0 == name);
+        let a = area.unwrap().2;
+        [a.x + a.w / 2., a.y + a.h / 2.]
+    };
+    let press = |w: &mut Walk, at: [f32; 2]| {
+        w.desk.ui.pointer_moved(Some(at));
+        w.desk.ui.pointer_down();
+        w.wait();
+        w.desk.ui.pointer_up();
+        w.done()
+    };
+    let open = |w: &Walk| w.desk.ui.state("pop").text().to_string();
+    let ways = at(&mut w, "Other ways to start");
+    let page = at(&mut w, "Plugins");
+    press(&mut w, ways);
+    assert_eq!(open(&w), "ways");
+    press(&mut w, ways);
+    assert_eq!(open(&w), "", "The same button closes it");
+    press(&mut w, ways);
+    press(&mut w, page);
+    assert_eq!(open(&w), "");
+    assert_eq!(w.desk.ui.state("page").text().as_ref(), "plugins");
+}
+
+#[test]
+fn the_search_knows_other_names() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut w = Walk::new(dir.path(), "kestrel");
+    let count = |w: &Walk, name: &str| w.controls().iter().filter(|c| *c == name).count();
+    for (word, name) in [
+        ("nickname", "FPS counter"),
+        ("addons", "Plugins"),
+        ("preferences", "Settings"),
+    ] {
+        let before = count(&w, name);
+        w.desk.ui.shortcut("ctrl+k");
+        w.wait();
+        w.write(word);
+        assert_eq!(count(&w, name), before + 1, "{word}: {:?}", w.controls());
+        w.desk.ui.shortcut("ctrl+k");
+        w.wait();
+    }
 }

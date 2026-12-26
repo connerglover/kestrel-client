@@ -19,7 +19,7 @@ struct List {
 }
 
 kestrel_sdk::plugin!(
-    r##"{"id": "to_do", "name": "To do", "note": "A list for this game. It is empty again when the game closes.", "group": "HUD", "author": "Kestrel examples", "version": "1.0",
+    r##"{"id": "to_do", "name": "To do", "note": "A list for this game. It is empty again when the game closes.", "words": "todo tasks checklist list notes", "group": "HUD", "author": "Kestrel examples", "version": "1.0",
     "sizes": ["wide", "large"], "screen": {"icon": "check", "width": 480, "height": 470, "key": "open"}, "settings": [
     {"id": "lines", "label": "Lines on the HUD", "kind": "slider", "default": 3.0, "min": 1, "max": 6, "step": 1},
     {"id": "hide", "label": "Hide what is done", "kind": "toggle", "default": false},

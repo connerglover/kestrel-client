@@ -3,7 +3,7 @@
 #![no_std]
 
 kestrel_sdk::plugin!(
-    r##"{"id": "now_playing", "name": "Now playing", "note": "The song or video that plays in another app.", "group": "HUD", "look": ["size"], "settings": [
+    r##"{"id": "now_playing", "name": "Now playing", "note": "The song or video that plays in another app.", "words": "media music song spotify youtube track player audio", "group": "HUD", "look": ["size"], "settings": [
     {"id": "cover", "label": "Picture", "kind": "toggle", "default": true},
     {"id": "artist", "label": "Artist", "kind": "toggle", "default": true},
     {"id": "progress", "label": "How far it is", "kind": "toggle", "default": true},

@@ -4,7 +4,7 @@ use kestrel_sdk::live::grade;
 const SHADES: usize = 0;
 
 kestrel_sdk::plugin!(
-    r##"{"id": "ping", "name": "Ping", "note": "How long the server takes to answer you.", "group": "HUD", "unit": "ms", "colors": "Green, orange or red, by how good it is.", "reads": ["server"], "settings": [
+    r##"{"id": "ping", "name": "Ping", "note": "How long the server takes to answer you.", "words": "latency ms lag connection", "group": "HUD", "unit": "ms", "colors": "Green, orange or red, by how good it is.", "reads": ["server"], "settings": [
     {"id": "shades", "label": "Color by delay", "note": "Green below 80 ms, then yellow, orange from 160 and red from 300.", "kind": "toggle", "default": false}
 ]}"##,
     () = (),

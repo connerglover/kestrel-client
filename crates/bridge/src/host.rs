@@ -2190,7 +2190,8 @@ impl Host {
             }
         }
     }
-    /// The game drew its own HUD. Show it to the plugins and draw theirs.
+    /// The game drew its own HUD. Show it to the plugins and draw theirs. The main menu
+    /// calls this without a world while the HUD is edited there.
     pub fn hud(&mut self, block: &mut Block) -> Result<i32, String> {
         self.time();
         if !self.open {
@@ -2209,7 +2210,8 @@ impl Host {
         // The editor can show how the HUD is on another screen.
         let editing = self.arrange.as_ref().filter(|a| a.what == What::Hud);
         let other = editing.and_then(|a| a.editor.screen_size());
-        let some = editing.is_some_and(|a| a.editor.examples());
+        let home = self.open && self.homely;
+        let some = home || editing.is_some_and(|a| a.editor.examples());
         let (size, pixel) = match other {
             Some(s) => (s, hud::pixel(s)),
             None => (size, pixel),
@@ -2318,9 +2320,15 @@ impl Host {
             .map(|a| a.id.clone())
             .collect();
         self.show_app();
+        let on: Vec<_> = { self.plugins.all() }
+            .filter(|a| home && self.choices.on(a))
+            .map(|a| a.id.clone())
+            .collect();
         let (all, fresh) = self.plugins.shown();
         let quiet = all.iter().filter(|p| p.1.rows.is_empty());
-        let quiet: Vec<_> = quiet.map(|p| p.0.clone()).collect();
+        let mut quiet: Vec<_> = quiet.map(|p| p.0.clone()).collect();
+        // They haven't seen a game yet in the main menu.
+        quiet.extend(on.into_iter().filter(|id| !all.contains_key(id)));
         if fresh {
             let rows = all.iter().filter(|p| !p.1.rows.is_empty());
             let rows = rows.filter(|p| !aside.contains(p.0));
@@ -2433,6 +2441,9 @@ impl Host {
                 // The editor draws it later, with the names of parts that have
                 // nothing to show right now.
                 let mut shown = self.shown.clone();
+                if home {
+                    shown.game = Value::map([]);
+                }
                 shown.game = sample(&shown.game, some);
                 if some && !shown.media.truthy() {
                     shown.media = menu::value(
@@ -2458,7 +2469,7 @@ impl Host {
                     }
                 }
                 self.hud.feed(shown);
-            } else {
+            } else if !home {
                 self.hud.update(now, logical, self.shown.clone());
                 if !self.clear() {
                     let hud = &mut self.hud;
@@ -2626,6 +2637,9 @@ impl Host {
                 },
             };
             let before = self.options.revision;
+            // Nothing but the landscape shows behind the HUD there.
+            let bare = self.homely && self.arranges(What::Hud);
+            self.menu.fact("on_hud", bare.into());
             let asks = if self.arrange.is_some() {
                 self.menu.feed(now, &info, &self.options);
                 Vec::new()
@@ -2633,6 +2647,14 @@ impl Host {
                 self.menu_work()
             };
             if self.arrange.is_some() {
+                if bare {
+                    let calm = self.options.on("calm");
+                    self.menu.scenery(now, dpi, size, calm, info.status);
+                    self.menu.update(now, logical, &info, &self.options);
+                    let menu = &mut self.menu;
+                    self.share
+                        .over(size, |behind, output| menu.draw(dpi, size, behind, output))?;
+                }
                 self.arrange(now, dpi, size)?;
             } else {
                 let calm = self.options.on("calm");
