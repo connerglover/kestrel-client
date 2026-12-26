@@ -25,6 +25,13 @@ The owner asked for this plan on 2026-12-22. New screens start as one clickable 
 - [x] The searches find plugins, pages and settings by other names, such as media for Now playing. A plugin names them in its `words`. Only in English so far.
 - [x] The HUD editor took Now playing for a part of Minecraft, so it couldn't be turned off there.
 - [x] On a server, terrain is only kept and searched as far as the server sends it ([evidence](docs/real-game.md#the-servers-render-distance)). Open: the gain on a real graphics card and a real server.
+- [x] The F3 screen in groups with settings like BetterF3's.
+- [ ] What a server bans stays off there from the start, but the player can turn that off, and the plugin list says clearly that the server is the reason.
+- [ ] Not Enough Animations for 1.8.9: what the first person shows, others see in the third person too.
+- [ ] All of OptiFine's resource pack features: animated textures (Animatica), containers (OptiGUI), entity models (CEM, after https://modrinth.com/mod/entity-model-features), and a check of the rest (items, colors, random mobs, glowing parts, natural textures).
+- [ ] An achievements screen like Better Advancements (https://modrinth.com/mod/better-advancements), for 1.8.9's achievements. Starts as an HTML preview.
+- [ ] Statistics beyond PvP, like Better Stats (https://modrinth.com/mod/better-stats): everything Minecraft counts, with items and creatures.
+- The owner wants no builds on GitHub until they say they are done with this list.
 - [ ] Clicks per second could be turned on without showing, and was missing in Edit HUD. A plugin's place that is missing from a changed HUD now comes back when the game starts. It is the likely cause, but the owner's file wasn't seen, so their look decides.
 
 ### Before stage 7: the look and the HUD (asked for on 2026-12-24)

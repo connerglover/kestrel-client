@@ -4,6 +4,7 @@ A button called {}	Ein Knopf namens {}
 A download list arrived damaged. Try again.	Eine Download-Liste kam beschädigt an. Versuch es noch einmal.
 A download list could not be read. {}	Eine Download-Liste konnte nicht gelesen werden. {}
 A download was larger than expected.	Ein Download war größer als erwartet.
+12-hour clock	12-Stunden-Uhr
 A few tools and some food near where you start	Ein paar Werkzeuge und etwas Essen nahe deinem Start
 A file has a bad name.	Eine Datei hat einen ungültigen Namen.
 A file in it has a bad name.	Eine Datei darin hat einen ungültigen Namen.
@@ -113,6 +114,7 @@ All settings and plugins	Alle Einstellungen und Plugins
 All sounds	Alle Töne
 All stacks of it that you carry, not only the one in your hand.	Alle Stapel davon, die du trägst, nicht nur der in der Hand.
 All {}	Alle {}
+Allocated	Zugeteilt
 Allow and turn on	Erlauben und an
 Allow and update	Erlauben und updaten
 Allow commands	Befehle erlauben
@@ -130,6 +132,8 @@ Always for this server, on	Immer für diesen Server, an
 Always play as {}	Immer als {} spielen
 Always plays as	Spielt immer als
 Always show it	Immer zeigen
+Always show the frame graph	Bildzeiten immer zeigen
+Always show where the time goes	Immer zeigen, wohin die Zeit geht
 Always use	Immer nutzen
 Always use {}, {}	Immer {} nutzen, {}
 Always {}	Immer {}
@@ -139,6 +143,7 @@ An address has no spaces and can’t be empty.	Eine Adresse hat keine Leerzeiche
 An address has no spaces or slashes.	Eine Adresse hat keine Leerzeichen oder Schrägstriche.
 An empty place	Ein leerer Platz
 An outline around what you selected, on servers that have WorldEdit. It tells the server that you can show it.	Ein Umriss um deine Auswahl, auf Servern mit WorldEdit. Er sagt dem Server, dass du ihn zeigen kannst.
+Animals and villagers	Tiere und Dorfbewohner
 Another color for players	Andere Farbe für Spieler
 Another folder	Anderer Ordner
 Another profile already has this name.	Ein anderes Profil hat diesen Namen schon.
@@ -221,6 +226,7 @@ Backed up {} minute ago	Vor {} Minute gesichert
 Backed up {} minutes ago	Vor {} Minuten gesichert
 Backed up {}.	{} gesichert.
 Background	Hintergrund
+Background in your own color	Hintergrund in eigener Farbe
 Backing up {}	Sichere {}
 Backups	Backups
 Bad	Schlecht
@@ -239,6 +245,7 @@ Before the update to profiles	Vor der Umstellung auf Profile
 Behind	Hinten
 Bell	Glocke
 Below 15%	Unter 15%
+Below 30 FPS	Unter 30 FPS
 Between the two	Zwischen beiden
 Biome	Biom
 Biome depth offset	Biom-Tiefenversatz
@@ -250,6 +257,7 @@ Biome size	Biomgröße
 Bits of blocks while breaking them	Blockteilchen beim Abbauen
 Black or white	Schwarz oder weiß
 Black sky below sea level	Schwarzer Himmel unter dem Meeresspiegel
+Block	Block
 Block hitting	Blockhitting
 Block indicator	Blockanzeige
 Block outline	Blockumriss
@@ -297,8 +305,19 @@ By {}	Von {}
 By {}, {}	Von {}, {}
 By {}. {}	Von {}. {}
 C, as on the debug screen.	C, wie im Debug-Bildschirm.
+Charts	Diagramme
 Check Minecraft's files	Dateien von Minecraft prüfen
 Check your sign-in	Anmeldung prüfen
+Chunk	Chunk
+Chunks	Chunks
+Color by how good it is	Farbe danach, wie gut es ist
+Color memory by how full it is	Speicher danach färben, wie voll er ist
+Color of names	Farbe der Namen
+Color of other values	Farbe anderer Werte
+Color of values	Farbe der Werte
+Color of X	Farbe von X
+Color of Y	Farbe von Y
+Color of Z	Farbe von Z
 Copy log	Log kopieren
 CPS	CPS
 Calm colors	Ruhige Farben
@@ -598,6 +617,7 @@ Diamond ore	Diamanterz
 Diamonds	Diamanten
 Difficulty	Schwierigkeit
 Difficulty, {}	Schwierigkeit, {}
+Dimension	Dimension
 Direction	Richtung
 Disconnect	Trennen
 Discord	Discord
@@ -605,6 +625,7 @@ Discord status	Discord-Status
 Dismiss	Verwerfen
 Dismiss the crash	Absturz ausblenden
 Dismiss the damaged file	Beschädigte Datei ausblenden
+Distance	Entfernung
 Distance fog	Nebel in der Ferne
 Distant texture smoothing	Glättung ferner Texturen
 Don't add it	Nicht hinzufügen
@@ -626,6 +647,7 @@ Draw in all quarters, on	In allen Vierteln zeichnen, an
 Draw it in the game, or begin with one of these.	Zeichne es im Spiel oder beginne mit einem davon.
 Drawing a bow	Bogen spannen
 Drawn	Gezeichnet
+Drawn with	Gezeichnet mit
 Drop a plugin file here	Plugin-Datei hier ablegen
 Drop files on this window to add them.	Zieh Dateien auf dieses Fenster, um sie hinzuzufügen.
 Drop here to destroy	Hier ablegen zum Vernichten
@@ -670,6 +692,9 @@ Enter a web address such as https://example.com/source.json.	Gib eine Webadresse
 Enter a word with at least two letters.	Gib ein Wort mit mindestens zwei Buchstaben ein.
 Enter an address that starts with https://, or the place of a .json file on this computer.	Gib eine Adresse ein, die mit https:// beginnt, oder den Ort einer .json-Datei auf diesem Computer.
 Enter at least two different choices, with commas.	Gib mindestens zwei verschiedene Optionen ein, durch Kommas getrennt.
+Entities	Objekte und Kreaturen
+Entities in view	Sichtbare Objekte und Kreaturen
+Entity	Objekt oder Kreatur
 Environment variables	Umgebungsvariablen
 Error: Could not find or load main class	Error: Could not find or load main class
 Errors	Fehler
@@ -701,6 +726,7 @@ Extras	Extras
 Eye adaptation	Augenanpassung
 F2 takes one in the game.	F2 macht im Spiel eines.
 F2 takes one while you play.	F2 macht beim Spielen eines.
+Facing	Blickrichtung
 Force close	Beenden erzwingen
 Force it to close	Beenden erzwingen
 Force Minecraft to close	Minecraft zwingend beenden
@@ -780,12 +806,17 @@ For this game only. Your choices stay as they are.	Nur für dieses Spiel. Deine 
 Found in {}	Gefunden in {}
 Found, {} instances	Gefunden, {} Instanzen
 Frame graph	Frame-Diagramm
+Frame graph (Alt + F3)	Bildzeiten (Alt + F3)
+Frame rate	Bildrate
 Frame rate limit	FPS-Limit
 Frames drawn each second.	Pro Sekunde gezeichnete Bilder.
+Free builders	Freie Erbauer
 Free camera	Freie Kamera
 Freelook	Freelook
 Friday	Freitag
 Friendly creatures	Friedliche Kreaturen
+From 30 FPS	Ab 30 FPS
+From 60 FPS	Ab 60 FPS
 From Discord's page for developers. Needed while Kestrel has no app of its own there.	Von Discords Entwicklerseite. Nötig, solange Kestrel dort keine eigene App hat.
 From a file on this computer, {}. It changes how Kestrel looks and can't run anything.	Aus einer Datei auf diesem Computer, {}. Ändert, wie Kestrel aussieht, und kann nichts ausführen.
 From a file on this computer. It holds settings only and can't run anything.	Aus einer Datei auf diesem Computer. Sie enthält nur Einstellungen und kann nichts ausführen.
@@ -816,6 +847,7 @@ Get more packs	Mehr Pakete holen
 Get new versions where you got this one, and put them in Applications	Hol dir neue Versionen dort, wo du diese her hast, und leg sie in Programme
 Get the new version first.	Hole zuerst die neue Version.
 Get {}	{} holen
+Gets smaller by itself when not everything fits.	Wird von selbst kleiner, wenn nicht alles passt.
 Getting it	Wird geholt
 Getting ready, {}%	Wird vorbereitet, {}%
 Give it more in the settings, under Game. A smaller resource pack or render distance helps too.	Gib ihm mehr in den Einstellungen unter Spiel. Ein kleineres Ressourcenpaket oder weniger Sichtweite hilft auch.
@@ -845,9 +877,16 @@ Good game	Gutes Spiel
 Google Chrome	Google Chrome
 Graphics	Grafik
 Graphics card	Grafikkarte
+Graphics card time	Zeit der Grafikkarte
 Green	Grün
 Green below 80 ms, then yellow, orange from 160 and red from 300.	Grün unter 80 ms, dann Gelb, Orange ab 160 und Rot ab 300.
+Group to change	Gruppe zum Ändern
+Groups	Gruppen
 Grow	Wachsen
+Hide boss health	Bossleben ausblenden
+Hide the scoreboard	Punktetafel ausblenden
+Hides terrain you can't see	Lässt unsichtbares Gelände weg
+Highest block	Höchster Block
 How much Minecraft may use. Automatic fits this computer and your resource packs	Wie viel Minecraft nutzen darf. Automatisch passt zu diesem Computer und deinen Ressourcenpaketen
 HUD	HUD
 HUD and menus	HUD und Menüs
@@ -947,6 +986,7 @@ Import from {}	Aus {} importieren
 Import more	Mehr importieren
 Import {}	{} importieren
 Improperly specified VM option	Improperly specified VM option
+In groups	In Gruppen
 In Kestrel's menus.	In Kestrels Menüs.
 In Kestrel's own HUD. A server can still write it in its scoreboard.	In Kestrels eigenem HUD. Ein Server kann sie noch ins Scoreboard schreiben.
 In a new profile	In neuem Profil
@@ -1081,6 +1121,7 @@ January {}	{}. Januar
 January {}, {}	{}. Januar {}
 January {}, {}, {}	{}. Januar {}, {}
 January {}, {}:{}	{}. Januar, {}:{}
+Java	Java
 Java didn't accept its options.	Java hat die Optionen nicht angenommen.
 Java options	Java-Optionen
 Jersey 10	Jersey 10
@@ -1256,6 +1297,7 @@ Line where they look	Linie in Blickrichtung
 Line {}	Zeile {}
 Lines	Linien
 Lines around the chunk you are in, with blue ones every 16 blocks up.	Linien um deinen Chunk, mit blauen alle 16 Blöcke nach oben.
+Lines of this group	Zeilen dieser Gruppe
 Links can be opened	Links lassen sich öffnen
 Lists that people put online. Kestrel doesn't check them, but every plugin says what it can see.	Listen, die Leute online stellen. Kestrel prüft sie nicht, aber jedes Plugin sagt, was es sehen kann.
 Load	Laden
@@ -1265,11 +1307,13 @@ Load Kestrel and {} plugins	Kestrel und {} Plugins laden
 Load Kestrel without plugins	Kestrel ohne Plugins laden
 Load resource packs and sounds	Ressourcenpakete und Töne laden
 Loaded again {}	{} neu geladen
+Loaded chunks	Geladene Chunks
 Loaded {}	{} geladen
 Loaded, but one part is left out	Geladen, aber ein Teil fehlt
 Loading more skins	Lade mehr Skins
 Loading the land around you	Das Land um dich wird geladen
 Loading the place	Ort wird geladen
+Local difficulty	Örtliche Schwierigkeit
 Longest combo	Längste Combo
 Look	Look
 Look around without turning while you hold a key. Some servers, such as Hypixel, don't allow it.	Umsehen ohne dich zu drehen, während du eine Taste hältst. Manche Server, etwa Hypixel, erlauben das nicht.
@@ -1284,6 +1328,7 @@ Look for updates when Kestrel opens, on	Beim Öffnen von Kestrel nach Updates su
 Look name	Name des Looks
 Look when Kestrel opens	Beim Öffnen von Kestrel nachsehen
 Looking	Suche
+Looking at	Im Blick
 Looking for {}	Suche nach {}
 Looking in {}	Suche in {}
 Looking it up	Wird nachgeschlagen
@@ -1420,6 +1465,7 @@ Mojang wants a break between new skins. Try again in a minute.	Mojang will eine 
 Mojang's news could not be read. {}	Mojangs Neuigkeiten konnten nicht gelesen werden. {}
 Mojang’s servers don’t answer	Mojangs Server antworten nicht
 Monday	Montag
+Monsters	Monster
 Mood	Stimmung
 Moody	Düster
 More colors	Mehr Farben
@@ -1475,6 +1521,7 @@ Natural	Natürlich
 Never	Nie
 Never joined	Nie beigetreten
 New	Neu
+New memory	Neuer Speicher
 New messages slide in	Neue Nachrichten gleiten herein
 New messages stay for	Neue Nachrichten bleiben
 New pack	Neues Paket
@@ -1674,12 +1721,14 @@ Open the game window	Spielfenster öffnen
 Open this link?	Diesen Link öffnen?
 Open to your network	Für dein Netzwerk öffnen
 Open to your network on port {}	Im Netzwerk offen auf Port {}
+Open when joining a world	Beim Betreten einer Welt öffnen
 Open world	Welt öffnen
 Open {}	{} öffnen
 OpenAL Soft on {}	OpenAL Soft auf {}
 OpenGL could not {} (error {code:#x}).	OpenGL konnte nicht {} (Fehler {code:#x}).
 OpenGL refused a shadow picture.	OpenGL hat ein Schattenbild abgelehnt.
 OpenGL refused a shared picture.	OpenGL hat ein geteiltes Bild abgelehnt.
+OpenGL version	OpenGL-Version
 Opening the world	Welt wird geöffnet
 Opens after Play, with the steps of the start and the game's log	Öffnet sich nach Spielen, mit den Schritten des Starts und dem Log des Spiels
 Opens beside the running game	Öffnet sich neben dem laufenden Spiel
@@ -1727,6 +1776,7 @@ Ping	Ping
 Pistons	Kolben
 Pixel	Pixel
 Pixel format not accelerated	Pixel format not accelerated
+Place from the top	Platz von oben
 Place in the chunk	Position im Chunk
 Place in the other dimension	Position in der anderen Dimension
 Place in the replay	Position in der Aufnahme
@@ -1923,6 +1973,7 @@ Right stick, pressed	Rechter Stick gedrückt
 Right trigger	Rechter Trigger
 Right trouser leg	Rechtes Hosenbein
 River size	Flussgröße
+Rotation	Drehung
 Round	Rund
 Round shadows under creatures	Runde Schatten unter Kreaturen
 Rows	Reihen
@@ -1985,6 +2036,7 @@ Search settings	Einstellungen suchen
 Search the log	Log durchsuchen
 Search worlds	Welten suchen
 Second line	Zweite Zeile
+Sections in view	Sichtbare Abschnitte
 See more	Mehr ansehen
 See the messages.	Nachrichten ansehen.
 See what happened	Sehen, was passiert ist
@@ -2017,6 +2069,7 @@ Settings of a shader pack	Einstellungen eines Shaderpakets
 Settings of {}	Einstellungen von {}
 Shader	Shader
 Shadow	Schatten
+Shadow behind the letters	Schatten hinter den Buchstaben
 Shadow below the letters	Schatten unter den Buchstaben
 Shadow detail	Schattendetails
 Shadow distance	Schattenweite
@@ -2064,6 +2117,7 @@ Show riding	Reiten zeigen
 Show sneak	Schleichen zeigen
 Show speed while playing	Tempo beim Spielen zeigen
 Show sprint	Sprint zeigen
+Show the axes instead of the crosshair	Achsen statt Fadenkreuz zeigen
 Show the box around creatures, like F3 and B.	Die Box um Kreaturen zeigen, wie F3 und B.
 Show the file	Datei zeigen
 Show the level	Level zeigen
@@ -2092,6 +2146,7 @@ Shows its own numbers over the game	Zeigt eigene Zahlen über dem Spiel
 Shows what you hear, and from which side.	Zeigt, was du hörst und von welcher Seite.
 Shuffle, off	Zufall, aus
 Shuffle, on	Zufall, an
+Side	Seite
 Side by side	Nebeneinander
 Side by side, off	Nebeneinander, aus
 Side by side, on	Nebeneinander, an
@@ -2132,13 +2187,18 @@ Skips slides and springs, and the bird stays still	Ohne Gleiten und Federn, und 
 Sky and air	Himmel und Luft
 Sky strength	Stärke des Himmels
 Sky, sun, moon and stars	Himmel, Sonne, Mond und Sterne
+Slide in	Hereingleiten
 Slide to the chosen place	Zum gewählten Platz gleiten
 Slider	Regler
 Slider, {} to {}	Regler, {} bis {}
+Slime chunk	Schleimchunk
+Slow	Langsam
 Slow the mouse down	Maus verlangsamen
 Slowest 0.1%, {}	Langsamste 0,1%, {}
+Slowest 1%	Langsamste 1 %
 Slowest 1% too	Auch langsamste 1%
 Slowest 1%, {}	Langsamste 1%, {}
+Slowest frame	Langsamstes Bild
 Small	Klein
 Smooth	Weich
 Smooth camera	Weiche Kamera
@@ -2146,6 +2206,7 @@ Smooth lighting	Weiches Licht
 Sneak	Schleichen
 Snowball	Schneeball
 Snowy kingdom	Verschneites Königreich
+Software	Software
 Sold out	Ausverkauft
 Sold out. Other trades can open it again.	Ausverkauft. Anderer Handel kann es wieder öffnen.
 Solid	Deckend
@@ -2159,10 +2220,12 @@ Sound	Ton
 Sound device	Audiogerät
 Sound when a player writes your name	Ton, wenn ein Spieler deinen Namen schreibt
 Sounds	Töne
+Sounds playing	Laufende Geräusche
 Sounds, off	Töne, aus
 Sounds, on	Töne, an
 Sources	Quellen
 Sources of plugins	Quellen für Plugins
+Space between groups	Abstand zwischen Gruppen
 Space between keys	Abstand zwischen Tasten
 Spacing	Abstand
 Speed	Tempo
@@ -2193,6 +2256,7 @@ Start without plugins	Ohne Plugins starten
 Starting Minecraft	Minecraft startet
 Starts as a copy of {}.	Beginnt als Kopie von {}.
 Starts, stops and clears with one key.	Startet, stoppt und leert mit einer Taste.
+States	Zustände
 Statistics	Statistiken
 Stay	Bleiben
 Stay for	Bleiben für
@@ -2218,6 +2282,7 @@ Storm	Gewitter
 Strafe Left	Nach links
 Strafe Right	Nach rechts
 Strength	Stärke
+Strength of the background	Stärke des Hintergrunds
 Strength of the fill	Stärke der Füllung
 Subtitles	Untertitel
 Such as /gamemode and /give	Etwa /gamemode und /give
@@ -2233,6 +2298,7 @@ Superflat	Superflach
 Supplies	Vorräte
 Surfaces	Oberflächen
 Surprise me	Überrasch mich
+Surroundings	Umgebung
 Survival	Überleben
 Survival on Hard, with one life	Überleben auf Schwer, mit nur einem Leben
 Swings that hit	Schläge, die treffen
@@ -2249,10 +2315,14 @@ Switching	Wechsle
 Switching changes everything right away. An account changes when you start the game again.	Ein Wechsel ändert alles sofort. Ein Konto ändert sich erst, wenn du das Spiel neu startest.
 Swords and tools	Schwerter und Werkzeuge
 Swords only	Nur Schwerter
+System	System
+Terrain drawn	Gezeichnetes Gelände
 The game hasn't written anything yet.	Das Spiel hat noch nichts geschrieben.
 The game's log	Das Log des Spiels
 The log is copied.	Das Log ist kopiert.
 There is no log of a start.	Es gibt kein Log eines Starts.
+Time of a frame	Zeit eines Bildes
+Time of a tick	Zeit eines Ticks
 TNT and creeper fuses	TNT- und Creeper-Zünder
 TNT timer	TNT-Timer
 Tab	Tab
@@ -2575,6 +2645,7 @@ Totals after a match	Summen nach einem Match
 Touchscreen	Touchscreen
 Trades	Handel
 Travelled	Zurückgelegt
+Triangles	Dreiecke
 Try a plugin while you write it	Probiere ein Plugin, während du es schreibst
 Try again	Erneut versuchen
 Try on {}	{} anprobieren
@@ -2662,6 +2733,7 @@ Usual reach in blocks	Übliche Reichweite in Blöcken
 Vary repeated blocks	Gleiche Blöcke variieren
 Vein size	Adergröße
 Veins per chunk	Adern pro Chunk
+Version	Version
 Version {}	Version {}
 Version {} by {}. By {}. {}	Version {} von {}. Von {}. {}
 Version {} by {}. {}	Version {} von {}. {}
@@ -2686,8 +2758,10 @@ Volumetric	Volumetrisch
 Volumetric light	Volumetrisches Licht
 Wait first	Erst warten
 Waiting for the first build	Warte auf den ersten Build
+Waiting for the graphics card	Warten auf die Grafikkarte
 Waiting for your browser	Warte auf deinen Browser
 Waiting for your browser. Sign in on Microsoft's page.	Warte auf deinen Browser. Melde dich auf der Seite von Microsoft an.
+Waiting to be built	Warten auf den Bau
 Walk Backwards	Rückwärts gehen
 Walk Forwards	Vorwärts gehen
 Warmth	Wärme
@@ -2713,6 +2787,7 @@ Weather changer	Wetterwechsler
 Wednesday	Mittwoch
 Welcome	Willkommen
 Wet ground	Nasser Boden
+What F3 shows, in groups you can arrange.	Was F3 zeigt, in Gruppen zum Anordnen.
 What F3 shows.	Was F3 zeigt.
 What came into your inventory and what left it.	Was ins Inventar kam und was es verließ.
 What goes in	Was hineingeht
@@ -2745,6 +2820,7 @@ Where Minecraft has everything	Wo Minecraft alles hat
 Where a portal from here leads, in the Nether or back in the Overworld.	Wohin ein Portal von hier führt, im Nether oder zurück in der Oberwelt.
 Where before and now meet	Wo Vorher und Jetzt sich treffen
 Where it comes from	Woher es kommt
+Where the time goes (Shift + F3)	Wohin die Zeit geht (Umschalt + F3)
 Where they come from	Woher sie kommen
 Where you are	Wo du bist
 Where you are in the world.	Wo du in der Welt bist.
@@ -2755,12 +2831,14 @@ Which one in {}?	Welches in {}?
 Which parts of your skin other players see.	Welche Teile deines Skins andere Spieler sehen.
 Which way you face, and whether X and Z go up or down that way.	Wohin du schaust und ob X und Z dorthin steigen oder fallen.
 Which way you face.	Wohin du schaust.
+While it is open	Solange er offen ist
 While moving	Beim Bewegen
 While this is hidden: arrow keys jump and change the speed, Enter pauses, K adds a view to the camera path, clicking a player follows them, and sneaking lets go.	Solange das ausgeblendet ist: Pfeiltasten springen und ändern das Tempo, Enter hält an, K fügt dem Kameraweg eine Ansicht hinzu, ein Klick auf einen Spieler folgt ihm, und Schleichen lässt los.
 White on anything dark and black on anything bright, at every spot. The outline is the opposite. It replaces color and inverting.	An jeder Stelle weiß auf Dunklem und schwarz auf Hellem. Der Umriss ist umgekehrt. Ersetzt Farbe und Umkehren.
 Who gets something, and when	Wer etwas bekommt, und wann
 Wide	Breit
 Width	Breite
+Window	Fenster
 Window size	Fenstergröße
 Wins and losses	Siege und Niederlagen
 With Minecraft 1.8.9	Mit Minecraft 1.8.9
@@ -2791,6 +2869,7 @@ Write a note for {}	Notiz zu {} schreiben
 Unit	Einheit
 Write something	Schreib etwas
 Write something to remember	Schreib etwas zum Merken
+XYZ	XYZ
 Yes	Ja
 Yes, delete the backup	Ja, Backup löschen
 Yes, delete {}	Ja, {} löschen

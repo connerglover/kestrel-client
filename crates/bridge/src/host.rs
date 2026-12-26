@@ -8,6 +8,7 @@ use crate::{
     chat::Look as Said,
     compare::Compare,
     discord::Discord,
+    facts,
     far::Far,
     media::Media,
     pad::Pad,
@@ -943,6 +944,39 @@ impl Host {
         Ok(0)
     }
 
+    /// The lines of the F3 screen, with what only Kestrel knows about itself.
+    fn arrange_facts(&self, game: &mut serde_json::Value) {
+        let Some(about) = self.plugins.all().find(|a| a.id == "debug") else {
+            return;
+        };
+        if game["debug"].is_null() {
+            return;
+        }
+        if self.plugins.changes().contains_key("hide_address")
+            && let Some(name) = game["debug"]["facts"].get_mut("srv_name")
+        {
+            *name = "Hidden".into();
+        }
+        let set = |id: &str| self.choices.value(about, id);
+        let now = clock::local();
+        let clock = if set("sys_half") == true {
+            let half = if now.hour < 12 { "AM" } else { "PM" };
+            format!("{}:{:02} {half}", (now.hour + 11) % 12 + 1, now.minute)
+        } else {
+            format!("{:02}:{:02}", now.hour, now.minute)
+        };
+        let mut own = vec![
+            ("gfx_shader", self.options.label()),
+            ("sys_clock", clock),
+            (
+                "sys_api",
+                "Vulkan (world and HUD), OpenGL (the rest)".into(),
+            ),
+        ];
+        own.extend(self.speed.facts());
+        facts::arrange(game, about, &set, own);
+    }
+
     /// News from the game for the menu.
     pub fn tell(&mut self, block: &mut Block, news: &[u8]) -> Result<i32, String> {
         if let Some(art) = news.strip_prefix(b"art ") {
@@ -957,7 +991,9 @@ impl Host {
             return Ok(self.keep_news(&all, block));
         }
         if news.starts_with("{\"game\"") {
-            let all: serde_json::Value = serde_json::from_str(news).map_err(|e| e.to_string())?;
+            let mut all: serde_json::Value =
+                serde_json::from_str(news).map_err(|e| e.to_string())?;
+            self.arrange_facts(&mut all["game"]);
             self.shown.game = menu::value(&all["game"]);
             return Ok(0);
         }

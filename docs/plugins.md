@@ -91,7 +91,7 @@ The plugin is also added and turned on, so an open game follows along. When a ne
 | `version` `author` | Optional. Shown when adding it and in the list of earlier versions |
 | `reads` | What it needs to see. The rest stays 0 |
 | `changes` | What it can change. Other changes are ignored |
-| `settings` | Up to 24, in the order the code counts them |
+| `settings` | Up to 160, in the order the code counts them. The code gets the first 24. The rest are for what Kestrel itself draws |
 | `look` | Which look settings it has. See below |
 | `on` | `true` when it starts turned on |
 | `sizes` | It has a widget for the pause menu, in these sizes: `small`, `wide` and `large`, its usual one first |

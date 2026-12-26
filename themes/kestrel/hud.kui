@@ -572,17 +572,37 @@ part Time(t, s) {
     }
   }
 }
-// What F3 shows, on one side.
+// What F3 shows, on one side. In groups, each line has a `name` and a `value`.
 part Facts(lines, far, back, s) {
+  let own = plugins.debug.opt
+  let dark = not back ? #00000000 : own.own_back ? alpha(own.back_color, own.back_strength) : classic ? #50505090 : look.back
+  let shade = own.shadow ? s : 0
   column {
     align: far ? end : start
     each l in lines {
       if l.wide > 0 {
-        if classic { box { height: 9 * s  padding: [s, s, 0, s]  fill: back ? #50505090 : #00000000  Flat(l.runs, s) } }
-        else { row { height: 9 * s  padding: [0, 4 * s]  align: center  fill: back ? look.back : #00000000  text { runs: l.runs  font: look.game ? look.font : look.word_font  size: look.game ? 8 * s : 6 * s  line: 1.2  weight: look.game ? 400 : 600  color: look.text } } }
+        row {
+          height: 9 * s  align: center  fill: dark  padding: classic ? [0, s] : [0, 4 * s]
+          font: classic ? "Minecraft" : look.game ? look.font : look.word_font  size: (classic or look.game ? 8 : 6) * s  weight: classic or look.game ? 400 : 600
+          if l.name {
+            text { text: l.name  line: 1.2  color: l.tint  shrink: 0  shadow: shade  shadow_tint: 0.247 }
+            text { text: ":"  line: 1.2  color: l.tint  margin: [0, 3 * s, 0, 0]  shrink: 0  shadow: shade  shadow_tint: 0.247 }
+            text { runs: l.value  line: 1.2  color: #ffffff  shrink: 0  shadow: shade  shadow_tint: 0.247 }
+          } else if classic { Flat(l.runs, s) }
+          else { text { runs: l.runs  line: 1.2  color: look.text  shrink: 0 } }
+        }
       } else { box { height: 9 * s  width: 1 } }
     }
   }
+}
+
+// The same, coming in from its side of the window.
+part FactsIn(how, lines, far, back, s) {
+  let from = far ? 160 : -160
+  if how == "Slow" { box { enter 500ms out { x: from  opacity: 0 }  Facts(lines, far, back, s) } }
+  else if how == "Fast" { box { enter 100ms out { x: from  opacity: 0 }  Facts(lines, far, back, s) } }
+  else if how == "Off" { Facts(lines, far, back, s) }
+  else { box { enter 220ms out { x: from  opacity: 0 }  Facts(lines, far, back, s) } }
 }
 
 // The newest messages. Each fades after a while, and the open chat has them all.
@@ -726,8 +746,11 @@ screen hud {
     if facts.on and game.debug {
       if game.debug.frames { box { label: "Debug screen, frames"  absolute: true  left: 2 * u  bottom: 2 * u  Frames(game.debug.frames, u) } }
       if game.debug.time { box { label: "Debug screen, time"  absolute: true  right: 2 * u  bottom: 2 * u  Time(game.debug.time, u) } }
-      box { label: "Debug screen, left"  absolute: true  left: u  top: u  Facts(game.debug.left, false, facts.set.back == 1, u * facts.set.size) }
-      box { label: "Debug screen, right"  absolute: true  right: u  top: u  box { x: classic ? gui.w * u - width : 0  Facts(game.debug.right, true, facts.set.back == 1, u * facts.set.size) } }
+      // Smaller when there are more lines than fit.
+      let tall = 9 * facts.set.size * max(1, max(len(game.debug.left), len(game.debug.right)))
+      let small = u * facts.set.size * min(1, (gui.h - 2) / tall)
+      box { label: "Debug screen, left"  absolute: true  left: u  top: u  FactsIn(facts.opt.slide, game.debug.left, false, facts.set.back == 1, small) }
+      box { label: "Debug screen, right"  absolute: true  right: u  top: u  box { x: classic ? gui.w * u - width : 0  FactsIn(facts.opt.slide, game.debug.right, true, facts.set.back == 1, small) } }
     }
   }
 

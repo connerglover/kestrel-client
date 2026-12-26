@@ -296,6 +296,12 @@ A 1.8.9 server doesn't say how far it sends chunks. `Terrain.java` looks twice a
 
 Tried on 2026-12-26 with two games on one computer, a host that sends 6 chunks and a guest set to 32, on the software renderer. The guest kept 3,600 sections instead of 67,600. Four turns of on and off with simple graphics in a tiny window took the game's thread 3.5 and 4.1 ms a frame with it, and 8.6 and 8.7 ms without. No loaded chunk was outside, and the pictures were the same. With Enhanced there was no clear difference, since drawing without a graphics card hides it. After a teleport of 400 blocks it grew for a moment and came back. Not tried: a graphics card, a real server, and one that leaves out empty chunks.
 
+### The F3 screen
+
+The Debug screen plugin sorts the lines into twelve groups, like [BetterF3](https://modrinth.com/mod/betterf3) does for newer versions. Each group has a side, a place and two colors, and each line can be turned off. Kestrel's own renderer adds its shader, sections, triangles, the graphics card's time and which part draws what. `Facts.java` collects the facts and `facts.rs` arranges them. "Minecraft's own" brings the original lines back. A server that asks for less debug information still gets that.
+
+Tried on 2026-12-26 in a world of one's own: the usual groups, sliding in, moved and recolored groups with both graphs, the crosshair instead of the axes, and Minecraft's own lines. Not tried: a server that asks for less information, and a graphics card.
+
 ### Fixes of performance and bug-fix mods
 
 Built in and always on. The lists the owner gave are [UsefulMods for 1.8.9](https://github.com/TheUsefulLists/UsefulMods) and Fabulously Optimized.

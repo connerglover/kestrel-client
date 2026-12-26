@@ -400,6 +400,25 @@ impl Speed {
         ];
         Value::map(state.into_iter().chain(more))
     }
+    /// What the F3 screen says about it.
+    pub fn facts(&self) -> Vec<(&'static str, String)> {
+        let mut all = Vec::new();
+        if let Some(low) = self.low(0.01) {
+            all.push(("fps_low", format!("{low:.0} FPS")));
+        }
+        if self.drawn.draws > 0 {
+            let [drawn, hidden] = self.sections.map(grouped);
+            all.push((
+                "gfx_sections",
+                format!("{drawn} sections, {hidden} hidden behind others"),
+            ));
+            all.push(("gfx_triangles", grouped(self.drawn.triangles)));
+        }
+        if let Some(own) = self.sum().own {
+            all.push(("gfx_card", format!("{own:.1} ms")));
+        }
+        all
+    }
     fn counts(&self, options: &Options) -> String {
         if self.drawn.draws == 0 {
             return String::new();

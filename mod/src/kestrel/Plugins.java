@@ -159,6 +159,9 @@ public final class Plugins {
         quiet = place("quiet");
         Boxes.quick = place("quick_items");
         Terrain.match = place("match_view");
+        Facts.open = place("debug_open");
+        Facts.graphs = place("debug_graphs");
+        Facts.plain = place("debug_plain");
         upDown = place("up_down");
         Extras.places();
     }
@@ -219,6 +222,7 @@ public final class Plugins {
         ran = true;
         boolean plays = client.world != null && client.player != null;
         Terrain.server(client, plays);
+        Facts.step(client, plays);
         if (seen && plays) {
             Extras.edges(client);
             Players.tell();
@@ -1124,6 +1128,8 @@ public final class Plugins {
     // The crosshair
 
     public static boolean crosshair(boolean usual) {
+        // It is only gone for the axes that F3 shows.
+        usual |= client().options.debugEnabled && !client().interactionManager.isSpectator() && Facts.keeps();
         if (get(cross, NONE) != get(cross, NONE)) {
             return usual;
         }

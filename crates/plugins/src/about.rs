@@ -12,7 +12,11 @@ use std::{
 use wasmparser::{Parser, Payload};
 
 pub const MODULE_LIMIT: u64 = 512 * 1024;
-const ABOUT_LIMIT: usize = 16 * 1024;
+const ABOUT_LIMIT: usize = 32 * 1024;
+/// How many settings a plugin can have. Its code gets the first `SETTINGS`, and Kestrel and
+/// the theme read the rest.
+const MOST: usize = 160;
+const _: () = assert!(MOST > SETTINGS);
 /// Parts of the game a plugin can ask to see, and how the launcher says it.
 pub const READS: &[(&str, &str)] = &[
     ("keys", "when you move, jump and click"),
@@ -165,6 +169,11 @@ pub const CHANGES: &[(&str, f32, f32)] = &[
     // The pointer stays where it was between two screens, and Kestrel is quieter while
     // another window is in front. Both are Kestrel's own settings.
     ("keep_cursor", 0., 1.),
+    // The F3 screen opens by itself, with its frame graph (1) and where the time goes (2), and
+    // the crosshair stays while it is open. See Facts.java.
+    ("debug_open", 0., 1.),
+    ("debug_graphs", 0., 3.),
+    ("debug_plain", 0., 1.),
     ("away_volume", 0., 1.),
     // Which colors are hard to see, and how far they move. See Colors.java.
     ("color_eyes", 0., 3.),
@@ -584,7 +593,7 @@ impl About {
             return Err("Its version or its author's name is too long.".into());
         }
         let ids: BTreeSet<_> = self.settings.iter().map(|s| &s.id).collect();
-        if self.settings.len() > SETTINGS || ids.len() != self.settings.len() {
+        if self.settings.len() > MOST || ids.len() != self.settings.len() {
             return Err("It has too many settings, or two with one id.".into());
         }
         for (i, s) in self.settings.iter().enumerate() {

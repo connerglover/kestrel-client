@@ -140,6 +140,7 @@ public final class Agent implements ClassFileTransformer {
         head("awm.a(Lavr;F)V", "kestrel/Plugins watching", "()Z", ""); // SpectatorHud.render, its bar and its words
         head("awm.a(Lavr;)V", "kestrel/Plugins watching", "()Z", "");
         head("ave.a(J)V", "kestrel/Plugins timed", "()Z", ""); // drawProfilerResults
+        head("bfk.h(F)V", "kestrel/Facts keeps", "()Z", ""); // renderDebugCrosshair
         head("bko.a(Lpr;FFFFFFF)V", EXTRAS + " stuck", "()Z", ""); // StuckArrowsFeatureRenderer.render
         head("bhc.a(Lakw;FI)V", EXTRAS + " furniture", "(Ljava/lang/Object;)Z", "A1"); // BlockEntityRenderDispatcher.renderEntity
         head("bec.a(Lcj;Lalz;)V", EXTRAS + " dust", "()Z", ""); // addBlockBreakParticles

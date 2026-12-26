@@ -166,6 +166,7 @@ public final class Parts {
             DebugHud own = Reach.get(hud, InGameHud.class, "t");
             lines.add("left", list(client, Reach.<List<String>>call(own, DebugHud.class, "b", new Class<?>[0])));
             lines.add("right", list(client, Reach.<List<String>>call(own, DebugHud.class, "c", new Class<?>[0])));
+            lines.add("facts", Facts.all(client));
             if (!classic && client.options.debugFpsEnabled) {
                 lines.add("frames", frames(client));
             }

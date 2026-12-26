@@ -877,6 +877,29 @@ fn play(game: &mut Game, dice: &mut Dice) {
 /// Next to each is a piece of the code that does.
 const ELSEWHERE: &[(&str, &str, &str, &str)] = &[
     ("chat", "slide", HUD, "chat.opt.slide"),
+    ("debug", "own_back", HUD, "own.own_back"),
+    ("debug", "back_color", HUD, "own.back_color"),
+    ("debug", "back_strength", HUD, "own.back_strength"),
+    ("debug", "shadow", HUD, "own.shadow"),
+    ("debug", "slide", HUD, "facts.opt.slide"),
+    ("debug", "lines", FACTS, "set(\"lines\")"),
+    ("debug", "spaces", FACTS, "set(\"spaces\")"),
+    ("debug", "hide_board", FACTS, "\"hide_board\""),
+    ("debug", "hide_boss", FACTS, "\"hide_boss\""),
+    ("debug", "group", FACTS, "strip_suffix(\"_side\")"),
+    // The tests of facts.rs have the lines of each group.
+    ("debug", "mc_", FACTS, "strip_suffix"),
+    ("debug", "fps_", FACTS, "strip_suffix"),
+    ("debug", "gfx_", FACTS, "strip_suffix"),
+    ("debug", "srv_", FACTS, "strip_suffix"),
+    ("debug", "pos_", FACTS, "strip_suffix"),
+    ("debug", "chk_", FACTS, "strip_suffix"),
+    ("debug", "loc_", FACTS, "strip_suffix"),
+    ("debug", "ent_", FACTS, "strip_suffix"),
+    ("debug", "snd_", FACTS, "strip_suffix"),
+    ("debug", "hlp_", FACTS, "strip_suffix"),
+    ("debug", "sys_", FACTS, "strip_suffix"),
+    ("debug", "aim_", FACTS, "strip_suffix"),
     ("hotbar", "slide", HUD, "p.opt.slide"),
     ("hunger", "rich", HUD, "p.opt.rich"),
     ("tablist", "lines", HUD, "tablist.opt.lines"),
@@ -923,6 +946,7 @@ const ELSEWHERE: &[(&str, &str, &str, &str)] = &[
     ("quick_messages", "text_", SAYS, "text_{n}"),
     ("quick_messages", "key_", SAYS, "key_{n}"),
 ];
+const FACTS: &str = "crates/bridge/src/facts.rs";
 const HUD: &str = "themes/kestrel/hud.kui";
 const HOST: &str = "crates/bridge/src/host.rs";
 const SAYS: &str = "crates/bridge/src/says.rs";
@@ -976,7 +1000,7 @@ fn every_choice_of_every_setting_does_something() {
                 let alive = (0..1500).find(|turn| {
                     let turn = *turn;
                     if turn % 25 == 0 {
-                        for (i, s) in about.settings.iter().enumerate() {
+                        for (i, s) in about.settings.iter().enumerate().take(24) {
                             let keep = turn < 400 || dice.of(3) == 0;
                             game.settings[i] = match s.kind {
                                 _ if keep => s.number(&s.default),
@@ -1061,7 +1085,7 @@ fn numbers_names_and_units_are_told_apart() {
         let mut guest = Guest::new(about.clone(), &bytes).unwrap();
         let (mut dice, mut game) = (Dice(7), Game::default());
         for _ in 0..200 {
-            for (i, s) in about.settings.iter().enumerate() {
+            for (i, s) in about.settings.iter().enumerate().take(24) {
                 game.settings[i] = match s.kind {
                     kestrel_plugins::Kind::Toggle => 1.,
                     kestrel_plugins::Kind::Choice => dice.of(s.choices.len() as i32) as f32,

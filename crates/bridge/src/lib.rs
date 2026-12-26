@@ -12,6 +12,7 @@ mod chat;
 mod compare;
 mod discord;
 mod drops;
+mod facts;
 mod far;
 mod gl;
 mod hide;
