@@ -472,6 +472,10 @@ public final class Trial implements Runnable {
                 client.interactionManager.interactItem(client.player, client.world,
                         client.player.inventory.getMainHandStack());
             } else if (words[0].equals("close")) {
+                if (client.currentScreen instanceof net.minecraft.client.gui.screen.ingame.HandledScreen) {
+                    // Also tells the server, so that a chest shuts.
+                    client.player.closeHandledScreen();
+                }
                 client.setScreen(null);
             } else if (words[0].equals("down")) {
                 net.minecraft.client.option.KeyBinding.setKeyPressed(Integer.parseInt(words[1]), words[2].equals("1"));
@@ -614,6 +618,8 @@ public final class Trial implements Runnable {
                     return;
                 }
                 measure(words[2]);
+            } else if (words[0].equals("still")) {
+                Still.on = words[1].equals("1");
             } else if (words[0].equals("free")) {
                 // As many frames as it can.
                 client.options.maxFramerate = 260;

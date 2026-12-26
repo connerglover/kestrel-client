@@ -651,6 +651,9 @@ public final class Tints {
     }
 
     public static int sign(Object font, String text, int x, int y, int color) {
+        if (Still.silent()) {
+            return 0;
+        }
         return ((TextRenderer) font).draw(text, x, y, color == 0 ? number("text.sign", 0) : color);
     }
 

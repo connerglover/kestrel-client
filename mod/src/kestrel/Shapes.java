@@ -260,6 +260,11 @@ public final class Shapes {
         any = null;
     }
 
+    /** Whether a pack has any. */
+    static boolean any() {
+        return !none();
+    }
+
     private static boolean none() {
         if (any == null) {
             any = !Packs.files("cem/", ".jem").isEmpty();

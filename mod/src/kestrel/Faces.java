@@ -154,6 +154,7 @@ public final class Faces {
         // Once more with what glows, and nothing where nothing does.
         if (shines && !shining && breaking < 0) {
             shining = true;
+            Still.glows = true;
             boolean blends = bright();
             try {
                 ((BlockEntityRenderDispatcher) dispatcher).renderEntity((BlockEntity) who, x, y, z, part, breaking);

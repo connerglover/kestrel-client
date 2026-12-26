@@ -210,7 +210,8 @@ public final class Agent implements ClassFileTransformer {
         head("bjl.a(Lpr;DDDFF)V", "kestrel/Limbs turn", "(Ljava/lang/Object;)V", "A1"); // LivingEntityRenderer.render
         head("bky.a(Lpr;FFFFFFF)V", "kestrel/Limbs map", "(Ljava/lang/Object;Ljava/lang/Object;)Z", "A0A1"); // HeldItemRenderer.render
         head("bko.a(Lpr;FFFFFFF)V", EXTRAS + " stuck", "()Z", ""); // StuckArrowsFeatureRenderer.render
-        head("bhc.a(Lakw;FI)V", EXTRAS + " furniture", "(Ljava/lang/Object;)Z", "A1"); // BlockEntityRenderDispatcher.renderEntity
+        head("bhc.a(Lakw;FI)V", EXTRAS + " furniture", "(Ljava/lang/Object;I)Z", "A1I3"); // BlockEntityRenderDispatcher.renderEntity
+        head("bfr.s()V", "kestrel/Still draws", "()V", ""); // preDrawBlockDamage, right after them
         head("bec.a(Lcj;Lalz;)V", EXTRAS + " dust", "()Z", ""); // addBlockBreakParticles
         head("bec.a(Lcj;Lcq;)V", EXTRAS + " dust", "()Z", ""); // addBlockBreakingParticles
         head("avo.e(Lavr;)V", "kestrel/Parts pumpkin", "()Z", ""); // renderPumpkinBlur

@@ -121,8 +121,8 @@ public final class Extras {
         return has(hide, DUST);
     }
 
-    public static boolean furniture(Object what) {
-        return what instanceof SkullBlockEntity && has(hide, SKULLS) || Hooks.ready && Sight.walled(what);
+    public static boolean furniture(Object what, int breaking) {
+        return what instanceof SkullBlockEntity && has(hide, SKULLS) || Hooks.ready && (Still.holds(what, breaking) || Sight.walled(what));
     }
 
     public static boolean pumpkin() {

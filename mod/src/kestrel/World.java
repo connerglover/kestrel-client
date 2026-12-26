@@ -1289,6 +1289,7 @@ public final class World {
         try {
             // Names over heads must not cast shadows.
             client.options.hudHidden = true;
+            Still.on = false;
             all.setRenderHitboxes(false);
             double far = range * range;
             for (Entity each : client.world.loadedEntities) {
@@ -1307,6 +1308,7 @@ public final class World {
             }
         } finally {
             client.options.hudHidden = hud;
+            Still.on = true;
             all.setRenderHitboxes(boxes);
             GlStateManager.polygonOffset(0, 0);
             GlStateManager.disablePolyOffset();

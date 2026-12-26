@@ -51,6 +51,7 @@ final class Packs {
         Skins.forget();
         Windows.forget();
         Skies.forget();
+        Still.forget();
     }
 
     private static TreeSet<String> all() {
