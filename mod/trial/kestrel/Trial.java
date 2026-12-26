@@ -406,6 +406,10 @@ public final class Trial implements Runnable {
                                 "00000000000000000000000000000001", "0", "legacy"));
                     }
                 }
+            } else if (words[0].equals("plugins")) {
+                // What plugins.json says from now on. The game reads it again with the next menu.
+                java.nio.file.Files.write(new File(client.runDirectory, "plugins.json").toPath(),
+                        rest.getBytes(java.nio.charset.StandardCharsets.UTF_8));
             } else if (words[0].equals("aim")) {
                 Hooks.say("Trial aims at " + client.player.yaw + " " + client.player.pitch + " from " + client.player.x + " "
                         + client.player.z + ", slot " + client.player.inventory.selectedSlot + ", view " + client.options.perspective);

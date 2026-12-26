@@ -49,7 +49,7 @@ kestrel_sdk::plugin!(
     {"id": "z", "label": "Z", "kind": "toggle", "default": true},
     {"id": "way", "label": "Direction", "note": "Which way you face, and whether X and Z go up or down that way.", "kind": "toggle", "default": true},
     {"id": "biome", "label": "Biome", "kind": "toggle", "default": true},
-    {"id": "shades", "label": "Biome in its color", "kind": "toggle", "default": true},
+    {"id": "shades", "label": "Biome in its color", "kind": "toggle", "default": true, "needs": ["biome"]},
     {"id": "exact", "label": "Decimals", "kind": "toggle", "default": false},
     {"id": "across", "label": "In one line", "kind": "toggle", "default": false},
     {"id": "light", "label": "Light level", "kind": "toggle", "default": false},

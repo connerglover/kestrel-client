@@ -52,16 +52,20 @@ kestrel_sdk::plugin!(
             if was.begun && !empty(&was.slots) && !empty(slots) {
                 for from in [&was.slots, slots] {
                     for (i, s) in from.iter().enumerate().filter(|s| s.1.id != 0) {
-                        let first = !from[..i].iter().any(|o| o.id == s.id && o.kind == s.kind);
-                        let by = count(slots, s.id, s.kind) - count(&was.slots, s.id, s.kind);
-                        // Things that wear out change their kind with each use.
-                        let other = count(&was.slots, s.id, s.kind) == 0
-                            && was.slots.iter().filter(|o| o.id == s.id).count()
-                                == slots.iter().filter(|o| o.id == s.id).count();
+                        // Counting costs time, so the cheapest questions come first.
+                        if from[..i].iter().any(|o| o.id == s.id && o.kind == s.kind) {
+                            continue;
+                        }
+                        let had = count(&was.slots, s.id, s.kind);
+                        let by = count(slots, s.id, s.kind) - had;
                         // The second round only adds what wasn't there before.
-                        let again = core::ptr::eq(from, slots)
-                            && count(&was.slots, s.id, s.kind) != 0;
-                        if !first || by == 0 || again || other || by < 0 && !g.on(LOST) {
+                        let again = core::ptr::eq(from, slots) && had != 0;
+                        if by == 0 || again || by < 0 && !g.on(LOST) {
+                            continue;
+                        }
+                        // Things that wear out change their kind with each use.
+                        let same = |all: &[Slot]| all.iter().filter(|o| o.id == s.id).count();
+                        if had == 0 && same(&was.slots) == same(slots) {
                             continue;
                         }
                         let line = was.lines.iter().position(|l| {

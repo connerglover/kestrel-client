@@ -11,7 +11,7 @@ kestrel_sdk::plugin!(
     {"id": "color", "label": "Color", "kind": "color", "default": "#ff0000"},
     {"id": "strength", "label": "Strength", "kind": "slider", "default": 30.0, "min": 0, "max": 100, "step": 5, "unit": "%"},
     {"id": "players", "label": "Another color for players", "kind": "toggle", "default": false},
-    {"id": "theirs", "label": "Color for players", "kind": "color", "default": "#ff9500"}
+    {"id": "theirs", "label": "Color for players", "kind": "color", "default": "#ff9500", "needs": ["players"]}
 ]}"##,
     () = (),
     |_, g, out| {

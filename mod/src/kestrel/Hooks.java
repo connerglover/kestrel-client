@@ -415,6 +415,7 @@ public final class Hooks {
         }
         if (ready) {
             try {
+                Plugins.unseen(MinecraftClient.getInstance(), scale);
                 draw(MinecraftClient.getInstance());
             } catch (Throwable problem) {
                 stop(problem);

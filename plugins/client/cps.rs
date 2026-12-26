@@ -21,7 +21,8 @@ kestrel_sdk::plugin!(
             _ if left + right == 0 && !g.on(IDLE) => {}
             (true, true) => out.row("CPS", format_args!("{left} {between} {right}")),
             (false, true) => out.row("CPS", right),
-            _ => out.row("CPS", left),
+            (true, false) => out.row("CPS", left),
+            _ => {}
         }
     }
 );

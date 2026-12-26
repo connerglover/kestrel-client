@@ -285,6 +285,10 @@ pub struct Setting {
     pub unit: String,
     #[serde(default)]
     pub choices: Vec<String>,
+    /// An earlier setting without which this one does nothing, and which of its
+    /// choices count. A switch has to be on.
+    #[serde(default)]
+    pub needs: Vec<String>,
 }
 /// A screen of a plugin's own. It always has Kestrel's frame, with the plugin's
 /// name on it, so that nothing can pose as Kestrel or as the game.
@@ -587,6 +591,22 @@ impl About {
         if self.settings.len() > SETTINGS || ids.len() != self.settings.len() {
             return Err("It has too many settings, or two with one id.".into());
         }
+        for (i, s) in self.settings.iter().enumerate() {
+            let Some((id, some)) = s.needs.split_first() else {
+                continue;
+            };
+            let fits = |o: &Setting| match o.kind {
+                Kind::Toggle => some.is_empty(),
+                Kind::Choice => !some.is_empty() && some.iter().all(|c| o.choices.contains(c)),
+                _ => false,
+            };
+            if !self.settings[..i].iter().any(|o| o.id == *id && fits(o)) {
+                return Err(format!(
+                    "Its setting {} needs one that isn't there before it.",
+                    s.id
+                ));
+            }
+        }
         let mut named = self.look.iter().flatten();
         if let Some(what) = named.find(|n| !NAMED.contains(&&***n)) {
             return Err(format!(
@@ -639,6 +659,13 @@ impl About {
     /// The setting with the key that opens its screen.
     pub fn opener(&self) -> Option<&Setting> {
         self.setting(&self.screen.as_ref()?.key)
+    }
+    /// Whether changing one of its settings turns it on, so that the change shows. Not
+    /// for what others see, what some servers forbid and what only Kestrel itself does.
+    pub fn wakes(&self) -> bool {
+        let asks = |c: &String| c == "speaks" || c == "look_around";
+        let shows = LOOKING.contains(&&*self.group) || self.group == "Game HUD";
+        (shows || !self.changes.is_empty()) && !self.changes.iter().any(asks)
     }
     /// Whether it has a widget in the pause menu.
     pub fn pauses(&self) -> bool {

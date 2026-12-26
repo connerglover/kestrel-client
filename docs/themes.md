@@ -238,7 +238,7 @@ A theme can also have a `game.kui` with a screen called `game`. It replaces the 
 | `calm` | Reduced motion |
 | `looks` | Kestrel draws the world, so shader choices have an effect |
 
-A control has `id`, `label`, `kind`, `on`, `text`, `at`, `step`, `choices`, `note`, `warn` and `changed`. A game that does not share its worlds, keys or packs leaves those lists empty.
+A control has `id`, `label`, `kind`, `on`, `text`, `at`, `step`, `choices`, `note`, `warn`, `changed` and `idle`, which says that it does nothing until another setting changes. A game that does not share its worlds, keys or packs leaves those lists empty.
 
 Actions: `resume`, `respawn`, `quit`, `save`, `discard`, `option_press(id)`, `option_choose(id, value)`, `option_slide(id, at)`, `shader_pack(id)`, `shader_preset(id)`, `options_reset`, `option_type(id, text)`, `option_reset(id)`, `favorite(id)`, `message_clear`, `copy(text, message)`, `exit`, `app_press(name, line, text)` (a button, tick or field on a plugin's screen), `app_again()` (starts a stopped plugin again).
 

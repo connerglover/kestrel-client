@@ -9,11 +9,13 @@ kestrel_sdk::plugin!(
     {"id": "seconds", "label": "Show a hit for", "kind": "slider", "default": 3.0, "min": 1, "max": 10, "step": 1, "unit": " s"},
     {"id": "rest", "label": "Stay visible between hits", "kind": "toggle", "default": true}
 ]}"##,
-    (i32, i32) = (0, 0),
+    (i32, i32) = (-1, 0),
     |s, g, out| {
-        if g.fight.hits != s.0 {
-            (s.0, s.1) = (g.fight.hits, g.always.now);
+        // Hits from before it was turned on don't count.
+        if g.fight.hits != s.0 && s.0 >= 0 {
+            s.1 = g.always.now;
         }
+        s.0 = g.fight.hits;
         if s.1 != 0 && g.always.now - s.1 < g.num(SECONDS) as i32 * 1000 {
             out.row("Blocks", Fixed(g.fight.reach.into(), 2));
         } else if g.on(REST) {

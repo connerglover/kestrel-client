@@ -7,7 +7,7 @@ const COLOR: usize = 1;
 kestrel_sdk::plugin!(
     r##"{"id": "shine", "name": "Enchantment shine", "note": "The color of the shine on enchanted items, armor and potions, or none.", "group": "View", "changes": ["shine_color"], "settings": [
     {"id": "show", "label": "Show the shine", "kind": "toggle", "default": true},
-    {"id": "color", "label": "Color", "kind": "color", "default": "#8040cc"}
+    {"id": "color", "label": "Color", "kind": "color", "default": "#8040cc", "needs": ["show"]}
 ]}"##,
     () = (),
     |_, g, out| {

@@ -37,7 +37,7 @@ kestrel_sdk::plugin!(
     {"id": "level", "label": "Level", "kind": "choice", "default": "II", "choices": ["II", "2", "Hidden"]},
     {"id": "time", "label": "Time left", "kind": "toggle", "default": true},
     {"id": "long", "label": "Effects that don't end", "note": "Such as from a beacon you stay near.", "kind": "toggle", "default": true},
-    {"id": "soon", "label": "Red in the last", "kind": "slider", "default": 5.0, "min": 0, "max": 30, "step": 1, "unit": " s"},
+    {"id": "soon", "label": "Red in the last", "kind": "slider", "default": 5.0, "min": 0, "max": 30, "step": 1, "unit": " s", "needs": ["time"]},
     {"id": "order", "label": "Order", "kind": "choice", "default": "As they came", "choices": ["As they came", "Ends first", "Ends last"]},
     {"id": "pictures", "label": "Pictures", "kind": "toggle", "default": true},
     {"id": "kind", "label": "Which", "kind": "choice", "default": "All", "choices": ["All", "Good", "Bad"]}

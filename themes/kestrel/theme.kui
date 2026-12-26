@@ -952,7 +952,7 @@ part Plugin(p) {
     if len(p.settings) > len(scales) {
       Fold("set", "Settings", "")
       if contains(folds, "set") {
-        each c in p.settings { if not contains(c.id, ".look_size") { if c.under != "" { Heading(c.under) }  Control(c)  Rule() } }
+        each c in p.settings { if not c.idle and not contains(c.id, ".look_size") { if c.under != "" { Heading(c.under) }  Control(c)  Rule() } }
         if p.changed { row { margin: [14, 0]  shrink: 0  row { radius: 2  label: "Reset " + p.name  on click { plugin_reset(p.id) }  Push(i_undo, "Reset all", "") } } }
       }
     }

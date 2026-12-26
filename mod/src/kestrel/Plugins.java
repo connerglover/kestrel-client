@@ -191,16 +191,31 @@ public final class Plugins {
 
     // The HUD
 
+    private static boolean ran;
+
     /** The game drew its own HUD. Kestrel's comes on top, below any open screen. */
     static void hud(MinecraftClient client, float scale) {
-        if (client.options.debugEnabled && !Parts.on) {
-            return;
+        run(client, scale, !client.options.debugEnabled || Parts.on);
+    }
+
+    /** The frame is over. Without a HUD, such as with F1, keys and changes still count. */
+    static void unseen(MinecraftClient client, float scale) {
+        if (!ran && client.world != null && client.player != null && !Replay.on()) {
+            run(client, scale, false);
         }
-        Extras.edges(client);
-        Players.tell();
-        Parts.tell(client);
+        ran = false;
+    }
+
+    private static void run(MinecraftClient client, float scale, boolean seen) {
+        ran = true;
+        if (seen) {
+            Extras.edges(client);
+            Players.tell();
+            Parts.tell(client);
+        }
         ByteBuffer b = Native.begin();
-        b.putInt(client.width).putInt(client.height).putFloat(scale);
+        // Kestrel draws nothing into a window without a size.
+        b.putInt(seen ? client.width : 0).putInt(seen ? client.height : 0).putFloat(scale);
         long now = System.nanoTime();
         ChatHud chat = client.inGameHud.getChatHud();
         boolean board = now - boardSeen < 1000000000L && boardRows > 0;
@@ -247,7 +262,9 @@ public final class Plugins {
         if (!say.isEmpty() && client.player != null) {
             client.player.sendChatMessage(say);
         }
-        pictures(client, b, false);
+        if (seen) {
+            pictures(client, b, false);
+        }
         apply(client);
     }
 
@@ -395,7 +412,7 @@ public final class Plugins {
         flag(b, aimed instanceof LivingEntity && !(aimed instanceof PlayerEntity) && !aimed.isInvisible()
                 && !(aimed instanceof net.minecraft.entity.decoration.ArmorStandEntity));
         ItemStack used = p.isUsingItem() ? p.getUsedItem() : null;
-        float drawn = used != null && used.getItem() instanceof net.minecraft.item.BowItem ? p.getItemUseTicks() / 20f : 0;
+        float drawn = used != null && used.getItem() instanceof net.minecraft.item.BowItem ? p.getRemainingUseTime() / 20f : 0;
         // As the bow works it out for the arrow.
         b.putFloat(drawn > 0 ? Math.min(1, Math.max(0.01f, (drawn * drawn + drawn * 2) / 3)) : 0);
         Ears.tell(b, p);
@@ -1093,6 +1110,9 @@ public final class Plugins {
     // The crosshair
 
     public static boolean crosshair(boolean usual) {
+        if (get(cross, NONE) != get(cross, NONE)) {
+            return usual;
+        }
         int shape = Math.round(get(cross, 0));
         float tint = get(crossTint, NONE);
         float grow = get(crossGrow, 1);
@@ -1108,7 +1128,7 @@ public final class Plugins {
         }
         MinecraftClient client = client();
         if (shape == 6 || client.options.perspective != 0 && !on(crossThird)) {
-            return shape == 0;
+            return false;
         }
         Window window = new Window(client);
         float unit = window.getScaleFactor();
@@ -1128,6 +1148,8 @@ public final class Plugins {
             size = Math.max(size / 5 * wide, 1 / zoom);
         }
         GlStateManager.disableTexture();
+        // The game leaves out whatever is fainter than a tenth.
+        GlStateManager.disableAlphaTest();
         GlStateManager.enableBlend();
         GlStateManager.blendFuncSeparate(770, 771, 1, 0);
         if (!plain && outline > 0) {
@@ -1155,6 +1177,7 @@ public final class Plugins {
                 GlStateManager.popMatrix();
             }
         }
+        GlStateManager.enableAlphaTest();
         GlStateManager.enableTexture();
         GlStateManager.color(1, 1, 1, 1);
         GlStateManager.popMatrix();

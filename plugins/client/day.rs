@@ -7,7 +7,7 @@ const HALF: usize = 1;
 kestrel_sdk::plugin!(
     r##"{"id": "day", "name": "World day", "note": "Days since the world began.", "group": "HUD", "reads": ["world"], "settings": [
     {"id": "time", "label": "Time of day there", "kind": "toggle", "default": false},
-    {"id": "half", "label": "Use AM and PM", "kind": "toggle", "default": true}
+    {"id": "half", "label": "Use AM and PM", "kind": "toggle", "default": true, "needs": ["time"]}
 ]}"##,
     () = (),
     |_, g, out| {

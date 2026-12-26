@@ -105,6 +105,11 @@ Left out for now: Expert Mode, a plugin network, building plugins from source, c
 
 Needed from the owner: a side-by-side session with Lunar for step 4, Mojang's approval and a real sign-in for step 7, and a place for updates, the signing key and a certificate decision for step 8.
 
+### Every plugin made sure of (2026-12-26)
+
+- [x] Every setting of all 82 plugins checked by a test, and nearly all of them in the game ([what was broken, and what wasn't tried](docs/real-game.md#every-setting-of-every-plugin)).
+- [ ] The rest of them on Windows, with sound and on a server.
+
 ## Still open
 
 - [ ] [Launcher](docs/themes.md): review in a real window, macOS runs.

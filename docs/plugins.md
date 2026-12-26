@@ -98,7 +98,7 @@ The plugin is also added and turned on, so an open game follows along. When a ne
 | `colors` | One sentence about what its colors mean. With it the player can choose one color instead |
 | `quick` | `true` to run 120 times a second, for lines that move with the view |
 
-A setting has an `id`, `label`, `kind`, `default` and an optional `note`. `under` puts a heading above it.
+A setting has an `id`, `label`, `kind`, `default` and an optional `note`. `under` puts a heading above it. `needs` hides it while it would do nothing: the `id` of an earlier toggle that has to be on, such as `["hold"]`, or of an earlier choice and which of its choices count, such as `["fill", "One side", "The block"]`.
 
 | Kind | Needs | In code |
 | --- | --- | --- |

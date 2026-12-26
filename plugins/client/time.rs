@@ -8,7 +8,7 @@ const REAL: usize = 6;
 kestrel_sdk::plugin!(
     r##"{"id": "time", "name": "Time changer", "note": "Pick the time of day you see. The world keeps its own.", "group": "World", "changes": ["time"], "settings": [
     {"id": "when", "label": "Time", "kind": "choice", "default": "Morning", "choices": ["Morning", "Noon", "Sunset", "Midnight", "Sunrise", "Exact", "As on your clock"]},
-    {"id": "exact", "label": "Exact hour", "kind": "slider", "default": 6.0, "min": 0, "max": 24, "step": 0.5, "unit": "", "note": "Used when the time is Exact. 0 is sunrise and 6 is noon."}
+    {"id": "exact", "label": "Exact hour", "kind": "slider", "default": 6.0, "min": 0, "max": 24, "step": 0.5, "unit": "", "note": "Used when the time is Exact. 0 is sunrise and 6 is noon.", "needs": ["when", "Exact"]}
 ]}"##,
     () = (),
     |_, g, out| {

@@ -158,6 +158,20 @@ Built 2026-12-25 from the owner's examples, Keybind Atlas and The Division. The 
 
 Tried in the test game at 1918 x 1055: every page, a comparison of Competitive with Fantasy in the main menu, and moving Attack to H and seeing it there. Not tried: the comparison in an open world, dragging the line with a real mouse, a German or French keyboard (the letters are those of an American one) and languages with long names.
 
+### Every setting of every plugin
+
+On 2026-12-26 the owner asked for every plugin to be made sure of, because the first setting they had tried was broken. `every_choice_of_every_setting_does_something` in `crates/plugins/tests/shipped.rs` now plays a made-up game to all 82 plugins and fails when a choice or an end of a slider changes nothing. `every_change_reaches_the_game` checks that the add-on or the host uses everything a plugin can change. Then nearly every setting was photographed in the test game, off-screen and muted. These were broken:
+
+- Changing a setting of a plugin that is off did nothing to see. It now turns the plugin on, except for those that write to the chat, Discord, replays and looking around.
+- With the HUD hidden by F1, every plugin stood still: zoom, looking around and toggle sprint too. The same happened with F3 under a theme that keeps Minecraft's HUD.
+- The crosshair didn't close in while a bow was drawn, couldn't be seen at the lowest visibility, and Minecraft's own shape ignored "Show in third person".
+- Picked up items stopped with "It took too long" when the whole inventory changed at once.
+- The player list left the middle at any other scale, and half of it left the window at the largest. Long titles were cut off. They get smaller now.
+- Clicks per second showed the left side with both turned off. Reach counted hits from before it was turned on.
+- Settings that do nothing until another one changes are hidden until then, such as the gap of a crosshair that is a dot (`needs` in [plugins](plugins.md)).
+
+Not tried in the game: how loud single sounds are, since the test machine has no sound (their names match the game's list, and kill, chat and health sounds were seen to start); ping and server address on a server; Discord, replays, invitations, good game, quick messages, now playing, your own picture, the WorldEdit outline, notifications, and the black sky below sea level. The search still finds hidden settings. One of about 25 test games crashed inside Java's memory cleaner after one second, before the game had started. It didn't happen again, and this machine's memory is faulty.
+
 ## The mouse
 
 **Up and down speed** in the settings page Controls changes looking up and down next to left and right. **Raw mouse input** reads the mouse through Windows' raw input, without the pointer speed and acceleration set there. It is off at first and only shows on Windows. A tablet or remote desktop, which says where it is instead of how far it moved, keeps Minecraft's way.

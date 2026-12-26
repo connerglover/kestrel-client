@@ -124,10 +124,10 @@ pub fn options(about: Option<(&About, &Choices)>) -> Value {
 
 /// A setting as themes draw it, under the id that its actions get.
 pub fn control(id: &str, s: &Setting, value: &Json) -> Value {
-    painted(id, s, value, value)
+    painted(id, s, value, value, false)
 }
-/// The same for a color that shows as another one.
-fn painted(id: &str, s: &Setting, value: &Json, seen: &Json) -> Value {
+/// The same for a color that shows as another one. `idle` says that it does nothing now.
+fn painted(id: &str, s: &Setting, value: &Json, seen: &Json, idle: bool) -> Value {
     let n = value.as_f64().unwrap_or(0.);
     let span = (s.max - s.min).max(1e-9);
     let kind = match s.kind {
@@ -149,6 +149,7 @@ fn painted(id: &str, s: &Setting, value: &Json, seen: &Json) -> Value {
         ("label", s.label.as_str().into()),
         ("note", s.note.as_str().into()),
         ("warn", "".into()),
+        ("idle", idle.into()),
         ("changed", (*value != s.default).into()),
         ("find", "".into()),
         ("kind", kind.into()),
@@ -181,6 +182,16 @@ pub fn shade(value: &Json) -> Value {
     Value::Color([part(16), part(8), part(0), 1.])
 }
 
+/// Whether a setting can do something with the others as they are.
+fn used(about: &About, choices: &Choices, s: &Setting) -> bool {
+    let Some((id, some)) = s.needs.split_first() else {
+        return true;
+    };
+    let value = choices.value(about, id);
+    let right = value == true || some.iter().any(|c| value == c.as_str());
+    right && about.setting(id).is_some_and(|o| used(about, choices, o))
+}
+
 /// One plugin. `added` says that the player added it, and `first` that it
 /// starts a group, which is the one with the number `part`.
 fn plugin(about: &About, choices: &Choices, added: bool, first: bool, part: usize) -> Value {
@@ -192,7 +203,8 @@ fn plugin(about: &About, choices: &Choices, added: bool, first: bool, part: usiz
             let value = choices.value(about, &s.id);
             any |= value != s.default;
             let seen = choices.seen(about, &s.id);
-            painted(&format!("{START}{}.{}", about.id, s.id), s, &value, &seen)
+            let id = format!("{START}{}.{}", about.id, s.id);
+            painted(&id, s, &value, &seen, !used(about, choices, s))
         })
         .collect();
     let sees = about::sees(&about.reads, &about.changes);
@@ -253,6 +265,14 @@ pub fn named<'a>(all: &[&'a About], id: &str) -> Option<(&'a About, &'a Setting)
     Some((about, about.setting(setting)?))
 }
 
+/// Whoever changes a plugin wants to see what that does.
+fn wake(about: &About, choices: &mut Choices) -> Result<()> {
+    if about.wakes() && !choices.on(about) {
+        choices.switch(&about.id, true)?;
+    }
+    Ok(())
+}
+
 /// Carry out a theme's action. Nothing for actions that aren't about plugins.
 pub fn act(
     all: &[&About],
@@ -300,11 +320,8 @@ pub fn act(
         .settings
         .iter()
         .find(|u| u.choices.iter().any(|c| c == DRAWN));
-    // Whoever changes the crosshair wants to see it in the game too.
-    if user.is_some()
-        && action != "option_reset"
-        && !choices.on(about)
-        && let Err(e) = choices.switch(&about.id, true)
+    if action != "option_reset"
+        && let Err(e) = wake(about, choices)
     {
         return Some(Err(e));
     }
@@ -408,7 +425,12 @@ impl Lower for String {
 /// Use a key for a setting. 0 leaves it without one.
 pub fn key(all: &[&About], choices: &mut Choices, id: &str, code: i32) -> Result<()> {
     match named(all, id) {
-        Some((about, s)) if s.kind == Kind::Key => choices.set(about, &s.id, &code.into()),
+        Some((about, s)) if s.kind == Kind::Key => {
+            if code != 0 {
+                wake(about, choices)?;
+            }
+            choices.set(about, &s.id, &code.into())
+        }
         _ => Ok(()),
     }
 }
@@ -421,7 +443,7 @@ mod tests {
     fn a_drawing_is_drawn_turned_and_shared() {
         let empty = "0".repeat(57);
         let text = format!(
-            r#"{{"id":"look","name":"Look","note":"A test","group":"Tests","settings":[
+            r#"{{"id":"look","name":"Look","note":"A test","group":"HUD","settings":[
             {{"id":"own","label":"Own","kind":"drawing","default":"{empty}","choices":["{empty}"]}},
             {{"id":"shape","label":"Shape","kind":"choice","default":"Dot","choices":["Dot","Drawn"]}}]}}"#
         );
@@ -483,6 +505,48 @@ mod tests {
         assert_eq!(&*shade.field("text").text(), "theme");
         assert!(shade.field("changed").truthy());
         assert_eq!(shade.field("color"), super::shade(&"#102030".into()));
+    }
+    #[test]
+    fn a_change_shows_and_a_setting_without_use_hides() {
+        let read = |changes: &str| {
+            let text = format!(
+                r#"{{"id":"look","name":"Look","note":"A test","group":"View","changes":["{changes}"],"settings":[
+                {{"id":"fill","label":"Fill","kind":"choice","default":"None","choices":["None","All"]}},
+                {{"id":"how","label":"How","kind":"toggle","default":true,"needs":["fill","All"]}},
+                {{"id":"key","label":"Key","kind":"key","default":0,"needs":["how"]}}]}}"#
+            );
+            serde_json::from_str::<About>(&text).unwrap()
+        };
+        let about = read("outline_fill");
+        let folder = tempfile::tempdir().unwrap();
+        let (mut choices, _) = Choices::open(&folder.path().join("plugins.json"), 1);
+        let idle = |choices: &Choices| -> Vec<bool> {
+            let shown = plugin(&about, choices, false, true, 1);
+            let all = shown.field("settings");
+            all.list()
+                .iter()
+                .map(|s| s.field("idle").truthy())
+                .collect()
+        };
+        assert_eq!(idle(&choices), [false, true, true]);
+        let args = ["plugin.look.fill".into(), "All".into()];
+        act(&[&about], &mut choices, "option_choose", &args);
+        assert!(choices.on(&about));
+        assert_eq!(idle(&choices), [false; 3]);
+        act(
+            &[&about],
+            &mut choices,
+            "option_press",
+            &["plugin.look.how".into()],
+        );
+        assert_eq!(idle(&choices), [false, false, true]);
+        // A key alone wakes it too, but not where servers or others are concerned.
+        choices.switch("look", false).unwrap();
+        key(&[&about], &mut choices, "plugin.look.key", 0).unwrap();
+        assert!(!choices.on(&about));
+        key(&[&about], &mut choices, "plugin.look.key", 30).unwrap();
+        assert!(choices.on(&about));
+        assert!(!read("look_around").wakes() && !read("speaks").wakes());
     }
     #[test]
     fn settings_change_through_a_themes_actions() {

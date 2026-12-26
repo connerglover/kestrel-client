@@ -13,7 +13,7 @@ kestrel_sdk::plugin!(
     {"id": "strength", "label": "Strength", "kind": "slider", "default": 80.0, "min": 5, "max": 100, "step": 5, "unit": "%"},
     {"id": "width", "label": "Thickness", "kind": "slider", "default": 2.0, "min": 1, "max": 10, "step": 1, "unit": ""},
     {"id": "fill", "label": "Fill", "kind": "choice", "default": "None", "choices": ["None", "One side", "The block"]},
-    {"id": "filled", "label": "Strength of the fill", "kind": "slider", "default": 25.0, "min": 5, "max": 100, "step": 5, "unit": "%"}
+    {"id": "filled", "label": "Strength of the fill", "kind": "slider", "default": 25.0, "min": 5, "max": 100, "step": 5, "unit": "%", "needs": ["fill", "One side", "The block"]}
 ]}"##,
     () = (),
     |_, g, out| {

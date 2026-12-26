@@ -1676,7 +1676,7 @@ part Row(p, place) {
 }
 part Inside(p) {
   if p.sees != "" { text { text: p.sees  size: 13  color: soft  wrap: true  margin: [8, 0, 4, 0]  opacity: away ? 0 : 1 } }
-  each c in p.settings { if not contains(c.id, ".look_size") { if c.under != "" { Heading(c.under) }  Control(c, "") } }
+  each c in p.settings { if not c.idle and not contains(c.id, ".look_size") { if c.under != "" { Heading(c.under) }  Control(c, "") } }
   if p.id == "graphics_card" and card and not card.heat { text { text: "Heat isn't available on this card's driver, so it is left out."  size: 13  color: warn_ink  wrap: true  margin: [8, 0]  opacity: away ? 0 : 1 } }
   if (p.group == "HUD" or p.group == "Movement") {
     let its = pick(hud.plugins, p.id)

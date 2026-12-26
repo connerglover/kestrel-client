@@ -24,7 +24,7 @@ kestrel_sdk::plugin!(
     {"id": "key", "label": "Key", "kind": "key", "default": 46},
     {"id": "power", "label": "Zoom", "kind": "slider", "default": 4.0, "min": 1.5, "max": 12, "step": 0.5, "unit": "x"},
     {"id": "smooth", "label": "Glide in and out", "kind": "toggle", "default": true},
-    {"id": "pace", "label": "Time to glide", "kind": "slider", "default": 200.0, "min": 50, "max": 1000, "step": 50, "unit": " ms"},
+    {"id": "pace", "label": "Time to glide", "kind": "slider", "default": 200.0, "min": 50, "max": 1000, "step": 50, "unit": " ms", "needs": ["smooth"]},
     {"id": "stay", "label": "Press once instead of holding", "kind": "toggle", "default": false},
     {"id": "wheel", "label": "Change it with the mouse wheel", "note": "The hotbar stays where it is meanwhile. The next zoom starts as usual again.", "kind": "toggle", "default": true},
     {"id": "slow", "under": "Mouse", "label": "Slow the mouse down", "note": "At 100% it feels as fast as without the zoom.", "kind": "slider", "default": 100.0, "min": 0, "max": 100, "step": 5, "unit": "%"},

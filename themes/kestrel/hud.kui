@@ -479,8 +479,11 @@ part Words(w, s, sharp) {
     else { let z = s / gui.unit  row { padding: [4 * look.u * z, (look.side + 1) * look.u * z]  y: -2 * look.u * z  pixel: look.step * look.u  radius: look.corner * look.u  fill: look.back  Runs(w.runs, look, z) } }
   }
 }
-part Title(t, s) {
-  let wide = max(t.title.wide * 4, t.below.wide * 2) * s
+part Title(t, size) {
+  let one = max(1, max(t.title.wide * 4, t.below.wide * 2))
+  // A long title gets smaller before it would be cut off.
+  let s = classic ? size : min(size, (width - 16) / one / 1.1)
+  let wide = one * s
   box {
     width: classic ? wide : min(width, wide * 1.5)  height: 66 * s  opacity: t.left  animate opacity 50ms
     if classic {
@@ -824,5 +827,5 @@ screen hud {
     }
   }
 
-  if players and plugins.tablist.on { if classic { OldPlayers(plugins.tablist.set.number == 1, gui.unit * plugins.tablist.set.size) } else { box { width: 100%  height: 100%  absolute: true  left: 0  top: 0  scale: plugins.tablist.set.size  Players(plugins.tablist.set.number == 1) } } }
+  if players and plugins.tablist.on { if classic { OldPlayers(plugins.tablist.set.number == 1, gui.unit * plugins.tablist.set.size) } else { box { height: 100%  absolute: true  left: 0  right: 0  top: 0  scale: plugins.tablist.set.size  Players(plugins.tablist.set.number == 1) } } }
 }

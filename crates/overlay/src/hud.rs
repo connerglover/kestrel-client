@@ -910,6 +910,48 @@ mod tests {
         }
     }
 
+    /// The list of players once slid away from the middle when its scale changed.
+    #[test]
+    fn the_player_list_stays_in_the_middle_at_every_scale() {
+        let (theme, _) = load(None, "hud.kui", SCREEN, CONTRACT).unwrap();
+        let theme = Rc::new(theme);
+        let one = serde_json::json!({"name": [{"text": "Robin", "color": "#ffffff", "bold": false}],
+            "score": "", "ping": 40, "own": true, "away": false});
+        let players = serde_json::json!({"all": [one], "count": 1, "above": [], "below": []});
+        let off = ["0.5", "1", "2"].map(|size| {
+            let row = |label: &str, value: &str| Row::Text {
+                label: label.into(),
+                value: value.into(),
+                tint: None,
+            };
+            let shown = Shown {
+                players: crate::menu::value(&players),
+                plugins: [(
+                    "tablist".into(),
+                    vec![row("number", "0"), row("size", size)],
+                )]
+                .into(),
+                options: [("tablist".into(), Value::map([("heads", true.into())]))].into(),
+                ..Default::default()
+            };
+            let mut ui = Ui::new(
+                theme.clone(),
+                SCREEN,
+                data(&shown, &Gui::default()),
+                &Default::default(),
+            );
+            ui.update(0., [1280., 720.]);
+            assert_eq!(ui.take_problem(), None);
+            let pieces = ui.pieces();
+            let head = pieces.iter().find(|p| p.0.starts_with("head ")).unwrap();
+            (640. - head.1.x) / size.parse::<f32>().unwrap()
+        });
+        assert!(
+            off.iter().all(|o| (o - off[1]).abs() < 1. && *o > 100.),
+            "{off:?}"
+        );
+    }
+
     #[test]
     fn the_pvp_parts_show_what_the_plugins_send() {
         let (theme, _) = load(None, "hud.kui", SCREEN, CONTRACT).unwrap();

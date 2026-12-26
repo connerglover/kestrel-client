@@ -1303,7 +1303,7 @@ Make a report of the crash	Crear un informe del fallo
 Make another	Crear otro
 Make some room, then play again.	Libera espacio y vuelve a jugar.
 Make your own	Crea el tuyo
-Makes some sounds quieter or louder than the rest.	Hace que algunos sonidos suenen más bajos o fuertes que el resto.
+Makes some sounds quieter or louder than the rest. One that is already as loud as the game can play it stays as it is.	Hace que algunos sonidos suenen más bajos o fuertes que el resto. Los que ya suenan tan fuerte como el juego permite se quedan igual.
 Making the world	Creando el mundo
 Manage profiles	Gestionar perfiles
 MangoHud	MangoHud

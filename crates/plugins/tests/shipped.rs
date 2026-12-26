@@ -664,3 +664,374 @@ fn a_map_and_a_list_of_creatures_show_only_where_they_may() {
     assert_eq!(run(&mut all, "map", &game).rows.len(), 1);
     assert_eq!(texts(&run(&mut all, "creatures", &game)), ["12"]);
 }
+
+/// Numbers that look random and are the same each time.
+struct Dice(u64);
+impl Dice {
+    fn next(&mut self) -> u64 {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        self.0 >> 8
+    }
+    fn of(&mut self, most: i32) -> i32 {
+        (self.next() % most as u64) as i32
+    }
+    fn yes(&mut self) -> bool {
+        self.of(2) == 1
+    }
+    fn part(&mut self) -> f32 {
+        self.of(1001) as f32 / 1000.
+    }
+    fn pick<T: Copy>(&mut self, all: &[T]) -> T {
+        all[self.of(all.len() as i32) as usize]
+    }
+}
+/// Something else happens in the game, of the kind that could happen.
+fn play(game: &mut Game, dice: &mut Dice) {
+    const THINGS: [(i32, i32); 21] = [
+        (0, 0),
+        (1, 0),
+        (35, 14),
+        (264, 0),
+        (265, 0),
+        (266, 0),
+        (332, 0),
+        (344, 0),
+        (385, 0),
+        (388, 0),
+        (261, 0),
+        (262, 0),
+        (276, 0),
+        (282, 0),
+        (310, 0),
+        (322, 0),
+        (322, 1),
+        (346, 0),
+        (364, 0),
+        (368, 0),
+        (373, 16421),
+    ];
+    let a = &mut game.always;
+    let gap = dice.pick(&[20, 100, 400, 1500, 6000, 20_000]);
+    a.now += gap;
+    a.fps = dice.of(300);
+    (a.year, a.month, a.day) = (2026, 1 + dice.of(12), 1 + dice.of(28));
+    (a.weekday, a.hour, a.minute, a.second) = (dice.of(7), dice.of(24), dice.of(60), dice.of(60));
+    (a.memory, a.memory_most) = (dice.of(4096), 4096);
+    let k = &mut game.keys;
+    for key in [
+        &mut k.forward,
+        &mut k.left,
+        &mut k.back,
+        &mut k.right,
+        &mut k.jump,
+        &mut k.sneak,
+        &mut k.sprint,
+        &mut k.attack,
+        &mut k.use_item,
+    ] {
+        *key = dice.yes().into();
+    }
+    k.attacks += dice.of(4);
+    k.uses += dice.of(4);
+    let p = &mut game.player;
+    p.x += f64::from(dice.part() * 4. - 2.);
+    p.y = f64::from(dice.part() * 256.);
+    p.z += f64::from(dice.part() * 4. - 2.);
+    p.yaw = dice.part() * 360. - 180.;
+    p.pitch = dice.part() * 180. - 90.;
+    (p.health, p.health_most) = (dice.of(21) as f32, 20.);
+    p.hunger = dice.of(21);
+    p.saturation = dice.part() * 20.;
+    p.dimension = dice.of(3) - 1;
+    for one in [
+        &mut p.ground,
+        &mut p.sprinting,
+        &mut p.sneaking,
+        &mut p.flying,
+        &mut p.riding,
+        &mut p.water,
+    ] {
+        *one = u8::from(dice.of(4) == 0);
+    }
+    let item = |dice: &mut Dice| {
+        let (id, kind) = dice.pick(&THINGS);
+        let whole = if matches!(id, 261 | 276 | 310 | 346) {
+            363
+        } else {
+            0
+        };
+        Item {
+            id,
+            kind,
+            count: if whole > 0 { 1 } else { 1 + dice.of(64) },
+            left: if whole > 0 { 1 + dice.of(whole) } else { 0 },
+            whole,
+            name: Text::new("Thing"),
+        }
+    };
+    let hand = &mut game.items.hand;
+    if hand.count > 1 && dice.of(3) > 0 {
+        hand.count -= 1;
+        game.keys.use_item = 1;
+    } else {
+        *hand = item(dice);
+        game.items.chosen = dice.of(9);
+    }
+    for one in &mut game.items.armor {
+        *one = item(dice);
+    }
+    let still = dice.yes();
+    for slot in game.items.slots.iter_mut().filter(|_| !still) {
+        let (id, kind) = dice.pick(&THINGS);
+        let count = if id == 0 { 0 } else { dice.pick(&[1, 8, 40]) };
+        *slot = Slot { id, kind, count };
+    }
+    for (i, one) in game.items.effects.iter_mut().enumerate() {
+        *one = Effect {
+            id: if dice.yes() { 1 + i as i32 } else { 0 },
+            level: 1 + dice.of(3),
+            seconds: dice.pick(&[2, 8, 25, 300, 40_000]),
+            name: Text::new(["Speed", "Haste", "Strength"][i % 3]),
+        };
+    }
+    let w = &mut game.world;
+    w.age += gap / 50;
+    w.time = dice.of(24000);
+    w.raining = dice.yes().into();
+    (w.light, w.entities, w.chunks) = (dice.of(16), dice.of(200), dice.of(400));
+    w.biome = Text::new("Plains");
+    w.pack = Text::new("Faithful");
+    let s = &mut game.server;
+    (s.on, s.ping, s.players) = (u8::from(dice.of(4) > 0), dice.of(400), dice.of(100));
+    s.address = Text::new("play.example.net");
+    let f = &mut game.fight;
+    f.hits += i32::from(dice.yes());
+    f.hurts += i32::from(dice.of(6) == 0);
+    f.reach = dice.part() * 3.;
+    game.aim.player = dice.yes().into();
+    game.act.creature = dice.yes().into();
+    game.act.bow = if dice.yes() { dice.part() } else { 0. };
+    for _ in 0..dice.of(30) {
+        let at = game.frames.count as usize % game.frames.times.len();
+        game.frames.times[at] = dice.pick(&[4., 6., 9., 40.]);
+        game.frames.count += 1;
+    }
+    game.card.load = dice.part() * 100.;
+    game.card.heat = dice.part() * 100.;
+    (game.card.used, game.card.whole) = (dice.part() * 8., 8.);
+    game.card.name = Text::new("RTX 5070 Ti");
+    for place in &mut game.places.list[..3] {
+        *place = Place {
+            x: dice.of(1000) - 500,
+            y: 64,
+            z: dice.of(1000) - 500,
+            name: Text::new("Village"),
+        };
+    }
+    if dice.of(3) == 0 {
+        game.news.count += 1;
+        game.news.kind = 1 + dice.of(2);
+        game.news.text = Text::new("Match won. 4 hits, longest combo 3");
+    }
+    game.wheel.turned += dice.of(5) - 2;
+    game.pressed.open = dice.yes().into();
+    for (i, sound) in game.heard.list.iter_mut().enumerate() {
+        let names = ["mob.cow.say", "step.grass", "dig.stone", "random.explode"];
+        *sound = Sound {
+            name: Text::new(names[i % 4]),
+            side: dice.part() * 360. - 180.,
+            far: dice.pick(&[0., 3., 14.]),
+            age: dice.of(10_000),
+        };
+    }
+    let b = &mut game.block;
+    (b.id, b.item, b.kind) = dice.pick(&[(0, 0, 0), (1, 1, 0), (17, 17, 1)]);
+    b.name = Text::new(if b.id == 0 { "" } else { "Oak Wood" });
+    b.broken = if dice.yes() { dice.part() } else { 0. };
+    b.seconds = dice.pick(&[-1., 0.4, 7.5]);
+    b.drops = dice.yes().into();
+    (b.x, b.y, b.z) = (dice.of(100), dice.of(100), dice.of(100));
+    for (i, one) in game.extra.counted.iter_mut().enumerate().take(3) {
+        *one = Slot {
+            id: 262 + i as i32,
+            kind: 0,
+            count: dice.of(3),
+        };
+    }
+    game.extra.guard = dice.of(81);
+    for one in &mut game.around.list {
+        *one = Kind {
+            count: 1 + dice.of(9),
+            name: Text::new("Cow"),
+        };
+    }
+    game.land.map = dice.yes().into();
+    for held in &mut game.held {
+        *held = dice.yes().into();
+    }
+}
+
+/// Settings that the plugin itself doesn't use, because the theme or Kestrel reads them.
+/// Next to each is a piece of the code that does.
+const ELSEWHERE: &[(&str, &str, &str, &str)] = &[
+    ("chat", "slide", HUD, "chat.opt.slide"),
+    ("hotbar", "slide", HUD, "p.opt.slide"),
+    ("hunger", "rich", HUD, "p.opt.rich"),
+    ("tablist", "lines", HUD, "tablist.opt.lines"),
+    ("tablist", "heads", HUD, "tablist.opt.heads"),
+    ("tablist", "own", HUD, "tablist.opt.own"),
+    ("scoreboard", "color", HUD, "p.opt.color"),
+    ("scoreboard", "back", HUD, "p.opt.back"),
+    ("armor", "across", HUD, "armor.opt.across"),
+    ("armor", "shades", HUD, "p.opt.shades"),
+    ("block_info", "bar", HUD, "p.opt.bar"),
+    ("coordinates", "across", HUD, "coordinates.opt.across"),
+    ("effects", "pictures", HUD, "p.opt.pictures"),
+    ("keystrokes", "arrows", HUD, "p.opt.arrows"),
+    ("keystrokes", "gap", HUD, "p.opt.gap"),
+    ("map", "across", HUD, "map.opt.across"),
+    ("map", "wide", HUD, "map.opt.wide"),
+    ("map", "turn", HUD, "map.opt.turn"),
+    ("now_playing", "cover", HUD, "p.opt.cover"),
+    ("now_playing", "artist", HUD, "p.opt.artist"),
+    ("now_playing", "progress", HUD, "p.opt.progress"),
+    ("now_playing", "paused", HUD, "now_playing.opt.paused"),
+    ("picture", "wide", HUD, "picture.opt.wide"),
+    ("picture", "strength", HUD, "picture.opt.strength"),
+    ("picture", "sharp", HUD, "picture.opt.sharp"),
+    ("picture", "file", HOST, "value(a, \"file\")"),
+    ("crosshair", "drawing", HOST, "value(about, \"drawing\")"),
+    ("item_counter", "items", HOST, "value(a, \"items\")"),
+    ("own_text", "line_1", HOST, "\"line_1\""),
+    ("own_text", "line_2", HOST, "\"line_2\""),
+    ("own_text", "line_3", HOST, "\"line_3\""),
+    ("discord", "server", HOST, "value(a, \"server\")"),
+    ("discord", "app", HOST, "value(a, \"app\")"),
+    ("replays", "servers", HOST, "is(\"servers\")"),
+    ("replays", "worlds", HOST, "is(\"worlds\")"),
+    ("replays", "keep", HOST, "value(a, \"keep\")"),
+    ("invites", "accept", SAYS, "key(\"accept\")"),
+    ("invites", "decline", SAYS, "key(\"decline\")"),
+    ("good_game", "ends", SAYS, "on(\"ends\")"),
+    ("good_game", "end", SAYS, "words(\"end\")"),
+    ("good_game", "begins", SAYS, "on(\"begins\")"),
+    ("good_game", "begin", SAYS, "words(\"begin\")"),
+    ("good_game", "wait", SAYS, "value(\"wait\")"),
+    ("good_game", "tips", SAYS, "on(\"tips\")"),
+    ("quick_messages", "text_", SAYS, "text_{n}"),
+    ("quick_messages", "key_", SAYS, "key_{n}"),
+];
+const HUD: &str = "themes/kestrel/hud.kui";
+const HOST: &str = "crates/bridge/src/host.rs";
+const SAYS: &str = "crates/bridge/src/says.rs";
+
+#[test]
+fn every_choice_of_every_setting_does_something() {
+    use kestrel_plugins::Kind as Control;
+    let built = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../out/plugins/client");
+    let (found, _) = folder(&[&built]);
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    for (id, setting, file, piece) in ELSEWHERE {
+        let text = std::fs::read_to_string(root.join(file)).unwrap();
+        assert!(text.contains(piece), "Nothing reads {id}.{setting}.");
+    }
+    let mut dead = Vec::new();
+    for (about, bytes) in found {
+        let own = |s: &&kestrel_plugins::Setting| !s.id.starts_with("look_");
+        for (at, s) in about.settings.iter().enumerate().filter(|s| own(&s.1)) {
+            let numbered = |id: &str| id.ends_with('_') && s.id.starts_with(id);
+            let read =
+                |e: &&(&str, &str, &str, &str)| e.0 == about.id && (e.1 == s.id || numbered(e.1));
+            if ELSEWHERE.iter().any(|e| read(&e)) {
+                continue;
+            }
+            let middle = ((s.min + s.max) / 2. / s.step.max(1e-9)).round() * s.step;
+            let pairs: Vec<(f32, f32, String)> = match s.kind {
+                Control::Choice => {
+                    let n = s.choices.len();
+                    let next = |i: usize| (i as f32, ((i + 1) % n) as f32, s.choices[i].clone());
+                    (0..n).map(next).collect()
+                }
+                Control::Slider => vec![
+                    (s.min as f32, middle as f32, "low".into()),
+                    (middle as f32, s.max as f32, "high".into()),
+                ],
+                Control::Color => vec![(255., 16711680., "color".into())],
+                Control::Toggle => vec![(0., 1., "on".into())],
+                // A key counts while it is held, whichever it is.
+                Control::Key => vec![(0., 1., "held".into())],
+                Control::Drawing | Control::Text => vec![],
+            };
+            if pairs.is_empty() {
+                dead.push(format!("{}.{} words", about.id, s.id));
+            }
+            for (one, other, name) in pairs {
+                let new = || Guest::new(about.clone(), &bytes).unwrap();
+                let (mut a, mut b) = (new(), new());
+                let mut dice = Dice(0x9e37_79b9_7f4a_7c15);
+                let mut game = Game::default();
+                game.always.now = 5000;
+                let alive = (0..1500).find(|turn| {
+                    let turn = *turn;
+                    if turn % 25 == 0 {
+                        for (i, s) in about.settings.iter().enumerate() {
+                            let keep = turn < 400 || dice.of(3) == 0;
+                            game.settings[i] = match s.kind {
+                                _ if keep => s.number(&s.default),
+                                Control::Toggle => dice.of(2) as f32,
+                                Control::Choice => dice.of(s.choices.len() as i32) as f32,
+                                Control::Slider => {
+                                    s.min as f32 + dice.part() * (s.max - s.min) as f32
+                                }
+                                _ => dice.of(16_777_216) as f32,
+                            };
+                        }
+                    }
+                    play(&mut game, &mut dice);
+                    let with = |guest: &mut Guest, value: f32| {
+                        let mut game = game;
+                        if s.kind == Control::Key {
+                            game.held[at] = value as u8;
+                        } else {
+                            game.settings[at] = value;
+                        }
+                        guest.update(&game)
+                    };
+                    let (a, b) = (with(&mut a, one), with(&mut b, other));
+                    if let Err(e) = a.as_ref().and(b.as_ref()) {
+                        dead.push(format!("{}: {e}", about.id));
+                        return true;
+                    }
+                    a != b
+                });
+                // The first ones leave every other setting as it comes.
+                if alive.is_some_and(|t| t >= 400) && s.needs.is_empty() {
+                    dead.push(format!("{}.{} {name}, alone", about.id, s.id));
+                }
+                if alive.is_none() {
+                    dead.push(format!("{}.{} {name}", about.id, s.id));
+                }
+            }
+        }
+    }
+    assert!(dead.is_empty(), "These do nothing: {dead:#?}");
+}
+
+#[test]
+fn every_change_reaches_the_game() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let mut code = String::new();
+    for file in std::fs::read_dir(root.join("mod/src/kestrel")).unwrap() {
+        code += &std::fs::read_to_string(file.unwrap().path()).unwrap();
+    }
+    code += &std::fs::read_to_string(root.join(HOST)).unwrap();
+    for (name, ..) in kestrel_plugins::about::CHANGES {
+        // Kestrel reads whether a plugin speaks from its description alone, and the
+        // rows of a drawing follow the first one.
+        let row = name.starts_with("crosshair_row_");
+        let known = *name == "speaks" || row || code.contains(&format!("\"{name}\""));
+        assert!(known, "Nothing carries out {name}.");
+    }
+}
