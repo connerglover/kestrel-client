@@ -192,7 +192,7 @@ part TitleButton(name, shape, danger) {
 
 part Tab(entry) {
   row {
-    let here = page == pick(entry, 0)
+    let here = page == pick(entry, 0) or page == "launch" and pick(entry, 0) == "home"
     height: bar  padding: [0, small ? 9 : 12]  align: center
     color: here or hover ? ink : soft
     on click { set naming = ""  set dropped = ""  set seek = ""  set typing = ""  set group = "Yours"  set shown = 0  if pick(entry, 0) == "files" { set look_for = ""  files_show("worlds") } set page = pick(entry, 0) }
@@ -320,10 +320,11 @@ screen launcher {
     column {
       grow: 1  min_height: 0  enter 500ms { y: 90  opacity: 0 }
       if setup.on { Setup() }
-      else if page == "home" { Home() }
+      else if page == "home" or page == "launch" and not launch { Home() }
       else {
         column {
           grow: 1  min_height: 0  margin: inset  radius: 4  clip: true  fill: sheet
+          if page == "launch" { LaunchControl() }
           if page == "profiles" { Profiles() }
           if page == "plugins" { Plugins() }
           if page == "files" { Files() }
@@ -397,6 +398,7 @@ part PlayButton() {
       height: 68  padding: [0, 28]  gap: 14  radius: 2  clip: true  align: center  fill: base
       Glyph(i_play, 16)
       Name(download.on ? "Getting ready, " + download.percent + "%" : playing == "" ? "Playing" : "Playing " + playing)
+      if launch { row { radius: 2  label: "Open launch control"  on click { set page = "launch" }  Button("Details", false) } }
       if download.on { box { absolute: true  left: 0  bottom: 0  height: 6  width: 100% * download.percent / 100  fill: accent } }
     }
   } else if account.needed or not build.ready {
@@ -557,21 +559,24 @@ part Crashed() {
   column {
     width: min(480, room)  padding: 16  radius: 4  fill: base
     enter 240ms { opacity: 0  y: 8 }
-    text { text: "The game closed by accident"  font: big  size: 27  weight: 400  line: 1.05  wrap: true }
-    text {
-      text: "It ran for " + (crash.minutes == 0 ? "less than a minute" : crash.minutes == 1 ? "a minute" : crash.minutes + " minutes") + (crash.profile == "" ? "" : " with the " + crash.profile + " profile") + (crash.safe ? " and without plugins, so they aren't the reason." : ".") + (crash.names == "" ? "" : " Turned on since it last closed normally: " + crash.names + ".")
-      size: 13  color: soft  wrap: true  margin: [6, 0, 14, 0]
-    }
-    if crash.reason != "" { column { margin: [-10, 0, 14, 0]  Told(crash.reason, crash.advice, lamp) } }
-    row {
-      gap: 8  wrap: true
-      let offer = settings.offer and not crash.safe
-      if offer { row { radius: 2  disabled: running  on click { play_safe() }  Button("Start without plugins", true) } }
-      row { radius: 2  disabled: running  on click { play() }  Button("Play again", not offer) }
-      row { radius: 2  on click { log_open() }  Button("Open log", false) }
-      row { radius: 2  label: "Make a report of the crash"  on click { set asking = "report" }  Button("Report", false) }
-      row { radius: 2  label: "Dismiss the crash"  on click { crash_clear() }  Button("Close", false) }
-    }
+    CrashTold()
+  }
+}
+part CrashTold() {
+  text { text: "The game closed by accident"  font: big  size: 27  weight: 400  line: 1.05  wrap: true }
+  text {
+    text: "It ran for " + (crash.minutes == 0 ? "less than a minute" : crash.minutes == 1 ? "a minute" : crash.minutes + " minutes") + (crash.profile == "" ? "" : " with the " + crash.profile + " profile") + (crash.safe ? " and without plugins, so they aren't the reason." : ".") + (crash.names == "" ? "" : " Turned on since it last closed normally: " + crash.names + ".")
+    size: 13  color: soft  wrap: true  margin: [6, 0, 14, 0]
+  }
+  if crash.reason != "" { column { margin: [-10, 0, 14, 0]  Told(crash.reason, crash.advice, lamp) } }
+  row {
+    gap: 8  wrap: true
+    let offer = settings.offer and not crash.safe
+    if offer { row { radius: 2  disabled: running  on click { play_safe() }  Button("Start without plugins", true) } }
+    row { radius: 2  disabled: running  on click { play() }  Button("Play again", not offer) }
+    if page != "launch" { row { radius: 2  on click { log_open() }  Button("Open log", false) } }
+    row { radius: 2  label: "Make a report of the crash"  on click { set asking = "report" }  Button("Report", false) }
+    row { radius: 2  label: "Dismiss the crash"  on click { crash_clear() }  Button("Close", false) }
   }
 }
 part Damaged() {
@@ -585,6 +590,69 @@ part Damaged() {
       row { radius: 2  on click { set shown = 0  if not contains(folds, "own") { set folds = toggle(folds, "own") } set page = "profiles" }  Button("See your backups", true) }
       row { radius: 2  on click { damaged_open() }  Button("Show the file", false) }
       row { radius: 2  label: "Dismiss the damaged file"  on click { damaged_clear() }  Button("Close", false) }
+    }
+  }
+}
+
+// ---------- Launch control ----------
+state log_find = ""
+part LaunchControl() {
+  let first = launch.state == "starting"
+  column {
+    padding: small ? 14 : 18  gap: 0  shrink: 0
+    if crash { CrashTold() }
+    else {
+      row {
+        gap: 12  align: center
+        column {
+          grow: 1  width: 0  gap: 3
+          text { text: first ? "Starting Minecraft" : launch.state == "open" ? "Minecraft is running" : "Minecraft was closed"  font: big  size: 27  weight: 400  line: 1.05  wrap: true }
+          text { text: first and len(launch.steps) > 0 ? "Step " + launch.step + " of " + len(launch.steps) + ", with the " + launch.profile + " profile" : launch.state == "open" and len(launch.steps) > 0 ? "It opened in " + launch.seconds + (launch.seconds == 1 ? " second" : " seconds") + ", with the " + launch.profile + " profile" : launch.state == "forced" ? "You forced it to close" : launch.state == "stopped" ? "You stopped it before it was open" : "With the " + launch.profile + " profile"  size: 13  color: soft  wrap: true }
+        }
+        if first { row { radius: 2  label: "Stop the start"  on click { launch_stop() }  Button("Cancel", false) } }
+        if launch.state == "open" { row { radius: 2  label: "Force Minecraft to close"  on click { set asking = "force" }  Push("", "Force close", "bad") } }
+        if launch.state == "stopped" or launch.state == "forced" { row { radius: 2  disabled: running  on click { play() }  Button("Play again", true) } }
+      }
+    }
+    if not launch.opened and height > 520 {
+      column {
+        margin: [10, 0, 0, 0]
+        each s in launch.steps {
+          if index > 0 { Rule() }
+          row {
+            height: 32  gap: 12  align: center  color: s.state == "wait" ? soft : s.state == "bad" ? ill : ink
+            box { width: 14  height: 14  radius: 2  shrink: 0  fill: s.state == "done" ? good : s.state == "now" ? lamp : s.state == "bad" ? bad : faint }
+            row { grow: 1  width: 0  Name(s.name) }
+            Name(s.state != "now" ? s.time : index == 1 and download.percent > 0 ? download.percent + "%" : "Now")
+          }
+        }
+      }
+    }
+  }
+  column {
+    grow: 1  min_height: 0  padding: small ? 14 : 18  fill: night
+    row {
+      gap: 8  wrap: small  shrink: 0
+      box { height: 40  grow: 1  min_width: 180  Field()  Lens()  input { bind: log_find  label: "Search the log"  placeholder: "Search the log"  height: 40  padding: [0, 12, 0, 38]  on change { launch_find(log_find) } } }
+      row { radius: 2  padding: 2  gap: 2  fill: sunk  shrink: 0  each k in [["all", "All"], ["warnings", "Warnings"], ["errors", "Errors"]] { row { radius: 2  label: "Show " + pick(k, 1) + (launch.show == pick(k, 0) ? ", on" : "")  on click { launch_show(pick(k, 0)) }  Choice(pick(k, 1), launch.show == pick(k, 0)) } } }
+    }
+    column {
+      grow: 1  min_height: 0  scroll: end  default: true  margin: [10, 0]  label: "The game's log"
+      if launch.more > 0 { Note(launch.more + " earlier lines are in the log file.") }
+      if len(launch.lines) == 0 { Note(launch.find != "" ? "Nothing in the log matches." : launch.show == "all" ? "The game hasn't written anything yet." : "Nothing here. That's good.") }
+      each l in launch.lines {
+        row {
+          gap: 12  shrink: 0  padding: [1, 0]  flow: 0
+          if not small { text { text: l.time  own: true  size: 13  color: soft  width: 60  shrink: 0 } }
+          text { text: l.text  own: true  size: 13  wrap: true  grow: 1  width: 0  color: l.kind == "error" ? ill : l.kind == "warning" ? lamp : l.kind == "kestrel" ? ink : strong }
+        }
+      }
+    }
+    row {
+      gap: 8  align: center  wrap: small  shrink: 0
+      row { grow: 1  width: 0  min_width: 180  Note("Your sign-in is never shown or copied.") }
+      row { radius: 2  on click { launch_copy() }  Button("Copy log", false) }
+      row { radius: 2  on click { log_open() }  Button("Open log file", false) }
     }
   }
 }
@@ -1846,7 +1914,7 @@ part AboutPage() {
 
 // ---------- Messages and search ----------
 part Notice() {
-  let gone = crash and page != "home" and notice == ""
+  let gone = crash and page != "home" and page != "launch" and notice == ""
   if gone or notice != "" {
     row {
       absolute: true  left: 16  right: 16  bottom: 16  justify: center
@@ -1924,6 +1992,7 @@ part Ask() {
       if dialog == "unplug" { each p in plugins { if p.id == open_plugin { AskUnplug(p) } } }
       if dialog == "leave" { AskLeave() }
       if dialog == "report" { AskReport() }
+      if dialog == "force" { AskForce() }
       if dialog == "import" { AskImport() }
       if dialog == "file" { each f in files.rows { if f.id == file { AskFile(f) } } }
       if dialog == "world" { each f in files.rows { if f.id == file { AskWorld(f) } } }
@@ -1964,6 +2033,15 @@ part AskReport() {
     Cancel()
     row { radius: 2  label: "Put the report online"  on click { set asking = ""  report_share() }  Button("Get a link", false) }
     row { radius: 2  label: "Save the report as a file"  on click { set asking = ""  report_save() }  Button("Save as a file", true) }
+  }
+}
+part AskForce() {
+  Dialog("Force Minecraft to close?")
+  Note("Anything the world hasn't saved yet is lost. Use this only when the game is frozen.")
+  row {
+    gap: 8  margin: [14, 0, 0, 0]
+    row { radius: 2  label: "Force it to close"  on click { set asking = ""  launch_stop() }  Push("", "Force close", "bad") }
+    row { radius: 2  default: true  autofocus: true  on click { set asking = "" }  Button("Keep playing", false) }
   }
 }
 part AskSource() {

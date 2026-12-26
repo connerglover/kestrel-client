@@ -543,6 +543,8 @@ fn the_original_game_comes_with_every_launcher() {
     assert_eq!(asks, [Ask::Get(dir.path().join("minecraft"), None)]);
     w.desk.progress(43, true);
     w.wait();
+    assert!(w.sees("Step 2 of 6") && w.sees("43%"));
+    w.click("Home");
     assert!(w.sees("Getting ready, 43%"));
     let failed = Err("Mojang could not be reached.".into());
     assert!(!w.desk.got(Checked::Same, failed));
@@ -1550,7 +1552,7 @@ fn home_opens_worlds_and_servers_and_tells_what_went_out() {
 
     let asks = w.click("Open Birch hill");
     assert!(matches!(&asks[..], [Ask::Get(_, Some(_))]));
-    assert!(w.sees("Getting ready, 0%"));
+    assert!(w.sees("Starting Minecraft"));
 }
 
 #[test]
@@ -1705,4 +1707,89 @@ fn the_launcher_clicks_until_the_player_turns_it_off() {
     assert_eq!(w.desk.hear(), None);
     w.click("Sounds, off");
     assert_eq!(w.desk.hear().as_deref(), Some("toggle"));
+}
+
+#[test]
+#[cfg(feature = "unsigned")]
+fn launch_control_opens_by_itself_and_can_stop_a_start() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut w = Walk::new(dir.path(), "kestrel");
+    let asks = w.click("Play");
+    assert!(matches!(&asks[..], [Ask::Get(..)]), "{asks:?}");
+    assert!(w.sees("Starting Minecraft") && w.sees("Check your sign-in"));
+    assert!(w.sees("Step 1 of 6"));
+    w.desk.progress(3, false);
+    w.wait();
+    assert!(w.sees("Step 2 of 6"));
+    // It stays where it is while the player looks at something else.
+    w.click("Plugins");
+    assert!(!w.sees("Starting Minecraft"));
+    w.click("Home");
+    w.click("Open launch control");
+    w.click("Stop the start");
+    assert!(w.sees("You stopped it before it was open"));
+    // The check still goes on, and a second start takes it over.
+    assert!(w.click("Play again").is_empty());
+    assert!(w.sees("Starting Minecraft"));
+    w.click("Stop the start");
+    assert!(!w.desk.got(Checked::Same, Err("Too late.".into())));
+    w.wait();
+    assert!(!w.sees("Too late."));
+
+    // A problem before the game is there leads back.
+    w.click("Play again");
+    w.desk.got(Checked::Same, Err("No connection.".into()));
+    w.wait();
+    assert!(w.sees("No connection.") && w.has("Play"));
+}
+
+/// Another build has no steps, and its log shows the same.
+#[cfg(unix)]
+#[test]
+fn launch_control_shows_the_log_and_ends_a_frozen_game() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut w = Walk::new(dir.path(), "kestrel");
+    w.desk.library.add_build(Path::new("/bin/sh")).unwrap();
+    let id = w.desk.library.saved.build.unwrap() as f64;
+    let script = r#"-c "echo Fine$((1+1)); echo java.lang.Error: Bad$((1+1)); sleep 60""#;
+    let options = [id.into(), script.into()];
+    w.desk.library.apply("build_options", &options).unwrap();
+    w.desk.refresh();
+    w.wait();
+    w.click("Play");
+    assert!(w.sees("Minecraft is running"));
+    let child = w.desk.running.as_mut().unwrap().child.take().unwrap();
+    let control = w.desk.control.as_ref().unwrap();
+    let (log, stop) = (control.log.clone(), control.stop.clone());
+    let (send, hear) = std::sync::mpsc::channel();
+    let game = std::thread::spawn(move || {
+        crate::control::watch(child, &log, Default::default(), &stop, |l| {
+            send.send(l).unwrap();
+        })
+    });
+    while !w.sees("Bad2") {
+        let lines = hear.recv_timeout(std::time::Duration::from_secs(5));
+        w.desk.wrote(lines.unwrap());
+        w.wait();
+    }
+    assert!(w.sees("Fine2"));
+    w.click("Show Errors");
+    assert!(!w.sees("Fine2") && w.sees("Bad2"));
+    w.click("Search the log");
+    w.write("nowhere");
+    w.done();
+    assert!(w.sees("Nothing in the log matches."));
+    w.write("BAD2");
+    w.done();
+    let asks = w.click("Copy log");
+    let [Ask::Copy(text)] = &asks[..] else {
+        panic!("{asks:?}")
+    };
+    assert!(text.contains("Bad2") && !text.contains("Fine2"));
+    w.click("Force Minecraft to close");
+    w.click("Force it to close");
+    let code = game.join().unwrap();
+    w.desk.finished(code);
+    w.wait();
+    assert!(w.sees("You forced it to close") && w.has("Play again"));
 }

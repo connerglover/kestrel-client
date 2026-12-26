@@ -392,6 +392,17 @@ Automatic memory is 2 GB. Since 2026-12-26 it is 3 GB when the resource packs in
 
 Tried on 2026-12-25 in the real launcher on Linux with `--launch`: the game got the memory, size, options, environment and wrapper that were set. The shortcuts were made by tests on Linux and under Wine. Not tried: a laptop with two graphics cards, GameMode, MangoHud, a real crash of a graphics driver, and mclo.gs itself, since that would publish something.
 
+### Launch control
+
+Since 2026-12-26 a page opens after Play. It shows the six steps of a start with their times, and what the game writes. `apps/launcher/src/control.rs` follows the game's log and knows the steps by Minecraft's own lines and Kestrel's `Ready.` at the end. The launcher hides or closes at that line, not when Java starts as before.
+
+- The log can be searched and narrowed to warnings and errors. The last 5,000 lines stay in memory and 200 show. The file has everything.
+- The command that started the game shows without the session, the player's id and the list of libraries. Sessions, the home folder and numeric addresses are taken out of each line. Copying also takes out the player's name.
+- Cancel and Force close end the game's process and what it started. That counts neither as a crash nor as a sign that the plugins work. A check of the files that was cancelled goes on without starting anything, since it can renew the sign-in, and the next start uses it.
+- Other builds have the log but no steps, since they don't tell when they are open.
+
+Tried on 2026-12-26 in the real launcher with the test game on Linux: a start, hiding at the end of it, Cancel in the last steps, Force close with the keyboard, and a crash made from outside, which brought the page back with the reason. No process stayed behind. Not tried: Windows and macOS, a signed-in player, a first download with its percentage, a game that is really frozen, and a game inside another program such as GameMode.
+
 ## Signing in
 
 `crates/account` opens Microsoft's page in the player's own browser, with PKCE and a new secret each time. The browser comes back to `http://localhost` on this computer. Kestrel never sees the password. The code then becomes a Minecraft session through the servers listed at the top of `crates/account/src/web.rs`.

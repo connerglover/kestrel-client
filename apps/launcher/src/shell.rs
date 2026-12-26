@@ -1,7 +1,7 @@
 //! The native window: input, presentation and processes.
 use crate::sounds::Sounds;
 use crate::{
-    aloud,
+    aloud, control,
     desk::{Ask, Desk, Stop},
     desktop,
     files::{self, Work},
@@ -46,6 +46,8 @@ enum Event {
     Worked(files::Done),
     Copying(kestrel_store::import::Step),
     Fetched(sources::Done),
+    /// The game wrote something.
+    Wrote(Vec<control::Line>),
     Finished(Option<i32>),
     Progress(u8, bool),
     /// The skin of an account arrived.
@@ -897,18 +899,34 @@ impl App {
         });
     }
 
-    fn started(&mut self, events: &ActiveEventLoop, window: &Window) {
+    /// The game is open, so this window makes room for it.
+    fn make_room(&self, events: &ActiveEventLoop, window: &Window) {
         match self.desk.library.saved.after {
             // The game keeps running by itself.
-            After::Close => return events.exit(),
+            After::Close => events.exit(),
             After::Hide => window.set_visible(false),
             After::Stay => {}
         }
+    }
+    fn started(&mut self, events: &ActiveEventLoop, window: &Window) {
+        // Launch control stays until the game is open. Other builds don't tell when that is.
+        let official = self.desk.running.as_ref().is_some_and(|r| r.official);
+        if !official || !self.desk.shows_launch() {
+            self.make_room(events, window);
+        }
         let child = self.desk.running.as_mut().and_then(|r| r.child.take());
-        let Some(mut child) = child else { return };
+        let Some(child) = child else { return };
+        let Some(control) = &self.desk.control else {
+            return;
+        };
+        let (log, stop) = (control.log.clone(), control.stop.clone());
+        let accounts = self.desk.library.accounts.iter();
+        let reader = control::Reader::new(accounts.map(|a| a.session().into()).collect());
         let events = self.events.clone();
         thread::spawn(move || {
-            let code = child.wait().ok().and_then(|s| s.code());
+            let code = control::watch(child, &log, reader, &stop, |lines| {
+                let _ = events.send_event(Event::Wrote(lines));
+            });
             let _ = events.send_event(Event::Finished(code));
         });
     }
@@ -1198,6 +1216,18 @@ impl ApplicationHandler<Event> for App {
                     && let Some(window) = self.window.clone()
                 {
                     self.started(events, &window);
+                }
+            }
+            Event::Wrote(lines) => {
+                let open = self.desk.wrote(lines);
+                let Some(window) = self.window.clone() else {
+                    return;
+                };
+                if open && self.desk.shows_launch() {
+                    self.make_room(events, &window);
+                }
+                if window.is_visible() == Some(false) {
+                    return;
                 }
             }
             Event::Reader(asked) => {

@@ -33,6 +33,29 @@ pub struct Running {
     pub log: PathBuf,
     /// The game from Mojang, whose add-on tells how it ends.
     pub official: bool,
+    /// What started it, without the sign-in, to show the player.
+    pub command: String,
+    /// How much memory Java got, such as `2048M`.
+    pub memory: String,
+}
+
+/// A command as text. The sign-in and the long list of libraries are left out.
+fn told(command: &Command) -> (String, String) {
+    let mut out = command.get_program().to_string_lossy().into_owned();
+    let (mut memory, mut before) = (String::new(), String::new());
+    for arg in command.get_args().map(|a| a.to_string_lossy()) {
+        if let Some(most) = arg.strip_prefix("-Xmx") {
+            memory = most.into();
+        }
+        let hidden = |a: &str| matches!(a, "--accessToken" | "--uuid");
+        match &*before {
+            "-cp" => out += " (libraries)",
+            _ if hidden(&arg) || hidden(&before) => {}
+            _ => out += &format!(" {arg}"),
+        }
+        before = arg.into_owned();
+    }
+    (out, memory)
 }
 
 /// Split launch options on spaces. Double quotes keep a value together.
@@ -233,6 +256,12 @@ fn begin(library: &Library, build: &Build, mut command: Command, way: &Way) -> R
                 },
         );
     }
+    #[cfg(unix)]
+    if !build.terminal {
+        // So a frozen game can be ended together with a program around it.
+        std::os::unix::process::CommandExt::process_group(&mut command, 0);
+    }
+    let (told, memory) = told(&command);
     let child = command
         .spawn()
         .map_err(|e| format!("Could not start {}. {e}", build.name))?;
@@ -241,6 +270,8 @@ fn begin(library: &Library, build: &Build, mut command: Command, way: &Way) -> R
         name: build.name.clone(),
         log,
         official: build.official,
+        command: told,
+        memory,
     })
 }
 
@@ -256,6 +287,20 @@ mod tests {
             ["--a", "two words", "--b=x y", ""]
         );
         assert!(split("\"open").is_err());
+    }
+
+    #[test]
+    fn the_command_is_told_without_the_sign_in() {
+        let mut c = Command::new("java");
+        c.args(["-Xmx2G", "-Xmx3072M", "-cp", "a:b", "Main"]);
+        c.args(["--username", "Player", "--accessToken", "top.secret"]);
+        c.args(["--userType", "msa", "--uuid", "1234"]);
+        let (text, memory) = told(&c);
+        assert_eq!(
+            text,
+            "java -Xmx2G -Xmx3072M -cp (libraries) Main --username Player --userType msa"
+        );
+        assert_eq!(memory, "3072M");
     }
 
     /// Uses this test program as the game build.

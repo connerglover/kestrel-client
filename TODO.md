@@ -116,7 +116,12 @@ Needed from the owner: a side-by-side session with Lunar for step 4, and sending
 
 - [x] Automatic memory by the computer and the resource packs ([how](docs/real-game.md#starting-the-game)).
 - [ ] Automatic memory with large resource packs in a real game, on Windows and macOS.
-- [ ] Launch control: the steps of a start, the game's log and a way to stop a frozen game. The preview waits for the owner's approval.
+- [x] Launch control: the steps of a start, the game's log and a way to stop a frozen game. The owner approved the preview on 2026-12-26 ([how](docs/real-game.md#launch-control)).
+- [ ] Launch control on Windows and macOS: hiding once the game is open, and force close.
+
+### After the 1.8.9 Rust port is complete
+
+- [ ] The owner plans to fork Horizon for Minecraft 26.4.1, for Hypixel SkyBlock and SMP (2026-12-26). It gets everything Kestrel has and Kestrel's renderer, then mods for 1.9+ PvP, SkyBlock and the like. Look at Horizon's license first.
 
 ## Still open
 

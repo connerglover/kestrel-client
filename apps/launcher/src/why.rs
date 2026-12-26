@@ -173,7 +173,7 @@ impl Left {
     }
 }
 
-fn clean(text: &str, secrets: &[&str]) -> String {
+pub fn clean(text: &str, secrets: &[&str]) -> String {
     let mut text = text.to_string();
     for secret in secrets.iter().filter(|s| s.len() > 3) {
         text = text.replace(secret, "[removed]");

@@ -1,6 +1,7 @@
 //! The launcher without a window: data, the current theme and what actions do.
 use crate::{
     bring::Bring,
+    control::{Control, Line, State},
     designer::{self, Designer, Wanted},
     files::Work,
     flight::{self, Flight, Moment, Start},
@@ -157,6 +158,9 @@ struct Getting {
     percent: u8,
     /// Files came from Mojang.
     online: bool,
+    /// The player doesn't want to play after all. The check goes on, since it can renew the
+    /// sign-in, and serves the next start.
+    stopped: bool,
 }
 
 /// The last game didn't close the normal way.
@@ -216,6 +220,8 @@ pub struct Desk {
     pub(crate) bring: Bring,
     pub running: Option<Running>,
     getting: Option<Getting>,
+    /// The start that launch control shows, until the game closes the normal way.
+    pub control: Option<Control>,
     /// The world or server that a game was started for.
     playing: String,
     pub home: Home,
@@ -257,6 +263,11 @@ pub struct Desk {
     wrote: Option<String>,
 }
 
+/// What others shouldn't see in a log.
+fn secrets(library: &Library) -> Vec<&str> {
+    let all = library.accounts.iter();
+    all.flat_map(|a| [a.session(), a.id(), a.name()]).collect()
+}
 /// How much of the start screen's bar is full after `time` seconds, and how long that has
 /// been so. The launcher opens often, so there it goes faster than in the game.
 fn started(time: f64, early: f64) -> (f64, f64) {
@@ -304,6 +315,7 @@ impl Desk {
             bring: Bring::default(),
             running: None,
             getting: None,
+            control: None,
             playing: String::new(),
             home: Home::default(),
             talks: Talks::open(root),
@@ -553,12 +565,12 @@ impl Desk {
             ("themes", list),
             (
                 "running",
-                (self.running.is_some() || self.getting.is_some()).into(),
+                (self.running.is_some() || self.preparing().is_some()).into(),
             ),
             (
                 "download",
                 Value::map([
-                    ("on", self.getting.is_some().into()),
+                    ("on", self.preparing().is_some().into()),
                     (
                         "percent",
                         f64::from(self.getting.as_ref().map_or(0, |g| g.percent)).into(),
@@ -603,6 +615,7 @@ impl Desk {
                 .into(),
             ),
             ("crash", self.crash_data()),
+            ("launch", self.control_data()),
             (
                 "news",
                 self.news
@@ -1137,7 +1150,55 @@ impl Desk {
         true
     }
 
+    /// The original game is being checked for a start that the player still wants.
+    fn preparing(&self) -> Option<&Getting> {
+        self.getting.as_ref().filter(|g| !g.stopped)
+    }
+    fn control_data(&self) -> Value {
+        self.control.as_ref().map(Control::data).unwrap_or_default()
+    }
+    /// Whether the theme has a page for a start.
+    pub fn shows_launch(&self) -> bool {
+        self.ui.theme().uses("launch")
+    }
+    /// Go to launch control, or away from it.
+    fn turn(&mut self, there: bool) {
+        if there && self.shows_launch() {
+            self.ui.set_state("page", "launch".into());
+        } else if !there && &*self.ui.state("page").text() == "launch" {
+            self.ui.set_state("page", "home".into());
+        }
+    }
+    /// The game wrote something. Returns whether it is open from now on.
+    pub fn wrote(&mut self, lines: Vec<Line>) -> bool {
+        let Some(control) = &mut self.control else {
+            return false;
+        };
+        let open = control.wrote(lines);
+        let data = self.control_data();
+        self.ui.set_datum("launch", data);
+        open
+    }
+    fn stop_launch(&mut self) {
+        let Some(control) = &mut self.control else {
+            return;
+        };
+        if let Some(g) = self.getting.as_mut().filter(|g| !g.stopped) {
+            g.stopped = true;
+        } else if self.running.is_some() {
+            control.stop.0.store(true, Ordering::Relaxed);
+        } else {
+            return;
+        }
+        control.state = match control.state {
+            State::Open => State::Forced,
+            _ => State::Stopped,
+        };
+    }
     pub fn progress(&mut self, percent: u8, online: bool) {
+        if let Some(control) = self.control.as_mut().filter(|c| c.state == State::Starting) {
+            control.reach(1);
+        }
         if let Some(g) = &mut self.getting {
             g.percent = percent;
             if online && !g.online {
@@ -1177,6 +1238,10 @@ impl Desk {
             }
             Checked::Same => game,
         };
+        if g.stopped {
+            self.refresh();
+            return false;
+        }
         let started = game.and_then(|game| {
             if self.library.saved.start.tell_windows(&game.java) {
                 self.library.save()?;
@@ -1188,11 +1253,19 @@ impl Desk {
         });
         match started {
             Ok(run) => {
+                if let Some(control) = &mut self.control {
+                    control.note("Every file is as Mojang made it");
+                    control.started(&run.command, &run.memory);
+                }
                 self.running = Some(run);
                 self.crash = None;
                 self.joined(&g.way);
             }
-            Err(e) => self.notice = e,
+            Err(e) => {
+                self.notice = e;
+                self.control = None;
+                self.turn(false);
+            }
         }
         self.refresh();
         self.running.is_some()
@@ -1208,12 +1281,31 @@ impl Desk {
         let say = format!("{} closed {how}.", run.name);
         // The game may have switched to another profile.
         let other = self.come_back();
+        let state = self.control.as_ref().map(|c| c.state);
+        if matches!(state, Some(State::Stopped | State::Forced)) {
+            // That is neither a crash nor a sign that the plugins work.
+            if run.official
+                && let Err(e) = self.library.game_over(false)
+            {
+                self.notice = e;
+            }
+            self.turn(true);
+            self.refresh();
+            return other;
+        }
         if run.official {
             self.over(code == Some(0), say, run.log);
         } else if code != Some(0) {
             self.notice = say;
             self.log = Some(run.log);
         }
+        if self.crash.is_none() {
+            self.control = None;
+        }
+        if let Some(control) = &mut self.control {
+            control.state = State::Crashed;
+        }
+        self.turn(self.control.is_some());
         self.refresh();
         other
     }
@@ -1260,7 +1352,7 @@ impl Desk {
     }
     fn crash_data(&self) -> Value {
         // It is out of the way while another game starts, and back if that fails.
-        let Some(crash) = self.crash.as_ref().filter(|_| self.getting.is_none()) else {
+        let Some(crash) = self.crash.as_ref().filter(|_| self.preparing().is_none()) else {
             return Value::Null;
         };
         let name = self.library.profile_name(crash.profile);
@@ -1301,11 +1393,7 @@ impl Desk {
         if let Some(reason) = crash.left.reason() {
             about += &format!("\nProbably: {}", reason.name);
         }
-        let mut secrets = Vec::new();
-        for account in &self.library.accounts {
-            secrets.extend([account.session(), account.id(), account.name()]);
-        }
-        Ok(crash.left.report(&about, &secrets))
+        Ok(crash.left.report(&about, &secrets(&self.library)))
     }
 
     /// Edit the theme on screen. One that ships with Kestrel is copied first.
@@ -1496,7 +1584,7 @@ impl Desk {
                 done?;
             }
             "play" | "play_safe" | "join" | "world_play" => {
-                if self.getting.is_some() {
+                if self.preparing().is_some() {
                     return Err("Minecraft is still being prepared.".into());
                 }
                 if self.running.is_some() {
@@ -1512,8 +1600,26 @@ impl Desk {
                     safe: &**name == "play_safe",
                 };
                 let official = self.library.build().filter(|b| b.official).map(|b| b.id);
+                let plugins = match way.safe {
+                    true => 0,
+                    false => self.library.active_plugins().len(),
+                };
+                let control = |library: &Library, build| {
+                    let log = launch::log(library, build);
+                    Control::new(library.profile().1, log, official.map(|_| plugins))
+                };
                 if let Some(build) = official {
                     launch::session(&self.library)?;
+                    let mut control = control(&self.library, build);
+                    control.note("Checking the sign-in and Minecraft's files");
+                    self.control = Some(control);
+                }
+                if let Some(build) = official
+                    && let Some(g) = &mut self.getting
+                {
+                    // The check of a start that was stopped is still going.
+                    (g.build, g.way, g.stopped) = (build, way, false);
+                } else if let Some(build) = official {
                     let account = self.library.account().cloned();
                     self.getting = Some(Getting {
                         build,
@@ -1521,16 +1627,24 @@ impl Desk {
                         way,
                         percent: 0,
                         online: false,
+                        stopped: false,
                     });
                     asks.push(Ask::Get(self.library.game_folder(), account));
                 } else {
-                    self.running = Some(launch::start(&self.library, &way)?);
+                    let run = launch::start(&self.library, &way)?;
+                    let build = self.library.build().map_or(0, |b| b.id);
+                    let mut control = control(&self.library, build);
+                    control.started(&run.command, "");
+                    self.control = Some(control);
+                    self.running = Some(run);
                     self.crash = None;
                     self.joined(&way);
                     asks.push(Ask::Started);
                 }
                 self.notice.clear();
                 self.log = None;
+                self.ui.set_state("log_find", "".into());
+                self.turn(true);
             }
             "update_look" => asks.push(self.look_for_updates()?),
             "update_get" => {
@@ -1551,7 +1665,24 @@ impl Desk {
                 self.library.saved.skip = args[0].text().to_string();
                 self.library.save()?;
             }
-            "crash_clear" => self.crash = None,
+            "crash_clear" => {
+                self.crash = None;
+                self.control = self.control.take().filter(|c| c.state != State::Crashed);
+                self.turn(self.control.is_some() && &*self.ui.state("page").text() == "launch");
+            }
+            "launch_stop" => self.stop_launch(),
+            "launch_find" | "launch_show" | "launch_copy" => {
+                let control = self.control.as_mut();
+                let control = control.ok_or("There is no log of a start.")?;
+                match &**name {
+                    "launch_find" => control.find(&args[0].text()),
+                    "launch_show" => control.show(&args[0].text()),
+                    _ => {
+                        asks.push(Ask::Copy(control.text(&secrets(&self.library))));
+                        self.say("The log is copied.", None);
+                    }
+                }
+            }
             "report_save" => {
                 let bytes = self.report()?.into_bytes();
                 asks.push(Ask::Save("kestrel-report.txt".into(), Arc::new(bytes)));
@@ -1641,7 +1772,8 @@ impl Desk {
             }
             "log_open" => {
                 let crash = self.crash.as_ref().map(|c| c.log.clone());
-                asks.extend(self.log.clone().or(crash).map(Ask::Open));
+                let start = self.control.as_ref().map(|c| c.log.clone());
+                asks.extend(self.log.clone().or(crash).or(start).map(Ask::Open));
             }
             "notice_act" => match self.passing.take().and_then(|p| p.after) {
                 Some(After::Undo(taken)) => {

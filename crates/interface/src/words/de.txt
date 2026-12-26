@@ -149,6 +149,7 @@ Any	Beliebig
 Any font you have	Jede Schrift, die du hast
 Any of my worlds	Jede meiner Welten
 Anyone can make one, and Kestrel doesn't check them. Plugins can't open files or use the internet, and each says what it can see.	Jeder kann eines machen, und Kestrel prüft sie nicht. Plugins können keine Dateien öffnen oder ins Internet, und jedes sagt, was es sehen kann.
+Anything the world hasn't saved yet is lost. Use this only when the game is frozen.	Was die Welt noch nicht gespeichert hat, geht verloren. Nutze das nur, wenn das Spiel eingefroren ist.
 Anywhere on this computer	Überall auf diesem Computer
 Anywhere on this window works, and on the game too.	Überall in diesem Fenster geht es, und im Spiel auch.
 April {}	{}. April
@@ -296,6 +297,9 @@ By {}	Von {}
 By {}, {}	Von {}, {}
 By {}. {}	Von {}. {}
 C, as on the debug screen.	C, wie im Debug-Bildschirm.
+Check Minecraft's files	Dateien von Minecraft prüfen
+Check your sign-in	Anmeldung prüfen
+Copy log	Log kopieren
 CPS	CPS
 Calm colors	Ruhige Farben
 Camera	Kamera
@@ -668,6 +672,7 @@ Enter an address that starts with https://, or the place of a .json file on this
 Enter at least two different choices, with commas.	Gib mindestens zwei verschiedene Optionen ein, durch Kommas getrennt.
 Environment variables	Umgebungsvariablen
 Error: Could not find or load main class	Error: Could not find or load main class
+Errors	Fehler
 Escape keeps it. Delete leaves it empty.	Escape behält es. Entf leert es.
 Even layers, good for building	Ebene Schichten, gut zum Bauen
 Evening	Abend
@@ -696,6 +701,10 @@ Extras	Extras
 Eye adaptation	Augenanpassung
 F2 takes one in the game.	F2 macht im Spiel eines.
 F2 takes one while you play.	F2 macht beim Spielen eines.
+Force close	Beenden erzwingen
+Force it to close	Beenden erzwingen
+Force Minecraft to close	Minecraft zwingend beenden
+Force Minecraft to close?	Minecraft zwingend beenden?
 FOV {}, {} chunks, sound and chat	FOV {}, {} Chunks, Ton und Chat
 FOV {}, {} chunks{}	FOV {}, {} Chunks{}
 FPS	FPS
@@ -1004,6 +1013,8 @@ It may not bring {}.	Es bringt {} vielleicht nicht mit.
 It moves to {}.	Es wechselt zu {}.
 It needs fuel.	Braucht Brennstoff.
 It never gets or uses a new version by itself	Es holt oder nutzt nie von selbst eine neue Version
+It opened in {} second, with the {} profile	In {} Sekunde geöffnet, mit dem Profil {}
+It opened in {} seconds, with the {} profile	In {} Sekunden geöffnet, mit dem Profil {}
 It ran for a minute and without plugins, so they aren't the reason.	Es lief eine Minute und ohne Plugins, also liegt es nicht an ihnen.
 It ran for a minute and without plugins, so they aren't the reason. Turned on since it last closed normally: {}.	Es lief eine Minute und ohne Plugins, also liegt es nicht an ihnen. Seit dem letzten normalen Schließen eingeschaltet: {}.
 It ran for a minute with the {} profile and without plugins, so they aren't the reason.	Es lief eine Minute mit dem Profil {} und ohne Plugins, also liegt es nicht an ihnen.
@@ -1106,6 +1117,7 @@ Keep items after dying, off	Items nach dem Tod behalten, aus
 Keep items after dying, on	Items nach dem Tod behalten, an
 Keep its pixels sharp	Pixel scharf halten
 Keep mine	Meins behalten
+Keep playing	Weiterspielen
 Keep the last output	Letzte Ausgabe behalten
 Keep the name	Namen behalten
 Keep the place in notes	Ort in Notizen behalten
@@ -1247,6 +1259,10 @@ Links can be opened	Links lassen sich öffnen
 Lists that people put online. Kestrel doesn't check them, but every plugin says what it can see.	Listen, die Leute online stellen. Kestrel prüft sie nicht, aber jedes Plugin sagt, was es sehen kann.
 Load	Laden
 Load and heat	Last und Hitze
+Load Kestrel and 1 plugin	Kestrel und 1 Plugin laden
+Load Kestrel and {} plugins	Kestrel und {} Plugins laden
+Load Kestrel without plugins	Kestrel ohne Plugins laden
+Load resource packs and sounds	Ressourcenpakete und Töne laden
 Loaded again {}	{} neu geladen
 Loaded {}	{} geladen
 Loaded, but one part is left out	Geladen, aber ein Teil fehlt
@@ -1286,6 +1302,8 @@ Lower the resolution	Auflösung senken
 Lowers effects for a moment instead of dropping frames. Only with Kestrel's looks.	Senkt kurz die Effekte, statt Bilder zu verlieren. Nur mit Kestrels Looks.
 Lowest	Niedrigste
 Lowest height	Kleinste Höhe
+Minecraft is running	Minecraft läuft
+Minecraft was closed	Minecraft wurde geschlossen
 MMMM d	MMMM d
 MMMM d, yyyy	MMMM d, yyyy
 Made by you	Von dir gemacht
@@ -1551,9 +1569,11 @@ Nothing has that name. Try a shorter word.	Nichts heißt so. Versuch ein kürzer
 Nothing here matches.	Hier passt nichts.
 Nothing here yet	Noch nichts hier
 Nothing here yet.	Noch nichts hier.
+Nothing here. That's good.	Nichts hier. Das ist gut.
 Nothing in Kestrel plays for you or shows what the game hides. Where a server forbids something, Kestrel turns it off there when it knows.	Nichts in Kestrel spielt für dich oder zeigt, was das Spiel verbirgt. Wo ein Server etwas verbietet, schaltet Kestrel es dort aus, wenn es das weiß.
 Nothing in it right now.	Gerade nichts darin.
 Nothing in the game	Nichts im Spiel
+Nothing in the log matches.	Nichts im Log passt dazu.
 Nothing is for sale	Nichts zu verkaufen
 Nothing is playing	Nichts läuft
 Nothing matches {}.	Nichts passt zu {}.
@@ -1644,9 +1664,12 @@ Open a world to move things.	Öffne eine Welt, um Dinge zu verschieben.
 Open folder	Ordner öffnen
 Open in browser	Im Browser öffnen
 Open it	Öffnen
+Open launch control	Startkontrolle öffnen
 Open log	Log öffnen
+Open log file	Logdatei öffnen
 Open the backup	Backup öffnen
 Open the backup?	Backup öffnen?
+Open the game window	Spielfenster öffnen
 Open this link?	Diesen Link öffnen?
 Open to your network	Für dein Netzwerk öffnen
 Open to your network on port {}	Im Netzwerk offen auf Port {}
@@ -1957,6 +1980,7 @@ Search files	Dateien durchsuchen
 Search packs for 1.8.9 on Modrinth	Pakete für 1.8.9 auf Modrinth suchen
 Search servers or type an address	Server suchen oder Adresse tippen
 Search settings	Einstellungen suchen
+Search the log	Log durchsuchen
 Search worlds	Welten suchen
 Second line	Zweite Zeile
 See more	Mehr ansehen
@@ -2056,6 +2080,7 @@ Show when each message came	Zeit jeder Nachricht zeigen
 Show when it is on	Zeigen, wenn es an ist
 Show your own name	Eigenen Namen zeigen
 Show {}	{} zeigen
+Show {}, on	{} zeigen, an
 Shows You and Player instead of names, for streaming and recording.	Zeigt Du und Spieler statt Namen, für Streams und Aufnahmen.
 Shows above lit TNT how many seconds are left.	Zeigt über gezündetem TNT die verbleibenden Sekunden.
 Shows everything as bright as in daylight.	Zeigt alles so hell wie bei Tageslicht.
@@ -2152,6 +2177,8 @@ Stars	Sterne
 Start	Start
 Start again	Neu anfangen
 Start it again	Neu starten
+Start Java	Java starten
+Start Java with {} GB	Java mit {} GB starten
 Start music or a video in another app.	Starte Musik oder ein Video in einer anderen App.
 Start of the game, {}	Spielbeginn, {}
 Start over	Von vorn
@@ -2161,6 +2188,7 @@ Start with the Java client	Mit Java-Client starten
 Start with the Rust client	Mit Rust-Client starten
 Start with your hand	Mit deiner Hand beginnen
 Start without plugins	Ohne Plugins starten
+Starting Minecraft	Minecraft startet
 Starts as a copy of {}.	Beginnt als Kopie von {}.
 Starts, stops and clears with one key.	Startet, stoppt und leert mit einer Taste.
 Statistics	Statistiken
@@ -2170,6 +2198,7 @@ Stay visible at 0	Bei 0 sichtbar bleiben
 Stay visible between hits	Zwischen Treffern sichtbar bleiben
 Steady view	Ruhige Sicht
 Step	Schritt
+Step {} of {}, with the {} profile	Schritt {} von {}, mit dem Profil {}
 Stepped	Gestuft
 Still in the making. Parts of the game are missing.	Noch in Arbeit. Teile des Spiels fehlen.
 Still loading. A shorter view distance makes this faster.	Lädt noch. Weniger Sichtweite macht es schneller.
@@ -2178,6 +2207,7 @@ Stop at the ends	An den Enden stoppen
 Stop copying	Kopieren stoppen
 Stop here	Hier aufhören
 Stop recording	Aufnahme stoppen
+Stop the start	Start abbrechen
 Stop watching this plugin	Plugin nicht mehr beobachten
 Stopped	Gestoppt
 Stopped. {}	Gestoppt. {}
@@ -2217,6 +2247,10 @@ Switching	Wechsle
 Switching changes everything right away. An account changes when you start the game again.	Ein Wechsel ändert alles sofort. Ein Konto ändert sich erst, wenn du das Spiel neu startest.
 Swords and tools	Schwerter und Werkzeuge
 Swords only	Nur Schwerter
+The game hasn't written anything yet.	Das Spiel hat noch nichts geschrieben.
+The game's log	Das Log des Spiels
+The log is copied.	Das Log ist kopiert.
+There is no log of a start.	Es gibt kein Log eines Starts.
 TNT and creeper fuses	TNT- und Creeper-Zünder
 TNT timer	TNT-Timer
 Tab	Tab
@@ -2730,6 +2764,7 @@ Wins and losses	Siege und Niederlagen
 With Minecraft 1.8.9	Mit Minecraft 1.8.9
 With modern light	Mit modernem Licht
 With the Rust client	Mit dem Rust-Client
+With the {} profile	Mit dem Profil {}
 With what you hold.	Mit dem, was du hältst.
 With {}	Mit {}
 Without light shafts it is faster.	Ohne Lichtstrahlen ist es schneller.
@@ -2773,6 +2808,7 @@ You died	Du bist gestorben
 You died at {}.	Du bist bei {} gestorben.
 You don't have enough for one more.	Du hast nicht genug für noch eins.
 You don't have enough for this.	Dafür hast du nicht genug.
+You forced it to close	Du hast das Beenden erzwungen
 You have 1 pack from here	Du hast 1 Paket von hier
 You have it	Du hast es
 You have nothing to make something from.	Du hast nichts, woraus du etwas machen kannst.
@@ -2793,6 +2829,7 @@ You play without one, and this server only lets in players it can check. Go to {
 You played	Du hast gespielt
 You sign in on Microsoft's page in your browser, so Kestrel never sees your password. Kestrel has no accounts of its own and sends nothing about you to anyone. Home shows every connection it made.	Du meldest dich auf der Seite von Microsoft in deinem Browser an, daher sieht Kestrel nie dein Passwort. Kestrel hat keine eigenen Konten und sendet niemandem etwas über dich. Start zeigt jede Verbindung.
 You sign in on Microsoft's page. Kestrel never sees your password and has no accounts of its own.	Du meldest dich auf der Seite von Microsoft an. Kestrel sieht nie dein Passwort und hat keine eigenen Konten.
+You stopped it before it was open	Du hast es gestoppt, bevor es offen war
 You wear this skin now. Others may see it only after they or you join again.	Du trägst diesen Skin jetzt. Andere sehen ihn vielleicht erst, wenn sie oder du neu beitreten.
 You whisper to {}	Du flüsterst {} zu
 You're not signed in	Du bist nicht angemeldet
@@ -2844,6 +2881,7 @@ Your settings stay as they are	Deine Einstellungen bleiben wie sie sind
 Your shots until they are out of the way	Deine Schüsse, bis sie aus dem Weg sind
 Your sign-in	Deine Anmeldung
 Your sign-in has run out. Add your account again to renew it.	Deine Anmeldung ist abgelaufen. Füge dein Konto erneut hinzu, um sie zu erneuern.
+Your sign-in is never shown or copied.	Deine Anmeldung wird nie gezeigt oder kopiert.
 Your sign-in, in your own browser. Kestrel never sees your password. It asks again before you play when the sign-in is about to run out.	Deine Anmeldung, in deinem eigenen Browser. Kestrel sieht nie dein Passwort. Vor dem Spielen fragt es erneut, wenn die Anmeldung bald abläuft.
 Your skin couldn't be loaded. {}	Dein Skin konnte nicht geladen werden. {}
 Your skin couldn't be read. {}	Dein Skin konnte nicht gelesen werden. {}
@@ -2907,6 +2945,7 @@ you left {} minutes ago	vor {} Minuten verlassen
 your items and effects	deine Gegenstände und Effekte
 your own hits	deine eigenen Treffer
 your position and condition	deine Position und deinen Zustand
+{} earlier lines are in the log file.	{} frühere Zeilen stehen in der Logdatei.
 {} FPS	{} FPS
 {} GB	{} GB
 {} HUD	{} HUD

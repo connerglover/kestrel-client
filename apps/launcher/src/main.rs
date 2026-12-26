@@ -3,6 +3,7 @@
 mod aloud;
 mod bring;
 mod capture;
+mod control;
 mod designer;
 mod desk;
 mod desktop;
