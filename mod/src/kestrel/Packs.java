@@ -48,6 +48,7 @@ final class Packs {
         Moving.forget();
         Faces.forget();
         Shapes.forget();
+        Skins.forget();
         Windows.forget();
         Skies.forget();
     }

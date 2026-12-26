@@ -28,7 +28,7 @@ The owner asked for this plan on 2026-12-22. New screens start as one clickable 
 - [x] The F3 screen in groups with settings like BetterF3's.
 - [x] What a server bans stays off there from the start, but the player can turn that off, and the plugin list says clearly that the server is the reason.
 - [x] Not Enough Animations for 1.8.9: what the first person shows, others see in the third person too.
-- [ ] All of OptiFine's resource pack features: animated textures (Animatica), containers (OptiGUI), entity models (CEM, after https://modrinth.com/mod/entity-model-features), entity textures (after https://modrinth.com/mod/entitytexturefeatures), and a check of the rest (items, colors, random mobs, glowing parts, natural textures).
+- [x] All of OptiFine's resource pack features: animated textures (Animatica), containers (OptiGUI), entity models (Entity Model Features), entity textures and skins (Entity Texture Features), items, colors, glowing parts and natural textures ([evidence](docs/real-game.md#optifine-resource-packs)). Open: a finished pack from the internet.
 - [ ] An achievements screen like Better Advancements (https://modrinth.com/mod/better-advancements), for 1.8.9's achievements. Starts as an HTML preview.
 - [ ] Statistics beyond PvP, like Better Stats (https://modrinth.com/mod/better-stats): everything Minecraft counts, with items and creatures.
 - [x] Favorite worlds and servers that stay at the top, like Cherished Worlds (https://modrinth.com/mod/cherished-worlds).

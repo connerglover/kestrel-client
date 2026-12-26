@@ -12,8 +12,10 @@ import java.util.Properties;
 import net.minecraft.block.Block;
 import net.minecraft.block.entity.BlockEntity;
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.network.AbstractClientPlayerEntity;
 import net.minecraft.client.render.block.entity.BlockEntityRenderDispatcher;
 import net.minecraft.client.render.entity.model.EntityModel;
+import net.minecraft.client.render.model.ModelPart;
 import net.minecraft.client.texture.NativeImageBackedTexture;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.LivingEntity;
@@ -36,13 +38,13 @@ import org.lwjgl.opengl.GL11;
 public final class Faces {
     private static final String[] KINDS = {"textures/entity/", "textures/painting/", "textures/models/armor/"};
     /** Entity Texture Features blinks this often and long by itself, in ticks. */
-    private static final int OFTEN = 150;
-    private static final int LONG = 1;
+    static final int OFTEN = 150;
+    static final int LONG = 1;
     private static final String[] JOBS = {"farmer fisherman shepherd fletcher", "librarian cartographer",
         "cleric priest", "armorer weaponsmith toolsmith blacksmith smith", "butcher leatherworker"};
 
     /** One picture and what belongs to it. */
-    private static final class Look {
+    static final class Look {
         Identifier picture;
         /** Drawn over it as bright as by day, or null. */
         Identifier glow;
@@ -50,6 +52,11 @@ public final class Faces {
         Look half;
         int often;
         int lasts;
+        // Only for skins of players: the pixels that shine, what hangs on the model, and whether one can see through it.
+        int[] shine;
+        ModelPart nose;
+        ModelPart skirt;
+        boolean sheer;
     }
 
     /** A picture of the game, and those that may take its place. */
@@ -95,6 +102,8 @@ public final class Faces {
     private static int deep;
     /** The glowing part of the picture that was bound last. */
     private static Identifier glow;
+    /** What the skin that was bound last brings along, or null. */
+    private static Look skin;
     /** Whether something that glows was bound since a block entity began, and whether that is drawn now. */
     private static boolean shines;
     private static boolean shining;
@@ -123,6 +132,7 @@ public final class Faces {
         }
         deep++;
         glow = null;
+        skin = null;
         Shapes.begin();
     }
 
@@ -169,6 +179,16 @@ public final class Faces {
         Identifier usual = (Identifier) id;
         String path = usual.getPath();
         glow = null;
+        skin = null;
+        if (WHO[deep - 1] instanceof AbstractClientPlayerEntity && usual.equals(((AbstractClientPlayerEntity) WHO[deep - 1]).getCapeId())) {
+            AbstractClientPlayerEntity player = (AbstractClientPlayerEntity) WHO[deep - 1];
+            Look own = Skins.look(player, usual);
+            if (own != null) {
+                skin = now(own, player);
+                glow = skin.glow;
+                return skin.picture;
+            }
+        }
         for (String kind : KINDS) {
             if (path.startsWith(kind) && path.endsWith(".png")) {
                 try {
@@ -243,10 +263,42 @@ public final class Faces {
         if (own != null) {
             bind(own);
             glow = glow(own);
+            skin = null;
         }
-        shape.render(body, a, b, c, d, e, f);
+        Look worn = skin;
+        skin = null;
+        List<?>[] before = worn == null ? null : Skins.on(model, worn);
+        try {
+            if (worn != null && worn.sheer) {
+                GlStateManager.enableBlend();
+                GlStateManager.blendFuncSeparate(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA, GL11.GL_ONE, GL11.GL_ZERO);
+            }
+            shape.render(body, a, b, c, d, e, f);
+            if (worn != null && worn.sheer) {
+                GlStateManager.disableBlend();
+            }
+            over(shape, body, a, b, c, d, e, f);
+        } finally {
+            Skins.off(model, before);
+        }
+        if (worn != null && worn.shine != null && !body.isInvisible()) {
+            boolean blends = bright();
+            bind(Skins.shine(worn.shine));
+            GlStateManager.blendFunc(GL11.GL_SRC_COLOR, GL11.GL_ONE);
+            laid = true;
+            Shapes.again();
+            shape.render(body, a, b, c, d, e, f);
+            laid = false;
+            GlStateManager.blendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
+            dark(blends);
+        }
+        glow = null;
+    }
+
+    /** Once more with what glows, as bright as by day. */
+    private static void over(EntityModel shape, Entity body, float a, float b, float c, float d, float e, float f) {
         Identifier over = glow;
-        if (over == null && !Shapes.glows(model) || body != null && body.isInvisible()) {
+        if (over == null && !Shapes.glows(shape) || body != null && body.isInvisible()) {
             return;
         }
         boolean blends = bright();
@@ -259,7 +311,6 @@ public final class Faces {
             laid = false;
             dark(blends);
         }
-        glow = null;
     }
 
     /** Draws something as bright as by day over what is there. */
@@ -310,6 +361,11 @@ public final class Faces {
         if (look == null) {
             look = kin.looks.get(1);
         }
+        return now(look, who);
+    }
+
+    /** With its eyes open or closed. */
+    private static Look now(Look look, Object who) {
         if (look.shut != null && who instanceof LivingEntity) {
             int phase = phase((LivingEntity) who, look);
             if (phase > 0) {

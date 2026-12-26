@@ -116,6 +116,7 @@ Added later that day and tried the same way:
 | Held item tooltips | Item name, Show what it can do |
 | Potion effect filter | Effects, only the good or the bad ones |
 | Scoreboard numbers and background, player list options | Scoreboard and Player list |
+| OptiFine resource packs | Done, with models and skin features. [What works and what doesn't](real-game.md#optifine-resource-packs) |
 | Resource packs in folders | Up to three folders deep. The list says which folder |
 | Sound device | Settings, Sound. It belongs to the computer, not to a profile |
 

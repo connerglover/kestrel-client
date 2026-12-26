@@ -405,6 +405,30 @@ Light is traced through the 256 × 256 blocks around the player. Terrain beyond 
 
 Not tried yet: other graphics cards, other resource packs and long sessions. A run of 11 minutes on 2026-12-25 through 3,000 blocks of new land with a replay recording had no errors. Java's own memory went up and down between 0.5 and 1.0 GB, and the whole process grew from 1.8 to 2.2 GB and was still growing when it was stopped, so a leak outside Java isn't ruled out.
 
+## OptiFine resource packs
+
+Kestrel reads what packs put into `optifine/` and `mcpatcher/`, written from the public descriptions of OptiFine, MCPatcher, Animatica, OptiGUI, Entity Model Features and Entity Texture Features. Nothing of their code is used. A file that makes no sense is left out alone, with a line in the log.
+
+| Kind | What works | Code |
+| --- | --- | --- |
+| Connected textures, custom skies | See above | `Connect`, `Skies` |
+| Moving pictures | `anim/*.properties`, also interpolated | `Moving` |
+| Container pictures | By container, name, size, biome and so on | `Windows` |
+| Creature pictures | Random ones with rules, glowing parts, blinking, armor | `Faces` |
+| Models | `cem/*.jem` and `.jpm` with variants, own pictures, glow and animations, for creatures, armor, players, chests, signs, banners, the enchanting table's book, boats, minecarts and heads | `Shapes`, `Sums` |
+| Skins of players | What Entity Texture Features reads from the marker in a skin: glow, shine, see-through parts, blinking, a longer jacket, a nose | `Skins` |
+| Items | Pictures, models, armor and glints by name, damage, enchantment, stack and other data | `Wares` |
+| Colors | `color.properties`, palettes, lightmaps | `Tints` |
+| Blocks | Natural textures, better grass, glowing parts | `Connect` |
+
+Skins see-through for more than 60 percent stay solid, and so does everyone on another team.
+
+Tried in the game on 2026-12-26 with a pack made for the test (`OpenGL error 0`, no message about a class that looks different): each row above. For models a creeper, pig, zombie with armor and a held sword, sheep wool, player in all three views and the inventory, chest, sign and creeper head. For skins the mod's own sample skins.
+
+Not supported: 3D sprites and attachment points in models, `nbt()` and what only a server knows in animations, the `root` part, `_baby` models, left and right halves of a large chest (`chest_large` works, as in OptiFine for 1.8.9), leash and fire positions, custom capes in skins, several layers of one horse picture, loading backgrounds, the time of `xporb`, and larger fonts, since Kestrel draws its own text. The own arm in first person shows no glowing skin.
+
+Not tried: a finished pack from the internet, other players' skins on a server, Nether and End colors, sign and boss colors, rain and thunder lightmaps, banner and book models, horses, the dragon, and rules by biome, height or weather.
+
 ## Starting the game
 
 The launcher's settings have these under Game since 2026-12-25: memory, window size, the strongest graphics card, GameMode and MangoHud where Linux has them, Java options, environment variables and a program to start the game through. They are for this computer, not for a profile. Java options come after Kestrel's own, so they win. An option for another garbage collector replaces Kestrel's.

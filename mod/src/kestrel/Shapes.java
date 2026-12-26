@@ -863,26 +863,44 @@ public final class Shapes {
         for (JsonElement each : list(from, "boxes")) {
             box(each.getAsJsonObject(), flips, mirror.contains("u"), mirror.contains("v"), size, sides);
         }
-        if (!sides.isEmpty()) {
-            shape.list = GL11.glGenLists(1);
-            LISTS.add(shape.list);
-            GL11.glNewList(shape.list, GL11.GL_COMPILE);
-            BufferBuilder to = Tessellator.getInstance().getBuffer();
-            to.begin(GL11.GL_QUADS, VertexFormats.ENTITY);
-            for (float[] side : sides) {
-                for (int i = 0; i < 20; i += 5) {
-                    to.vertex(side[i] / 16, side[i + 1] / 16, side[i + 2] / 16).texture(side[i + 3], side[i + 4])
-                            .normal(side[20], side[21], side[22]).next();
-                }
-            }
-            Tessellator.getInstance().draw();
-            GL11.glEndList();
-        }
+        draw(shape, sides);
+        LISTS.add(shape.list);
         for (String name : new String[] {"submodel", "submodels"}) {
             for (JsonElement each : list(from, name)) {
                 shape.inside.add(shape(each.getAsJsonObject(), by, or, size, worn));
             }
         }
+        return shape;
+    }
+
+    private static void draw(Shape shape, List<float[]> sides) {
+        if (sides.isEmpty()) {
+            return;
+        }
+        shape.list = GL11.glGenLists(1);
+        GL11.glNewList(shape.list, GL11.GL_COMPILE);
+        BufferBuilder to = Tessellator.getInstance().getBuffer();
+        to.begin(GL11.GL_QUADS, VertexFormats.ENTITY);
+        for (float[] side : sides) {
+            for (int i = 0; i < 20; i += 5) {
+                to.vertex(side[i] / 16, side[i + 1] / 16, side[i + 2] / 16).texture(side[i + 3], side[i + 4])
+                        .normal(side[20], side[21], side[22]).next();
+            }
+        }
+        Tessellator.getInstance().draw();
+        GL11.glEndList();
+    }
+
+    static void drop(ModelPart made) {
+        GL11.glDeleteLists(((Shape) made).list, 1);
+    }
+
+    /** A part with a picture of its own, for `drop` once it isn't needed. */
+    static ModelPart made(List<float[]> sides, Identifier picture, Identifier glow) {
+        Shape shape = new Shape();
+        shape.picture = picture;
+        shape.glow = glow;
+        draw(shape, sides);
         return shape;
     }
 
@@ -910,9 +928,7 @@ public final class Shapes {
             float w = (float) Math.floor(c[3]);
             float h = (float) Math.floor(c[4]);
             float d = (float) Math.floor(c[5]);
-            uv = new float[][] {{u + d + w, v + d, u + d, v}, {u + d + w + w, v, u + d + w, v + d},
-                {u + d, v + d, u + d + w, v + d + h}, {u + d + w + d, v + d, u + d + w + d + w, v + d + h},
-                {u + d + w, v + d, u + d + w + d, v + d + h}, {u, v + d, u + d, v + d + h}};
+            uv = uv(u, v, w, h, d);
         } else {
             String[] sides = FACES.split(" ");
             String[] others = "Up Down Front Back Left Right".split(" ");
@@ -921,6 +937,26 @@ public final class Shapes {
                 uv[i] = from.has(name) ? numbers(from, name, 4) : null;
             }
         }
+        sides(at, uv, size, mirrorU, mirrorV, to);
+    }
+
+    /** How the game lays the six sides of a box out from one corner. */
+    static float[][] uv(float u, float v, float w, float h, float d) {
+        return new float[][] {{u + d + w, v + d, u + d, v}, {u + d + w + w, v, u + d + w, v + d},
+            {u + d, v + d, u + d + w, v + d + h}, {u + d + w + d, v + d, u + d + w + d + w, v + d + h},
+            {u + d + w, v + d, u + d + w + d, v + d + h}, {u, v + d, u + d, v + d + h}};
+    }
+
+    /** The same from places that are known: where it starts, and how large it is. */
+    static void box(float[] c, float out, float[][] uv, float size, List<float[]> to) {
+        float[][] at = new float[3][];
+        for (int i = 0; i < 3; i++) {
+            at[i] = new float[] {c[i] - out, c[i] + c[i + 3] + out};
+        }
+        sides(at, uv, new float[] {size, size}, false, false, to);
+    }
+
+    private static void sides(float[][] at, float[][] uv, float[] size, boolean mirrorU, boolean mirrorV, List<float[]> to) {
         // For each side the ends of x, y and z at its corners, from top left to bottom left, bottom right and top right.
         int[][] corners = {{1, 0, 0, 1, 0, 1, 0, 0, 1, 0, 0, 0}, {1, 1, 1, 1, 1, 0, 0, 1, 0, 0, 1, 1},
             {0, 0, 0, 0, 1, 0, 1, 1, 0, 1, 0, 0}, {1, 0, 1, 1, 1, 1, 0, 1, 1, 0, 0, 1},
