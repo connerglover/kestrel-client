@@ -435,7 +435,7 @@ impl Out {
             self.used = start;
         }
     }
-    /// A value with a word for it, such as 240 and "FPS".
+    /// A value with a name for it, such as "Biome" and "Plains". See `measure` for units.
     pub fn row(&mut self, label: &str, value: impl fmt::Display) {
         self.add(format_args!("row\t{label}\t{value}"));
     }
@@ -444,6 +444,14 @@ impl Out {
         match tint {
             Some(tint) => self.add(format_args!("row\t{label}\t{value}\t{tint}")),
             None => self.row(label, value),
+        }
+    }
+    /// A number with its unit, such as "Ping", 42 and "ms". The player can hide the name
+    /// and the unit, so the value never has them in it.
+    pub fn measure(&mut self, tint: Option<i32>, name: &str, value: impl fmt::Display, unit: &str) {
+        match tint {
+            Some(tint) => self.add(format_args!("row\t{name}\t{value}\t{tint}\t{unit}")),
+            None => self.add(format_args!("row\t{name}\t{value}\t\t{unit}")),
         }
     }
     /// A key, and whether it is held.
@@ -458,6 +466,18 @@ impl Out {
     pub fn item(&mut self, id: i32, kind: i32, left: f32, value: impl fmt::Display) {
         let left = Fixed(left.into(), 3);
         self.add(format_args!("item\t{id}:{kind}\t{left}\t{value}"));
+    }
+    /// The same with a number and its unit beside it. See `measure`.
+    pub fn item_measure(
+        &mut self,
+        id: i32,
+        kind: i32,
+        left: f32,
+        value: impl fmt::Display,
+        unit: &str,
+    ) {
+        let left = Fixed(left.into(), 3);
+        self.add(format_args!("item\t{id}:{kind}\t{left}\t{value}\t{unit}"));
     }
     /// An effect such as Speed, with its picture.
     pub fn effect(&mut self, id: i32, name: impl fmt::Display, value: impl fmt::Display) {

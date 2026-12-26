@@ -4,13 +4,13 @@
 const PLAYERS: usize = 0;
 
 kestrel_sdk::plugin!(
-    r##"{"id": "address", "name": "Server address", "note": "The server you are playing on.", "group": "HUD", "look": ["size", "back", "color", "shadow"], "reads": ["server"], "settings": [
+    r##"{"id": "address", "name": "Server address", "note": "The server you are playing on.", "group": "HUD", "nameless": true, "look": ["size", "word", "back", "color", "shadow"], "reads": ["server"], "settings": [
     {"id": "players", "label": "Show how many are online", "kind": "toggle", "default": false}
 ]}"##,
     () = (),
     |_, g, out| {
         if g.server.on != 0 {
-            out.row("", g.server.address.str());
+            out.row("Server", g.server.address.str());
             if g.on(PLAYERS) {
                 out.row("Players", g.server.players);
             }

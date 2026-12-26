@@ -274,12 +274,16 @@ fn file_name(file: &Path) -> String {
 fn said(row: &Row) -> String {
     let both = |a: &str, b: &str| format!("{a} {b}").trim().to_string();
     match row {
-        Row::Text { label, value, .. } => both(label, value),
+        Row::Text {
+            label, value, unit, ..
+        } => both(label, &both(value, unit)),
         Row::Key { name, down, note } => {
             let held = if *down { "held" } else { "" };
             both(&both(name, held), note)
         }
-        Row::Item { id, value, .. } => both(&format!("Item {id}"), value),
+        Row::Item {
+            id, value, unit, ..
+        } => both(&format!("Item {id}"), &both(value, unit)),
         Row::Effect { name, value, .. } => both(name, value),
         Row::Slot { id: 0, .. } => "An empty place".into(),
         Row::Slot { id, count, .. } => format!("{count} of item {id}"),

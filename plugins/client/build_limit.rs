@@ -5,7 +5,7 @@ const LIMIT: usize = 0;
 const NEAR: usize = 1;
 
 kestrel_sdk::plugin!(
-    r##"{"id": "build_limit", "name": "Build limit", "note": "How many blocks you can still go up before the map ends.", "group": "HUD", "colors": "Orange close to the limit and red at it.", "reads": ["player"], "settings": [
+    r##"{"id": "build_limit", "name": "Build limit", "note": "How many blocks you can still go up before the map ends.", "group": "HUD", "unit": "blocks", "colors": "Orange close to the limit and red at it.", "reads": ["player"], "settings": [
     {"id": "limit", "label": "Highest place for a block", "note": "Servers don't tell it, so set the one of your map. 255 is the end of a usual world.", "kind": "slider", "default": 255.0, "min": 1, "max": 255, "step": 1},
     {"id": "near", "label": "Only show from", "note": "0 always shows it.", "kind": "slider", "default": 0.0, "min": 0, "max": 64, "step": 1, "unit": " blocks away"}
 ]}"##,
@@ -20,6 +20,7 @@ kestrel_sdk::plugin!(
             1..=5 => Some(WARN),
             _ => None,
         };
-        out.row_in(tint, "To the limit", left.max(0));
+        let unit = if left == 1 { "block" } else { "blocks" };
+        out.measure(tint, "To the limit", left.max(0), unit);
     }
 );

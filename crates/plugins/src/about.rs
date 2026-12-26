@@ -336,6 +336,13 @@ pub struct About {
     /// With this the player can choose one color instead.
     #[serde(default)]
     pub colors: String,
+    /// The unit of its numbers, such as ms. With this the player can hide it.
+    #[serde(default)]
+    pub unit: String,
+    /// Its name stays hidden until the player wants it, because the value or its unit
+    /// already says what it is, such as 240 FPS.
+    #[serde(default)]
+    pub nameless: bool,
     /// Whether it is on until the player decides.
     #[serde(default)]
     pub on: bool,
@@ -347,7 +354,8 @@ pub struct About {
 /// What every plugin on the HUD has after its own settings. Kestrel adds them and
 /// hands them to the theme, and the plugin itself doesn't know about them.
 const LOOK: &str = r##"[
-    {"id": "look_label", "label": "Its word", "note": "Such as FPS or Ping.", "kind": "toggle", "default": true},
+    {"id": "look_label", "label": "Name", "kind": "toggle", "default": true},
+    {"id": "look_unit", "label": "Unit", "kind": "toggle", "default": true},
     {"id": "look_colors", "label": "Colors", "kind": "choice", "default": "From the plugin", "choices": ["From the plugin", "One color"]},
     {"id": "look_size", "under": "Size and position", "label": "Scale", "note": "Beside the scale of the whole HUD.", "kind": "slider", "default": 1.0, "min": 0.5, "max": 3, "step": 0.05, "unit": "x"}
 ]"##;
@@ -644,6 +652,12 @@ impl About {
         match all.iter_mut().find(|s| s.id == "look_colors") {
             Some(s) if !self.colors.is_empty() => s.note.clone_from(&self.colors),
             _ => all.retain(|s| s.id != "look_colors"),
+        }
+        if self.unit.is_empty() {
+            all.retain(|s| s.id != "look_unit");
+        }
+        if let Some(s) = all.iter_mut().find(|s| s.id == "look_label") {
+            s.default = (!self.nameless).into();
         }
         if let Some(some) = &self.look {
             let has = |name: &str| some.iter().any(|n| n == name);

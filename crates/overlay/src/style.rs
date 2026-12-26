@@ -24,7 +24,7 @@ const FIELDS: &str = r##"[
     {"id": "weight", "label": "Thickness", "kind": "slider", "default": 650.0, "min": 100, "max": 900, "step": 50},
     {"id": "corners", "under": "Shape", "label": "Corners", "kind": "choice", "default": "Small", "choices": ["Square", "Small", "Stepped", "Round"]},
     {"id": "radius", "label": "Roundness", "kind": "slider", "default": 6.0, "min": 1, "max": 24, "step": 1, "unit": " px"},
-    {"id": "words", "under": "More colors", "label": "Words like FPS", "kind": "color", "default": "#f2e6cf"},
+    {"id": "words", "under": "More colors", "label": "Names like Ping", "kind": "color", "default": "#f2e6cf"},
     {"id": "pressed", "label": "Pressed keys", "kind": "color", "default": "#f2e6cf"},
     {"id": "pressed_text", "label": "Letters on pressed keys", "kind": "color", "default": "#0f141b"},
     {"id": "line", "under": "Border and shadow", "label": "Border", "kind": "toggle", "default": false},
@@ -35,7 +35,7 @@ const FIELDS: &str = r##"[
     {"id": "side", "under": "Spacing", "label": "Space at the sides", "kind": "slider", "default": 8.0, "min": 0, "max": 24, "step": 1, "unit": " px"},
     {"id": "tall", "label": "Height", "kind": "slider", "default": 26.0, "min": 14, "max": 48, "step": 1, "unit": " px"},
     {"id": "even", "label": "Same width for all", "kind": "toggle", "default": true},
-    {"id": "word", "label": "Words like FPS", "kind": "choice", "default": "After", "choices": ["Before", "After"]},
+    {"id": "word", "label": "Names like Ping", "kind": "choice", "default": "After", "choices": ["Before", "After"]},
     {"id": "classic", "under": "Hotbar and hearts", "label": "Like Minecraft's", "note": "Also the player list and the chat. Uses the pictures of your resource pack.", "kind": "toggle", "default": false}
 ]"##;
 const SCALE: &str = r#"{"id": "scale", "label": "Scale of the HUD", "kind": "slider", "default": 1.0, "min": 0.5, "max": 3, "step": 0.05, "unit": "x"}"#;

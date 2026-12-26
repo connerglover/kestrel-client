@@ -59,10 +59,7 @@ kestrel_sdk::plugin!(
             let time = s.slices[(slice + i).rem_euclid(BARS as i32) as usize];
             (time / top, g.on(SLOW) && time > usual * 2.)
         }));
-        out.row("FPS", g.always.fps);
-        out.row(
-            "ms at most",
-            Fixed(slowest.into(), u32::from(slowest < 10.)),
-        );
+        out.measure(None, "", g.always.fps, "FPS");
+        out.measure(None, "Slowest", Fixed(slowest.into(), u32::from(slowest < 10.)), "ms");
     }
 );

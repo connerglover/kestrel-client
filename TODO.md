@@ -107,7 +107,7 @@ Needed from the owner: a side-by-side session with Lunar for step 4, Mojang's ap
 
 ### Every plugin made sure of (2026-12-26)
 
-- [x] Every setting of all 82 plugins checked by a test, and nearly all of them in the game ([what was broken, and what wasn't tried](docs/real-game.md#every-setting-of-every-plugin)).
+- [x] Every setting of all 82 plugins checked by a test, and nearly all of them in the game. Every number is written the same way, as a name, a number and a unit ([what was broken, and what wasn't tried](docs/real-game.md#every-setting-of-every-plugin)).
 - [ ] The rest of them on Windows, with sound and on a server.
 
 ## Still open

@@ -32,10 +32,10 @@ kestrel_sdk::plugin!(
             if b.drops == 0 {
                 out.row_in(Some(BAD), "", "Needs another tool");
             } else if g.on(TIME) {
-                out.row_in(Some(GOOD), "", format_args!("{} s", Fixed(b.seconds.into(), 1)));
+                out.measure(Some(GOOD), "", Fixed(b.seconds.into(), 1), "s");
             }
         } else if g.on(TIME) && b.seconds >= 0. {
-            out.row("", format_args!("{} s", Fixed(b.seconds.into(), 1)));
+            out.measure(None, "", Fixed(b.seconds.into(), 1), "s");
         }
         if g.on(NUMBER) {
             out.row("", format_args!("{}:{}", b.id, b.kind));

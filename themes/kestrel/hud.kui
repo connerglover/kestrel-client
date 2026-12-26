@@ -48,17 +48,21 @@ part Key(name, on, note, w, h, p) {
   }
 }
 
+// A value with its unit. Every number on the HUD is written like this.
+part Amount(r, k, c) {
+  if r.close { T(r.value, k, true, c, 1) }
+  else { row { gap: (k.game ? 4 : 3) * k.u  align: center  T(r.number, k, true, c, 1)  T(r.unit, k, false, c, 1) } }
+}
 // A line of text, an item or an effect, whichever the plugin sends.
 part Line(r, p) {
   let k = p.look
   let u = k.u
-  let named = r.label != "" and p.opt.look_label != false
   if r.kind == "text" {
     row {
       gap: (k.game ? 6 : 4) * u  align: center
-      if named and k.before { T(r.label, k, false, k.words, 1) }
-      if r.value != "" { T(r.value, k, true, r.tint ? r.tint : k.text, 1) }
-      if named and not k.before { T(r.label, k, false, k.words, 1) }
+      if r.label != "" and k.before { T(r.label, k, false, k.words, 1) }
+      if r.value != "" { Amount(r, k, r.tint ? r.tint : k.text) }
+      if r.label != "" and not k.before { T(r.label, k, false, k.words, 1) }
     }
   } else if r.kind == "key" {
     Key(r.name, r.on, "", 60, 26, p)
@@ -71,7 +75,8 @@ part Line(r, p) {
         let worn = r.kind == "item" and r.left < 0.15
         let level = r.kind != "item" or not p.opt.shades or r.left == 1 ? "" : r.left > 0.5 ? k.good : r.left > 0.1 ? k.warn : k.bad
         if r.name { box { grow: 1 } }
-        T(r.value, k, true, r.tint ? r.tint : level != "" ? level : worn ? k.bad : k.text, 1)
+        let c = r.tint ? r.tint : level != "" ? level : worn ? k.bad : k.text
+        if r.kind == "item" { Amount(r, k, c) } else { T(r.value, k, true, c, 1) }
       }
     }
   }
@@ -152,9 +157,9 @@ part Graph(p) {
     }
     row {
       gap: 4 * u  align: center
-      T(pick(p.rows, 1).value, k, true, k.text, 1)  T("FPS", k, false, k.words, 1)
+      Amount(pick(p.rows, 1), k, k.text)
       box { grow: 1 }
-      T("Slowest", k, false, k.words, 1)  T(pick(p.rows, 2).value + " ms", k, true, k.text, 1)
+      T("Slowest", k, false, k.words, 1)  Amount(pick(p.rows, 2), k, k.text)
     }
   }
 }

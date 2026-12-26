@@ -170,7 +170,11 @@ On 2026-12-26 the owner asked for every plugin to be made sure of, because the f
 - Clicks per second showed the left side with both turned off. Reach counted hits from before it was turned on.
 - Settings that do nothing until another one changes are hidden until then, such as the gap of a crosshair that is a dot (`needs` in [plugins](plugins.md)).
 
-Not tried in the game: how loud single sounds are, since the test machine has no sound (their names match the game's list, and kill, chat and health sounds were seen to start); ping and server address on a server; Discord, replays, invitations, good game, quick messages, now playing, your own picture, the WorldEdit outline, notifications, and the black sky below sea level. The search still finds hidden settings. One of about 25 test games crashed inside Java's memory cleaner after one second, before the game had started. It didn't happen again, and this machine's memory is faulty.
+Later that day the owner asked for the rest to be tried, and for one way of writing numbers. Every readout is now a name, a number and a unit, each apart, with the same two switches, Name and Unit. FPS used to be the name of one and ms part of the number of another. Settings from before are carried over. `numbers_names_and_units_are_told_apart` keeps it that way. It was photographed in Kestrel's and Minecraft's look, with the name before and after.
+
+Tried then and working: all 16 sound sliders, measured in the recorded sound (0% silent, 50% about half, 200% about double); now playing, also paused, with a stand-in for a music player; Discord with a stand-in for its app; ping, server address, invitations, good game and quick messages between two test games on this machine; replays; your own picture; the WorldEdit outline; notifications; item cooldowns; and the black sky below sea level.
+
+Not tried: the real Discord app and naming a server there, tips on Hypixel, a ping above 0, the notification about a plugin that stopped, and the graphics card readout, since the test machine has no card. The search still finds hidden settings. One test game crashed inside Java's memory cleaner after one second, before the game had started. It didn't happen again, and this machine's memory is faulty.
 
 ## The mouse
 

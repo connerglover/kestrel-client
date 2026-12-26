@@ -209,7 +209,7 @@ fn readouts_say_what_happened() {
 
     assert!(run(&mut all, "ping", &game).rows.is_empty());
     (game.server.on, game.server.ping) = (1, 43);
-    assert_eq!(texts(&run(&mut all, "ping", &game)), ["43 ms"]);
+    assert_eq!(texts(&run(&mut all, "ping", &game)), ["43"]);
 }
 
 #[test]
@@ -294,10 +294,10 @@ fn the_bag_the_card_and_messages_show_what_there_is() {
     game.card.name = Text::new("RTX 5070 Ti");
     (game.card.load, game.card.heat) = (41.4, -1.);
     let card = run(&mut all, "graphics_card", &game);
-    assert_eq!(texts(&card), ["RTX 5070 Ti", "41%"]);
+    assert_eq!(texts(&card), ["RTX 5070 Ti", "41"]);
     game.card.heat = 63.;
     let card = run(&mut all, "graphics_card", &game);
-    assert_eq!(texts(&card), ["RTX 5070 Ti", "41%", "63 °C"]);
+    assert_eq!(texts(&card), ["RTX 5070 Ti", "41", "63"]);
 
     game.items.armor[1] = Item {
         id: 311,
@@ -442,7 +442,7 @@ fn readouts_follow_their_settings() {
     assert_eq!(tint(&fps), Some(WARN));
 
     (game.server.on, game.server.ping) = (1, 320);
-    let ping = with(&mut all, "ping", &game, &[("shades", 1.), ("unit", 0.)]);
+    let ping = with(&mut all, "ping", &game, &[("shades", 1.)]);
     assert_eq!((texts(&ping), tint(&ping)), (vec!["320"], Some(BAD)));
 
     (game.player.x, game.player.z, game.player.yaw) = (-17., 40.5, 180.);
@@ -1033,5 +1033,91 @@ fn every_change_reaches_the_game() {
         let row = name.starts_with("crosshair_row_");
         let known = *name == "speaks" || row || code.contains(&format!("\"{name}\""));
         assert!(known, "Nothing carries out {name}.");
+    }
+}
+
+/// Every number is written the same way: a name, the number and its unit, each by itself.
+#[test]
+fn numbers_names_and_units_are_told_apart() {
+    let built = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../out/plugins/client");
+    let (found, _) = folder(&[&built]);
+    let unit = |word: &str| {
+        matches!(
+            word,
+            "ms" | "FPS"
+                | "CPS"
+                | "s"
+                | "%"
+                | "°"
+                | "°C"
+                | "GB"
+                | "MB"
+                | "blocks"
+                | "block"
+                | "blocks/s"
+                | "Blocks/s"
+        )
+    };
+    let mut seen = std::collections::BTreeSet::new();
+    for (about, bytes) in found {
+        let mut guest = Guest::new(about.clone(), &bytes).unwrap();
+        let (mut dice, mut game) = (Dice(7), Game::default());
+        for _ in 0..200 {
+            for (i, s) in about.settings.iter().enumerate() {
+                game.settings[i] = match s.kind {
+                    kestrel_plugins::Kind::Toggle => 1.,
+                    kestrel_plugins::Kind::Choice => dice.of(s.choices.len() as i32) as f32,
+                    _ => s.number(&s.default),
+                };
+            }
+            play(&mut game, &mut dice);
+            let shown = guest.update(&game).unwrap();
+            for row in &shown.rows {
+                let (label, value, own) = match row {
+                    Row::Text {
+                        label, value, unit, ..
+                    } => (label.as_str(), value, unit),
+                    Row::Item { value, unit, .. } => ("", value, unit),
+                    _ => continue,
+                };
+                let id = &about.id;
+                assert!(
+                    !unit(label),
+                    "{id} calls its number {label}, which is a unit"
+                );
+                let ends = value.chars().next().is_some_and(|c| c.is_ascii_digit())
+                    && (value.ends_with(['%', '°'])
+                        || value.rsplit_once(' ').is_some_and(|(_, w)| unit(w)));
+                assert!(!ends, "{id} has a unit inside {value}");
+                if !own.is_empty() {
+                    assert!(unit(own), "{id} has the new unit {own}");
+                    seen.insert(id.clone());
+                    // Lists of things have no switches for this, only readouts do.
+                    let named = about.setting("look_label").is_some();
+                    let only = id == "direction";
+                    assert!(
+                        !named || only || !about.unit.is_empty(),
+                        "{id} needs its unit in its description"
+                    );
+                }
+            }
+        }
+        assert!(
+            about.unit.is_empty() || seen.contains(&about.id),
+            "{} never shows its unit",
+            about.id
+        );
+    }
+    for id in [
+        "fps",
+        "ping",
+        "cps",
+        "speed",
+        "reach",
+        "memory",
+        "graphics_card",
+        "build_limit",
+    ] {
+        assert!(seen.contains(id), "{id} in {seen:?}");
     }
 }

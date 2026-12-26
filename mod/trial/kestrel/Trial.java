@@ -410,6 +410,9 @@ public final class Trial implements Runnable {
                 // What plugins.json says from now on. The game reads it again with the next menu.
                 java.nio.file.Files.write(new File(client.runDirectory, "plugins.json").toPath(),
                         rest.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            } else if (words[0].equals("loud")) {
+                // Only where the sound goes into a file, with OpenAL's wave driver. Test games are muted.
+                client.options.setSoundVolume(net.minecraft.client.sound.SoundCategory.MASTER, 1);
             } else if (words[0].equals("aim")) {
                 Hooks.say("Trial aims at " + client.player.yaw + " " + client.player.pitch + " from " + client.player.x + " "
                         + client.player.z + ", slot " + client.player.inventory.selectedSlot + ", view " + client.options.perspective);

@@ -2360,6 +2360,7 @@ impl Host {
             let row = |line: &str| Row::Text {
                 label: String::new(),
                 value: line.into(),
+                unit: String::new(),
                 tint: None,
             };
             *rows = lines.map(row).collect();
@@ -2459,6 +2460,7 @@ impl Host {
                         let row = Row::Text {
                             label,
                             value,
+                            unit: String::new(),
                             tint: None,
                         };
                         shown.plugins.insert(id, vec![row]);

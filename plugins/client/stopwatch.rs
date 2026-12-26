@@ -11,7 +11,7 @@ struct Watch {
 }
 
 kestrel_sdk::plugin!(
-    r##"{"id": "stopwatch", "name": "Stopwatch", "note": "Starts, stops and clears with one key.", "group": "HUD", "look": ["size", "back", "color", "shadow"], "settings": [
+    r##"{"id": "stopwatch", "name": "Stopwatch", "note": "Starts, stops and clears with one key.", "group": "HUD", "nameless": true, "look": ["size", "word", "back", "color", "shadow"], "settings": [
     {"id": "key", "label": "Key", "kind": "key", "default": 25}
 ]}"##,
     Watch = Watch {
@@ -37,6 +37,6 @@ kestrel_sdk::plugin!(
             s.total
         };
         let tenth = total / 100 % 10;
-        out.row("", format_args!("{}.{tenth}", Clock(total / 1000)));
+        out.row("Stopwatch", format_args!("{}.{tenth}", Clock(total / 1000)));
     }
 );

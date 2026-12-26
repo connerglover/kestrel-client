@@ -16,7 +16,7 @@ fn root(n: f64) -> f64 {
 }
 
 kestrel_sdk::plugin!(
-    r##"{"id": "speed", "name": "Speed", "note": "How fast you move, in blocks per second.", "group": "HUD", "reads": ["player"]}"##,
+    r##"{"id": "speed", "name": "Speed", "note": "How fast you move, in blocks per second.", "group": "HUD", "unit": "blocks/s", "nameless": true, "reads": ["player"]}"##,
     Last = Last {
         x: 0.,
         z: 0.,
@@ -35,6 +35,6 @@ kestrel_sdk::plugin!(
             }
             (s.x, s.z, s.now) = (p.x, p.z, now);
         }
-        out.row("Blocks/s", Fixed(s.speed, 1));
+        out.measure(None, "Speed", Fixed(s.speed, 1), "blocks/s");
     }
 );

@@ -7,7 +7,7 @@ const BETWEEN: usize = 2;
 const IDLE: usize = 3;
 
 kestrel_sdk::plugin!(
-    r##"{"id": "cps", "name": "Clicks per second", "note": "How fast you click with each button.", "group": "HUD", "reads": ["keys"], "settings": [
+    r##"{"id": "cps", "name": "Clicks per second", "note": "How fast you click with each button.", "group": "HUD", "unit": "CPS", "nameless": true, "reads": ["keys"], "settings": [
     {"id": "left", "label": "Left button", "kind": "toggle", "default": true},
     {"id": "right", "label": "Right button", "kind": "toggle", "default": true},
     {"id": "between", "label": "Between the two", "kind": "choice", "default": "|", "choices": ["|", "/", "-", ":"]},
@@ -19,9 +19,9 @@ kestrel_sdk::plugin!(
         let between = ["|", "/", "-", ":"][g.choice(BETWEEN).min(3)];
         match (g.on(LEFT), g.on(RIGHT)) {
             _ if left + right == 0 && !g.on(IDLE) => {}
-            (true, true) => out.row("CPS", format_args!("{left} {between} {right}")),
-            (false, true) => out.row("CPS", right),
-            (true, false) => out.row("CPS", left),
+            (true, true) => out.measure(None, "Clicks", format_args!("{left} {between} {right}"), "CPS"),
+            (false, true) => out.measure(None, "Clicks", right, "CPS"),
+            (true, false) => out.measure(None, "Clicks", left, "CPS"),
             _ => {}
         }
     }

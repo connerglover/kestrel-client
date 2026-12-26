@@ -15,7 +15,7 @@ kestrel_sdk::plugin!(
     r##"{"id": "keystrokes", "name": "Keystrokes", "note": "Your movement keys and mouse buttons as you press them.", "group": "HUD", "reads": ["keys"], "on": true, "look": ["size", "back", "color"], "settings": [
     {"id": "mouse", "label": "Show the mouse buttons", "kind": "toggle", "default": true},
     {"id": "clicks", "label": "Clicks per second under", "kind": "choice", "default": "Both buttons", "choices": ["Both buttons", "Left", "Right", "Off"], "needs": ["mouse"]},
-    {"id": "word", "label": "Write CPS after the clicks", "kind": "toggle", "default": true, "needs": ["clicks", "Both buttons", "Left", "Right"]},
+    {"id": "word", "label": "Unit of the clicks", "kind": "toggle", "default": true, "needs": ["clicks", "Both buttons", "Left", "Right"]},
     {"id": "idle", "label": "Show 0 while you don't click", "kind": "toggle", "default": true, "needs": ["clicks", "Both buttons", "Left", "Right"]},
     {"id": "size", "label": "Scale of the clicks", "kind": "slider", "default": 10.0, "min": 8, "max": 16, "step": 1, "needs": ["clicks", "Both buttons", "Left", "Right"]},
     {"id": "jump", "label": "Show jump", "kind": "toggle", "default": true},

@@ -12,7 +12,7 @@ struct Was {
 }
 
 kestrel_sdk::plugin!(
-    r##"{"id": "cooldowns", "name": "Item cooldowns", "note": "Counts down after you use an item. This version has no waits of its own, so set what your server uses.", "group": "HUD", "reads": ["items", "keys"], "look": ["size", "back", "color", "shadow"], "settings": [
+    r##"{"id": "cooldowns", "name": "Item cooldowns", "note": "Counts down after you use an item. This version has no waits of its own, so set what your server uses.", "group": "HUD", "unit": "s", "reads": ["items", "keys"], "look": ["size", "back", "color", "shadow"], "settings": [
     {"id": "pearl", "label": "Ender pearl", "note": "0 doesn't count.", "kind": "slider", "default": 16.0, "min": 0, "max": 120, "step": 1, "unit": " s"},
     {"id": "apple", "label": "Golden apple", "kind": "slider", "default": 0.0, "min": 0, "max": 120, "step": 1, "unit": " s"},
     {"id": "potion", "label": "Potion", "kind": "slider", "default": 0.0, "min": 0, "max": 120, "step": 1, "unit": " s"},
@@ -44,11 +44,12 @@ kestrel_sdk::plugin!(
             let left = whole - now.saturating_sub(*when) as f32;
             if *when != i32::MIN && left > 0. {
                 let tenths = (left / 100.) as i32;
-                out.item(
+                out.item_measure(
                     ITEMS[at],
                     *kind,
                     left / whole,
                     format_args!("{}.{}", tenths / 10, tenths % 10),
+                    "s",
                 );
             }
         }

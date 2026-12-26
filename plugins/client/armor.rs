@@ -54,7 +54,7 @@ kestrel_sdk::plugin!(
             let part = item.left as f32 / item.whole as f32;
             match g.choice(WEAR) {
                 0 => out.item(id, kind, part, item.left),
-                1 => out.item(id, kind, part, format_args!("{}%", (part * 100.) as i32)),
+                1 => out.item_measure(id, kind, part, (part * 100.) as i32, "%"),
                 2 => out.item(id, kind, part, format_args!("{}/{}", item.left, item.whole)),
                 _ => out.item(id, kind, part, ""),
             }
@@ -80,7 +80,7 @@ kestrel_sdk::plugin!(
             hand(&mut show);
         }
         if g.on(GUARD) {
-            out.row("Protection", format_args!("{}%", g.extra.guard));
+            out.measure(None, "Protection", g.extra.guard, "%");
         }
     }
 );

@@ -22,7 +22,7 @@ kestrel_sdk::plugin!(
         let turn = ((g.player.yaw % 360.) + 360.) % 360.;
         out.row("Facing", names[((turn + 22.5) / 45.) as usize % 8]);
         if g.on(DEGREES) {
-            out.row("Degrees", Fixed(turn.into(), 0));
+            out.measure(None, "", Fixed(turn.into(), 0), "°");
         }
     }
 );

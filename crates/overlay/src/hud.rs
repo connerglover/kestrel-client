@@ -240,16 +240,60 @@ fn bars(all: &[(f32, bool)]) -> Value {
     };
     all.iter().map(bar).collect()
 }
+/// The rows without the names and units that the player hid. Names that tell rows apart
+/// stay: only the first row loses its own, unless that has none and heads the others.
+fn trimmed(rows: &[Row], options: &Value) -> Vec<Row> {
+    let hides = |id: &str| {
+        let on = options.field(id);
+        !matches!(on, Value::Null) && !on.truthy()
+    };
+    let (no_name, no_unit) = (hides("look_label"), hides("look_unit"));
+    let headed = matches!(rows.first(), Some(Row::Text { label, .. }) if !label.is_empty());
+    let mut rows = rows.to_vec();
+    for (at, row) in rows.iter_mut().enumerate() {
+        if let Row::Text { label, .. } = row
+            && no_name
+            && (at == 0 || !headed)
+        {
+            label.clear();
+        }
+        if let Row::Text { unit, .. } | Row::Item { unit, .. } = row
+            && no_unit
+        {
+            unit.clear();
+        }
+    }
+    rows
+}
+/// A number and its unit, joined and apart.
+fn amount(value: &str, unit: &str) -> [(&'static str, Value); 4] {
+    // 40% and 90° stand together, and 40 ms apart.
+    let close = unit.is_empty() || unit.starts_with(['%', '°']) && unit.chars().count() == 1;
+    let whole = format!("{value}{}{unit}", if close { "" } else { " " });
+    [
+        ("value", whole.as_str().into()),
+        ("number", value.into()),
+        ("unit", unit.into()),
+        ("close", close.into()),
+    ]
+}
 fn row(row: &Row, paint: &Paint) -> Value {
     let tinted = |tint: &Tint| paint.tinted(*tint);
     let words = |kind: &str, text: &str| Value::map([("kind", kind.into()), ("text", text.into())]);
     match row {
-        Row::Text { label, value, tint } => Value::map([
-            ("tint", tinted(tint)),
-            ("kind", "text".into()),
-            ("label", label.as_str().into()),
-            ("value", value.as_str().into()),
-        ]),
+        Row::Text {
+            label,
+            value,
+            unit,
+            tint,
+        } => {
+            let head = [
+                ("tint", tinted(tint)),
+                ("kind", "text".into()),
+                ("label", label.as_str().into()),
+            ];
+            Value::map(head.into_iter().chain(amount(value, unit)))
+        }
         Row::Key { name, down, note } => Value::map([
             ("kind", "key".into()),
             ("note", note.as_str().into()),
@@ -261,15 +305,16 @@ fn row(row: &Row, paint: &Paint) -> Value {
             kind,
             left,
             value,
-        } => Value::map([
-            ("kind", "item".into()),
-            (
-                "picture",
-                format!("item {id} {kind} {left}").as_str().into(),
-            ),
-            ("left", f64::from(*left).into()),
-            ("value", value.as_str().into()),
-        ]),
+            unit,
+        } => {
+            let picture = format!("item {id} {kind} {left}");
+            let head = [
+                ("kind", "item".into()),
+                ("picture", picture.as_str().into()),
+                ("left", f64::from(*left).into()),
+            ];
+            Value::map(head.into_iter().chain(amount(value, unit)))
+        }
         Row::Effect {
             id,
             name,
@@ -385,7 +430,7 @@ fn plugin(rows: &[Row], options: &Value, look: &Value) -> Value {
     Value::map([
         ("on", (!rows.is_empty()).into()),
         ("set", Value::Map(Rc::new(set.collect()))),
-        ("rows", self::rows(rows, &paint)),
+        ("rows", self::rows(&trimmed(rows, options), &paint)),
         ("keys", keys(true)),
         ("has", keys(false)),
         ("notes", Value::Map(Rc::new(notes.collect()))),
@@ -769,6 +814,7 @@ mod tests {
         let text = Row::Text {
             label: "FPS".into(),
             value: "240".into(),
+            unit: String::new(),
             tint: None,
         };
         let item = Row::Item {
@@ -776,6 +822,7 @@ mod tests {
             kind: 0,
             left: 0.5,
             value: "181".into(),
+            unit: String::new(),
         };
         let mut shown = Shown {
             plugins: [
@@ -867,6 +914,7 @@ mod tests {
         let row = |label: &str, value: &str| Row::Text {
             label: label.into(),
             value: value.into(),
+            unit: String::new(),
             tint: None,
         };
         let plugin = |icons| vec![row("size", "1"), row("number", "1"), row("icons", icons)];
@@ -910,6 +958,45 @@ mod tests {
         }
     }
 
+    #[test]
+    fn names_and_units_hide_without_mixing_up_the_rows() {
+        let row = |label: &str, value: &str, unit: &str| Row::Text {
+            label: label.into(),
+            value: value.into(),
+            unit: unit.into(),
+            tint: None,
+        };
+        let said = |rows: &[Row], name: bool, unit: bool| -> Vec<String> {
+            let options = Value::map([("look_label", name.into()), ("look_unit", unit.into())]);
+            let rows = super::rows(&trimmed(rows, &options), &Paint::default());
+            let one =
+                |r: &Value| format!("{}|{}", r.field("value").text(), r.field("label").text());
+            rows.list().iter().map(one).collect()
+        };
+        let fps = [row("Frame rate", "240", "FPS"), row("1% low", "95", "FPS")];
+        assert_eq!(said(&fps, false, true), ["240 FPS|", "95 FPS|1% low"]);
+        assert_eq!(said(&fps, true, false), ["240|Frame rate", "95|1% low"]);
+        let card = [
+            row("", "Radeon", ""),
+            row("Load", "43", "%"),
+            row("Heat", "62", "°C"),
+        ];
+        assert_eq!(
+            said(&card, true, true),
+            ["Radeon|", "43%|Load", "62 °C|Heat"]
+        );
+        assert_eq!(said(&card, false, true), ["Radeon|", "43%|", "62 °C|"]);
+        let pearl = [Row::Item {
+            id: 368,
+            kind: 0,
+            left: 0.5,
+            value: "8.0".into(),
+            unit: "s".into(),
+        }];
+        assert_eq!(said(&pearl, true, true), ["8.0 s|"]);
+        assert_eq!(said(&pearl, true, false), ["8.0|"]);
+    }
+
     /// The list of players once slid away from the middle when its scale changed.
     #[test]
     fn the_player_list_stays_in_the_middle_at_every_scale() {
@@ -922,6 +1009,7 @@ mod tests {
             let row = |label: &str, value: &str| Row::Text {
                 label: label.into(),
                 value: value.into(),
+                unit: String::new(),
                 tint: None,
             };
             let shown = Shown {
@@ -968,6 +1056,7 @@ mod tests {
         let told = Row::Text {
             label: String::new(),
             value: "Your helmet is at 9%".into(),
+            unit: String::new(),
             tint: None,
         };
         let mark = |at: f32, name: &str| Row::Mark {

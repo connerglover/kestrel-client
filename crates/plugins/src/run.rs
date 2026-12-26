@@ -19,6 +19,8 @@ pub enum Row {
     Text {
         label: String,
         value: String,
+        /// Such as ms, or empty.
+        unit: String,
         /// Its color, unless it is the usual one.
         tint: Tint,
     },
@@ -33,6 +35,7 @@ pub enum Row {
         kind: i32,
         left: f32,
         value: String,
+        unit: String,
     },
     Effect {
         id: i32,
@@ -512,6 +515,7 @@ mod tests {
             let text = Row::Text {
                 label,
                 value,
+                unit: String::new(),
                 tint: None,
             };
             let add = Row::Button {

@@ -41,7 +41,10 @@ impl One {
             self.lift_looks();
             self.lift_effects();
         }
-        self.age = 3;
+        if self.age < 4 {
+            self.part_units();
+        }
+        self.age = 4;
         self
     }
     /// Plugins had their own colors. Those belong to the theme of the HUD now.
@@ -88,6 +91,21 @@ impl One {
             }
             if !look.is_empty() {
                 self.looks.insert(id.clone(), look);
+            }
+        }
+    }
+    /// Some plugins had their unit where others have their name.
+    fn part_units(&mut self) {
+        for (id, set) in &mut self.set {
+            let hidden = |v: Option<&Value>| v == Some(&Value::from(false));
+            if matches!(&**id, "fps" | "cps" | "speed" | "reach") && hidden(set.get("look_label")) {
+                set.insert("look_unit".into(), false.into());
+                if id != "reach" {
+                    set.remove("look_label");
+                }
+            }
+            if id == "ping" && hidden(set.remove("unit").as_ref()) {
+                set.insert("look_unit".into(), false.into());
             }
         }
     }
@@ -381,7 +399,7 @@ mod tests {
             "ping": {"look_shadow": false}}}"##;
         let one = serde_json::from_str::<One>(old).unwrap().settle();
         let left = serde_json::json!({
-            "fps": {"look_label": false, "look_size": 1.0, "low": true},
+            "fps": {"look_unit": false, "look_size": 1.0, "low": true},
             "keystrokes": {"gap": 4.0, "look_size": 0.8}, "ping": {}});
         assert_eq!(serde_json::to_value(&one.set).unwrap(), left);
         let looks = serde_json::json!({
@@ -389,6 +407,17 @@ mod tests {
             "keystrokes": {"corners": "Square", "radius": 0.0, "pressed": "#00ff00"}});
         assert_eq!(serde_json::to_value(&one.looks).unwrap(), looks);
         assert_eq!(one.clone().settle(), one, "Only once");
+    }
+
+    #[test]
+    fn hidden_words_that_were_units_stay_hidden() {
+        let old = r#"{"age": 3, "set": {"fps": {"look_label": false}, "reach": {"look_label": false},
+            "ping": {"unit": false, "look_label": false}, "memory": {"look_label": false}}}"#;
+        let one = serde_json::from_str::<One>(old).unwrap().settle();
+        let left = serde_json::json!({"fps": {"look_unit": false},
+            "reach": {"look_label": false, "look_unit": false},
+            "ping": {"look_label": false, "look_unit": false}, "memory": {"look_label": false}});
+        assert_eq!(serde_json::to_value(&one.set).unwrap(), left);
     }
 
     #[test]

@@ -13,7 +13,7 @@ struct Kept {
 }
 
 kestrel_sdk::plugin!(
-    r##"{"id": "fps", "name": "FPS counter", "note": "Frames drawn each second.", "group": "HUD", "colors": "Green, orange or red, by how fast it is.", "reads": ["frames"], "on": true, "settings": [
+    r##"{"id": "fps", "name": "FPS counter", "note": "Frames drawn each second.", "group": "HUD", "unit": "FPS", "nameless": true, "colors": "Green, orange or red, by how fast it is.", "reads": ["frames"], "on": true, "settings": [
     {"id": "low", "label": "Slowest 1% too", "note": "The rate of the slowest of the last 1000 frames. It shows stutters that the average hides.", "kind": "toggle", "default": false},
     {"id": "shades", "label": "Color by speed", "kind": "toggle", "default": false}
 ]}"##,
@@ -47,9 +47,9 @@ kestrel_sdk::plugin!(
             s.low = (1000. * worst.len() as f32 / all.max(0.1)) as i32;
         }
         let tint = |n| g.on(SHADES).then(|| grade(n, [119, 59, 29]));
-        out.row_in(tint(g.always.fps), "FPS", g.always.fps);
+        out.measure(tint(g.always.fps), "Frame rate", g.always.fps, "FPS");
         if g.on(LOW) {
-            out.row_in(tint(s.low), "1% low", s.low);
+            out.measure(tint(s.low), "1% low", s.low, "FPS");
         }
     }
 );

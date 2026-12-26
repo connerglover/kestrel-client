@@ -203,17 +203,20 @@ impl Guest {
                 all.split(',').filter_map(one).take(BARS).collect()
             };
             let row = match parts[..] {
-                ["row", label, value] | ["row", label, value, _] => Row::Text {
-                    label: words(label),
-                    value: words(value),
-                    tint: tint(3),
-                },
+                ["row", label, value] | ["row", label, value, _] | ["row", label, value, _, _] => {
+                    Row::Text {
+                        label: words(label),
+                        value: words(value),
+                        unit: parts.get(4).map_or_else(String::new, |n| words(n)),
+                        tint: tint(3),
+                    }
+                }
                 ["key", name, down] | ["key", name, down, _] => Row::Key {
                     name: words(name),
                     down: down == "1",
                     note: parts.get(3).map_or_else(String::new, |n| words(n)),
                 },
-                ["item", which, left, value] => {
+                ["item", which, left, value] | ["item", which, left, value, _] => {
                     let Some((id, kind)) = which.split_once(':') else {
                         continue;
                     };
@@ -226,6 +229,7 @@ impl Guest {
                         kind,
                         left: left.clamp(0., 1.),
                         value: words(value),
+                        unit: parts.get(4).map_or_else(String::new, |n| words(n)),
                     }
                 }
                 ["effect", id, name, value] | ["effect", id, name, value, _] => {

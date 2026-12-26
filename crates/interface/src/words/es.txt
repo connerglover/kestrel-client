@@ -2736,9 +2736,9 @@ World type	Tipo de mundo
 WorldEdit selection	Selección de WorldEdit
 Worlds	Mundos
 Worlds, resource packs, plugins, profiles and themes	Mundos, paquetes de recursos, plugins, perfiles y temas
-Write CPS after the clicks	Escribir CPS tras los clics
+Unit of the clicks	Unidad de los clics
 Write a note for {}	Escribe una nota para {}
-Write ms	Escribir ms
+Unit	Unidad
 Write something	Escribe algo
 Write something to remember	Escribe algo que recordar
 Yes	Sí

@@ -343,7 +343,7 @@ A setting's `id` works with `option_press` (toggle), `option_choose` (choice, or
 | `shown` | Names of the plugins that show something now |
 | `plugins` | By name, such as `plugins.armor` or `pick(plugins, name)` |
 
-A plugin has `on`, `rows`, `keys` (held or not, by name), `notes` (a line below a key, by name), `has` (which keys it shows) and `set` (the values of its text rows by label, such as `plugins.hotbar.set.size`), and `opt` (every setting by its id, such as `plugins.armor.opt.look_size`) and `look` (its look, with its own scale already in it). A text row or an effect has a `tint` when the plugin colors it. A row's `kind` is `text` (`label` `value`), `key` (`name` `on`), `item` (`picture` `left` `value`), `effect` (`picture` `name` `value`), `slot` (`picture`, empty for no item, and `count`), `mark` (`at` from 0 to 1, `mark` for its kind, `name`) or `bars` (`bars`, each with `high` from 0 to 1 and `marked`). The game draws an item or effect wherever a box has its picture as `piece`:
+A plugin has `on`, `rows`, `keys` (held or not, by name), `notes` (a line below a key, by name), `has` (which keys it shows) and `set` (the values of its text rows by label, such as `plugins.hotbar.set.size`), and `opt` (every setting by its id, such as `plugins.armor.opt.look_size`) and `look` (its look, with its own scale already in it). A text row or an effect has a `tint` when the plugin colors it. A row's `kind` is `text` (`label` `value`, and the same value apart as `number` and `unit`, with `close` when no space goes between them, as in 40%), `key` (`name` `on`), `item` (`picture` `left`, and `value` `number` `unit` `close` like a text), `effect` (`picture` `name` `value`), `slot` (`picture`, empty for no item, and `count`), `mark` (`at` from 0 to 1, `mark` for its kind, `name`) or `bars` (`bars`, each with `high` from 0 to 1 and `marked`). The game draws an item or effect wherever a box has its picture as `piece`:
 
 ```
 each r in plugins.armor.rows { box { piece: r.picture  width: 20  height: 20 } }
@@ -357,7 +357,7 @@ Players choose how the whole HUD looks, or make a theme of their own with any co
 | --- | --- |
 | `u` `letter` `high` | One unit, one pixel of Minecraft's letters, and a box with the space to the next one. The scale is already in them |
 | `font` `size` `weight` | Letters of names and numbers |
-| `word_font` `word_size` `word_weight` `before` | Letters of words like FPS, and whether they come first |
+| `word_font` `word_size` `word_weight` `before` | Letters of names and units, and whether they come first |
 | `text` `words` `back` `solid` `pressed` `pressed_text` | Colors. `solid` is `back` without its transparency |
 | `step` `corner` `line` `line_color` | `pixel`, `radius` and `border` of a box, times `u` |
 | `shadow` `shade` | 1 with a shadow under the text, and its color |

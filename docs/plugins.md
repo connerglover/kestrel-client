@@ -96,6 +96,8 @@ The plugin is also added and turned on, so an open game follows along. When a ne
 | `sizes` | It has a widget for the pause menu, in these sizes: `small`, `wide` and `large`, its usual one first |
 | `screen` | A screen of its own. See [below](#a-screen-of-its-own) |
 | `colors` | One sentence about what its colors mean. With it the player can choose one color instead |
+| `unit` | The unit of its number, such as `ms`. It gives the player a switch that hides units |
+| `nameless` | `true` when the name of its number starts hidden, because the unit or the value says enough |
 | `quick` | `true` to run 120 times a second, for lines that move with the view |
 
 A setting has an `id`, `label`, `kind`, `default` and an optional `note`. `under` puts a heading above it. `needs` hides it while it would do nothing: the `id` of an earlier toggle that has to be on, such as `["hold"]`, or of an earlier choice and which of its choices count, such as `["fill", "One side", "The block"]`.
@@ -110,7 +112,9 @@ A setting has an `id`, `label`, `kind`, `default` and an optional `note`. `under
 | `text` | A default, which can be empty. Up to 100 letters | Only for Kestrel's own plugins, since `g` holds numbers |
 | `key` | A [key number](../crates/plugins/src/panel.rs), or 0 for none | `g.held(n)` |
 
-A plugin only says what it shows. Its letters, colors, corners and border come from the theme of the HUD that the player chose, or from a look of its own that they gave it. Every plugin in the groups HUD and Movement also gets settings for its scale and for the word beside its number. Kestrel adds them, so the plugin does nothing for it. `"look": ["size"]` keeps only some of `size` `word`, for a plugin that has no word.
+A plugin only says what it shows. Its letters, colors, corners and border come from the theme of the HUD that the player chose, or from a look of its own that they gave it. Every plugin in the groups HUD and Movement also gets the same settings: a scale, whether the name shows and, with `unit`, whether the unit shows. Kestrel adds them, so the plugin does nothing for it. `"look": ["size"]` keeps only some of `size` `word`, for a plugin whose number has no name.
+
+Every number on the HUD is a name, a number and a unit, such as Ping, 42 and ms, or Frame rate, 240 and FPS. Send the three apart with `out.measure`. A unit is never the name, and never part of the number.
 
 A theme reads every setting of a plugin in `plugins.ID.opt`, such as `plugins.keystrokes.opt.gap`. A setting that is only about drawing needs no code in the plugin.
 
@@ -147,9 +151,11 @@ On Hypixel `aim` and `g.act.creature` are always no and `g.aim.off` is set. Its 
 | --- | --- |
 | `out.row(label, value)` | A line of text |
 | `out.row_in(tint, label, value)` | The same in a color, or in the theme's with `None` |
+| `out.measure(tint, name, number, unit)` | A number with its name and unit |
 | `out.key(name, down)` | A key that lights up |
 | `out.key_note(name, down, note)` | The same, with text below its name |
 | `out.item(id, kind, left, value)` | An item with a text beside it. `left` is its remaining use, from 0 to 1 |
+| `out.item_measure(id, kind, left, number, unit)` | The same with a number and its unit |
 | `out.effect(id, name, value)` | An effect with its icon |
 | `out.effect_in(tint, id, name, value)` | The same with its value in a color |
 | `out.slot(id, kind, count)` | A stack in a grid. An `id` of 0 is an empty place |
