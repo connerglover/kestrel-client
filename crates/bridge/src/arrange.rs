@@ -61,10 +61,19 @@ impl Looks {
             Err(_) => merge::guess(file, &mine),
         };
         let plain = |text: &str| text.replace('\r', "");
-        if plain(&from) == plain(now) {
+        let same = plain(&from) == plain(now);
+        let mut new = if same {
+            plain(&mine)
+        } else {
+            merge::merge(&from, &mine, now)
+        };
+        let whole = merge::restore(&new, &plain(now));
+        if menu::check(Some(&self.home), file, &whole).is_ok() {
+            new = whole;
+        }
+        if same && new == plain(&mine) {
             return self.keep(&self.home, &base(file), now).map(|()| false);
         }
-        let new = merge::merge(&from, &mine, now);
         if let Err(e) = menu::check(Some(&self.home), file, &new) {
             return Err(format!("New parts could not be added to your {file}. {e}"));
         }
@@ -322,6 +331,18 @@ mod tests {
         // That was all.
         assert_eq!(looks.update(hud::FILE), Ok(false));
         assert_eq!(read(hud::FILE), new);
+        // A deleted place comes back, and a moved one stays where it is.
+        let now = menu::original(hud::FILE).replace('\r', "");
+        let cps = now.lines().find(|l| l.contains("if plugins.cps.on {"));
+        let moved = now.replace("left: 8  top: y0 ", "left: 70  top: y0 ");
+        assert_ne!(moved, now);
+        let without = moved.replace(&format!("{}\n", cps.unwrap()), "");
+        assert_ne!(without, moved);
+        fs::write(home.join(hud::FILE), &without).unwrap();
+        assert_eq!(looks.update(hud::FILE), Ok(true));
+        assert_eq!(read(hud::FILE), moved);
+        assert_eq!(looks.update(hud::FILE), Ok(false));
+        fs::write(home.join(hud::FILE), &new).unwrap();
         // A new copy knows what it was made from.
         looks.original(hud::FILE).unwrap();
         looks.save(hud::FILE, &new).unwrap();

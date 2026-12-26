@@ -47,6 +47,31 @@ pub fn merge(base: &str, mine: &str, new: &str) -> String {
     })
 }
 
+/// `mine` with the places of plugins that only `now` has. Turning a plugin on would show
+/// nothing without its place, and turning it off is the way to be rid of it.
+pub fn restore(mine: &str, now: &str) -> String {
+    let mut out: Vec<_> = mine.split_inclusive('\n').collect();
+    let mut after = None;
+    for line in now.split_inclusive('\n') {
+        // shortcut: only places on one line of their own, which is all but Now playing and
+        // Minecraft's parts. Read the elements when those get lost too.
+        let test = line
+            .trim_start()
+            .split_once(" { box { label: ")
+            .map(|l| l.0);
+        let test = test.filter(|t| t.starts_with("if plugins.") && t.ends_with(".on"));
+        if let Some(at) = out.iter().position(|l| *l == line) {
+            after = Some(at);
+        } else if let (Some(test), Some(at)) = (test, after)
+            && !mine.contains(&format!("{test} {{"))
+        {
+            out.insert(at + 1, line);
+            after = Some(at + 1);
+        }
+    }
+    out.concat()
+}
+
 /// Names and numbers in one piece, everything else by itself.
 fn words(text: &str) -> Vec<&str> {
     let mut all = Vec::new();
