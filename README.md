@@ -29,7 +29,7 @@
 </div>
 
 > [!IMPORTANT]
-> Kestrel is still in development and has no release yet. Playing needs a Microsoft sign-in, which Mojang has to approve for every new launcher. That approval is pending.
+> Kestrel is still in development and has no release yet. Playing needs a Microsoft account that owns Minecraft: Java Edition.
 
 ## ✨ Features
 

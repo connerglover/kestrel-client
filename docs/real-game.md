@@ -387,7 +387,7 @@ Tried on 2026-12-25 in the real launcher on Linux with `--launch`: the game got 
 - `account.bin` in Kestrel's data folder keeps the sign-in, encrypted for the current Windows user. Signing out deletes it. `accounts.bin` beside it has everyone who is signed in. On Linux the desktop's keyring keeps it.
 - A session is renewed before playing when it has under six hours left. Without a connection, single player still works.
 - The game gets the session on its command line, as with Mojang's launcher. Minecraft 1.8.9 writes it to its log, so `crates/stock` adds a rule to the log settings that leaves that line out. Never print or log a session.
-- Kestrel's registration belongs to the owner. Mojang has to approve it before Minecraft accepts it, and answers with 403 until then.
+- Kestrel's registration belongs to the owner. Mojang approved it, and the owner has been signing in with it for days, as they said on 2026-12-26. Minecraft answers a registration that isn't approved with 403.
 
 Not tried yet: a real account all the way into a server.
 
