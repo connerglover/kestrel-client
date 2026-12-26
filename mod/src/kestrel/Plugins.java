@@ -158,6 +158,7 @@ public final class Plugins {
         Ears.places();
         quiet = place("quiet");
         Boxes.quick = place("quick_items");
+        Terrain.match = place("match_view");
         upDown = place("up_down");
         Extras.places();
     }
@@ -217,6 +218,7 @@ public final class Plugins {
     private static void run(MinecraftClient client, float scale, boolean seen) {
         ran = true;
         boolean plays = client.world != null && client.player != null;
+        Terrain.server(client, plays);
         if (seen && plays) {
             Extras.edges(client);
             Players.tell();

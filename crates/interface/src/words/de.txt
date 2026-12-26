@@ -1303,6 +1303,7 @@ Lower the resolution	Auflösung senken
 Lowers effects for a moment instead of dropping frames. Only with Kestrel's looks.	Senkt kurz die Effekte, statt Bilder zu verlieren. Nur mit Kestrels Looks.
 Lowest	Niedrigste
 Lowest height	Kleinste Höhe
+Match the server's render distance	Sichtweite des Servers übernehmen
 Minecraft is running	Minecraft läuft
 Minecraft was closed	Minecraft wurde geschlossen
 MMMM d	MMMM d
@@ -1621,6 +1622,7 @@ On	An
 On a creature in reach	Auf Kreatur in Reichweite
 On a player in reach	Auf Spieler in Reichweite
 On a server	Auf einem Server
+On servers that send less than your render distance, Kestrel doesn't look for terrain beyond it. Nothing disappears.	Schickt ein Server weniger als deine Sichtweite, sucht Kestrel dahinter kein Gelände. Nichts verschwindet.
 On this computer	Auf diesem Computer
 On this server	Auf diesem Server
 On {}	Auf {}

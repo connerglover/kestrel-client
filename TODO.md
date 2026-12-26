@@ -24,6 +24,7 @@ The owner asked for this plan on 2026-12-22. New screens start as one clickable 
 - [x] The armor in the HUD has the color of what each piece is made of, from the helmet down to the boots. Minecraft's own icons stay as they are, and dyed leather has the color of plain leather.
 - [x] The searches find plugins, pages and settings by other names, such as media for Now playing. A plugin names them in its `words`. Only in English so far.
 - [x] The HUD editor took Now playing for a part of Minecraft, so it couldn't be turned off there.
+- [x] On a server, terrain is only kept and searched as far as the server sends it ([evidence](docs/real-game.md#the-servers-render-distance)). Open: the gain on a real graphics card and a real server.
 - [ ] Clicks per second could be turned on without showing, and was missing in Edit HUD. A plugin's place that is missing from a changed HUD now comes back when the game starts. It is the likely cause, but the owner's file wasn't seen, so their look decides.
 
 ### Before stage 7: the look and the HUD (asked for on 2026-12-24)

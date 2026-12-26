@@ -82,6 +82,7 @@ public final class Trial implements Runnable {
     private void next() {
         step++;
         count = 0;
+        work = java.lang.management.ManagementFactory.getThreadMXBean().getCurrentThreadCpuTime();
         since = System.nanoTime();
     }
 
@@ -105,12 +106,15 @@ public final class Trial implements Runnable {
         Hooks.say("Trial picture " + name + ", OpenGL error " + GL11.glGetError());
     }
 
+    private long work;
+
     private void measure(String name) {
         long[] all = Arrays.copyOf(times, count);
         Arrays.sort(all);
         if (count > 0) {
-            Hooks.say(String.format("Trial %s: %d frames, middle %.2f ms, slowest 1%% %.2f ms", name, count,
-                    all[count / 2] / 1e6, all[count * 99 / 100] / 1e6));
+            long busy = java.lang.management.ManagementFactory.getThreadMXBean().getCurrentThreadCpuTime() - work;
+            Hooks.say(String.format("Trial %s: %d frames, middle %.2f ms, slowest 1%% %.2f ms, the game's thread %.2f ms",
+                    name, count, all[count / 2] / 1e6, all[count * 99 / 100] / 1e6, busy / 1e6 / count));
         }
     }
 
@@ -174,6 +178,7 @@ public final class Trial implements Runnable {
                     since = now;
                 } else if (seconds > 6) {
                     count = 0;
+                    work = java.lang.management.ManagementFactory.getThreadMXBean().getCurrentThreadCpuTime();
                     KeyBinding.setKeyPressed(client.options.leftKey.getCode(), true);
                     next();
                 }
@@ -257,15 +262,21 @@ public final class Trial implements Runnable {
         Object[] held = Reach.get(all, in, "kestrel");
         int same = 0;
         int wrong = 0;
+        int out = 0;
+        int far = Terrain.distance(client.options.viewDistance);
         for (Object each : held == null ? new Object[0] : held) {
             if (each != null) {
                 net.minecraft.world.chunk.Chunk chunk = (net.minecraft.world.chunk.Chunk) each;
                 boolean right = list.get(net.minecraft.util.math.ChunkPos.getIdFromCoords(chunk.chunkX, chunk.chunkZ)) == each;
                 same += right ? 1 : 0;
+                out += Math.abs(chunk.chunkX - client.player.chunkX) > far
+                        || Math.abs(chunk.chunkZ - client.player.chunkZ) > far ? 1 : 0;
                 wrong += right ? 0 : 1;
             }
         }
-        Hooks.say("Trial chunks: " + same + " held of " + list.getUsedEntriesCount() + ", " + wrong + " wrong");
+        Hooks.say("Trial chunks: " + same + " held of " + list.getUsedEntriesCount() + ", " + wrong + " wrong, " + out + " outside, terrain to "
+                + far + " of " + client.options.viewDistance + " in "
+                + Terrain.storage.chunks.length + " sections, " + Terrain.count + " in view");
     }
 
     private final StringBuilder swings = new StringBuilder();
@@ -733,6 +744,9 @@ public final class Trial implements Runnable {
                 File place = new File(folder, "fresh");
                 place.mkdirs();
                 new net.minecraft.client.option.GameOptions(client, place).save();
+            } else if (words[0].equals("match")) {
+                // The place of something that is always off stands for the setting turned off.
+                Terrain.match = Plugins.place(words[1].equals("1") ? "match_view" : "ring");
             } else if (words[0].equals("chunks")) {
                 chunks(client);
             } else if (words[0].equals("freeze")) {
@@ -971,6 +985,7 @@ public final class Trial implements Runnable {
         } else if (!settled && seconds > (at == 0 ? 8 : 5)) {
             settled = true;
             count = 0;
+            work = java.lang.management.ManagementFactory.getThreadMXBean().getCurrentThreadCpuTime();
         } else if (seconds > (at == 0 ? 11 : 8)) {
             if (acting(client, view[0], seconds)) {
                 return;

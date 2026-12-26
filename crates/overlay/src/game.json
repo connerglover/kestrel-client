@@ -4,7 +4,8 @@
       {"id": "gui", "label": "Scale of Minecraft's parts", "kind": "choice", "choices": ["Auto", "Small", "Normal", "Large"], "default": "Auto"}
     ]},
     {"id": "world", "label": "World", "controls": [
-      {"id": "view", "label": "Render distance", "note": "How far you see the world.", "kind": "slider", "min": 2, "max": 32, "step": 1, "default": 12, "unit": " chunks"}
+      {"id": "view", "label": "Render distance", "note": "How far you see the world.", "kind": "slider", "min": 2, "max": 32, "step": 1, "default": 12, "unit": " chunks"},
+      {"id": "match_view", "label": "Match the server's render distance", "kind": "toggle", "default": true, "note": "On servers that send less than your render distance, Kestrel doesn't look for terrain beyond it. Nothing disappears."}
     ]},
     {"id": "sound", "label": "Sound", "controls": [
       {"id": "s_master", "label": "All sounds", "kind": "slider", "min": 0, "max": 100, "step": 1, "default": 100, "unit": "%", "low": "Off"},

@@ -290,6 +290,12 @@ Tried in the real game on an RTX 5070 Ti. In 28 recorded moments with the cinema
 
 Not tried: a side-by-side session with Lunar, other graphics cards, a card built into the processor and a display with another refresh rate. The refresh rate is that of the main display. Nothing is measured while the HUD is hidden with F1.
 
+### The server's render distance
+
+A 1.8.9 server doesn't say how far it sends chunks. `Terrain.java` looks twice a second at which ones came, and once nothing new comes for three seconds, terrain is kept, searched and ticked only that far, plus one chunk. The player's own render distance isn't changed: fog, the lens and what the server is told stay the same. When more comes, the limit grows. Each change builds the terrain again, which can show for a moment after joining. "Match the server's render distance" in Settings, World turns it off. Own worlds and replays don't use it.
+
+Tried on 2026-12-26 with two games on one computer, a host that sends 6 chunks and a guest set to 32, on the software renderer. The guest kept 3,600 sections instead of 67,600. Four turns of on and off with simple graphics in a tiny window took the game's thread 3.5 and 4.1 ms a frame with it, and 8.6 and 8.7 ms without. No loaded chunk was outside, and the pictures were the same. With Enhanced there was no clear difference, since drawing without a graphics card hides it. After a teleport of 400 blocks it grew for a moment and came back. Not tried: a graphics card, a real server, and one that leaves out empty chunks.
+
 ### Fixes of performance and bug-fix mods
 
 Built in and always on. The lists the owner gave are [UsefulMods for 1.8.9](https://github.com/TheUsefulLists/UsefulMods) and Fabulously Optimized.

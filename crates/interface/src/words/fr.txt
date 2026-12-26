@@ -1303,6 +1303,7 @@ Lower the resolution	Réduire la résolution
 Lowers effects for a moment instead of dropping frames. Only with Kestrel's looks.	Réduit les effets un instant au lieu de perdre des images. Seulement avec les apparences de Kestrel.
 Lowest	La plus basse
 Lowest height	Hauteur minimale
+Match the server's render distance	Suivre la distance d'affichage du serveur
 Minecraft is running	Minecraft est ouvert
 Minecraft was closed	Minecraft a été fermé
 MMMM d	d MMMM
@@ -1621,6 +1622,7 @@ On	Activé
 On a creature in reach	Sur une créature à portée
 On a player in reach	Sur un joueur à portée
 On a server	Sur un serveur
+On servers that send less than your render distance, Kestrel doesn't look for terrain beyond it. Nothing disappears.	Si un serveur envoie moins que ta distance d'affichage, Kestrel ne cherche pas de terrain au-delà. Rien ne disparaît.
 On this computer	Sur cet ordinateur
 On this server	Sur ce serveur
 On {}	Sur {}

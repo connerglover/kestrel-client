@@ -19,6 +19,8 @@ import net.minecraft.entity.Entity;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Direction;
 import net.minecraft.util.math.MathHelper;
+import net.minecraft.world.chunk.Chunk;
+import net.minecraft.world.chunk.ClientChunkProvider;
 import org.lwjgl.util.vector.Vector3f;
 
 /**
@@ -56,7 +58,81 @@ public final class Terrain {
     private static final double[] planes = new double[24];
     private static final double[] offset = new double[3];
 
+    /** The setting's place, and how far the server sends chunks, or 0 while that isn't known. */
+    static int match;
+    private static int sent;
+    private static Object sentIn;
+    private static boolean settled;
+    private static long looked;
+    private static int last;
+    private static int same;
+
     private Terrain() {}
+
+    /** Takes the place of the player's render distance where the game keeps or searches terrain. */
+    public static int distance(int own) {
+        return sent > 0 && Plugins.on(match) ? Math.min(own, sent) : own;
+    }
+
+    /**
+     * Finds out how far the server sends chunks. 1.8.9 servers don't say, so this looks at what came.
+     * A change builds all terrain again, so it only becomes less when nothing new comes, once in each world and after it grew.
+     */
+    static void server(MinecraftClient client, boolean plays) {
+        if (!plays || client.isIntegratedServerRunning() || Replay.on()) {
+            sent = 0;
+            sentIn = null;
+            return;
+        }
+        long now = System.nanoTime();
+        if (sentIn != client.world) {
+            sentIn = client.world;
+            settled = false;
+            last = same = 0;
+        } else if (now - looked < 500000000L) {
+            return;
+        }
+        looked = now;
+        List<Chunk> all = Reach.get(client.world.getChunkProvider(), ClientChunkProvider.class, "d");
+        int[] places = new int[all.size() * 2];
+        int n = 0;
+        for (Chunk chunk : all) {
+            places[n++] = chunk.chunkX;
+            places[n++] = chunk.chunkZ;
+        }
+        int far = reach(places, MathHelper.floor(client.player.x) >> 4, MathHelper.floor(client.player.z) >> 4);
+        same = far == last ? same + 1 : 0;
+        if (sent > 0 && Math.min(far, last) > sent) {
+            sent = Math.min(far, last);
+            // After a long teleport, the old chunks are still here for a moment.
+            settled = false;
+            same = 0;
+        } else if (!settled && far > 0 && same >= 6) {
+            settled = true;
+            sent = far;
+        }
+        last = far;
+    }
+
+    /**
+     * How far to look so that every chunk shows. One more than the server's distance, since the
+     * player can be a chunk away from where the server last counted from.
+     */
+    static int reach(int[] places, int x, int z) {
+        if (places.length == 0) {
+            return 0;
+        }
+        int[] least = {Integer.MAX_VALUE, Integer.MAX_VALUE};
+        int[] most = {Integer.MIN_VALUE, Integer.MIN_VALUE};
+        for (int i = 0; i < places.length; i++) {
+            least[i & 1] = Math.min(least[i & 1], places[i]);
+            most[i & 1] = Math.max(most[i & 1], places[i]);
+        }
+        int half = (Math.max(most[0] - least[0], most[1] - least[1]) + 1) / 2 + 1;
+        int away = Math.max(Math.max(most[0] - x, x - least[0]), Math.max(most[1] - z, z - least[1]));
+        // Some servers leave out empty chunks, and then the player isn't in the middle.
+        return Math.max(2, away > half + 1 ? away : half);
+    }
 
     private static <T> T get(Object of, String name) {
         return Reach.get(of, IN, name);
@@ -70,7 +146,7 @@ public final class Terrain {
         WorldRenderer renderer = (WorldRenderer) of;
         MinecraftClient client = MinecraftClient.getInstance();
         Entity entity = (Entity) eye;
-        if (client.options.viewDistance != Terrain.<Integer>get(of, "P")) {
+        if (distance(client.options.viewDistance) != Terrain.<Integer>get(of, "P")) {
             renderer.reload();
         }
         BuiltChunkStorage chunks = get(of, "o");
@@ -182,7 +258,7 @@ public final class Terrain {
         }
         int wide = Reach.<Integer>get(chunks, BuiltChunkStorage.class, "d");
         int deep = Reach.<Integer>get(chunks, BuiltChunkStorage.class, "e");
-        int far = client.options.viewDistance;
+        int far = distance(client.options.viewDistance);
         found = new ArrayList<Object>(1024);
         boolean hides = client.chunkCullingEnabled;
         turn++;

@@ -2394,6 +2394,7 @@ impl Host {
         let mut changes = self.plugins.changes();
         changes.insert("quiet", self.quiet.into());
         changes.insert("quick_items", self.options.on("quick_items").into());
+        changes.insert("match_view", self.options.on("match_view").into());
         changes.insert("up_down", self.options.num("up_down"));
         changes.insert("keep_cursor", self.options.on("keep_cursor").into());
         changes.insert("away_volume", self.options.num("away_volume") / 100.);

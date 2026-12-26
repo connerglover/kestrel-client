@@ -72,7 +72,8 @@ public final class Agent implements ClassFileTransformer {
         CALLS.put("bnn", 1); // ReloadableResourceManagerImpl
         CALLS.put(BIPED, 1);
         CALLS.put(GAME_RENDERER, 39);
-        CALLS.put(WORLD_RENDERER, 11);
+        CALLS.put(WORLD_RENDERER, 14);
+        CALLS.put("bdb", 1); // ClientWorld
         CALLS.put(CHUNK_BUILDER, 3);
         CALLS.put(DISPATCHER, 2);
         CALLS.put(LIVING_ENTITY, 4);
@@ -677,6 +678,11 @@ public final class Agent implements ClassFileTransformer {
             // renderEntities goes through the visible sections.
             if (id.equals("bfr.a(Lpk;Lbia;F)V") && code == Opcodes.GETFIELD && name.equals("m")) {
                 call("kestrel/Terrain", "busy", "(Ljava/util/List;)Ljava/util/List;");
+            }
+            // The render distance where terrain is kept, searched and ticked. Fog and lens keep the player's.
+            if (code == Opcodes.GETFIELD && owner.equals("avh") && name.equals("c") && (id.equals("bdb.q()I")
+                    || id.equals("bfr.a()V") || id.equals("bfr.a(Lpk;DLbia;IZ)V"))) {
+                call("kestrel/Terrain", "distance", "(I)I");
             }
             // getRotationVector: a player looks where the mouse points now, not where it did at the last tick.
             if (id.equals("pr.d(F)Laui;") && code == Opcodes.GETFIELD && (name.equals("aK") || name.equals("aL"))) {
