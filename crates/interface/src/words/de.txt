@@ -2550,7 +2550,6 @@ They blink in its last five seconds.	Sie blinken in den letzten fünf Sekunden.
 They can't read files, use the internet or act in the game for you. Each one says what it reads and changes before you add it.	Sie können keine Dateien lesen, nicht ins Internet und nicht für dich im Spiel handeln. Jedes sagt vor dem Hinzufügen, was es liest und ändert.
 They come after Kestrel's own, so yours win. Minecraft may not start with wrong ones	Sie kommen nach Kestrels eigenen, also gewinnen deine. Mit falschen startet Minecraft vielleicht nicht
 They get stronger the less you have.	Sie werden stärker, je weniger du hast.
-They stay in Kestrel's folder until you delete the files there.	Sie bleiben in Kestrels Ordner, bis du die Dateien dort löschst.
 Thickness	Dicke
 Third line	Dritte Zeile
 Third-person distance	Abstand 3. Person
@@ -2882,8 +2881,6 @@ You can change it in the pause menu	Du kannst es im Pausenmenü ändern
 You can change this at any time, for everything or one plugin at a time.	Du kannst das jederzeit ändern, für alles oder je Plugin.
 You can do these now	Das kannst du jetzt tun
 You can make	Du kannst herstellen
-You can restore it under Deleted, in your worlds.	Du kannst es unter Gelöscht in deinen Welten wiederherstellen.
-You can restore it under Deleted.	Du kannst es unter Gelöscht wiederherstellen.
 You can use {player}, {profile} and {server}	Du kannst {player}, {profile} und {server} nutzen
 You died	Du bist gestorben
 You died at {}.	Du bist bei {} gestorben.
@@ -3139,3 +3136,43 @@ your position and condition	deine Position und deinen Zustand
 {}, {}, type a code	{}, {}, Code eingeben
 {}, {}, type a value	{}, {}, Wert eingeben
 {}, {}. It moves to {}.	{}, {}. Es wechselt zu {}.
+Keep to servers' rules	Regeln von Servern einhalten
+Turns off what a server's rules don't allow, while you are there. Kestrel knows Hypixel's. Without this, a server may ban you.	Schaltet aus, was die Regeln eines Servers nicht erlauben, solange du dort bist. Kestrel kennt die von Hypixel. Ohne das kann ein Server dich bannen.
+Off on {}. Its rules don't clearly allow this.	Aus auf {}. Die Regeln dort erlauben das nicht eindeutig.
+Doesn't react to players and creatures on {}, because of its rules.	Reagiert auf {} nicht auf Spieler und Kreaturen, wegen der Regeln dort.
+Doesn't show the side on {}, because of its rules.	Zeigt auf {} die Seite nicht, wegen der Regeln dort.
+Parts of it may stay off on {}, because of its rules.	Teile davon bleiben auf {} vielleicht aus, wegen der Regeln dort.
+Off because of the rules of {}: {}	Aus wegen der Regeln von {}: {}
+Joined {}. {} is in use. Off because of the rules of {}: {}	{} beigetreten. {} ist in Benutzung. Aus wegen der Regeln von {}: {}
+Change whether Kestrel keeps to servers' rules	Ändern, ob Kestrel Regeln von Servern einhält
+Third person animations	Animationen in der Außenansicht
+What players do shows on their arms and legs, for everyone you see.	Was Spieler tun, zeigt sich an Armen und Beinen, bei allen, die du siehst.
+Eating and drinking	Essen und Trinken
+The hand goes to the mouth.	Die Hand geht zum Mund.
+Maps	Karten
+Held in both hands, with what is on them if the server showed you the map.	In beiden Händen gehalten, mit ihrem Bild, wenn der Server dir die Karte gezeigt hat.
+Ladders and vines	Leitern und Ranken
+Hands and feet climb, and the body faces the ladder.	Hände und Füße klettern, und der Körper zeigt zur Leiter.
+Horses	Pferde
+The hands hold the reins.	Die Hände halten die Zügel.
+Boats	Boote
+The arms row while the boat moves.	Die Arme rudern, während das Boot fährt.
+Compass and clock	Kompass und Uhr
+Held up to look at.	Hochgehalten zum Ansehen.
+Body turns with bows and blocking	Körper dreht sich beim Bogen und Blocken
+Change of pose	Wechsel der Haltung
+How long arms and legs take from one pose to the next. At 0 they jump.	Wie lange Arme und Beine von einer Haltung zur nächsten brauchen. Bei 0 springen sie.
+Delete it for good right away	Sofort endgültig löschen
+It can't be brought back.	Sie kann nicht zurückgeholt werden.
+You can restore it under Deleted for 30 days.	Du kannst sie 30 Tage lang unter Gelöscht wiederherstellen.
+You can restore it for 30 days under Deleted, in your worlds.	Du kannst sie 30 Tage lang unter Gelöscht in deinen Welten wiederherstellen.
+Delete {} for good?	{} endgültig löschen?
+Delete {} for good	{} endgültig löschen
+Delete now	Jetzt löschen
+They stay here for 30 days and are then removed.	Sie bleiben 30 Tage hier und werden dann entfernt.
+{} days left	Noch {} Tage
+1 day left	Noch 1 Tag
+{} is gone for good.	{} ist endgültig weg.
+Favorites can't be deleted. Remove the star first.	Favoriten können nicht gelöscht werden. Entferne zuerst den Stern.
+Your favorite worlds and servers couldn't be read.	Deine Lieblingswelten und -server konnten nicht gelesen werden.
+Your favorite worlds and servers couldn't be read. The old file is beside the new one.	Deine Lieblingswelten und -server konnten nicht gelesen werden. Die alte Datei liegt neben der neuen.

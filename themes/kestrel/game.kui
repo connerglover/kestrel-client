@@ -805,7 +805,7 @@ part Main() {
       row {
         gap: stop_gap
         row { grow: 1  width: 0  radius: 2  on click { set picked = len(worlds) ? pick(worlds, 0).id : ""  set page = "worlds" }  Half("Singleplayer", false) }
-        row { grow: 1  width: 0  radius: 2  on click { set server_at = len(servers) ? 0 : -1  set server_form = ""  set page = "servers"  servers_check() }  Half("Multiplayer", false) }
+        row { grow: 1  width: 0  radius: 2  on click { set server_at = len(servers) ? pick(servers, 0).id : -1  set server_form = ""  set page = "servers"  servers_check() }  Half("Multiplayer", false) }
         if len(places) { row { grow: 1  width: 0  radius: 2  on click { set page = "create" }  Half("New world", false) } }
       }
       if len(places) > 1 { row { gap: stop_gap  each p in places { if index < stops { Stop(p) } } } }
@@ -1031,7 +1031,7 @@ part Ended() {
         row { radius: 2  on click { discard() }  Act("Quit without saving", "", true) }
       } else if over {
         row { radius: 4  on click { if leave_ask and here and here.server { set asking = "leave" } else { quit() } }  Launch(here.server ? "Disconnect" : "Leave world", i_right) }
-        if not here.server { row { radius: 2  on click { set asking = "delete" }  Tool("Delete world", i_trash, true) } }
+        if not here.server { row { radius: 2  on click { set at_once = false  set asking = "delete" }  Tool("Delete world", i_trash, true) } }
       } else {
         row { radius: 4  on click { respawn() }  Launch("Respawn", i_heart) }
         if death and notes and notes.here != "" {
@@ -1590,10 +1590,10 @@ part Plug(p, note) {
   row {
     let over = hover
     min_height: 42  padding: [4, 4, 4, 12]  gap: 6  align: center  radius: 2  shrink: 0  fill: over ? raised : clear  opacity: away ? 0 : 1
-    Words(p.name, note, "")
+    Words(p.name, note, p.stopped)
     if p.opens and not home { Opens(p) }
     if len(p.settings) > 0 { row { radius: 2  label: "Settings of " + p.name  on click { set query = ""  set page = "plugin"  set plugin = p.id }  row { width: 28  height: 28  radius: 2  align: center  justify: center  color: soft  fill: hover ? faint : clear  Glyph(i_general, 16) } } }
-    row { radius: 2  label: p.name + (p.on ? ", on" : ", off")  on click { plugin_set(p.id, not p.on) }  Switch(p.on) }
+    row { radius: 2  label: p.name + (p.on ? ", on" : ", off")  opacity: p.stopped_all ? 0.4 : 1  on click { plugin_set(p.id, not p.on) }  Switch(p.on) }
     Star("plugin." + p.id, p.name)
   }
 }
@@ -1681,16 +1681,23 @@ part Row(p, place) {
   let open = plugin == p.id and more
   row {
     min_height: 50  gap: 10  padding: [6, 0]  align: center  opacity: away ? 0 : 1
-    Words(p.name, place == "" ? p.note : place, "")
+    Words(p.name, place == "" ? p.note : place, p.stopped)
     if p.opens and not home { Opens(p) }
     if more { row { radius: 2  label: "Settings of " + p.name  on click { set dropped = ""  set plugin = open ? "" : p.id }  Icon(open ? i_up : i_general) } }
-    row { radius: 2  label: p.name + (p.on ? ", on" : ", off")  on click { plugin_set(p.id, not p.on) }  Switch(p.on) }
+    row { radius: 2  label: p.name + (p.on ? ", on" : ", off")  opacity: p.stopped_all ? 0.4 : 1  on click { plugin_set(p.id, not p.on) }  Switch(p.on) }
     Star("plugin." + p.id, p.name)
   }
   if open { column { padding: [4, 14, 8, 14]  margin: [0, 0, 10, 0]  radius: 2  fill: away ? clear : led  Inside(p) } }
   box { height: 1  fill: away ? clear : rule }
 }
 part Inside(p) {
+  if p.stopped != "" {
+    row {
+      gap: 12  align: center  padding: [8, 12]  margin: [8, 0]  radius: 2  fill: raised  opacity: away ? 0 : 1
+      text { text: p.stopped  size: 13  color: warn_ink  wrap: true  grow: 1  width: 0  line: 1.35 }
+      row { radius: 2  label: "Change whether Kestrel keeps to servers' rules"  on click { set query = ""  set plugin = ""  set page = "plugins" }  Small("Change", false) }
+    }
+  }
   if p.sees != "" { text { text: p.sees  size: 13  color: soft  wrap: true  margin: [8, 0, 4, 0]  opacity: away ? 0 : 1 } }
   each c in p.settings { if not c.idle and not contains(c.id, ".look_size") { if c.under != "" { Heading(c.under) }  Control(c, "") } }
   if p.id == "graphics_card" and card and not card.heat { text { text: "Heat isn't available on this card's driver, so it is left out."  size: 13  color: warn_ink  wrap: true  margin: [8, 0]  opacity: away ? 0 : 1 } }
@@ -1734,6 +1741,8 @@ part Plugins() {
     self: start  radius: 2  padding: 2  gap: 2  fill: sunk  shrink: 0  opacity: away ? 0 : 1
     each n in ["All", "On", "Off"] { row { radius: 2  label: n + " plugins"  on click { set show_on = n }  Pill(n, show_on == n) } }
   }
+  box { height: 8  shrink: 0 }
+  Group("plugins_rules", "")
   each p in plugins {
     if p.first { Heading(p.group == "Game HUD" ? "Minecraft's own HUD" : p.group) }
     if show_on == "All" or p.on == (show_on == "On") { Row(p, "") }
@@ -2434,12 +2443,18 @@ part WorldBox(w, newest) {
     column {
       radius: 2  label: w.name  on click { set renaming = ""  set picked = on ? "" : w.id }
       View16(w, floor(card * 0.5625), false)
-      column { min_height: 54  padding: [9, 54, 9, 12]  justify: center  gap: 1  Theirs(w.name)  text { text: w.mode + ", " + (w.day == "Today" or w.day == "Yesterday" ? lower(w.day) : w.day)  size: 13  color: soft } }
+      column { min_height: 54  padding: [9, 54, 9, 12]  justify: center  gap: 1  Theirs(w.name)  text { text: w.mode + ", " + (w.day == "Today" or w.day == "Yesterday" ? lower(w.day) : w.day) + (w.played == "" ? "" : ", " + w.played)  size: 13  color: soft } }
     }
     if newest { Tag("Last played") }
     row { absolute: true  right: 10  bottom: 11  radius: 2  label: "Play " + w.name  on click { set picked = w.id  world_play(w.id) }  Dart(on) }
     Around(on)
+    Pin("world:" + w.id, w.name, w.star)
   }
+}
+// The star on a picture. Favorites stay at the top.
+part Pin(id, name, on) {
+  row { absolute: true  right: 8  top: 8  radius: 2  label: (on ? "Remove " : "Add ") + name + (on ? " from favorites" : " to favorites")  on click { place_star(id) }
+    row { width: 27  height: 27  radius: 2  align: center  justify: center  fill: hover ? hovered : night  color: on ? accent : soft  Glyph(on ? i_star : i_staroff, 16) } }
 }
 part ServerBox(s) {
   box {
@@ -2463,6 +2478,7 @@ part ServerBox(s) {
       }
     }
     Tag(s.day == "" ? "Never joined" : s.day)
+    Pin("server:" + s.address, s.name, s.star)
     row { absolute: true  right: 10  bottom: 11  radius: 2  label: "Join " + s.name  on click { set server_at = s.id  server_join(s.address) }  Dart(on) }
     Around(on)
   }
@@ -2508,7 +2524,7 @@ part WorldSide(w) {
         } }
       } else { text { text: w.name  own: true  size: 27  font: big  weight: 400  line: 1.1  wrap: true } }
       box { height: 10 }
-      Fact("Game mode", w.mode)  Fact("Last played", w.when)  Fact("Difficulty", w.level)  Fact("World type", w.type)
+      Fact("Game mode", w.mode)  Fact("Last played", w.when)  Fact("Time played", w.played)  Fact("Difficulty", w.level)  Fact("World type", w.type)
       Fact("Commands", w.cheats ? "Allowed" : "Off")  Fact("Size", w.size)
       row { gap: 12  min_height: 27  align: center  text { text: "Seed"  size: 13  color: soft  grow: 1  shrink: 0 }
         row { radius: 2  label: "Copy seed"  min_width: 0  on click { copy(w.seed, "Copied seed " + w.seed + ".") }  column { min_width: 0  Name(w.seed)  box { height: 2  fill: hover ? ink : lit } } } }
@@ -2530,7 +2546,8 @@ part WorldSide(w) {
         } }
       row { gap: 8  margin: [8, 0, 0, 0]
         row { grow: 1  width: 0  radius: 2  on click { world_folder(w.id) }  Half("Open folder", false) }
-        row { grow: 1  width: 0  radius: 2  label: "Delete " + w.name  on click { set asking = "world" }  Half("Delete", true) } }
+        row { grow: 1  width: 0  radius: 2  label: "Delete " + w.name  disabled: w.star  opacity: w.star ? 0.45 : 1  on click { set at_once = false  set asking = "world" }  Half("Delete", true) } }
+      if w.star { text { text: "Favorites can't be deleted. Remove the star first."  size: 13  color: soft  wrap: true  margin: [8, 0, 0, 0] } }
     }
   }
   box { height: 2  fill: rule  shrink: 0 }
@@ -2552,6 +2569,7 @@ part ServerSide(s) {
         row { gap: 8  min_height: 27  align: center  text { text: "Connection"  size: 13  color: soft  grow: 1 }  Signal(s.ping)  Name(s.ping + " ms") }
       } else { Fact("Connection", s.state == "off" ? "Can't reach it" : s.state == "wait" ? "Checking" : "") }
       Fact("Last joined", s.when == "" ? "Never" : s.when)
+      Fact("Time played", s.played)
       Fact("Resource packs", s.packs)
       box { height: 10 }
       row { gap: 8
@@ -2613,7 +2631,7 @@ part Places() {
               radius: 2  label: pick(p, 1)
               on click {
                 set seeking = ""  set server_form = ""
-                if page != pick(p, 0) { if pick(p, 0) == "servers" { set server_at = len(servers) ? 0 : -1  servers_check() } else { set picked = len(worlds) ? pick(worlds, 0).id : "" } }
+                if page != pick(p, 0) { if pick(p, 0) == "servers" { set server_at = len(servers) ? pick(servers, 0).id : -1  servers_check() } else { set picked = len(worlds) ? pick(worlds, 0).id : "" } }
                 set page = pick(p, 0)
               }
               Pill(pick(p, 1), page == pick(p, 0))
@@ -2653,9 +2671,9 @@ part Places() {
       column {
         grow: 1  min_height: 0  scroll: true  padding: [0, 6, 18, 0]
         if own and picked == "deleted worlds" and len(trash) {
-          text { text: "They stay in Kestrel's folder until you delete the files there."  size: 13  color: soft  wrap: true  margin: [0, 0, 10, 0]  shrink: 0 }
+          text { text: "They stay here for 30 days and are then removed."  size: 13  color: soft  wrap: true  margin: [0, 0, 10, 0]  shrink: 0 }
           each t in trash {
-            row { min_height: 56  padding: [8, 10]  gap: 12  radius: 2  align: center  shrink: 0  margin: [0, 0, 4, 0]  fill: raised  Words(t.name, t.size, "")  row { radius: 2  label: "Restore " + t.name  on click { world_restore(t.id) }  Btn("Restore", false) } }
+            row { min_height: 56  padding: [8, 10]  gap: 12  radius: 2  align: center  shrink: 0  margin: [0, 0, 4, 0]  fill: raised  Words(t.name, (t.left == 1 ? "1 day left" : t.left + " days left") + (t.size == "" ? "" : ", " + t.size), "")  row { radius: 2  label: "Delete " + t.name + " for good"  on click { set erasing = t.id  set asking = "erase" }  Btn("Delete now", false) }  row { radius: 2  label: "Restore " + t.name  on click { world_restore(t.id) }  Btn("Restore", false) } }
           }
           row { margin: [8, 0, 0, 0]  shrink: 0  row { radius: 2  on click { trash_folder() }  Btn("Open folder", false) } }
         } else {
@@ -2669,7 +2687,7 @@ part Places() {
           row {
             wrap: true  gap: card_gap  shrink: 0
             if own {
-              each w in shown_worlds { WorldBox(w, w.id == pick(worlds, 0).id and seeking == "") }
+              each w in shown_worlds { WorldBox(w, w.newest and seeking == "") }
               if len(shown_worlds) == 0 {
                 if len(worlds) { Empty("", "No worlds here.") }
                 else { column { width: 100%  padding: [short ? 24 : 40, 10]  gap: 12  align: center  text { text: "No worlds yet."  size: 13  color: soft }  row { radius: 2  on click { set page = "create" }  Btn("Create a world", true) } } }
@@ -3102,13 +3120,16 @@ part Controls() {
       Heading("Other keys in use")
       row { gap: 4  wrap: true  each k in board.more { row { width: k.wide * 92  height: 44  Cap2(k, 92, 40) } } }
     }
-    box { height: 10  shrink: 0 }
-    if caps_of == "All" { Fold("keys", "Every key by what it does", "") }
-    each g in board.groups { if caps_of == g or (caps_of == "All" and contains(folds, "keys")) { Heading(g)  each a in filter(board.actions, "group", g) { Bound(a) } } }
   }
   Group("controls", "Mouse")
   row { min_height: 50  gap: 14  align: center  Words("Controller", "Turning speed, dead zone and what each button does.", "")  row { radius: 2  label: "Controller settings"  on click { set page = "pad" }  Small("Set up", false) } }
   About("Movement", "Plugins")
+  // The same keys as a plain list, like Minecraft's.
+  if board {
+    box { height: 26  shrink: 0 }
+    Title("Every key by what it does")
+    each g in board.groups { if caps_of == g or caps_of == "All" { Heading(g)  each a in filter(board.actions, "group", g) { Bound(a) } } }
+  }
 }
 // A key of the keyboard. It says what it does, and shows with a yellow edge when that is more than one thing.
 part Cap(k, place) { box { absolute: true  left: place  top: 0  Cap2(k, k.wide * key_size - 4, key_size - 4) } }
@@ -3379,6 +3400,8 @@ part Choose(name, danger) {
     Name(name)
   }
 }
+state erasing = ""
+state at_once = false
 part Ask(name, about, go) {
   box {
     absolute: true  left: 0  top: 0  right: 0  bottom: 0  align: center  justify: center  fill: #0b0e12c4
@@ -3388,9 +3411,16 @@ part Ask(name, about, go) {
       width: min(400, width - 32)  padding: 22  gap: 12  radius: 4  fill: base
       Title2(name)
       if about != "" { text { text: about  color: soft  wrap: true } }
+      if asking == "world" or asking == "delete" {
+        row {
+          gap: 10  align: center  radius: 2  label: "Delete it for good right away" + (at_once ? ", on" : ", off")  on click { set at_once = not at_once }
+          box { width: 26  height: 26  radius: 2  shrink: 0  align: center  justify: center  fill: at_once ? bad : hover ? hovered : faint  if at_once { row { color: #ffffff  Glyph(i_check, 16) } } }
+          text { text: "Delete it for good right away"  grow: 1  width: 0  wrap: true }
+        }
+      }
       row {
         gap: 8  margin: [6, 0, 0, 0]
-        row { radius: 2  autofocus: asking == "exit"  on click { if asking == "exit" { exit() } else if asking == "world" { world_delete(picked)  set picked = "" } else if asking == "delete" { here_delete() } else if asking == "stats" { stats_clear() } else if asking == "leave" { quit() } else { options_reset() }  set asking = "" }  Choose(go, asking != "exit") }
+        row { radius: 2  autofocus: asking == "exit"  on click { if asking == "exit" { exit() } else if asking == "world" { if at_once { world_erase(picked) } else { world_delete(picked) }  set picked = "" } else if asking == "erase" { trash_erase(erasing) } else if asking == "delete" { here_delete(at_once) } else if asking == "stats" { stats_clear() } else if asking == "leave" { quit() } else { options_reset() }  set asking = "" }  Choose(go, asking != "exit") }
         row { radius: 2  autofocus: asking != "exit"  on click { set asking = "" }  Btn("Cancel", false) }
       }
     }
@@ -4236,11 +4266,12 @@ screen game {
   if kind == "lost" and status == "view" or status == "home" and not entering and not on_hud and (page == "" or page == "worlds" or page == "servers" or page == "create") or (status == "paused" and (page == "" or here_on) or status == "dead") and not familiar { Toast() }
   if app_ask != "" { Sure() }
   if asking == "exit" { Ask("Quit Kestrel?", "Everything is saved.", "Quit") }
-  if asking == "world" { each w in worlds { if w.id == picked { Ask("Delete " + w.name + "?", "You can restore it under Deleted.", "Delete") } } }
+  if asking == "world" { each w in worlds { if w.id == picked { Ask("Delete " + w.name + "?", at_once ? "It can't be brought back." : "You can restore it under Deleted for 30 days.", "Delete") } } }
   if shot != "" { each s in shots.list { if s.id == shot { Shot(s, index) } } }
   if asking == "advice" { Advice() }
   if asking == "leave" and here and here.server { Ask("Leave this server?", here.name, "Disconnect") }
   if asking == "stats" { Ask("Delete all PvP stats?", "This can't be undone.", "Delete") }
-  if asking == "delete" { Ask("Delete " + here.name + "?", "You can restore it under Deleted, in your worlds.", "Delete") }
+  if asking == "delete" { Ask("Delete " + here.name + "?", at_once ? "It can't be brought back." : "You can restore it for 30 days under Deleted, in your worlds.", "Delete") }
+  if asking == "erase" { each t in trash { if t.id == erasing { Ask("Delete " + t.name + " for good?", "It can't be brought back.", "Delete") } } }
   if asking == "reset" { Ask("Reset every setting?", full ? "Your worlds, servers and packs stay." : "", "Reset") }
 }

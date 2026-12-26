@@ -70,7 +70,7 @@ public final class Agent implements ClassFileTransformer {
         CALLS.put("bmh", 1); // SpriteAtlasTexture
         CALLS.put("bgd", 1); // BlockRenderManager
         CALLS.put("bnn", 1); // ReloadableResourceManagerImpl
-        CALLS.put(BIPED, 1);
+        CALLS.put(BIPED, 2);
         CALLS.put(GAME_RENDERER, 39);
         CALLS.put(WORLD_RENDERER, 14);
         CALLS.put("bdb", 1); // ClientWorld
@@ -141,6 +141,8 @@ public final class Agent implements ClassFileTransformer {
         head("awm.a(Lavr;)V", "kestrel/Plugins watching", "()Z", "");
         head("ave.a(J)V", "kestrel/Plugins timed", "()Z", ""); // drawProfilerResults
         head("bfk.h(F)V", "kestrel/Facts keeps", "()Z", ""); // renderDebugCrosshair
+        head("bjl.a(Lpr;DDDFF)V", "kestrel/Limbs turn", "(Ljava/lang/Object;)V", "A1"); // LivingEntityRenderer.render
+        head("bky.a(Lpr;FFFFFFF)V", "kestrel/Limbs map", "(Ljava/lang/Object;Ljava/lang/Object;)Z", "A0A1"); // HeldItemRenderer.render
         head("bko.a(Lpr;FFFFFFF)V", EXTRAS + " stuck", "()Z", ""); // StuckArrowsFeatureRenderer.render
         head("bhc.a(Lakw;FI)V", EXTRAS + " furniture", "(Ljava/lang/Object;)Z", "A1"); // BlockEntityRenderDispatcher.renderEntity
         head("bec.a(Lcj;Lalz;)V", EXTRAS + " dust", "()Z", ""); // addBlockBreakParticles
@@ -973,6 +975,13 @@ public final class Agent implements ClassFileTransformer {
                     case "bbr.a()V": // renderRightArm
                     case "bbr.b()V": // renderLeftArm
                         call("kestrel/Layers", "end", "()V");
+                        break;
+                    case "bbj.a(FFFFFFLpk;)V": // BiPedModel.setAngles
+                        super.visitVarInsn(Opcodes.ALOAD, 0);
+                        super.visitVarInsn(Opcodes.ALOAD, 7);
+                        super.visitVarInsn(Opcodes.FLOAD, 3);
+                        super.visitVarInsn(Opcodes.FLOAD, 5);
+                        call("kestrel/Limbs", "pose", "(Ljava/lang/Object;Ljava/lang/Object;FF)V");
                         break;
                     case "avf.a()V": // lockMouse
                         call(PLUGINS, "grabbed", "()V");

@@ -114,6 +114,9 @@
       {"id": "debug_less", "label": "Shorter F3 screen", "kind": "toggle", "default": false, "note": "Hides coordinates, for streaming and recording."},
       {"id": "unicode", "label": "Unicode font everywhere", "kind": "toggle", "default": false},
       {"id": "leave_ask", "label": "Ask before leaving a server", "kind": "toggle", "default": false}
+    ]},
+    {"id": "plugins_rules", "label": "Every plugin", "controls": [
+      {"id": "server_rules", "label": "Keep to servers' rules", "kind": "toggle", "default": true, "note": "Turns off what a server's rules don't allow, while you are there. Kestrel knows Hypixel's. Without this, a server may ban you."}
     ]}
   ],
   "presets": [{"id": "default", "label": "Default", "values": {}}]

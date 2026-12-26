@@ -331,6 +331,9 @@ final class News {
                 one.addProperty("when", when(world.getLastPlayed(), true));
                 one.addProperty("size", size(new File(saves(), folder)));
                 one.addProperty("seed", String.valueOf(more.getSeed()));
+                one.addProperty("star", Homes.star("world:" + folder));
+                one.addProperty("played", Homes.played(client, new File(saves(), folder)));
+                one.addProperty("newest", list.size() == 0);
                 one.addProperty("picture", picture(folder));
                 if (backdrop.isEmpty()) {
                     backdrop = picture(folder);
@@ -344,17 +347,23 @@ final class News {
             Hooks.say("Could not list the worlds. " + problem);
             say("Your worlds couldn't be listed. The game's log says why.");
         }
-        next.add("worlds", list);
+        next.add("worlds", Homes.sorted(list));
         next.addProperty("backdrop", backdrop);
         places();
         JsonArray gone = new JsonArray();
         File[] folders = trash().listFiles();
         for (int i = 0; folders != null && i < folders.length; i++) {
             if (new File(folders[i], "level.dat").isFile()) {
+                int left = Homes.left(folders[i]);
+                if (left == 0) {
+                    Requests.erase(folders[i], null);
+                    continue;
+                }
                 JsonObject one = new JsonObject();
                 one.addProperty("id", folders[i].getName());
                 one.addProperty("name", name(folders[i]));
                 one.addProperty("size", size(folders[i]));
+                one.addProperty("left", left);
                 gone.add(one);
             }
         }
@@ -377,6 +386,9 @@ final class News {
             one.addProperty("name", all[i].getName());
             one.addProperty("mode", "Damaged");
             one.addProperty("cheats", false);
+            one.addProperty("star", Homes.star("world:" + all[i].getName()));
+            one.addProperty("played", "");
+            one.addProperty("newest", false);
             one.addProperty("size", size(all[i]));
             one.addProperty("picture", picture(all[i].getName()));
             list.add(one);
@@ -500,6 +512,8 @@ final class News {
             String day = place.isFile() ? ago(place.lastModified()) : "";
             one.addProperty("day", day.isEmpty() ? "" : Character.toUpperCase(day.charAt(0)) + day.substring(1));
             one.addProperty("when", place.isFile() ? when(place.lastModified(), true) : "");
+            one.addProperty("star", Homes.star("server:" + server.address));
+            one.addProperty("played", Homes.played(server.address));
             one.addProperty("find", server.name + " " + server.address);
             one.addProperty("count", plain(server.playerCountLabel).split("/")[0]);
             one.addProperty("now", plain(server.playerCountLabel).replace("/", " of "));
@@ -507,7 +521,7 @@ final class News {
             one.addProperty("packs", taken(server));
             all.add(one);
         }
-        next.add("servers", all);
+        next.add("servers", Homes.sorted(all));
     }
 
     // ---------- Keys, packs and languages ----------

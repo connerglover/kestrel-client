@@ -9,7 +9,11 @@ use crate::{
     stats::{Seen, Stats},
 };
 use kestrel_interface::Value;
-use kestrel_plugins::live::{Aim, Around, Game, News, Text};
+use kestrel_plugins::{
+    About,
+    live::{Aim, Around, Game, News, Text},
+    panel::Stop,
+};
 use kestrel_store::{
     Kept, rules,
     rules::{At, Rules},
@@ -30,6 +34,8 @@ pub const MATCH: i32 = 1;
 pub const PLUGIN: i32 = 2;
 
 pub struct Book {
+    /// Whether to leave out what a server's rules forbid.
+    pub obey: bool,
     notes: Notes,
     stats: Stats,
     chat: Chat,
@@ -119,6 +125,7 @@ impl Book {
             shots,
             replays: Replays::open(game),
             rules,
+            obey: true,
             here: None,
             today: [2000, 1, 1],
             at: [0; 3],
@@ -167,10 +174,42 @@ impl Book {
         }
     }
 
-    /// The server is one whose rules forbid looking around and showing how far a hit reached.
-    pub fn strict(&self) -> bool {
+    /// The address of the server here, if its rules forbid some of what plugins do
+    /// and the player keeps to them.
+    pub fn strict(&self) -> Option<&str> {
         let server = self.here.as_ref().and_then(|h| h.server.as_deref());
-        server.is_some_and(forbids)
+        server.filter(|s| self.obey && forbids(s))
+    }
+    /// What such a server keeps this plugin from. Nothing for the others.
+    pub fn stops(&self, about: &About) -> Option<Stop> {
+        let server = self.strict()?;
+        let reads = |name: &str| about.reads.iter().any(|r| r == name);
+        let (all, text) = match &*about.id {
+            "freelook" | "reach" | "map" | "creatures" => (
+                true,
+                format!("Off on {server}. Its rules don't clearly allow this."),
+            ),
+            "crosshair" => (
+                false,
+                format!(
+                    "Doesn't react to players and creatures on {server}, because of its rules."
+                ),
+            ),
+            "subtitles" => (
+                false,
+                format!("Doesn't show the side on {server}, because of its rules."),
+            ),
+            _ if about.changes.iter().any(|c| c == "look_around")
+                || ["aim", "creatures", "sounds"].into_iter().any(reads) =>
+            {
+                (
+                    false,
+                    format!("Parts of it may stay off on {server}, because of its rules."),
+                )
+            }
+            _ => return None,
+        };
+        Some(Stop { all, text })
     }
 
     /// The game as it is now. Fills in what only Kestrel knows.
@@ -183,7 +222,7 @@ impl Book {
         if let Some(here) = &self.here {
             self.stats.see(seen, self.today, here);
             game.places = self.notes.near(here, self.at, self.dimension);
-            if here.server.as_deref().is_some_and(forbids) {
+            if self.strict().is_some() {
                 game.aim = Aim { player: 0, off: 1 };
                 game.act.creature = 0;
                 game.fight.reach = 0.;
@@ -507,6 +546,21 @@ mod tests {
         assert_eq!((game.aim.player, game.aim.off), (0, 1));
         assert_eq!(game.heard.list[0].far, 0.);
         assert_eq!((game.around.list[0].count, game.land.map), (0, 0));
+        let about = |id: &str| -> About {
+            let about = json!({"id": id, "name": id, "note": "A test", "group": "HUD"});
+            serde_json::from_value(about).unwrap()
+        };
+        let stop = book.stops(&about("freelook")).unwrap();
+        assert!(stop.all && stop.text.contains("mc.hypixel.net"));
+        assert!(!book.stops(&about("crosshair")).unwrap().all);
+        assert!(book.stops(&about("clock")).is_none());
+        // The player may decide otherwise.
+        book.obey = false;
+        let mut game = Game::default();
+        (game.aim.player, game.land.map) = (1, 1);
+        book.see(3., &mut game, Seen::default());
+        assert_eq!((game.aim.player, game.aim.off, game.land.map), (1, 0, 1));
+        assert!(book.stops(&about("freelook")).is_none());
         assert!(!forbids("nothypixel.net"));
         assert!(ACTIONS.iter().all(|a| knows(a)));
         assert!(book.act("shot_delete", &["../rules.json".into()]).is_err());

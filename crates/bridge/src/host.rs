@@ -1055,6 +1055,10 @@ impl Host {
                 let known = |id| self.profiles.as_ref().is_some_and(|p| p.knows(id));
                 let wanted = self.book.joined(all, now, known);
                 self.show_book();
+                if let Some(said) = self.stopped() {
+                    // The portal to the server covers everything at first.
+                    self.book.over(now + 4., said);
+                }
                 let here = self.profiles.as_ref().map(|p| p.here);
                 if let Some(id) = wanted.filter(|id| here != Some(*id)) {
                     block.rewind();
@@ -1070,7 +1074,10 @@ impl Host {
                 }
                 let place = self.book.here.as_ref().map_or("", |h| &h.name);
                 let profile = self.profiles.as_ref().map_or("", |p| p.name());
-                let said = format!("Joined {place}. {profile} is in use.");
+                let mut said = format!("Joined {place}. {profile} is in use.");
+                if let Some(stopped) = self.stopped() {
+                    said = format!("{said} {stopped}");
+                }
                 self.book.over(self.start.elapsed().as_secs_f64(), said);
             }
             "left" => {
@@ -1106,6 +1113,18 @@ impl Host {
         ((self.options.num("read_speed") / 100.).max(0.1).log(3.) * 10.).round() as i32
     }
     /// Show the menu what the book has now.
+    /// Which plugins do nothing here because of the server's rules, for the player who has them on.
+    fn stopped(&self) -> Option<String> {
+        let server = self.book.strict()?;
+        let off = |a: &&kestrel_plugins::About| {
+            self.choices.on(a) && self.book.stops(a).is_some_and(|s| s.all)
+        };
+        let names: Vec<_> = { self.plugins.all().filter(off) }
+            .map(|a| &*a.name)
+            .collect();
+        let names = names.join(", ");
+        (!names.is_empty()).then(|| format!("Off because of the rules of {server}: {names}"))
+    }
     fn show_book(&mut self) {
         let names = self.profiles.as_ref().map_or_else(Vec::new, |p| p.names());
         for (name, value) in self.book.data(&names) {
@@ -1747,9 +1766,9 @@ impl Host {
                 .into(),
             None => Default::default(),
         };
-        let list = panel::data(self.plugins.all(), &self.choices, &|id| {
-            self.added.contains(id)
-        });
+        let added = |id: &str| self.added.contains(id);
+        let stopped = |a: &kestrel_plugins::About| self.book.stops(a);
+        let list = panel::data(self.plugins.all(), &self.choices, &added, &stopped);
         self.menu.fact("plugins", list);
         let waiting = self.listening.as_deref().unwrap_or_default();
         self.menu.fact("listening", waiting.into());
@@ -1764,7 +1783,9 @@ impl Host {
             return;
         };
         let added = |id: &str| self.added.contains(id);
-        let list = panel::data(self.plugins.all(), &self.choices, &added);
+        let list = panel::data(self.plugins.all(), &self.choices, &added, &|a| {
+            self.book.stops(a)
+        });
         editor.fact("plugins", list);
         editor.fact("hud", self.options.hud_data());
         let waiting = self.listening.as_deref().unwrap_or_default();
@@ -2360,6 +2381,11 @@ impl Host {
             .filter(|a| home && self.choices.on(a))
             .map(|a| a.id.clone())
             .collect();
+        // Nor does a readout that a server's rules keep at nothing.
+        let stopped: Vec<_> = { self.plugins.all() }
+            .filter(|a| self.book.stops(a).is_some_and(|s| s.all))
+            .map(|a| a.id.clone())
+            .collect();
         let (all, fresh) = self.plugins.shown();
         let quiet = all.iter().filter(|p| p.1.rows.is_empty());
         let mut quiet: Vec<_> = quiet.map(|p| p.0.clone()).collect();
@@ -2368,6 +2394,7 @@ impl Host {
         if fresh {
             let rows = all.iter().filter(|p| !p.1.rows.is_empty());
             let rows = rows.filter(|p| !aside.contains(p.0));
+            let rows = rows.filter(|p| !stopped.contains(p.0));
             self.shown.plugins = rows.map(|(id, s)| (id.clone(), s.rows.clone())).collect();
             // Older themes know these two by their own names.
             self.shown.fps = self
@@ -2413,6 +2440,10 @@ impl Host {
         self.show_discord();
         self.shown.calm = self.options.on("calm");
         self.shown.style = self.options.style();
+        let obey = self.options.on("server_rules");
+        if std::mem::replace(&mut self.book.obey, obey) != obey {
+            self.list_plugins();
+        }
         if std::mem::replace(&mut self.styled, self.options.revision) != self.options.revision {
             self.shown.looks = self.options.looks();
             // Colors that follow the theme change with it.
@@ -2438,7 +2469,7 @@ impl Host {
         let eyes = { eyes.iter() }.position(|e| *e == self.options.text("color_eyes"));
         changes.insert("color_eyes", eyes.unwrap_or(0) as f32);
         changes.insert("color_help", self.options.num("color_help") / 100.);
-        if self.book.strict() {
+        if self.book.strict().is_some() {
             changes.remove("look_around");
         }
         // Kestrel's own light has this already.

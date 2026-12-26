@@ -2550,7 +2550,6 @@ They blink in its last five seconds.	Parpadean en sus últimos cinco segundos.
 They can't read files, use the internet or act in the game for you. Each one says what it reads and changes before you add it.	No pueden leer archivos, usar internet ni actuar por ti en el juego. Cada uno dice lo que lee y cambia antes de que lo añadas.
 They come after Kestrel's own, so yours win. Minecraft may not start with wrong ones	Van después de las de Kestrel, así que ganan las tuyas. Puede que Minecraft no inicie con opciones erróneas
 They get stronger the less you have.	Se hacen más fuertes cuanto menos tienes.
-They stay in Kestrel's folder until you delete the files there.	Se quedan en la carpeta de Kestrel hasta que elimines allí los archivos.
 Thickness	Grosor
 Third line	Tercera línea
 Third-person distance	Distancia 3.ª persona
@@ -2882,8 +2881,6 @@ You can change it in the pause menu	Puedes cambiarlo en el menú de pausa
 You can change this at any time, for everything or one plugin at a time.	Puedes cambiarlo cuando quieras, para todo o plugin a plugin.
 You can do these now	Puedes hacer estos ahora
 You can make	Puedes crear
-You can restore it under Deleted, in your worlds.	Puedes restaurarlo en Eliminados, en tus mundos.
-You can restore it under Deleted.	Puedes restaurarlo en Eliminados.
 You can use {player}, {profile} and {server}	Puedes usar {player}, {profile} y {server}
 You died	Has muerto
 You died at {}.	Moriste en {}.
@@ -3139,3 +3136,43 @@ your position and condition	tu posición y estado
 {}, {}, type a code	{}, {}, escribe un código
 {}, {}, type a value	{}, {}, escribe un valor
 {}, {}. It moves to {}.	{}, {}. Pasa a {}.
+Keep to servers' rules	Respetar las reglas de los servidores
+Turns off what a server's rules don't allow, while you are there. Kestrel knows Hypixel's. Without this, a server may ban you.	Desactiva lo que las reglas de un servidor no permiten mientras estés allí. Kestrel conoce las de Hypixel. Sin esto, un servidor puede banearte.
+Off on {}. Its rules don't clearly allow this.	Desactivado en {}. Sus reglas no lo permiten claramente.
+Doesn't react to players and creatures on {}, because of its rules.	No reacciona a jugadores ni criaturas en {}, por sus reglas.
+Doesn't show the side on {}, because of its rules.	No muestra el lado en {}, por sus reglas.
+Parts of it may stay off on {}, because of its rules.	Algunas partes pueden seguir desactivadas en {}, por sus reglas.
+Off because of the rules of {}: {}	Desactivado por las reglas de {}: {}
+Joined {}. {} is in use. Off because of the rules of {}: {}	Te uniste a {}. {} está en uso. Desactivado por las reglas de {}: {}
+Change whether Kestrel keeps to servers' rules	Cambiar si Kestrel respeta las reglas de los servidores
+Third person animations	Animaciones en tercera persona
+What players do shows on their arms and legs, for everyone you see.	Lo que hacen los jugadores se ve en sus brazos y piernas, en todos los que ves.
+Eating and drinking	Comer y beber
+The hand goes to the mouth.	La mano va a la boca.
+Maps	Mapas
+Held in both hands, with what is on them if the server showed you the map.	Sostenidos con ambas manos, con su contenido si el servidor te mostró el mapa.
+Ladders and vines	Escaleras y enredaderas
+Hands and feet climb, and the body faces the ladder.	Manos y pies trepan, y el cuerpo mira a la escalera.
+Horses	Caballos
+The hands hold the reins.	Las manos sujetan las riendas.
+Boats	Barcos
+The arms row while the boat moves.	Los brazos reman mientras el barco se mueve.
+Compass and clock	Brújula y reloj
+Held up to look at.	En alto para mirarlos.
+Body turns with bows and blocking	El cuerpo gira con el arco y al bloquear
+Change of pose	Cambio de postura
+How long arms and legs take from one pose to the next. At 0 they jump.	Cuánto tardan brazos y piernas de una postura a otra. Con 0 saltan.
+Delete it for good right away	Eliminarlo para siempre ahora mismo
+It can't be brought back.	No se puede recuperar.
+You can restore it under Deleted for 30 days.	Puedes restaurarlo durante 30 días en Eliminados.
+You can restore it for 30 days under Deleted, in your worlds.	Puedes restaurarlo durante 30 días en Eliminados, en tus mundos.
+Delete {} for good?	¿Eliminar {} para siempre?
+Delete {} for good	Eliminar {} para siempre
+Delete now	Eliminar ya
+They stay here for 30 days and are then removed.	Se quedan aquí 30 días y luego se eliminan.
+{} days left	Quedan {} días
+1 day left	Queda 1 día
+{} is gone for good.	{} se eliminó para siempre.
+Favorites can't be deleted. Remove the star first.	Los favoritos no se pueden eliminar. Quita primero la estrella.
+Your favorite worlds and servers couldn't be read.	No se pudieron leer tus mundos y servidores favoritos.
+Your favorite worlds and servers couldn't be read. The old file is beside the new one.	No se pudieron leer tus mundos y servidores favoritos. El archivo anterior está junto al nuevo.

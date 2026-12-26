@@ -64,6 +64,9 @@ pub const CHANGES: &[(&str, f32, f32)] = &[
     ("old_third", 0., 1.),
     // Which items those are about, one bit for each. See Old.java.
     ("old_items", 0., 127.),
+    // One bit for each kind of pose, and how many ms a change of pose takes. See Limbs.java.
+    ("limbs", 0., 127.),
+    ("limbs_glide", 0., 400.),
     ("hurt_shake", 0., 1.),
     ("hurt_color", 0., 16777215.),
     ("hurt_strength", 0., 1.),

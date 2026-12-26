@@ -26,11 +26,21 @@ The owner asked for this plan on 2026-12-22. New screens start as one clickable 
 - [x] The HUD editor took Now playing for a part of Minecraft, so it couldn't be turned off there.
 - [x] On a server, terrain is only kept and searched as far as the server sends it ([evidence](docs/real-game.md#the-servers-render-distance)). Open: the gain on a real graphics card and a real server.
 - [x] The F3 screen in groups with settings like BetterF3's.
-- [ ] What a server bans stays off there from the start, but the player can turn that off, and the plugin list says clearly that the server is the reason.
-- [ ] Not Enough Animations for 1.8.9: what the first person shows, others see in the third person too.
-- [ ] All of OptiFine's resource pack features: animated textures (Animatica), containers (OptiGUI), entity models (CEM, after https://modrinth.com/mod/entity-model-features), and a check of the rest (items, colors, random mobs, glowing parts, natural textures).
+- [x] What a server bans stays off there from the start, but the player can turn that off, and the plugin list says clearly that the server is the reason.
+- [x] Not Enough Animations for 1.8.9: what the first person shows, others see in the third person too.
+- [ ] All of OptiFine's resource pack features: animated textures (Animatica), containers (OptiGUI), entity models (CEM, after https://modrinth.com/mod/entity-model-features), entity textures (after https://modrinth.com/mod/entitytexturefeatures), and a check of the rest (items, colors, random mobs, glowing parts, natural textures).
 - [ ] An achievements screen like Better Advancements (https://modrinth.com/mod/better-advancements), for 1.8.9's achievements. Starts as an HTML preview.
 - [ ] Statistics beyond PvP, like Better Stats (https://modrinth.com/mod/better-stats): everything Minecraft counts, with items and creatures.
+- [x] Favorite worlds and servers that stay at the top, like Cherished Worlds (https://modrinth.com/mod/cherished-worlds).
+- [ ] Chests, signs, banners, skulls and beds as part of the terrain while nothing moves in them, like Better Block Entities (https://modrinth.com/mod/better-block-entities), if they cost time each frame now.
+- [ ] Controllers as completely as Controlify does it (https://modrinth.com/mod/controlify): compare feature by feature, then add what is missing.
+- [x] A deleted world goes to an archive for 30 days, where it can be brought back, and is only then removed. A box in the delete window removes it at once.
+- [x] Every key as a plain list at the bottom of the controls page.
+- [ ] Freecam (https://modrinth.com/mod/freecam) as a plugin. Own worlds and replays always. On every server it stays off while "Keep to servers' rules" is on.
+- [ ] The hotbar moves with what you do, like Immersive Hotbar (https://modrinth.com/mod/immersive-hotbar).
+- [ ] Compare the Pickups plugin with Pickup Notifications (https://modrinth.com/mod/pickup-notifications) and add what is missing.
+- [ ] What Screenshot Gallery (https://modrinth.com/mod/screenshot-gallery) can do and Kestrel's screenshots page can't.
+- [x] Time played beside every world and every server, like World Play Time (https://modrinth.com/mod/world-play-time-reborn).
 - The owner wants no builds on GitHub until they say they are done with this list.
 - [ ] Clicks per second could be turned on without showing, and was missing in Edit HUD. A plugin's place that is missing from a changed HUD now comes back when the game starts. It is the likely cause, but the owner's file wasn't seen, so their look decides.
 

@@ -161,7 +161,10 @@ pub const CONTRACT: Contract = Contract {
         ("world_create", 10),
         ("world_rename", 2),
         ("world_delete", 1),
+        ("world_erase", 1),
         ("world_restore", 1),
+        ("trash_erase", 1),
+        ("place_star", 1),
         ("world_copy", 1),
         ("world_backup", 1),
         ("world_folder", 1),
@@ -220,7 +223,7 @@ pub const CONTRACT: Contract = Contract {
         ("view_send", 1),
         ("view_scroll", 1),
         ("progress_check", 0),
-        ("here_delete", 0),
+        ("here_delete", 1),
         ("maker_open", 2),
         ("maker_add", 1),
         ("maker_layer", 2),
@@ -1818,7 +1821,6 @@ mod tests {
         w.ui.set_state("page", "look".into());
         w.wait();
         w.click("Controls");
-        w.click("Every key by what it does, closed");
         assert_eq!(w.click("Jump, Space"), ["key_listen"]);
         w.click("Space, Jump");
         assert_eq!(w.click("Take Jump off this key"), ["key_put"]);

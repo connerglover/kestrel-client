@@ -213,7 +213,14 @@ final class Requests {
         } else if (name.equals("art")) {
             Parts.want(first);
             Parts.sendWanted(client);
-        } else if (name.startsWith("world_") || name.equals("trash_folder")) {
+        } else if (name.equals("place_star")) {
+            Homes.turn(first);
+            if (first.startsWith("server:")) {
+                News.servers();
+            } else {
+                News.worlds(client);
+            }
+        } else if (name.startsWith("world_") || name.startsWith("trash_")) {
             world(client, name, first, args);
         } else if (name.startsWith("server")) {
             server(client, name, first, args);
@@ -282,10 +289,10 @@ final class Requests {
         } else if (name.equals("progress_check")) {
             Records.check(client);
         } else if (name.equals("here_delete")) {
-            // For a hardcore world that is over. It moves to the deleted worlds once it is saved.
+            // It moves to the deleted worlds once it is saved, or goes for good.
             if (client.isIntegratedServerRunning() && client.getServer().getLevelName() != null) {
                 JsonArray then = new JsonArray();
-                then.add(new com.google.gson.JsonPrimitive("world_delete"));
+                then.add(new com.google.gson.JsonPrimitive(first.equals("true") ? "world_erase" : "world_delete"));
                 then.add(new com.google.gson.JsonPrimitive(client.getServer().getLevelName()));
                 WAITING.add(then);
                 Hooks.leave();
@@ -670,10 +677,33 @@ final class Requests {
                 client.submit(new Runnable() {
                     @Override
                     public void run() {
-                        News.say(done);
+                        if (!done.isEmpty()) {
+                            News.say(done);
+                        }
                         News.stale = true;
                     }
                 });
+            }
+        });
+    }
+
+    private static final java.util.Set<String> GOING =
+            java.util.Collections.synchronizedSet(new java.util.HashSet<String>());
+
+    /** Remove a deleted world for good. `title` is for saying so, and null says nothing. */
+    static void erase(final File world, final String title) {
+        if (!GOING.add(world.getPath())) {
+            return;
+        }
+        files(MinecraftClient.getInstance(), new java.util.concurrent.Callable<String>() {
+            @Override
+            public String call() throws Exception {
+                try {
+                    Homes.erase(world);
+                } finally {
+                    GOING.remove(world.getPath());
+                }
+                return title == null ? "" : title + " is gone for good.";
             }
         });
     }
@@ -737,9 +767,16 @@ final class Requests {
         }
         if (name.equals("world_restore")) {
             File from = inside(News.trash(), first);
-            java.nio.file.Files.move(from.toPath(), new File(News.saves(), free(News.saves(), first)).toPath());
+            String to = free(News.saves(), first);
+            java.nio.file.Files.move(from.toPath(), new File(News.saves(), to).toPath());
+            new File(new File(News.saves(), to), Homes.MARK).delete();
             News.say(News.name(new File(News.saves(), first)) + " is back.");
             News.worlds(client);
+            return;
+        }
+        if (name.equals("trash_erase")) {
+            File gone = inside(News.trash(), first);
+            erase(gone, News.name(gone));
             return;
         }
         final File world = inside(News.saves(), first);
@@ -759,8 +796,18 @@ final class Requests {
             News.trash().mkdirs();
             String to = free(News.trash(), first);
             java.nio.file.Files.move(world.toPath(), new File(News.trash(), to).toPath());
+            Homes.mark(new File(News.trash(), to));
             News.say(title + " was deleted.");
             News.next.addProperty("undo", to);
+            News.worlds(client);
+        } else if (name.equals("world_erase")) {
+            client.getCurrentSave().clearAll();
+            News.trash().mkdirs();
+            // Out of the list first, so that nobody opens it while its files go.
+            File gone = new File(News.trash(), free(News.trash(), first));
+            java.nio.file.Files.move(world.toPath(), gone.toPath());
+            Homes.mark(gone);
+            erase(gone, title);
             News.worlds(client);
         } else if (name.equals("world_folder")) {
             open(world);

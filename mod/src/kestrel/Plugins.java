@@ -105,6 +105,8 @@ public final class Plugins {
         Old.pose = place("old_pose");
         Old.third = place("old_third");
         Old.items = place("old_items");
+        Limbs.kinds = place("limbs");
+        Limbs.glide = place("limbs_glide");
         shake = place("hurt_shake");
         hurtColor = place("hurt_color");
         hurtPlayers = place("hurt_players");
@@ -223,6 +225,7 @@ public final class Plugins {
         boolean plays = client.world != null && client.player != null;
         Terrain.server(client, plays);
         Facts.step(client, plays);
+        Homes.step(client, plays);
         if (seen && plays) {
             Extras.edges(client);
             Players.tell();

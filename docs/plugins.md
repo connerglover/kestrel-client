@@ -144,7 +144,7 @@ A theme reads every setting of a plugin in `plugins.ID.opt`, such as `plugins.ke
 
 It never learns who other players are or where they are. `aim` is a yes or no about the player under your crosshair, within your own reach and not invisible.
 
-On Hypixel `aim` and `g.act.creature` are always no and `g.aim.off` is set. Its [rules](https://support.hypixel.net/hc/en-us/articles/6472550754962) forbid what they don't clearly allow, and a crosshair that reacts to players is not on the list. The servers are in `NO_AIM` in [book.rs](../crates/bridge/src/book.rs).
+Unless the player turns off "Keep to servers' rules", on Hypixel `aim` and `g.act.creature` are always no and `g.aim.off` is set. Its [rules](https://support.hypixel.net/hc/en-us/articles/6472550754962) forbid what they don't clearly allow, and a crosshair that reacts to players is not on the list. The servers are in `NO_AIM` in [book.rs](../crates/bridge/src/book.rs).
 
 # What it can show and change
 

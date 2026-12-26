@@ -1872,7 +1872,7 @@ impl Library {
             Some(self.choices.on(plugin))
         };
         let added = |id: &str| self.added.contains(id);
-        let plugins = panel::data(self.plugins.iter(), &self.choices, &added);
+        let plugins = panel::data(self.plugins.iter(), &self.choices, &added, &|_| None);
         [
             ("dark", (!self.look.light).into()),
             ("calm", s.calm.into()),

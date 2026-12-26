@@ -30,7 +30,7 @@ Crafting tables and brewing stands list what the player's items make. In the pla
 
 The creative inventory shows items and the player's own slots beside each other, only the items, or only the inventory. Resource packs and worlds can be dropped on the game's window.
 
-Deleting a world moves it to `deleted worlds` in the game's folder. Backups are zip files in `backups`. A picture of a world is saved in its folder as `kestrel.jpg` when the pause menu opens.
+Deleting a world moves it to `deleted worlds` in the game's folder, with the date in `kestrel-deleted.txt`. After 30 days it is removed when the list of worlds opens. Worlds deleted before 2026-12-26 have no date, so their 30 days start when Kestrel sees them. A box in the delete window removes a world at once. Favorites and the time on each server are in `kestrel-places.json`, and the time in a world is what Minecraft counted itself. Favorites stay at the top and can't be deleted. All of this was tried on 2026-12-26 except restoring, a server's time and a second player's statistics. Backups are zip files in `backups`. A picture of a world is saved in its folder as `kestrel.jpg` when the pause menu opens.
 
 Tried on 2026-12-24 in the test game: every settings page, also from the main menu, the quick menu, all three HUD themes at 1280 x 720 and 1920 x 1080, a theme with another font, settings of one plugin, and an older layout with moved parts, which kept its places at 720p, 1080p and 1440p. Plugin looks from before became themes. Not tried: the familiar menus with the new window, and giving one plugin another theme by hand.
 
@@ -301,6 +301,18 @@ Tried on 2026-12-26 with two games on one computer, a host that sends 6 chunks a
 The Debug screen plugin sorts the lines into twelve groups, like [BetterF3](https://modrinth.com/mod/betterf3) does for newer versions. Each group has a side, a place and two colors, and each line can be turned off. Kestrel's own renderer adds its shader, sections, triangles, the graphics card's time and which part draws what. `Facts.java` collects the facts and `facts.rs` arranges them. "Minecraft's own" brings the original lines back. A server that asks for less debug information still gets that.
 
 Tried on 2026-12-26 in a world of one's own: the usual groups, sliding in, moved and recolored groups with both graphs, the crosshair instead of the axes, and Minecraft's own lines. Not tried: a server that asks for less information, and a graphics card.
+
+### What a server's rules forbid
+
+`NO_AIM` in `crates/bridge/src/book.rs` lists the servers whose rules Kestrel knows, now only Hypixel. "Keep to servers' rules" on the page Every plugin is on from the start. There the game doesn't tell plugins what such rules forbid, their readouts are hidden, a message names them after joining, and the list of plugins says why each is off. The player can turn it off. The note says that a server may ban for it.
+
+Tried on 2026-12-26 with two games on one computer and `localhost` in the list for that build: the message, the hidden readouts and the list. Not tried: turning it off while on a server, except in a test of `book.rs`, and Hypixel.
+
+### Third person animations
+
+Minecraft 1.8.9 shows little of what other players do. The plugin Third person animations does what [Not Enough Animations](https://modrinth.com/mod/not-enough-animations) does for newer versions: eating and drinking, maps in both hands with what is on them, ladders and vines, reins, rowing, a compass or clock held up, a body that turns with bows and blocking, and no jump from one pose to the next. `Limbs.java` sets the angles after the game did, also for armor. It only draws. Crawling, shields and the second hand aren't in 1.8.9.
+
+Tried on 2026-12-26 with the player from outside: each of them, except vines, drinking and a clock. Not tried: other players and armor.
 
 ### Fixes of performance and bug-fix mods
 

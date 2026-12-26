@@ -202,7 +202,14 @@ fn used(about: &About, choices: &Choices, s: &Setting) -> bool {
 
 /// One plugin. `added` says that the player added it, and `first` that it
 /// starts a group, which is the one with the number `part`.
-fn plugin(about: &About, choices: &Choices, added: bool, first: bool, part: usize) -> Value {
+fn plugin(
+    about: &About,
+    choices: &Choices,
+    added: bool,
+    stop: Option<Stop>,
+    first: bool,
+    part: usize,
+) -> Value {
     let mut any = false;
     let settings: Vec<_> = about
         .settings
@@ -242,6 +249,11 @@ fn plugin(about: &About, choices: &Choices, added: bool, first: bool, part: usiz
         ("words", about.words.as_str().into()),
         ("group", about.group.as_str().into()),
         ("on", choices.on(about).into()),
+        (
+            "stopped",
+            stop.as_ref().map_or("", |s| s.text.as_str()).into(),
+        ),
+        ("stopped_all", stop.is_some_and(|s| s.all).into()),
         ("changed", any.into()),
         ("added", added.into()),
         ("first", first.into()),
@@ -252,17 +264,25 @@ fn plugin(about: &About, choices: &Choices, added: bool, first: bool, part: usiz
     ])
 }
 
-/// Every plugin, in the order given. `added` are the ones the player added.
+/// What the server's rules keep a plugin from: everything it does, or a part of that.
+pub struct Stop {
+    pub all: bool,
+    pub text: String,
+}
+
+/// Every plugin, in the order given. `added` are the ones the player added, and
+/// `stopped` those that the server's rules keep off.
 pub fn data<'a>(
     all: impl Iterator<Item = &'a About>,
     choices: &Choices,
     added: &dyn Fn(&str) -> bool,
+    stopped: &dyn Fn(&About) -> Option<Stop>,
 ) -> Value {
     let (mut group, mut part) = ("", 0);
     all.map(|a| {
         let first = std::mem::replace(&mut group, &a.group) != a.group;
         part += usize::from(first);
-        plugin(a, choices, added(&a.id), first, part)
+        plugin(a, choices, added(&a.id), stopped(a), first, part)
     })
     .collect()
 }
@@ -574,7 +594,7 @@ mod tests {
         assert!(choices.follow("#102030".into()) && !choices.follow("#102030".into()));
         assert_eq!(choices.value(about, "shade"), "theme");
         assert_eq!(choices.numbers(about)[1], 0x102030 as f32);
-        let shown = plugin(about, &choices, false, true, 1);
+        let shown = plugin(about, &choices, false, None, true, 1);
         let settings = shown.field("settings");
         let shade = &settings.list()[1];
         assert_eq!(&*shade.field("text").text(), "theme");
@@ -596,7 +616,7 @@ mod tests {
         let folder = tempfile::tempdir().unwrap();
         let (mut choices, _) = Choices::open(&folder.path().join("plugins.json"), 1);
         let idle = |choices: &Choices| -> Vec<bool> {
-            let shown = plugin(&about, choices, false, true, 1);
+            let shown = plugin(&about, choices, false, None, true, 1);
             let all = shown.field("settings");
             all.list()
                 .iter()
@@ -671,8 +691,15 @@ mod tests {
             .is_err()
         );
         key(&all, &mut choices, "plugin.look.key", -96).unwrap();
-        let shown = data(all.into_iter(), &choices, &|_| false);
+        let shown = data(all.into_iter(), &choices, &|_| false, &|_| {
+            Some(Stop {
+                all: true,
+                text: "Off here".into(),
+            })
+        });
         let look = &shown.list()[0];
+        assert_eq!(&*look.field("stopped").text(), "Off here");
+        assert!(look.field("stopped_all").truthy());
         let texts: Vec<_> = look
             .field("settings")
             .list()

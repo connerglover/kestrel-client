@@ -7,6 +7,7 @@ The owner listed what Kestrel should have on 2026-12-23, with pictures of Lunar 
 | Wanted | State |
 | --- | --- |
 | Old animations | Done. Block hitting, held items and third person, each with switches for kinds of items |
+| Third person animations | Done, after Not Enough Animations. Eating, maps, ladders, reins, rowing, looking at a compass, and smooth changes between poses, each with a switch. Only what 1.8.9 has: no crawling or shields |
 | Armor status | Done. Each piece, four ways to show wear, order, colors, arrows for a bow |
 | Combo, CPS, FPS, ping, day counter | Done, with their own options and the shared look |
 | Coordinates | Done. Direction beside the numbers, biome in its color, chunks, light, the other dimension |
@@ -129,13 +130,13 @@ Added after that, the same day:
 | Replays (ReplayMod) | Replays, off at first: records each world and server from when you join, and keeps the newest 20. Watch them from the Journal with a free camera or through the eyes of a player, pause, jump and play from an eighth to 8 times the speed. Fly along a camera path and save it as a video (AVI, 60 pictures a second, no sound) |
 | Copy chat as a picture | In the chat's search, Copy as picture: the newest 20 of what was found |
 
-The map and the list are off on Hypixel. Its [rules](https://support.hypixel.net/hc/en-us/articles/6472550754962/) don't name maps, and say that whatever doesn't clearly fit what they allow is forbidden.
+The map and the list are off on Hypixel, unless the player turns off "Keep to servers' rules". Its [rules](https://support.hypixel.net/hc/en-us/articles/6472550754962/) don't name maps, and say that whatever doesn't clearly fit what they allow is forbidden.
 
 The map, the list and the picture were tried in one's own world, the picture by reading the clipboard from another program. The outline was tried with made-up messages in WorldEdit's format, and never with a real server. The Discord status was tried with a program that stands in for Discord on Linux, not with Discord itself and not on Windows.
 
 Not tried one by one: the warning sounds, each switch of Clutter, the tilt, the wheel's ways, Fire Resistance, label options, and the last row.
 
-Freelook and the reach of your last hit are off on Hypixel since then. Its rules name perspective and player distance.
+Freelook and the reach of your last hit are off on Hypixel since then, with the same setting. Its rules name perspective and player distance.
 
 # Left out
 
