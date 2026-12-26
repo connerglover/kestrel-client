@@ -1701,11 +1701,11 @@ part GamePage() {
 state start_java = settings.start.java
 state start_environment = settings.start.environment
 state start_through = settings.start.through
-part Gigabytes(n) { row { radius: 2  shrink: 0  label: n == 0 ? "Kestrel chooses the memory" : "Up to " + n + " GB of memory"  on click { start_set("memory", n)  set dropped = "" }  Option(n == 0 ? "Automatic" : n + " GB", settings.start.memory == n) } }
+part Gigabytes(n) { row { radius: 2  shrink: 0  label: n == 0 ? "Kestrel chooses the memory" : "Up to " + n + " GB of memory"  on click { start_set("memory", n)  set dropped = "" }  Option(n == 0 ? "Automatic (" + settings.start.automatic + " GB)" : n + " GB", settings.start.memory == n) } }
 part Starting() {
   let s = settings.start
   Heading("How Minecraft 1.8.9 starts")
-  row { min_height: 50  gap: 10  align: center  padding: [7, 0]  Words("Memory", "Automatic is right for most players. Large resource packs may need more")  Drop("memory", "Memory", s.memory == 0 ? "Automatic" : s.memory + " GB") }
+  row { min_height: 50  gap: 10  align: center  padding: [7, 0]  Words("Memory", "How much Minecraft may use. Automatic fits this computer and your resource packs")  Drop("memory", "Memory", s.memory == 0 ? "Automatic (" + s.automatic + " GB)" : s.memory + " GB") }
   if dropped == "memory" { column { padding: 6  radius: 2  fill: sunk  margin: [0, 0, 10, 0]  shrink: 0  each n in s.memories { Gigabytes(n) } } }
   Rule()
   row { min_height: 50  gap: 10  align: center  padding: [7, 0]  Words("Window size", "When it doesn't start in fullscreen")  Drop("window", "Window size", s.size == "" ? "Minecraft's own" : s.size) }
@@ -1873,9 +1873,9 @@ part Hit(name, kind, lit) {
   }
 }
 // What a word can lead to besides the names of things.
-let ways_there = [["General", "Settings", "motion larger text size language crash backup recommended first setup"], ["Accounts", "Settings", "sign in out microsoft player"], ["Theme", "Settings", "menus familiar kestrel look"], ["Game", "Settings", "build java rust launch options"], ["Servers", "Settings", "address"], ["Updates", "Settings", "new version go back test"], ["Privacy", "Settings", "data connections tracking"], ["About Kestrel", "Settings", "philosophy license version"]]
+let ways_there = [["General", "Settings", "motion larger text size language crash backup recommended first setup"], ["Accounts", "Settings", "sign in out microsoft player"], ["Theme", "Settings", "menus familiar kestrel look"], ["Game", "Settings", "build java rust launch options memory ram gigabytes gb window size graphics card"], ["Servers", "Settings", "address"], ["Updates", "Settings", "new version go back test"], ["Privacy", "Settings", "data connections tracking"], ["About Kestrel", "Settings", "philosophy license version"]]
 part Search() {
-  let all = "updates new version go back test privacy data connections tracking about kestrel philosophy license play home profiles plugins files settings general accounts theme game servers import from a launcher add a server motion crash backup recommended first setup sign in out microsoft player menus familiar kestrel look build java rust launch options address lunar badlion feather prism modrinth"
+  let all = "updates new version go back test privacy data connections tracking about kestrel philosophy license play home profiles plugins files settings general accounts theme game servers import from a launcher add a server motion crash backup recommended first setup sign in out microsoft player menus familiar kestrel look build java rust launch options memory ram gigabytes gb window size graphics card address lunar badlion feather prism modrinth"
   let any = contains(all, query) or len(filter(profiles, "name", query)) > 0 or len(filter(plugins, len(query) > 2 ? "find" : "name", query)) > 0 or len(filter(places, "name", query)) > 0 or len(filter(file_kinds, "name", query)) > 0
   column {
     absolute: true  left: 0  top: 0  right: 0  bottom: 0  align: center  modal: true  fill: #0b0e12c4

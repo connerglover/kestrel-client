@@ -174,7 +174,7 @@ A theme is a folder with `theme.kui` and any fonts (`.ttf`, `.otf`) and pictures
 | `backups_gone` `backups_broken` | How many backups belong to deleted profiles, and how many can't be read |
 | `restore` | After `backup_look`: `backup` `to` (the profile) `damaged` `changes`, each with `name` and `note` |
 | `damaged` | Empty, or what couldn't be read and was set aside |
-| `settings.start` | How the official game starts here: `memory` (in gigabytes, 0 is Kestrel's choice) `memories` `size` (empty is Minecraft's own) `sizes` `strong` with `cards` (whether it can be chosen) `gamemode` `overlay`, each with `has_` in front for whether this computer has it, `java` `environment` `through` |
+| `settings.start` | How the official game starts here: `memory` (in gigabytes, 0 is Kestrel's choice) `automatic` (what Kestrel chooses, such as 2.5) `memories` (what this computer has enough for) `size` (empty is Minecraft's own) `sizes` `strong` with `cards` (whether it can be chosen) `gamemode` `overlay`, each with `has_` in front for whether this computer has it, `java` `environment` `through` |
 | `crash` | Empty, or `profile` `safe` `minutes` `plugins` `names` (the plugins in one text) `reason` `advice` (both empty when nobody knows why) when the last game crashed. `plugins` were turned on since a game last closed normally |
 | `running` `notice` `notice_act` `notice_log` `blur` `maximized` | Current situation. `notice_act` is the name of a button for the notice, `Undo` or `Show it`, or empty. Show `notice` somewhere, since errors arrive there |
 

@@ -149,7 +149,7 @@ pub fn start_official(library: &Library, build: &Build, game: &Game, way: &Way) 
         addon: Some(addon()?),
         session,
         server: address.map(|s| &*s.address),
-        java: library.saved.start.java()?,
+        java: library.saved.start.java(library.automatic_memory())?,
         size: library.saved.start.size,
     })?;
     let command = library.saved.start.dress(command)?;

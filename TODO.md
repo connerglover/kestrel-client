@@ -110,7 +110,13 @@ Needed from the owner: a side-by-side session with Lunar for step 4, and sending
 ### Every plugin made sure of (2026-12-26)
 
 - [x] Every setting of all 82 plugins checked by a test, and nearly all of them in the game. Every number is written the same way, as a name, a number and a unit ([what was broken, and what wasn't tried](docs/real-game.md#every-setting-of-every-plugin)).
-- [ ] The rest of them on Windows, with sound and on a server.
+- [ ] The rest of them on Windows, with sound and on a server. The owner said on 2026-12-26 that they played several Skywars games on Windows and that it is pretty solid. Which plugins were on isn't known.
+
+### Before the first release (2026-12-26)
+
+- [x] Automatic memory by the computer and the resource packs ([how](docs/real-game.md#starting-the-game)).
+- [ ] Automatic memory with large resource packs in a real game, on Windows and macOS.
+- [ ] Launch control: the steps of a start, the game's log and a way to stop a frozen game. The preview waits for the owner's approval.
 
 ## Still open
 
@@ -122,7 +128,7 @@ Needed from the owner: a side-by-side session with Lunar for step 4, and sending
 - [ ] [Plugin sources](docs/plugins.md#sources): a source published online, review.
 - [ ] Comparison suite and broad hardware checks for the [performance goals](docs/benchmarks.md).
 - [ ] The private Rust port. Its state is in `PORT_TRACKER.md` in its own folder, `../minecraft-1.8.9-rust/rust-port`.
-- [ ] Kestrel in the game on a Mac. Apple's OpenGL can't take pictures from Vulkan, so only the launcher and plain Minecraft can work ([packages](docs/shipping.md#packages)).
+- [ ] Kestrel in the game on a Mac. Apple's OpenGL can't take pictures from Vulkan, so only the launcher and plain Minecraft work now. Apple's own IOSurface could share them between OpenGL and Metal, which is untried and needs a Mac ([packages](docs/shipping.md#packages)).
 - [ ] [Packages](docs/shipping.md#signing): handing the package to the Microsoft Store and its approval, and the first tagged release. The Store's name, Kestrel Client, is reserved, and Discord's app is set up, since 2026-12-26. Apple's certificate and the key for updates are set up since 2026-12-25.
 - [ ] Clean installs on every platform and a full audit before shipping.
 

@@ -181,6 +181,8 @@ pub struct Library {
     broken: usize,
     /// What to show about each profile.
     facts: BTreeMap<u64, (Facts, Look)>,
+    /// How many megabytes the game gets when the player leaves it to Kestrel.
+    automatic: u32,
     /// The game's menus are arranged like Minecraft's.
     familiar: bool,
     /// A file that could not be read when the launcher opened, and what was done.
@@ -363,6 +365,7 @@ impl Library {
             broken,
             familiar: false,
             facts: BTreeMap::new(),
+            automatic: 0,
             damaged: damage,
             preview: Value::Null,
         };
@@ -538,6 +541,7 @@ impl Library {
         let plain = Look::new(crate::themes::DEFAULT, false);
         self.facts.clear();
         let all = self.own.kestrel(self.profile().0);
+        self.automatic = self.automatic_memory();
         self.familiar = all.get("game").is_some_and(|g| g["mc_menus"] == true);
         for p in self.profiles.profiles() {
             let (look, odd) = self.own.look(p.id, &plain).unwrap_or((plain.clone(), None));
@@ -548,6 +552,19 @@ impl Library {
             let facts = self.own.facts(p.id).unwrap_or_default();
             self.facts.insert(p.id, (facts, look));
         }
+    }
+
+    /// Weigh the resource packs in use and see what memory suits them, in megabytes.
+    pub fn automatic_memory(&self) -> u32 {
+        let folder = self.play_folder().join("resourcepacks");
+        let packs = self.packs(self.profile().0).into_iter();
+        crate::starting::automatic(packs.map(|p| files::weigh(&folder.join(p)).0).sum())
+    }
+    /// The names of the resource packs that a profile uses.
+    fn packs(&self, id: u64) -> Vec<String> {
+        let game = self.own.game(id).unwrap_or_default();
+        let packs = game.get("resourcePacks").map_or("", |s| s);
+        serde_json::from_str(packs).unwrap_or_default()
     }
 
     /// Every launcher has the original game, next to any builds the player added.
@@ -1177,11 +1194,7 @@ impl Library {
         let mut uses: BTreeMap<String, Vec<String>> = BTreeMap::new();
         for p in self.profiles.profiles() {
             let used: Vec<String> = match kind {
-                "packs" => {
-                    let game = self.own.game(p.id).unwrap_or_default();
-                    let packs = game.get("resourcePacks").map_or("", |s| s);
-                    serde_json::from_str(packs).unwrap_or_default()
-                }
+                "packs" => self.packs(p.id),
                 "shaders" => {
                     let all = self.own.kestrel(p.id);
                     let pack = all.get("pack").and_then(|v| v.as_str());
@@ -1902,7 +1915,7 @@ impl Library {
                     ),
                     ("offer", s.offer.into()),
                     ("keep", (s.keep as f64).into()),
-                    ("start", s.start.data()),
+                    ("start", s.start.data(self.automatic)),
                     (
                         "menus",
                         if self.familiar { "familiar" } else { "kestrel" }.into(),

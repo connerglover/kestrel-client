@@ -191,7 +191,7 @@ August {}, {}, {}	{} de agosto de {}, {}
 August {}, {}:{}	{} de agosto, {}:{}
 Auto	Auto
 Automatic	Automático
-Automatic is right for most players. Large resource packs may need more	Automático es lo correcto para la mayoría. Los paquetes de recursos grandes pueden necesitar más
+Automatic ({} GB)	Automático ({} GB)
 Back	Atrás
 Back to game	Volver al juego
 Back to how it came. Your version is in this profile's folder as {}.	Vuelve a como venía. Tu versión está en la carpeta de este perfil como {}.
@@ -839,6 +839,7 @@ Graphics card	Tarjeta gráfica
 Green	Verde
 Green below 80 ms, then yellow, orange from 160 and red from 300.	Verde por debajo de 80 ms, luego amarillo, naranja desde 160 y rojo desde 300.
 Grow	Crecer
+How much Minecraft may use. Automatic fits this computer and your resource packs	Cuánta puede usar Minecraft. Automático se adapta a este ordenador y a tus paquetes de recursos
 HUD	HUD
 HUD and menus	HUD y menús
 HUD and theme	HUD y tema

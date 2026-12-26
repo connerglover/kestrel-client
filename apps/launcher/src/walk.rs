@@ -1608,7 +1608,8 @@ fn how_minecraft_starts_is_chosen_in_the_settings() {
     let mut walk = Walk::new(dir.path(), "kestrel");
     walk.click("Settings");
     walk.click("Game settings");
-    walk.click("Memory, Automatic");
+    let automatic = f64::from(walk.desk.library.automatic_memory()) / 1024.;
+    walk.click(&format!("Memory, Automatic ({automatic} GB)"));
     walk.click("Up to 4 GB of memory");
     walk.click("Window size, Minecraft's own");
     walk.click("A window of 1600 x 900");
@@ -1621,7 +1622,7 @@ fn how_minecraft_starts_is_chosen_in_the_settings() {
     walk.write("-Da=b");
     walk.click("Save the Java options");
     let start = &Desk::open(dir.path()).unwrap().library.saved.start;
-    assert_eq!(start.java().unwrap(), ["-Xmx4G", "-Da=b"]);
+    assert_eq!(start.java(2048).unwrap(), ["-Xmx4G", "-Da=b"]);
     assert_eq!(start.size, [1600, 900]);
 }
 

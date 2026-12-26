@@ -3,7 +3,7 @@
 use crate::{launch::split, library::Result};
 use kestrel_interface::Value;
 use serde::{Deserialize, Serialize};
-use std::{path::PathBuf, process::Command};
+use std::{path::PathBuf, process::Command, sync::LazyLock};
 
 /// What the memory list offers, in gigabytes. 0 lets Kestrel decide.
 const MEMORY: [u32; 7] = [0, 1, 2, 3, 4, 6, 8];
@@ -16,6 +16,60 @@ const SIZES: [[u32; 2]; 6] = [
     [1920, 1080],
     [2560, 1440],
 ];
+
+/// This computer's memory in megabytes, if it says.
+static HAS: LazyLock<Option<u64>> = LazyLock::new(|| {
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
+        // SAFETY: Windows only fills in the structure, whose size it is told.
+        unsafe {
+            let mut all: MEMORYSTATUSEX = std::mem::zeroed();
+            all.dwLength = size_of::<MEMORYSTATUSEX>() as u32;
+            (GlobalMemoryStatusEx(&mut all) != 0).then_some(all.ullTotalPhys >> 20)
+        }
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let told = Command::new("/usr/sbin/sysctl")
+            .args(["-n", "hw.memsize"])
+            .output();
+        let bytes: u64 = String::from_utf8(told.ok()?.stdout)
+            .ok()?
+            .trim()
+            .parse()
+            .ok()?;
+        Some(bytes >> 20)
+    }
+    #[cfg(not(any(windows, target_os = "macos")))]
+    {
+        let all = std::fs::read_to_string("/proc/meminfo").ok()?;
+        let line = all.lines().find_map(|l| l.strip_prefix("MemTotal:"))?;
+        let kilobytes: u64 = line.trim().trim_end_matches("kB").trim().parse().ok()?;
+        Some(kilobytes >> 10)
+    }
+});
+
+/// How many megabytes Java may use when the player leaves it to Kestrel.
+/// `packs` is how many bytes the resource packs in use have on the disk.
+pub fn automatic(packs: u64) -> u32 {
+    fitting(*HAS, packs)
+}
+fn fitting(has: Option<u64>, packs: u64) -> u32 {
+    let wanted = match packs >> 20 {
+        0..64 => 2048,
+        64..256 => 3072,
+        _ => 4096,
+    };
+    // The rest is for the system, the graphics and other programs.
+    let most = has.map_or(2048, |has| has * 3 / 8);
+    (wanted.min(most) / 512 * 512).max(1024) as u32
+}
+/// The choices that this computer has the memory for, and the one in use.
+fn offered(has: Option<u64>, now: u32) -> impl Iterator<Item = u32> {
+    let fits = move |m: u32| has.is_none_or(|has| u64::from(m) * 1024 <= has);
+    MEMORY.into_iter().filter(move |m| *m == now || fits(*m))
+}
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -85,10 +139,14 @@ impl Start {
         Ok(())
     }
 
-    /// What Java gets. What the player wrote comes last and wins.
-    pub fn java(&self) -> Result<Vec<String>> {
-        let memory = (self.memory > 0).then(|| format!("-Xmx{}G", self.memory));
-        Ok(memory.into_iter().chain(split(&self.java)?).collect())
+    /// What Java gets, with the megabytes for Automatic. What the player wrote
+    /// comes last and wins.
+    pub fn java(&self, automatic: u32) -> Result<Vec<String>> {
+        let memory = match self.memory {
+            0 => format!("-Xmx{automatic}M"),
+            chosen => format!("-Xmx{chosen}G"),
+        };
+        Ok([memory].into_iter().chain(split(&self.java)?).collect())
     }
 
     /// Add what isn't Java's: the environment, and programs that start the game.
@@ -158,13 +216,16 @@ impl Start {
         true
     }
 
-    pub fn data(&self) -> Value {
+    pub fn data(&self, automatic: u32) -> Value {
         Value::map([
             ("memory", f64::from(self.memory).into()),
             (
                 "memories",
-                MEMORY.iter().map(|m| Value::from(f64::from(*m))).collect(),
+                offered(*HAS, self.memory)
+                    .map(|m| Value::from(f64::from(m)))
+                    .collect(),
             ),
+            ("automatic", (f64::from(automatic) / 1024.).into()),
             ("size", words(self.size).as_str().into()),
             (
                 "sizes",
@@ -192,7 +253,7 @@ fn words([w, h]: [u32; 2]) -> String {
 #[test]
 fn the_game_starts_the_way_the_player_wrote() {
     let mut start = Start::default();
-    assert!(start.java().unwrap().is_empty());
+    assert_eq!(start.java(2560).unwrap(), ["-Xmx2560M"]);
     let plain = || {
         let mut c = Command::new("java");
         c.arg("Main").current_dir("/games");
@@ -204,7 +265,7 @@ fn the_game_starts_the_way_the_player_wrote() {
     start.set("size", &"1600 x 900".into()).unwrap();
     assert_eq!(start.size, [1600, 900]);
     start.set("java", &r#"-Da="b c" -Xmx3G"#.into()).unwrap();
-    assert_eq!(start.java().unwrap(), ["-Xmx4G", "-Da=b c", "-Xmx3G"]);
+    assert_eq!(start.java(2560).unwrap(), ["-Xmx4G", "-Da=b c", "-Xmx3G"]);
     assert!(start.set("environment", &"NONSENSE".into()).is_err());
     start.set("environment", &r#"A=1 B="x y""#.into()).unwrap();
     start.set("through", &"wrap --fast".into()).unwrap();
@@ -221,4 +282,27 @@ fn the_game_starts_the_way_the_player_wrote() {
         serde_json::from_str::<Start>("{}").unwrap(),
         Start::default()
     );
+}
+
+#[test]
+fn automatic_memory_fits_the_computer_and_the_packs() {
+    let gigabytes = |n: u64| Some(n * 1024);
+    assert_eq!(fitting(gigabytes(16), 0), 2048);
+    assert_eq!(fitting(gigabytes(16), 100 << 20), 3072);
+    assert_eq!(fitting(gigabytes(16), 900 << 20), 4096);
+    // Smaller computers keep most of their memory for everything else.
+    assert_eq!(fitting(gigabytes(8), 900 << 20), 3072);
+    assert_eq!(fitting(Some(7_900), 900 << 20), 2560);
+    assert_eq!(fitting(gigabytes(4), 900 << 20), 1536);
+    assert_eq!(fitting(gigabytes(2), 0), 1024);
+    // Nobody knows how much there is.
+    assert_eq!(fitting(None, 900 << 20), 2048);
+    assert!(HAS.is_some_and(|has| has > 256));
+
+    assert_eq!(
+        offered(gigabytes(4), 0).collect::<Vec<_>>(),
+        [0, 1, 2, 3, 4]
+    );
+    assert_eq!(offered(gigabytes(4), 8).last(), Some(8));
+    assert_eq!(offered(None, 0).count(), MEMORY.len());
 }

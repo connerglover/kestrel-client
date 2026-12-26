@@ -385,6 +385,8 @@ Not tried yet: other graphics cards, other resource packs and long sessions. A r
 
 The launcher's settings have these under Game since 2026-12-25: memory, window size, the strongest graphics card, GameMode and MangoHud where Linux has them, Java options, environment variables and a program to start the game through. They are for this computer, not for a profile. Java options come after Kestrel's own, so they win. An option for another garbage collector replaces Kestrel's.
 
+Automatic memory is 2 GB. Since 2026-12-26 it is 3 GB when the resource packs in use have over 64 MB on the disk and 4 GB over 256 MB, but never more than three eighths of the computer's memory or less than 1 GB. The setting shows the amount, and leaves out choices that are larger than the computer's memory. The limits are estimates and weren't measured with large packs.
+
 - `kestrel-launcher --launch`, `--profile NAME`, `--world FOLDER` and `--server ADDRESS` play right away. Profiles and servers have a button that puts such a shortcut on the desktop. A shortcut never replaces a file.
 - After a crash the launcher says why when it knows: Java's options, memory, a full disk, the graphics driver, a damaged file or Kestrel itself. Its report has the log, Java's own crash file, Minecraft's report and the plugins. Names, sign-ins, the home folder and numeric addresses are taken out. A report can be saved, or put on mclo.gs after a dialog that says so.
 

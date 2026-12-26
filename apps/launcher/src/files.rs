@@ -281,7 +281,7 @@ pub fn names(all: &[&str]) -> String {
         _ => format!("{} and {} more", all[..2].join(", "), all.len() - 2),
     }
 }
-fn weigh(path: &Path) -> (u64, u64) {
+pub fn weigh(path: &Path) -> (u64, u64) {
     let Ok(meta) = fs::symlink_metadata(path) else {
         return (0, 0);
     };
