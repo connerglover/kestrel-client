@@ -90,7 +90,6 @@ public final class Faces {
 
     private static Map<String, Kin> kins = new HashMap<String, Kin>();
     private static Map<Object, Seen> seen = new MapMaker().weakKeys().makeMap();
-    private static String glows = "_e";
     /** Who is being drawn, and in what creature or block that sits. */
     private static final Object[] WHO = new Object[8];
     private static int deep;
@@ -107,7 +106,6 @@ public final class Faces {
     static void forget() {
         kins = new HashMap<String, Kin>();
         seen = new MapMaker().weakKeys().makeMap();
-        glows = null;
     }
 
     /** The game is about to draw a creature or the like. */
@@ -202,6 +200,16 @@ public final class Faces {
         shape.render(body, a, b, c, d, e, f);
         dark(blends);
         glow = null;
+    }
+
+    /** Draws something as bright as by day over what is there. */
+    static void lit(Runnable what) {
+        boolean blends = bright();
+        try {
+            what.run();
+        } finally {
+            dark(blends);
+        }
     }
 
     /** As bright as by day, laid over what is there. Answers whether something was blended before. */
@@ -535,13 +543,9 @@ public final class Faces {
     }
 
     private static Look plain(String path) {
-        if (glows == null) {
-            Properties p = Packs.only("emissive.properties");
-            glows = p == null ? "_e" : Packs.word(p, "suffix.emissive", "_e");
-        }
         Look look = new Look();
         look.picture = new Identifier(path);
-        String over = path.substring(0, path.length() - 4) + glows + ".png";
+        String over = path.substring(0, path.length() - 4) + Packs.glows() + ".png";
         look.glow = Packs.exists(over) ? new Identifier(over) : null;
         return look;
     }

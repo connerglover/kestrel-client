@@ -22,6 +22,8 @@ import javax.imageio.ImageIO;
 import net.minecraft.block.Block;
 import net.minecraft.block.BlockState;
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.render.BufferBuilder;
+import net.minecraft.client.render.RenderLayer;
 import net.minecraft.client.render.TextureStitcher;
 import net.minecraft.client.render.block.BlockModelShapes;
 import net.minecraft.client.render.model.BakedModel;
@@ -80,7 +82,7 @@ public final class Connect {
 
     private enum Way { CTM, COMPACT, HORIZONTAL, VERTICAL, TOP, RANDOM, REPEAT, FIXED, INNER }
 
-    private static final class Rule {
+    static final class Rule {
         int id;
         Way way;
         String file = "";
@@ -111,10 +113,27 @@ public final class Connect {
         Direction across;
         Direction down;
         float[] place = new float[4];
+        /** How often a natural picture is turned and flipped: 0 or 1, 2 or 4 ways, and 8 more with a flip. */
+        int turns;
+        Sprite glow;
         final Map<Integer, BakedQuad[]> made = new ConcurrentHashMap<Integer, BakedQuad[]>();
     }
 
+    /** A side that shines by itself. */
+    private static final class Lit extends BakedQuad {
+        Lit(int[] data, Direction face) {
+            super(data, -1, face);
+        }
+    }
+
     private static final class All {
+        final Map<String, Integer> turns = new HashMap<String, Integer>();
+        /** Where the pictures of rules come from, and the glowing part of each picture. */
+        final Map<String, String> files = new HashMap<String, String>();
+        final Map<String, Sprite> glows = new HashMap<String, Sprite>();
+        final Map<Block, Boolean> lit = new ConcurrentHashMap<Block, Boolean>();
+        final Map<BakedModel, List<BakedQuad>> items = new HashMap<BakedModel, List<BakedQuad>>();
+        Meadow meadow;
         final Map<String, List<Rule>> pictures = new HashMap<String, List<Rule>>();
         final Map<Block, List<Rule>> blocks = new HashMap<Block, List<Rule>>();
         final Map<BakedQuad, Cut> cuts = new ConcurrentHashMap<BakedQuad, Cut>();
@@ -152,6 +171,16 @@ public final class Connect {
         } catch (RuntimeException problem) {
             Hooks.say("Items keep their usual looks. " + problem);
         }
+        try {
+            if (Packs.any()) {
+                glows(all, to, atlas);
+                natural(all);
+                all.meadow = Meadow.read();
+            }
+        } catch (Exception problem) {
+            Hooks.say("Could not read all looks of blocks. " + problem);
+        }
+        Tints.load();
         to.stitch();
         all.wide = to.getWidth();
         all.high = to.getHeight();
@@ -170,7 +199,279 @@ public final class Connect {
                         y * row + (s.getX() + s.getWidth() - 1) / all.cell + 1, s);
             }
         }
+        if (all.meadow != null) {
+            all.meadow.find(sprites);
+        }
         now = all;
+    }
+
+    /** The glowing parts of all pictures so far. */
+    private static void glows(All all, TextureStitcher to, Object atlas) {
+        int mip = Reach.<Integer>get(atlas, SpriteAtlasTexture.class, "n");
+        Map<String, String> files = Wares.sheets();
+        files.putAll(all.files);
+        for (Object name : Reach.<Map<?, ?>>get(atlas, SpriteAtlasTexture.class, "j").keySet()) {
+            String own = String.valueOf(name);
+            if (own.startsWith("minecraft:")) {
+                files.put(own, "textures/" + own.substring(10) + ".png");
+            }
+        }
+        for (Map.Entry<String, String> each : files.entrySet()) {
+            String file = each.getValue();
+            String over = file.substring(0, file.length() - 4) + Packs.glows() + ".png";
+            if (Packs.exists(over)) {
+                Sprite made = Wares.sprite(each.getKey() + "#glow", over, to, mip);
+                if (made != null) {
+                    all.glows.put(each.getKey(), made);
+                    all.added++;
+                }
+            }
+        }
+    }
+
+    private static void natural(All all) {
+        Properties p = Packs.only("natural.properties");
+        if (p == null) {
+            return;
+        }
+        for (Object key : p.keySet()) {
+            String way = p.getProperty(String.valueOf(key)).trim();
+            int turns = way.startsWith("4") ? 4 : way.startsWith("2") ? 2 : 1;
+            if (way.endsWith("F")) {
+                turns += 8;
+            }
+            if (turns > 1) {
+                all.turns.put(picture(String.valueOf(key)), turns);
+            }
+        }
+    }
+
+    /** Glowing parts lie over a block, which only works where pictures can have holes. */
+    public static Object layer(Object of) {
+        Block block = (Block) of;
+        RenderLayer usual = block.getRenderLayerType();
+        All all = now;
+        if (all == null || all.glows.isEmpty() || usual != RenderLayer.SOLID) {
+            return usual;
+        }
+        Boolean lit = all.lit.get(block);
+        if (lit == null) {
+            lit = false;
+            for (int kind = 0; !lit && kind < 16; kind++) {
+                try {
+                    BakedModel model = shapes(all).getBakedModel(block.stateFromData(kind));
+                    for (int i = 0; i <= SIDES.length; i++) {
+                        for (BakedQuad quad : quads(i < SIDES.length ? model.getByDirection(SIDES[i]) : model.getQuads())) {
+                            Cut cut = cut(all, quad);
+                            lit |= cut.glow != null || lit(all, Arrays.asList(cut.rules));
+                        }
+                    }
+                } catch (RuntimeException unknown) {
+                    // This block doesn't have so many kinds.
+                }
+            }
+            lit |= all.blocks.containsKey(block) && lit(all, all.blocks.get(block));
+            all.lit.put(block, lit);
+        }
+        return lit ? RenderLayer.CUTOUT_MIPPED : usual;
+    }
+
+    private static boolean lit(All all, List<Rule> rules) {
+        for (Rule rule : rules) {
+            for (int i = 0; rule.tiles != null && i < rule.tiles.length; i++) {
+                if (rule.tiles[i] != null && all.glows.containsKey(rule.tiles[i].getName())) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /** Just before a side goes to its place: one that glows gets all light and no shade. */
+    public static void shine(Object to, double x, double y, double z, Object quad) {
+        BufferBuilder all = (BufferBuilder) to;
+        if (quad instanceof Lit) {
+            all.faceTexture2(240 << 16 | 240, 240 << 16 | 240, 240 << 16 | 240, 240 << 16 | 240);
+            all.putQuadColor(1F, 1F, 1F);
+        }
+        all.postProcessFacePosition(x, y, z);
+    }
+
+    /** What glows on an item. */
+    static List<BakedQuad> glowing(BakedModel model) {
+        All all = now;
+        if (all == null || all.glows.isEmpty()) {
+            return Collections.emptyList();
+        }
+        List<BakedQuad> found = all.items.get(model);
+        if (found == null) {
+            found = new ArrayList<BakedQuad>();
+            for (int i = 0; i <= SIDES.length; i++) {
+                for (BakedQuad quad : quads(i < SIDES.length ? model.getByDirection(SIDES[i]) : model.getQuads())) {
+                    BakedQuad lit = lit(all, quad);
+                    if (lit != null) {
+                        found.add(lit);
+                    }
+                }
+            }
+            all.items.put(model, found);
+        }
+        return found;
+    }
+
+    /** The same side with only what glows, or null. */
+    private static BakedQuad lit(All all, BakedQuad quad) {
+        Cut cut = cut(all, quad);
+        if (cut.glow == null) {
+            return null;
+        }
+        BakedQuad[] made = cut.made.get(-1);
+        if (made == null) {
+            Sprite from = cut.sprite;
+            int[] data = quad.getVertexData().clone();
+            for (int i = 0; i < 4; i++) {
+                float x = (at(data, i, 4) - from.getMinU()) / (from.getMaxU() - from.getMinU());
+                float y = (at(data, i, 5) - from.getMinV()) / (from.getMaxV() - from.getMinV());
+                picture(data, i, cut.glow, x, y);
+            }
+            cut.made.put(-1, made = new BakedQuad[] {new Lit(data, quad.getFace())});
+        }
+        return made[0];
+    }
+
+    private static void picture(int[] data, int corner, Sprite with, float x, float y) {
+        data[corner * 7 + 4] = Float.floatToRawIntBits(with.getMinU() + (with.getMaxU() - with.getMinU()) * x);
+        data[corner * 7 + 5] = Float.floatToRawIntBits(with.getMinV() + (with.getMaxV() - with.getMinV()) * y);
+    }
+
+    /** The picture of this side turned or flipped, as its place says. */
+    private static BakedQuad turned(Cut cut, BakedQuad quad, BlockPos at) {
+        if (cut.turns < 2 || quad.getFace() == null) {
+            return quad;
+        }
+        int drawn = (int) (mixed(at, quad.getFace().getId()) >>> 33);
+        int turns = cut.turns & 7;
+        int turn = (drawn & 3) % turns * (4 / turns);
+        boolean flip = cut.turns > 7 && (drawn & 4) != 0;
+        if (turn == 0 && !flip) {
+            return quad;
+        }
+        Integer key = -2 - turn - (flip ? 4 : 0);
+        BakedQuad[] made = cut.made.get(key);
+        if (made == null) {
+            Sprite from = cut.sprite;
+            int[] data = quad.getVertexData().clone();
+            for (int i = 0; i < 4; i++) {
+                float x = (at(data, i, 4) - from.getMinU()) / (from.getMaxU() - from.getMinU());
+                float y = (at(data, i, 5) - from.getMinV()) / (from.getMaxV() - from.getMinV());
+                x = flip ? 1 - x : x;
+                for (int t = 0; t < turn; t++) {
+                    float old = x;
+                    x = y;
+                    y = 1 - old;
+                }
+                picture(data, i, from, x, y);
+            }
+            cut.made.put(key, made = new BakedQuad[] {new BakedQuad(data, quad.getColorIndex(), quad.getFace())});
+        }
+        return made[0];
+    }
+
+    private static long mixed(BlockPos at, int side) {
+        long mixed = MathHelper.hashCode(at) ^ side * 0x9E3779B97F4A7C15L;
+        return (mixed ^ mixed >>> 31) * 0x94D049BB133111EBL;
+    }
+
+    /** Grass and the like, whose sides are green down to the block that goes on below them. */
+    private static final class Meadow {
+        private static final String[] NAMES = {"grass_top", "mycelium_top", "dirt_podzol_top", "snow", "grass_side"};
+        private static final String[] KEYS = {"grass", "mycelium", "podzol", "snow", "grass_side"};
+        private static final Block GRASS = Block.get("grass");
+        private static final Block MYCELIUM = Block.get("mycelium");
+        private static final Block DIRT = Block.get("dirt");
+        private static final Block SNOW = Block.get("snow");
+        private static final Block LAYER = Block.get("snow_layer");
+        final boolean[] on = new boolean[6];
+        final String[] names = new String[5];
+        final Sprite[] sprites = new Sprite[5];
+        boolean layers;
+
+        static Meadow read() {
+            Properties p = Packs.only("bettergrass.properties");
+            if (p == null) {
+                return null;
+            }
+            Meadow made = new Meadow();
+            for (int i = 0; i < 3; i++) {
+                made.on[i] = !p.getProperty(KEYS[i], "true").trim().equals("false");
+                made.on[i + 3] = !p.getProperty(KEYS[i] + ".snow", "true").trim().equals("false");
+            }
+            made.layers = p.getProperty("grass.multilayer", "").trim().equals("true");
+            for (int i = 0; i < 5; i++) {
+                made.names[i] = picture(p.getProperty("texture." + KEYS[i], NAMES[i]).trim());
+            }
+            return made;
+        }
+
+        void find(List<?> all) {
+            for (Object one : all) {
+                String name = ((Sprite) one).getName();
+                for (int i = 0; i < 5; i++) {
+                    if (name.equals(names[i]) || sprites[i] == null && name.equals(BLOCKS + NAMES[i])) {
+                        sprites[i] = (Sprite) one;
+                    }
+                }
+            }
+        }
+
+        private static int kind(BlockState state) {
+            Block block = state.getBlock();
+            return block == GRASS ? 0 : block == MYCELIUM ? 1 : block == DIRT && (block.getData(state) & 3) == 2 ? 2 : -1;
+        }
+
+        private static boolean snow(BlockView in, BlockPos at) {
+            Block block = in.getBlockState(at).getBlock();
+            return block == SNOW || block == LAYER;
+        }
+
+        /** The pictures of a side, or null for the usual ones. */
+        Sprite[] side(BlockState own, BlockView in, BlockPos at, Direction face) {
+            int kind = face.getOffsetY() != 0 ? -1 : kind(own);
+            if (kind < 0) {
+                return null;
+            }
+            BlockPos beside = at.offset(face);
+            if (snow(in, at.up())) {
+                return on[kind + 3] && snow(in, beside) ? new Sprite[] {sprites[3]} : null;
+            }
+            if (!on[kind] || kind(in.getBlockState(beside.down())) != kind || snow(in, beside)) {
+                return null;
+            }
+            return kind == 0 && layers ? new Sprite[] {sprites[4], sprites[0]} : new Sprite[] {sprites[kind]};
+        }
+    }
+
+    private static List<BakedQuad> meadow(All all, List<BakedQuad> old, BlockState own, BlockView in, BlockPos at,
+            Direction side) {
+        Sprite[] with = all.meadow == null || old.isEmpty() ? null : all.meadow.side(own, in, at, side);
+        if (with == null) {
+            return old;
+        }
+        BakedQuad quad = old.get(0);
+        Cut cut = cut(all, quad);
+        if (cut.across == null || with[0] == null || with[with.length - 1] == null) {
+            return old;
+        }
+        BakedQuad[] made = cut.made.get(with[0] == all.meadow.sprites[3] ? -10 : -11);
+        if (made == null) {
+            made = new BakedQuad[with.length];
+            for (int i = 0; i < with.length; i++) {
+                BakedQuad one = part(quad, cut, with[i], 0, 1, 0, 1);
+                made[i] = new BakedQuad(one.getVertexData(), with[i] == all.meadow.sprites[0] ? 0 : -1, one.getFace());
+            }
+            cut.made.put(with[0] == all.meadow.sprites[3] ? -10 : -11, made);
+        }
+        return Arrays.asList(made);
     }
 
     private static Sprite add(All all, TextureStitcher to, int mip, String name, BufferedImage picture)
@@ -316,7 +617,7 @@ public final class Connect {
     }
 
     /** `35`, `35:1-3`, `stone` or `minecraft:stained_glass:color=red,blue`. */
-    private static void block(Rule rule, String word, int kinds) {
+    static void block(Rule rule, String word, int kinds) {
         String[] parts = (word.startsWith("minecraft:") ? word.substring(10) : word).split(":");
         Block block = NUMBERS.matcher(parts[0]).matches() ? Block.getById(Integer.parseInt(parts[0]))
                 : Block.get(parts[0]);
@@ -506,6 +807,9 @@ public final class Connect {
                 Sprite made = null;
                 try {
                     made = add(all, to, mip, base + "#" + path + "/" + name, read(from, file));
+                    if (made != null) {
+                        all.files.put(made.getName(), file);
+                    }
                 } catch (IOException missing) {
                     Hooks.say("Connected textures: " + file + " is missing.");
                 }
@@ -530,10 +834,11 @@ public final class Connect {
         List<Rule> more = all.blocks.get(block);
         Boolean touched = all.touched.get(model);
         if (touched == null) {
-            touched = false;
+            touched = all.meadow != null && Meadow.kind(own) >= 0;
             for (int i = 0; i <= SIDES.length; i++) {
                 for (Object quad : i < SIDES.length ? model.getByDirection(SIDES[i]) : model.getQuads()) {
-                    touched |= cut(all, (BakedQuad) quad).rules.length > 0;
+                    Cut cut = cut(all, (BakedQuad) quad);
+                    touched |= cut.rules.length > 0 || cut.turns > 1 || cut.glow != null;
                 }
             }
             all.touched.put(model, touched);
@@ -549,7 +854,7 @@ public final class Connect {
             List<BakedQuad> old = quads(model.getByDirection(side));
             // Despite its name, this says whether the side shows.
             boolean shows = !old.isEmpty() && block.isSideInvisible(in, at.offset(side), side);
-            List<BakedQuad> fresh = shows ? join(all, old, more, own, in, at) : old;
+            List<BakedQuad> fresh = shows ? join(all, meadow(all, old, own, in, at, side), more, own, in, at) : old;
             changed |= fresh != old;
             sides.add(fresh);
         }
@@ -582,6 +887,9 @@ public final class Connect {
                     pieces = pieces(all, more.get(r), cut, quad, own, in, at);
                 }
             }
+            if (pieces == null && (cut.turns > 1 || cut.glow != null)) {
+                pieces = new BakedQuad[] {quad};
+            }
             if (pieces != null && fresh == null) {
                 fresh = new ArrayList<BakedQuad>(old.subList(0, i));
             }
@@ -589,7 +897,14 @@ public final class Connect {
                 if (pieces == null) {
                     fresh.add(quad);
                 } else {
-                    Collections.addAll(fresh, pieces);
+                    for (BakedQuad piece : pieces) {
+                        BakedQuad one = turned(cut(all, piece), piece, at);
+                        fresh.add(one);
+                        BakedQuad lit = lit(all, one);
+                        if (lit != null) {
+                            fresh.add(lit);
+                        }
+                    }
                 }
             }
         }
@@ -629,6 +944,11 @@ public final class Connect {
         List<Rule> rules = cut.sprite == null ? null : all.pictures.get(cut.sprite.getName());
         if (rules != null) {
             cut.rules = rules.toArray(new Rule[0]);
+        }
+        if (cut.sprite != null) {
+            Integer turns = all.turns.get(cut.sprite.getName());
+            cut.turns = turns == null ? 0 : turns;
+            cut.glow = all.glows.get(cut.sprite.getName());
         }
         int[] corners = corners(data, cut.place);
         if (corners != null) {
@@ -716,9 +1036,7 @@ public final class Connect {
                 }
                 break;
             case RANDOM:
-                long mixed = MathHelper.hashCode(at) ^ (face.getId() / rule.turns) * 0x9E3779B97F4A7C15L;
-                mixed = (mixed ^ mixed >>> 31) * 0x94D049BB133111EBL;
-                int drawn = (int) ((mixed >>> 33) % rule.odds[rule.odds.length - 1]);
+                int drawn = (int) ((mixed(at, face.getId() / rule.turns) >>> 33) % rule.odds[rule.odds.length - 1]);
                 while (drawn >= rule.odds[piece]) {
                     piece++;
                 }

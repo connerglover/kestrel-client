@@ -140,7 +140,63 @@ public final class Agent implements ClassFileTransformer {
         {SOUND + ".init()V", "org/lwjgl/openal/AL.create()V", "speak", "()V", "1"},
     };
 
+    private static final String TINTS = "kestrel/Tints";
+    private static final String JOINS = "kestrel/Connect";
+    /** Colors and light of a pack: as above, with the class and the objects that the call gets besides. */
+    private static final String[][] PAINTS = {
+        {"bgf.a(Ladq;Lafh;Lcj;Lbfd;Ljava/util/List;[FLjava/util/BitSet;Lbgf$b;)V", "bgg.b()Z", "tints", // renderQuadsSmooth
+            "(Ljava/lang/Object;Ljava/lang/Object;)Z", "1", TINTS, "2"},
+        {"bgf.a(Ladq;Lafh;Lcj;Lcq;IZLbfd;Ljava/util/List;Ljava/util/BitSet;)V", "bgg.b()Z", "tints", // renderQuadsFlat
+            "(Ljava/lang/Object;Ljava/lang/Object;)Z", "1", TINTS, "2"},
+        {"bgf.a(Ladq;Lafh;Lcj;Lbfd;Ljava/util/List;[FLjava/util/BitSet;Lbgf$b;)V", "afh.a(Ladq;Lcj;I)I", "color",
+            "(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;I)I", "1", TINTS, ""},
+        {"bgf.a(Ladq;Lafh;Lcj;Lcq;IZLbfd;Ljava/util/List;Ljava/util/BitSet;)V", "afh.a(Ladq;Lcj;I)I", "color",
+            "(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;I)I", "1", TINTS, ""},
+        {"bgf.a(Ladq;Lafh;Lcj;Lbfd;Ljava/util/List;[FLjava/util/BitSet;Lbgf$b;)V", "bfd.a(DDD)V", "shine",
+            "(Ljava/lang/Object;DDDLjava/lang/Object;)V", "1", JOINS, "17"},
+        {"bgf.a(Ladq;Lafh;Lcj;Lcq;IZLbfd;Ljava/util/List;Ljava/util/BitSet;)V", "bfd.a(DDD)V", "shine",
+            "(Ljava/lang/Object;DDDLjava/lang/Object;)V", "1", JOINS, "18"},
+        {"bht.b(FFFLbhn;)V", "afh.m()Ladf;", "layer", "(Ljava/lang/Object;)Ljava/lang/Object;=adf", "1", JOINS, ""}, // rebuild
+        {"bge.a(Ladq;Lalz;Lcj;Lbfd;)Z", "ahv.d(Ladq;Lcj;)I", "blend", // FluidRenderer.render
+            "(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)I", "1", TINTS, ""},
+        {"beo.a(Lcj;)Lbeo;", "afh.d(Ladq;Lcj;)I", "blend", // BlockDustParticle
+            "(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)I", "1", TINTS, ""},
+        {"bjh.a(Lbfd;Ljava/util/List;ILzx;)V", "zw.a(Lzx;I)I", "item", // renderBakedItemQuads: getDisplayColor
+            "(Ljava/lang/Object;Ljava/lang/Object;I)I", "1", TINTS, ""},
+        {"adm.a(Lpk;F)Laui;", "ady.a(F)I", "sky", "(Ljava/lang/Object;FLjava/lang/Object;)I", "1", TINTS, "0"},
+        {"bfk.i(F)V", "adm.f(F)Laui;", "fog", "(Ljava/lang/Object;F)Laui;", "1", TINTS, ""}, // updateFog: getFogColor
+        {"bfr.r()V", "bfd.b(IIII)Lbfd;", "end", "(Ljava/lang/Object;IIII)Lbfd;", "4", TINTS, ""}, // renderEndSky
+        {"biw.a(Lpp;DDDFF)V", "bfd.b(IIII)Lbfd;", "orb", "(Ljava/lang/Object;IIII)Lbfd;", "4", TINTS, ""},
+        {"blc.a(Ltv;FFFFFFF)V", "tv.a(Lzd;)[F", "wool", "(Ljava/lang/Object;)[F", "3", TINTS, ""},
+        {"blk.a(Lua;FFFFFFF)V", "tv.a(Lzd;)[F", "collar", "(Ljava/lang/Object;)[F", "1", TINTS, ""},
+        {"akv.B()V", "tv.a(Lzd;)[F", "beam", "(Ljava/lang/Object;)[F", "3", TINTS, ""},
+        {"bhj.a(Laln;DDDFI)V", "avn.a(Ljava/lang/String;III)I", "sign", // SignBlockEntityRenderer: draw
+            "(Ljava/lang/Object;Ljava/lang/String;III)I", "2", TINTS, ""},
+        {"bfk.a(Lbfr;FI)V", "avh.e()I", "clouds", "(Ljava/lang/Object;)I", "1", TINTS, ""}, // getCloudMode
+        {"bfr.b(FI)V", "avh.e()I", "clouds", "(Ljava/lang/Object;)I", "1", TINTS, ""},
+    };
+    /** Numbers in the game's code that a pack can change: the method, the number and who knows better. */
+    private static final Object[][] NUMBERS = {
+        {"abe.a(Ljava/util/Collection;)I", 3694022, "water"}, // The color of a bottle of water
+        {"avo.b(Lavr;I)V", 8453920, "level"}, // renderExperienceBar
+        {"avo.j()V", 16777215, "boss"}, // renderBossBar
+    };
+
     static {
+        for (String[] each : PAINTS) {
+            String owner = each[0].substring(0, each[0].indexOf('.'));
+            CALLS.put(owner, (CALLS.containsKey(owner) ? CALLS.get(owner) : 0) + Integer.parseInt(each[4]));
+        }
+        for (Object[] each : NUMBERS) {
+            String owner = String.valueOf(each[0]).substring(0, 3);
+            CALLS.put(owner, (CALLS.containsKey(owner) ? CALLS.get(owner) : 0) + 1);
+        }
+        CALLS.put(GAME_RENDERER, CALLS.get(GAME_RENDERER) + 2); // updateFog and updateLightmap
+        CALLS.put(PARTICLES, CALLS.get(PARTICLES) + 2); // Both ends of addParticle
+        CALLS.put("bdn", 1); // BlockLeakParticle.tick
+        CALLS.put(ITEMS, CALLS.get(ITEMS) + 4); // What glows on an item, and three parts of the color of the bar
+        CALLS.put("bmc", 1); // ColorMaskTexture
+        CALLS.put("ym", 1); // BannerItem
         head("awm.a(Lavr;F)V", "kestrel/Plugins watching", "()Z", ""); // SpectatorHud.render, its bar and its words
         head("awm.a(Lavr;)V", "kestrel/Plugins watching", "()Z", "");
         head("ave.a(J)V", "kestrel/Plugins timed", "()Z", ""); // drawProfilerResults
@@ -294,6 +350,7 @@ public final class Agent implements ClassFileTransformer {
     private static final class Calls extends MethodVisitor {
         private final String id;
         private final int[] made;
+        private boolean once;
 
         Calls(MethodVisitor next, String id, int[] made) {
             super(Opcodes.ASM9, next);
@@ -360,6 +417,18 @@ public final class Agent implements ClassFileTransformer {
                 }
             }
             switch (id) {
+                case "bjh.a(Lbfd;IIIIIIII)V": // renderGuiQuad, with the height and the color
+                    for (int part = 0; part < 3; part++) {
+                        for (int i = 5; i <= 8; i++) {
+                            super.visitVarInsn(Opcodes.ILOAD, i);
+                        }
+                        super.visitInsn(Opcodes.ICONST_0 + part);
+                        call(TINTS, "worn", "(IIIII)I");
+                    }
+                    for (int i = 8; i >= 6; i--) {
+                        super.visitVarInsn(Opcodes.ISTORE, i);
+                    }
+                    break;
                 case "ave.a(Laxu;)V": // setScreen: screen = Hooks.screen(screen)
                     super.visitVarInsn(Opcodes.ALOAD, 1);
                     call(HOOKS, "screen", "(Ljava/lang/Object;)Ljava/lang/Object;");
@@ -703,6 +772,11 @@ public final class Agent implements ClassFileTransformer {
                 }
             }
             super.visitLdcInsn(value);
+            for (Object[] each : NUMBERS) {
+                if (id.equals(each[0]) && each[1].equals(value)) {
+                    call(TINTS, (String) each[2], "(I)I");
+                }
+            }
             if (id.equals("bjh.a(Lboq;)V") && Integer.valueOf(-8372020).equals(value)) { // renderGlint
                 call(MARKS, "shine", "(I)I");
             }
@@ -722,7 +796,17 @@ public final class Agent implements ClassFileTransformer {
 
         @Override
         public void visitFieldInsn(int code, String owner, String name, String type) {
+            // updateFog has its color now, and only darkens it from here on.
+            if (id.equals("bfk.i(F)V") && code == Opcodes.GETFIELD && name.equals("T") && !once) {
+                once = true;
+                super.visitVarInsn(Opcodes.ALOAD, 0);
+                call(TINTS, "under", "(Ljava/lang/Object;)V");
+            }
             super.visitFieldInsn(code, owner, name, type);
+            if (code == Opcodes.GETFIELD && owner.equals("arn") && name.equals("L")
+                    && (id.startsWith("bmc.a(") || id.startsWith("ym.a("))) { // The color of a dye
+                call(TINTS, "banner", "(I)I");
+            }
             // renderEntities goes through the visible sections.
             if (id.equals("bfr.a(Lpk;Lbia;F)V") && code == Opcodes.GETFIELD && name.equals("m")) {
                 call("kestrel/Terrain", "busy", "(Ljava/util/List;)Ljava/util/List;");
@@ -769,6 +853,24 @@ public final class Agent implements ClassFileTransformer {
                     call(FIXES, swap[2], swap[3]);
                     return;
                 }
+            }
+            for (String[] paint : PAINTS) {
+                if (id.equals(paint[0]) && to.equals(paint[1])) {
+                    if (!paint[6].isEmpty()) {
+                        super.visitVarInsn(Opcodes.ALOAD, Integer.parseInt(paint[6]));
+                    }
+                    String[] types = paint[3].split("=");
+                    call(paint[5], paint[2], types[0]);
+                    if (types.length > 1) {
+                        super.visitTypeInsn(Opcodes.CHECKCAST, types[1]);
+                    }
+                    return;
+                }
+            }
+            if (id.equals("bfk.g(F)V") && to.equals("blz.d()V")) { // updateLightmap: upload
+                super.visitVarInsn(Opcodes.ALOAD, 0);
+                super.visitVarInsn(Opcodes.FLOAD, 1);
+                call(TINTS, "light", "(Ljava/lang/Object;F)V");
             }
             if (name.equals("a") && type.equals("(Lpk;FFFFFF)V") && SHAPES.contains(id.substring(0, 3))
                     && code == Opcodes.INVOKEVIRTUAL) { // EntityModel.render
@@ -912,6 +1014,10 @@ public final class Agent implements ClassFileTransformer {
                 call(PLUGINS, "hurt", "(Ljava/nio/FloatBuffer;Ljava/lang/Object;)Ljava/nio/FloatBuffer;");
             }
             super.visitMethodInsn(code, owner, name, type, shared);
+            if (id.equals("bjh.a(Lzx;Lboq;)V") && to.equals("bjh.a(Lboq;Lzx;)V")) { // renderItem
+                super.visitVarInsn(Opcodes.ALOAD, 2);
+                call(WARES, "glow", "(Ljava/lang/Object;)V");
+            }
             if (id.equals("bnm$a.a()V") && to.equals("bnk.a()Ljava/awt/image/BufferedImage;")) { // loadIcon: getIcon
                 call(FIXES, "icon", "(Ljava/awt/image/BufferedImage;)Ljava/awt/image/BufferedImage;");
             }
@@ -935,6 +1041,15 @@ public final class Agent implements ClassFileTransformer {
                 made[0] += code == Opcodes.MONITORENTER ? 1 : 0;
                 super.visitInsn(Opcodes.POP);
                 return;
+            }
+            if (code == Opcodes.ARETURN && id.equals("bec.a(IDDDDDD[I)Lbeb;")) { // addParticle
+                super.visitInsn(Opcodes.DUP);
+                super.visitVarInsn(Opcodes.ILOAD, 1);
+                call(TINTS, "particle", "(Ljava/lang/Object;I)V");
+            }
+            if (code == Opcodes.RETURN && id.equals("bdn.t_()V")) { // BlockLeakParticle.tick
+                super.visitVarInsn(Opcodes.ALOAD, 0);
+                call(TINTS, "drip", "(Ljava/lang/Object;)V");
             }
             if (code == Opcodes.FRETURN && id.equals("bfk.a(FZ)F")) { // getFov
                 super.visitVarInsn(Opcodes.ILOAD, 2);

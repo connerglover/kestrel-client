@@ -34,12 +34,17 @@ final class Packs {
 
     /** The files of all packs in those folders, from `mcpatcher/` or `optifine/` on, or null before anyone asked. */
     private static TreeSet<String> all;
+    /** Whether the player has any resource pack on. */
+    private static boolean packs;
+    private static String glows;
 
     private Packs() {}
 
     /** The packs may have changed. */
     static void forget() {
         all = null;
+        packs = false;
+        glows = null;
         Moving.forget();
         Faces.forget();
         Windows.forget();
@@ -55,6 +60,7 @@ final class Packs {
             if (space != null) {
                 for (Object pack : Reach.<List<?>>get(space, FallbackResourceManager.class, "a")) {
                     if (pack instanceof AbstractFileResourcePack) {
+                        packs = true;
                         look(Reach.<File>get(pack, AbstractFileResourcePack.class, "a"), found);
                     }
                 }
@@ -103,6 +109,19 @@ final class Packs {
                 found.add(path + one.getName());
             }
         }
+    }
+
+    static boolean any() {
+        return !all().isEmpty() || packs;
+    }
+
+    /** What the name of a picture's glowing part ends with. */
+    static String glows() {
+        if (glows == null) {
+            Properties p = only("emissive.properties");
+            glows = p == null ? "_e" : word(p, "suffix.emissive", "_e");
+        }
+        return glows;
     }
 
     static boolean has(String path) {

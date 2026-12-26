@@ -23,7 +23,10 @@ import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.render.BufferBuilder;
+import net.minecraft.client.render.Tessellator;
 import net.minecraft.client.render.TextureStitcher;
+import net.minecraft.client.render.VertexFormats;
 import net.minecraft.client.render.entity.model.EntityModel;
 import net.minecraft.client.render.item.ItemRenderer;
 import net.minecraft.client.render.model.BakedModel;
@@ -503,10 +506,24 @@ public final class Wares {
 
     /** Put a picture on the sheet, moving if it does. */
     private static void sheet(String path, TextureStitcher to, int mip) {
-        if (SHEETS.containsKey(path)) {
-            return;
+        if (!SHEETS.containsKey(path)) {
+            SHEETS.put(path, sprite(SHEET + path, path, to, mip));
         }
-        Sprite made = null;
+    }
+
+    /** The files of the pictures that items got here, with the names they have on the sheet. */
+    static Map<String, String> sheets() {
+        Map<String, String> found = new HashMap<String, String>();
+        for (Map.Entry<String, Sprite> each : SHEETS.entrySet()) {
+            if (each.getValue() != null) {
+                found.put(SHEET + each.getKey(), each.getKey());
+            }
+        }
+        return found;
+    }
+
+    /** A picture of any size on the sheet, or null when it can't be read. */
+    static Sprite sprite(String name, String path, TextureStitcher to, int mip) {
         try {
             BufferedImage picture = Packs.image(path);
             AnimationMetadata moves = MinecraftClient.getInstance().getResourceManager().getResource(new Identifier(path))
@@ -524,17 +541,47 @@ public final class Wares {
                 draw.dispose();
                 picture = fits;
             }
-            made = new Sprite(SHEET + path) {};
+            Sprite made = new Sprite(name) {};
             BufferedImage[] sizes = new BufferedImage[mip + 1];
             sizes[0] = picture;
             made.method_7009(sizes, moves);
             made.method_7013(mip);
             to.add(made);
+            return made;
         } catch (Exception problem) {
-            made = null;
             Hooks.say("Left out " + path + ". " + problem);
+            return null;
         }
-        SHEETS.put(path, made);
+    }
+
+    /** The glowing parts of the item that was just drawn, over it and as bright as by day. */
+    public static void glow(Object model) {
+        List<BakedQuad> lit = Connect.glowing((BakedModel) model);
+        if (lit.isEmpty()) {
+            return;
+        }
+        Faces.lit(new Lit(lit));
+    }
+
+    private static final class Lit implements Runnable {
+        private final List<BakedQuad> quads;
+
+        Lit(List<BakedQuad> quads) {
+            this.quads = quads;
+        }
+
+        @Override
+        public void run() {
+            Tessellator all = Tessellator.getInstance();
+            BufferBuilder to = all.getBuffer();
+            to.begin(7, VertexFormats.BLOCK_NORMALS);
+            for (BakedQuad quad : quads) {
+                to.putArray(quad.getVertexData());
+                to.putQuadColor(-1);
+                to.putNormal(quad.getFace().getOffsetX(), quad.getFace().getOffsetY(), quad.getFace().getOffsetZ());
+            }
+            all.draw();
+        }
     }
 
     /** The pictures that a pack's own shape needs, and those of the shapes it is made from. */
