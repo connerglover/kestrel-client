@@ -3220,3 +3220,76 @@ What counts	Ce qui compte
 {}, keep on the HUD	{}, garder sur le HUD
 Nothing matches.	Rien ne correspond.
 Numbers of this world or server on the HUD. The page about progress has all of them.	Des chiffres de ce monde ou serveur sur le HUD. La page sur la progression les a tous.
+Measure dead zones	Mesurer les zones mortes
+Kestrel finds out how loose the sticks are when the controller is connected.	Kestrel détermine le jeu des sticks quand la manette est branchée.
+Motion	Mouvements de la manette
+Look by moving the controller	Regarder en bougeant la manette
+While aiming a bow	En visant à l'arc
+For controllers with a motion sensor, such as DualSense, Switch Pro and Steam Deck.	Pour les manettes à capteur de mouvement, comme DualSense, Switch Pro et Steam Deck.
+Motion speed	Vitesse des mouvements
+Flick stick	Flick stick
+The right stick turns you straight to where it points. Motion does the rest.	Le stick droit te tourne directement là où il pointe. Les mouvements font le reste.
+Vibration	Vibration
+Damage	Dégâts
+Breaking blocks	Casser des blocs
+Explosions and thunder	Explosions et tonnerre
+Bows and other items	Arcs et autres objets
+Left paddle	Palette gauche
+Right paddle	Palette droite
+Second left paddle	Deuxième palette gauche
+Second right paddle	Deuxième palette droite
+Touchpad, pressed	Pavé tactile, enfoncé
+Share, capture or mute	Partager, capturer ou couper le micro
+Battery {}%	Batterie {} %
+Bottom	En bas
+Bottom left	En bas à gauche
+Bottom right	En bas à droite
+Top	En haut
+Top left	En haut à gauche
+Top right	En haut à droite
+Up	Haut
+Down	Bas
+Break	Casser
+Button guide	Aide des boutons
+Cast	Lancer la ligne
+Choose a part of the ring to say what it does.	Choisis une partie de l’anneau pour décider de ce qu’elle fait.
+Dead zones	Zones mortes
+Draw	Bander
+Drink	Boire
+Drop	Jeter
+Eat	Manger
+Get off	Descendre
+Hold the button of the radial menu, point with the right stick and let go.	Maintiens le bouton du menu radial, vise avec le stick droit et relâche.
+Keyboard on the screen	Clavier à l’écran
+Left {}%, right {}%	Gauche {} %, droite {} %
+Let go of both sticks and measure them again if the view moves by itself.	Lâche les deux sticks et mesure-les à nouveau si la vue bouge toute seule.
+Like the controller	Comme la manette
+Measure	Mesurer
+Move over	Déplacer
+Names of buttons	Noms des boutons
+No controller is connected. What you set here waits for one.	Aucune manette n’est connectée. Tes réglages l’attendront ici.
+On the screen	À l’écran
+Opens when you choose a text field with the controller.	S’ouvre quand tu choisis un champ de texte avec la manette.
+Otherwise it shares them with every other controller.	Sinon, elle les partage avec toutes les autres manettes.
+Place	Poser
+Press	Appuyer
+Put down	Déposer
+Put one	En déposer un
+Radial menu	Menu radial
+Ride	Monter
+Send	Envoyer
+Settings of its own	Ses propres réglages
+Sleep	Dormir
+Snap to slots	S’aligner sur les cases
+Space	Espace
+Swim up	Nager vers le haut
+Take	Prendre
+The controller's battery is almost empty.	La batterie de la manette est presque vide.
+The left stick walks and the right one looks around.	Le stick gauche sert à marcher et le droit à regarder.
+The pointer jumps to the nearest slot when you let go of the stick.	Le pointeur saute à la case la plus proche quand tu lâches le stick.
+This controller	Cette manette
+Throw	Lancer
+Trade	Échanger
+Warn at a low battery	Prévenir si la batterie est faible
+What the buttons do right now, in the lower corners.	Ce que font les boutons en ce moment, dans les coins du bas.
+Block hits	Parer les coups

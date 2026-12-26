@@ -709,8 +709,50 @@ part OldPlayers(numbers, s) {
   }
 }
 
+// ---------- For a controller ----------
+let ring = ["M95.7 10.2A150 150 0 0 1 204.3 10.2L170.0 93.4A60 60 0 0 0 130.0 93.4z", "M210.4 12.7A150 150 0 0 1 287.3 89.6L204.1 124.1A60 60 0 0 0 175.9 95.9z", "M289.8 95.7A150 150 0 0 1 289.8 204.3L206.6 170.0A60 60 0 0 0 206.6 130.0z", "M287.3 210.4A150 150 0 0 1 210.4 287.3L175.9 204.1A60 60 0 0 0 204.1 175.9z", "M204.3 289.8A150 150 0 0 1 95.7 289.8L130.0 206.6A60 60 0 0 0 170.0 206.6z", "M89.6 287.3A150 150 0 0 1 12.7 210.4L95.9 175.9A60 60 0 0 0 124.1 204.1z", "M10.2 204.3A150 150 0 0 1 10.2 95.7L93.4 130.0A60 60 0 0 0 93.4 170.0z", "M12.7 89.6A150 150 0 0 1 89.6 12.7L124.1 95.9A60 60 0 0 0 95.9 124.1z"]
+let ring_at = [[0, -0.355], [0.251, -0.251], [0.355, 0], [0.251, 0.251], [0, 0.355], [-0.251, 0.251], [-0.355, 0], [-0.251, -0.251]]  // The middle of each part, from the ring's
+// A button of the controller, as the game describes it.
+part PadGlyph(g, k) {
+  row {
+    let tone = g.tint == "green" ? #a9cf86 : g.tint == "red" ? #f08a7a : g.tint == "blue" ? #8fb8ea : g.tint == "yellow" ? #ffc46b : g.tint == "pink" ? #e6a3cf : #f2e6cf
+    min_width: 24 * k  height: 24 * k  padding: [0, 6 * k, 1, 6 * k]  align: center  justify: center  shrink: 0
+    radius: g.shape == "round" ? 12 * k : 5 * k  fill: #0c1016  border: 1.5  border_color: #5b6b7c  pixel: 0
+    if g.path != "" { icon { path: g.path  view: 12  width: 12 * k  height: 12 * k  stroke: g.line ? 1.8 : 0  color: tone  shrink: 0 } }
+    else { text { text: g.name  own: true  font: "Jersey 10"  size: 16 * k  weight: 400  line: 1  color: tone  shrink: 0 } }
+  }
+}
+part PadHint(h, right) {
+  row {
+    align: center  gap: 8  height: 32  padding: [0, 10, 0, 5]  radius: 3  fill: #0f141bb8
+    PadGlyph(h.glyph, 1)
+    text { text: h.text  font: "Jersey 10"  size: 17.333  weight: 400  line: 1  color: #f2e6cf }
+  }
+}
+part PadGuide() {
+  column { absolute: true  left: 14  bottom: 14  gap: 5  align: start  each h in pad.guide.left { PadHint(h, false) } }
+  column { absolute: true  right: 14  bottom: 14  gap: 5  align: end  each h in pad.guide.right { PadHint(h, true) } }
+}
+part PadWheel() {
+  let size = min(420, height * 0.66)
+  box {
+    absolute: true  left: 50%  top: 50%  x: -50%  y: -50%  width: size  height: size
+    enter 120ms out { opacity: 0  scale: 0.94 }
+    each b in pad.wheel {
+      let at = pick(ring_at, index)
+      icon { absolute: true  left: 0  top: 0  path: pick(ring, index)  view: 300  width: size  height: size  color: b.on ? #f2e6cf : #1a222ce6  animate color 90ms }
+      column {
+        absolute: true  left: size * (0.5 + pick(at, 0)) - 56  top: size * (0.5 + pick(at, 1)) - 30  width: 112  height: 60  align: center  justify: center
+        text { text: b.name  font: "Jersey 10"  size: 18.667  weight: 400  line: 1  wrap: true  text_align: center  max_width: 108  color: b.on ? #0f141b : #f2e6cf }
+      }
+    }
+  }
+}
+
 screen hud {
   color: ink
+  if pad.guide { box { label: "Button guide"  absolute: true  left: 0  top: 0  right: 0  bottom: 0  PadGuide() } }
+  if pad.wheel { PadWheel() }
 
   // What the game has in its HUD. Its own pixels start at the top left, and the
   // last ones can lie half outside of the window, so its look follows that.
@@ -741,7 +783,7 @@ screen hud {
     let side = plugins.scoreboard
     if side.on and side.set.hide == 0 and game.board { box { label: "Scoreboard"  absolute: true  right: u  top: (floor(gui.h / 2) + floor(len(game.board.rows) * 3) - len(game.board.rows) * 9 - 10) * u  Board(side, u * side.set.size) } }
     // Above the hearts where long lines would cover them.
-    if plugins.chat.on and messages.width { box { label: "Chat"  absolute: true  left: classic ? 2 * u : 12  bottom: (not classic and 12 + messages.width * 0.87 > width / 2 - 95 * u ? 54 : 28) * u  width: classic ? (messages.wide + 4) * u * messages.scale : min(messages.width * 0.87, width - 24)  height: classic ? (messages.peek ? messages.tall : messages.rows) * 9 * u * messages.scale : messages.peek ? messages.open : messages.closed  y: below  Chat() } }
+    if plugins.chat.on and messages.width { box { label: "Chat"  absolute: true  left: classic ? 2 * u : 12  bottom: max((not classic and 12 + messages.width * 0.87 > width / 2 - 95 * u ? 54 : 28) * u, pad.guide ? 168 : 0)  width: classic ? (messages.wide + 4) * u * messages.scale : min(messages.width * 0.87, width - 24)  height: classic ? (messages.peek ? messages.tall : messages.rows) * 9 * u * messages.scale : messages.peek ? messages.open : messages.closed  y: below  Chat() } }
     let facts = plugins.debug
     if facts.on and game.debug {
       if game.debug.frames { box { label: "Debug screen, frames"  absolute: true  left: 2 * u  bottom: 2 * u  Frames(game.debug.frames, u) } }

@@ -42,6 +42,16 @@ struct Saved {
     /// What the player changed last, newest first.
     recent: Vec<String>,
     hud: Hud,
+    /// Buttons of a controller that do what a key of the game or of a plugin does.
+    binds: BTreeMap<String, String>,
+    /// Controllers with settings of their own, by their make.
+    pads: BTreeMap<String, OwnPad>,
+}
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
+struct OwnPad {
+    values: Values,
+    binds: BTreeMap<String, String>,
 }
 /// A look the player saved.
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -80,6 +90,8 @@ impl Default for Saved {
                 .into(),
             recent: Vec::new(),
             hud: Hud::default(),
+            binds: BTreeMap::new(),
+            pads: BTreeMap::new(),
         }
     }
 }
@@ -93,6 +105,8 @@ pub struct Options {
     now: [Values; 2],
     /// What adaptive quality changes for a while, and the look with that.
     eased: (Values, Values),
+    /// The make of the controller in use, or "".
+    pad: String,
     /// Goes up with every change.
     pub revision: u64,
     /// Settings that belong to the game this runs in.
@@ -144,6 +158,36 @@ const BASIC: &[&str] = &[
     "pad_right",
     "pad_back",
     "pad_start",
+    "pad_p1",
+    "pad_p2",
+    "pad_p3",
+    "pad_p4",
+    "pad_touch",
+    "pad_more",
+    "pad_high",
+    "pad_measure",
+    "pad_motion",
+    "pad_motion_speed",
+    "pad_flick",
+    "pad_shake",
+    "pad_shake_hurt",
+    "pad_shake_dig",
+    "pad_shake_boom",
+    "pad_shake_item",
+    "pad_shake_menu",
+    "pad_guide",
+    "pad_names",
+    "pad_keys",
+    "pad_snap",
+    "pad_low",
+    "pad_w0",
+    "pad_w1",
+    "pad_w2",
+    "pad_w3",
+    "pad_w4",
+    "pad_w5",
+    "pad_w6",
+    "pad_w7",
     "read_menus",
     "read_chat",
     "read_speed",
@@ -198,6 +242,10 @@ fn offered(pack: &Pack, values: &mut Values) {
     accept(&Pack::shipped().settings, &mut camera);
     accept(&pack.settings, values);
     values.extend(camera);
+}
+/// Whether each controller can have its own value.
+fn of_pad(id: &str) -> bool {
+    id.starts_with("pad_")
 }
 /// Numbers are the same however they are written.
 fn same(a: &serde_json::Value, b: &serde_json::Value) -> bool {
@@ -269,6 +317,9 @@ impl Options {
         }
         saved.hud.settle();
         accept(&game, &mut saved.game);
+        for pad in saved.pads.values_mut() {
+            accept(&game, &mut pad.values);
+        }
         // Looks of a pack that is gone wait for its return.
         for own in &mut saved.own {
             if let Some(pack) = packs.iter().find(|p| p.id == own.pack) {
@@ -297,6 +348,7 @@ impl Options {
             packs,
             now: Default::default(),
             eased: Default::default(),
+            pad: String::new(),
             revision: 0,
             known: BTreeSet::new(),
             changed: Values::new(),
@@ -428,9 +480,70 @@ impl Options {
             let preset = chosen.map_or_else(|| usual(self.pack()), |p| &p.id);
             (settings, preset, &look)
         } else {
-            (&self.game, "default", &self.saved.game)
+            look = self.saved.game.clone();
+            if let Some(pad) = self.saved.pads.get(&self.pad) {
+                look.retain(|id, _| !of_pad(id));
+                look.extend(pad.values.clone());
+            }
+            (&self.game, "default", &look)
         };
         settings.resolve(preset, own).unwrap_or_default()
+    }
+    /// Another controller is in use. It may have settings of its own.
+    pub fn pad_is(&mut self, make: &str) {
+        if self.pad != make {
+            self.pad = make.into();
+            self.revision += 1;
+            self.resolve();
+        }
+    }
+    pub fn pad_own(&self) -> bool {
+        self.saved.pads.contains_key(&self.pad)
+    }
+    /// Its own settings start as those of all the others.
+    pub fn set_pad_own(&mut self, own: bool) {
+        if self.pad.is_empty() || own == self.pad_own() {
+            return;
+        }
+        if own {
+            let values = self.saved.game.iter().filter(|(id, _)| of_pad(id));
+            let values = values.map(|(k, v)| (k.clone(), v.clone())).collect();
+            let binds = self.saved.binds.clone();
+            self.saved
+                .pads
+                .insert(self.pad.clone(), OwnPad { values, binds });
+        } else {
+            self.saved.pads.remove(&self.pad);
+        }
+        self.revision += 1;
+        self.resolve();
+    }
+    /// What a button of the controller or a part of the radial menu does: one of
+    /// `pads::ACTIONS`, or the id of a key of the game or of a plugin.
+    pub fn bound(&self, id: &str) -> &str {
+        let pad = self.saved.pads.get(&self.pad);
+        let binds = pad.map_or(&self.saved.binds, |p| &p.binds);
+        binds.get(id).map_or_else(|| self.text(id), |s| s)
+    }
+    pub fn bind(&mut self, id: &str, what: &str) {
+        let known =
+            |id: &str| crate::pads::BUTTONS.contains(&id) || crate::pads::WHEEL.contains(&id);
+        if !known(id) || !what.contains('.') && !self.offers(id, what) {
+            return;
+        }
+        let pad = self.saved.pads.get_mut(&self.pad);
+        let binds = pad.map_or(&mut self.saved.binds, |p| &mut p.binds);
+        if what.contains('.') {
+            binds.insert(id.into(), what.into());
+        } else {
+            binds.remove(id);
+            self.choose(id, what);
+        }
+        self.revision += 1;
+    }
+    fn offers(&self, id: &str, value: &str) -> bool {
+        let control = self.game.control(id);
+        control.is_some_and(|c| c.choices.iter().flatten().any(|v| v == value))
     }
     pub fn num(&self, id: &str) -> f32 {
         let values = self.values(false);
@@ -602,7 +715,10 @@ impl Options {
         let own = if shader {
             &mut self.saved.shader
         } else {
-            &mut self.saved.game
+            match self.saved.pads.get_mut(&self.pad).filter(|_| of_pad(id)) {
+                Some(pad) => &mut pad.values,
+                None => &mut self.saved.game,
+            }
         };
         self.limit = None;
         if own.get(id) != Some(&value) {
@@ -900,6 +1016,10 @@ impl Options {
         }
         for id in YOURS {
             self.reset_one(id);
+        }
+        self.saved.binds.clear();
+        if let Some(pad) = self.saved.pads.get_mut(&self.pad) {
+            pad.binds.clear();
         }
         self.saved.looks.clear();
         self.lift();
@@ -1213,8 +1333,8 @@ mod tests {
                 .map(|p| p.field("controls").list().len())
                 .sum::<usize>()
         };
-        // Two only show once adaptive quality is on.
-        assert_eq!(count(&o), BASIC.len() - 2);
+        // Two only show once adaptive quality is on, and one without measured dead zones.
+        assert_eq!(count(&o), BASIC.len() - 3);
         let from_game = serde_json::json!({
             "view": 11.6, "debug_less": true, "s_music": 900, "gui": "Nonsense",
             "fov": 90, "unknown": 1, "chat_links": false
@@ -1222,7 +1342,7 @@ mod tests {
         o.adopt(from_game.as_object().unwrap());
         assert_eq!((o.num("view"), o.lens("fov")), (12., 90.));
         assert_eq!((o.on("debug_less"), o.text("gui")), (true, "Auto"));
-        assert_eq!(count(&o), BASIC.len() + 3);
+        assert_eq!(count(&o), BASIC.len() + 2);
         assert!(o.take_changed().is_empty());
         o.type_in("view", "99 chunks");
         assert_eq!(o.limit.as_ref().unwrap().1, "The most is 32 chunks");

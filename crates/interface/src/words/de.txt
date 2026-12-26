@@ -3220,3 +3220,76 @@ What counts	Was zählt
 {}, keep on the HUD	{}, im HUD behalten
 Nothing matches.	Nichts passt.
 Numbers of this world or server on the HUD. The page about progress has all of them.	Zahlen dieser Welt oder dieses Servers im HUD. Die Seite über den Fortschritt hat sie alle.
+Measure dead zones	Totzonen messen
+Kestrel finds out how loose the sticks are when the controller is connected.	Kestrel findet beim Anschließen des Controllers heraus, wie locker die Sticks sind.
+Motion	Bewegungssensor
+Look by moving the controller	Durch Bewegen des Controllers umsehen
+While aiming a bow	Beim Zielen mit dem Bogen
+For controllers with a motion sensor, such as DualSense, Switch Pro and Steam Deck.	Für Controller mit Bewegungssensor, etwa DualSense, Switch Pro und Steam Deck.
+Motion speed	Tempo der Bewegung
+Flick stick	Flick-Stick
+The right stick turns you straight to where it points. Motion does the rest.	Der rechte Stick dreht dich direkt dorthin, wohin er zeigt. Den Rest macht die Bewegung.
+Vibration	Vibration
+Damage	Schaden
+Breaking blocks	Blöcke abbauen
+Explosions and thunder	Explosionen und Donner
+Bows and other items	Bögen und andere Gegenstände
+Left paddle	Linkes Paddel
+Right paddle	Rechtes Paddel
+Second left paddle	Zweites linkes Paddel
+Second right paddle	Zweites rechtes Paddel
+Touchpad, pressed	Touchpad, gedrückt
+Share, capture or mute	Teilen, Aufnahme oder Stumm
+Battery {}%	Akku {} %
+Bottom	Unten
+Bottom left	Unten links
+Bottom right	Unten rechts
+Top	Oben
+Top left	Oben links
+Top right	Oben rechts
+Up	Hoch
+Down	Runter
+Break	Abbauen
+Button guide	Tastenhilfe
+Cast	Auswerfen
+Choose a part of the ring to say what it does.	Wähle einen Teil des Rings, um festzulegen, was er tut.
+Dead zones	Totzonen
+Draw	Spannen
+Drink	Trinken
+Drop	Fallen lassen
+Eat	Essen
+Get off	Absteigen
+Hold the button of the radial menu, point with the right stick and let go.	Halte die Taste des Ringmenüs, zeige mit dem rechten Stick und lass los.
+Keyboard on the screen	Bildschirmtastatur
+Left {}%, right {}%	Links {} %, rechts {} %
+Let go of both sticks and measure them again if the view moves by itself.	Lass beide Sticks los und miss sie neu, wenn sich die Sicht von selbst bewegt.
+Like the controller	Wie der Controller
+Measure	Messen
+Move over	Verschieben
+Names of buttons	Namen der Tasten
+No controller is connected. What you set here waits for one.	Kein Controller ist verbunden. Was du hier einstellst, gilt, sobald einer da ist.
+On the screen	Auf dem Bildschirm
+Opens when you choose a text field with the controller.	Öffnet sich, wenn du mit dem Controller ein Textfeld wählst.
+Otherwise it shares them with every other controller.	Sonst teilt er sie mit allen anderen Controllern.
+Place	Platzieren
+Press	Drücken
+Put down	Ablegen
+Put one	Eins ablegen
+Radial menu	Ringmenü
+Ride	Reiten oder einsteigen
+Send	Senden
+Settings of its own	Eigene Einstellungen
+Sleep	Schlafen
+Snap to slots	An Plätzen einrasten
+Space	Leertaste
+Swim up	Auftauchen
+Take	Nehmen
+The controller's battery is almost empty.	Der Akku des Controllers ist fast leer.
+The left stick walks and the right one looks around.	Mit dem linken Stick gehst du, mit dem rechten siehst du dich um.
+The pointer jumps to the nearest slot when you let go of the stick.	Der Zeiger springt zum nächsten Platz, wenn du den Stick loslässt.
+This controller	Dieser Controller
+Throw	Werfen
+Trade	Handeln
+Warn at a low battery	Bei schwachem Akku warnen
+What the buttons do right now, in the lower corners.	Was die Tasten gerade tun, in den unteren Ecken.
+Block hits	Treffer abwehren

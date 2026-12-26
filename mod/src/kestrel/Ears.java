@@ -78,6 +78,7 @@ public final class Ears {
         if (!nowhere && me.squaredDistanceTo(sound.getX(), sound.getY(), sound.getZ()) > reach * reach) {
             return;
         }
+        Pad.hear(name, sound, me);
         Heard one = null;
         for (Heard each : LAST) {
             if (each.name.equals(name)) {

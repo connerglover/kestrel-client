@@ -13,7 +13,7 @@ record = []
 
 [dependencies]
 ash = { version = "0.38", default-features = false }
-gilrs = "0.11.2"
+sdl3-sys = { version = "0.7.4", features = ["build-from-source-static", "no-sdl-audio", "no-sdl-camera", "no-sdl-dialog", "no-sdl-gpu", "no-sdl-render", "no-sdl-tray", "no-sdl-video", "sdl-unix-console-build"] }
 flate2 = { version = "1.1.11", default-features = false, features = ["zlib-rs"] }
 kestrel-account = { path = "../account" }
 kestrel-editor = { path = "../editor" }

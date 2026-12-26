@@ -70,9 +70,30 @@ final class Native {
         target(!known || all == null ? -1 : GLX.supportsFbo() ? all.fbo : 0);
     }
 
-    /** What the player does with a controller, or null while there is none. */
-    static ByteBuffer pad() {
-        ByteBuffer block = begin();
+    /**
+     * What the player does with a controller, or null while there is none.
+     * @param flags aiming, a menu is open, the controller is in use, and its cross was used last
+     * @param hints what its buttons do now: the number of an action, or that of a button plus 100, and a word
+     * @param felt how strongly each thing in Pad was felt since the last call. It's emptied.
+     */
+    static ByteBuffer pad(int flags, float[] felt, java.util.List<Object[]> hints) {
+        ByteBuffer block = begin().putInt(flags);
+        int count = 0;
+        for (float each : felt) {
+            count += each > 0 ? 1 : 0;
+        }
+        block.putInt(count);
+        for (int i = 0; i < felt.length; i++) {
+            if (felt[i] > 0) {
+                block.putInt(i).putFloat(felt[i]);
+                felt[i] = 0;
+            }
+        }
+        block.putInt(hints.size());
+        for (Object[] each : hints) {
+            block.putInt((Integer) each[0]);
+            text((String) each[1]);
+        }
         int answer = check(sticks(AT, block.capacity()));
         block.clear();
         return answer == 0 ? null : block;

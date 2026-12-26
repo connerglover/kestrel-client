@@ -380,6 +380,20 @@ final class Views {
         return best;
     }
 
+    /** The slot that is this close or closer, for the pointer of a controller when it stops. */
+    static int[] near(int x, int y) {
+        int[] best = null;
+        double least = 1;
+        for (float[] p : PLACES) {
+            double far = Math.hypot((p[2] + p[4]) / 2 - x, (p[3] + p[5]) / 2 - y) / Math.max(1, p[4] - p[2]);
+            if (p[0] == SLOT && far < least) {
+                least = far;
+                best = new int[] {(int) (p[2] + p[4]) / 2, (int) (p[3] + p[5]) / 2};
+            }
+        }
+        return best;
+    }
+
     private static List<String> about(MinecraftClient client, ItemStack stack) {
         List<String> all = new ArrayList<String>();
         for (Object line : stack.getTooltip(client.player, client.options.advancedItemTooltips)) {

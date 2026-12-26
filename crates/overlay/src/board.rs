@@ -166,6 +166,19 @@ struct Use {
     twin: String,
 }
 
+/// Every key of the game and of plugins that are on, in one list.
+pub fn flat(keys: &Value, plugins: &Value) -> Value {
+    let all = uses(keys, plugins).into_iter().map(|u| {
+        Value::map([
+            ("id", u.id.as_str().into()),
+            ("label", u.label.as_str().into()),
+            ("group", u.group.as_str().into()),
+            ("code", f64::from(u.code).into()),
+        ])
+    });
+    all.collect()
+}
+
 fn uses(keys: &Value, plugins: &Value) -> Vec<Use> {
     let mut all = Vec::new();
     for group in keys.list() {

@@ -11,7 +11,7 @@ use crate::{
     facts,
     far::Far,
     media::Media,
-    pad::Pad,
+    pad::{Pad, Side},
     plain::{Plain, Sight},
     profiles::Profiles,
     share::{FORMAT, Share},
@@ -28,6 +28,7 @@ use kestrel_overlay::{
     hud::{self, Drawn, Gui},
     letters::{FAMILY, Letters},
     menu::{self, chosen_theme},
+    pads,
 };
 use kestrel_plugins::{
     About, Choices, Kind, Plugins, Row,
@@ -152,6 +153,8 @@ pub struct Host {
     media: Media,
     voice: Voice,
     pad: Pad,
+    /// Keys of plugins that the controller holds.
+    pad_keys: Vec<i32>,
     /// The player listens to something else, so the game holds back its music.
     quiet: bool,
     /// When the HUD last got to know what plays.
@@ -507,6 +510,7 @@ impl Host {
             media: Media::default(),
             voice: Voice::default(),
             pad: Pad::default(),
+            pad_keys: Vec::new(),
             quiet: false,
             heard: 0.,
             session: Session::default(),
@@ -1979,6 +1983,7 @@ impl Host {
         let (mut touched, mut problem, mut layout) = (false, None, None);
         let (mut noted, mut speed, mut placed) = (Vec::new(), None, Vec::new());
         let (mut account, mut again) = (None, false);
+        let mut touch = None;
         let asks = self.menu.work_with(&mut self.options, &mut |name, args| {
             if book::knows(name) {
                 noted.push((name.to_string(), args.to_vec()));
@@ -1994,6 +1999,10 @@ impl Host {
             }
             if accounts::knows(name) {
                 account = Some((name.to_string(), args.to_vec()));
+                return true;
+            }
+            if let ("pad_measure" | "pad_use", id) = (name, args.first()) {
+                touch = Some(id.and_then(Value::num).map(|n| n as u32));
                 return true;
             }
             if name.starts_with("speed_") {
@@ -2038,6 +2047,11 @@ impl Host {
             done.is_some()
         });
         self.again |= again;
+        match touch {
+            Some(Some(id)) => self.pad.choose(id),
+            Some(None) => self.pad.measure(),
+            None => {}
+        }
         self.book_work(noted);
         self.widget_work(placed);
         if let (Some((action, args)), Some(accounts)) = (account, &mut self.accounts) {
@@ -2157,17 +2171,81 @@ impl Host {
     }
 
     /// What the player does with a controller. 0 while there is none.
-    pub fn sticks(&mut self, block: &mut Block) -> i32 {
-        let Some(now) = self.pad.read(&self.options) else {
-            return 0;
+    pub fn sticks(&mut self, block: &mut Block) -> Result<i32, String> {
+        let flags = block.int()?;
+        let mut side = Side {
+            aiming: flags & 1 != 0,
+            menu: flags & 2 != 0,
+            using: flags & 4 != 0,
+            felt: Vec::new(),
         };
+        for _ in 0..block.int()?.clamp(0, 16) {
+            side.felt.push((block.int()? as usize, block.num()?));
+        }
+        let mut hints = Vec::new();
+        for _ in 0..block.int()?.clamp(0, 16) {
+            hints.push((block.int()?, block.text()?));
+        }
+        self.pad_keys.clear();
+        self.shown.pad = Value::Null;
+        self.menu.line.clear();
+        let now = self.pad.read(&self.options, &side);
+        self.menu.device = self.pad.device().filter(|_| now.is_some());
+        let Some(now) = now else {
+            self.menu.pad_types(false, false, 0, [0.; 2]);
+            return Ok(0);
+        };
+        let device = self.menu.device.as_ref();
+        if let Some(device) = device {
+            self.options.pad_is(&device.make);
+        }
+        if self.pad.runs_low() && self.options.on("pad_low") {
+            let said = "The controller's battery is almost empty.";
+            self.book.announce(book::PLUGIN, said.into());
+        }
+        if !side.using {
+        } else if side.menu {
+            self.menu.line = hints;
+        } else {
+            let guide = self.options.on("pad_guide") && now.wheel.is_none();
+            let guide = guide.then(|| pads::hints(&hints, &self.options, device, true));
+            let wheel = now.wheel.map(|at| {
+                let keys = self.menu.all_keys();
+                pads::wheel(at, &self.options, &keys)
+            });
+            self.shown.pad = Value::map([
+                ("guide", guide.unwrap_or_default()),
+                ("wheel", wheel.unwrap_or_default()),
+            ]);
+        }
+        let stick = device.map_or([0.; 2], |d| d.sticks[0]);
+        let types = side.menu && side.using && self.options.on("pad_keys");
+        let types = self
+            .menu
+            .pad_types(types, flags & 8 != 0, now.buttons, stick);
+        // Plugins hear their keys here, and the game its own there.
+        let all: Vec<_> = self.plugins.all().collect();
+        let mut keys = Vec::new();
+        for id in now.keys {
+            match panel::named(&all, &id) {
+                Some((about, setting)) => {
+                    let code = self.choices.value(about, &setting.id).as_i64();
+                    self.pad_keys.extend(code.map(|c| c as i32));
+                }
+                None => keys.push(id),
+            }
+        }
         block.rewind();
+        let snap = i32::from(self.options.on("pad_snap"));
+        block.put_int(i32::from(types) | snap << 1);
         block.put_int(now.buttons as i32);
         block.put_int(now.actions as i32);
-        for n in now.pointer.into_iter().chain(now.turn) {
+        for n in now.pointer.into_iter().chain(now.turn).chain(now.by) {
             block.put_num(n);
         }
-        1
+        block.put_int(keys.len() as i32);
+        keys.iter().for_each(|k| block.put_text(k));
+        Ok(1)
     }
 
     pub fn input(&mut self, block: &mut Block) -> Result<i32, String> {
@@ -2319,7 +2397,8 @@ impl Host {
         let mut say = None;
         if block.on()? {
             let count = block.int()?.clamp(0, 512);
-            let held: Vec<_> = (0..count).map(|_| block.int()).collect::<Result<_, _>>()?;
+            let mut held: Vec<_> = (0..count).map(|_| block.int()).collect::<Result<_, _>>()?;
+            held.extend(self.pad_keys.iter().filter(|_| !self.open));
             let mut game = game(block)?;
             let seen = Seen {
                 hurts: game.fight.hurts,

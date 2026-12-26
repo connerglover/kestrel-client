@@ -7,6 +7,7 @@ pub mod letters;
 pub mod menu;
 pub mod merge;
 pub mod options;
+pub mod pads;
 pub mod style;
 
 pub use hud::{Hud, Keys, Shown};

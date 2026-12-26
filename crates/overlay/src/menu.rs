@@ -1,10 +1,11 @@
 //! In-game menus. Their look comes from a theme's game.kui file.
 use crate::{
-    board::board,
+    board::{board, flat},
     find::{Places, find, pick},
     hud::{Drawn, Paint, pictures},
     letters::FAMILY,
     options::{Options, Result},
+    pads::{self, Device, Typed, Typer},
 };
 use kestrel_interface::{
     Contract, Theme, Ui, Value, Words,
@@ -62,6 +63,11 @@ pub const CONTRACT: Contract = Contract {
         "listening",
         // The keyboard and mouse with what each key does, on the page about them.
         "board",
+        // The connected controller on its page, what its buttons do in the open screen, and
+        // the rows of its keyboard while that is open.
+        "pad",
+        "pad_line",
+        "pad_typing",
         "packs",
         "languages",
         "speakers",
@@ -182,6 +188,11 @@ pub const CONTRACT: Contract = Contract {
         ("key_put", 2),
         ("key_reset", 1),
         ("keys_reset", 0),
+        // What a button of the controller or a part of its radial menu does.
+        ("pad_bind", 2),
+        ("pad_own", 1),
+        ("pad_measure", 0),
+        ("pad_use", 1),
         ("pack_use", 2),
         ("pack_move", 2),
         ("packs_folder", 0),
@@ -378,6 +389,11 @@ pub struct Menu {
     above: Option<(Ui, Renderer)>,
     /// The code of Minecraft's language, such as "de_DE".
     language: std::rc::Rc<str>,
+    /// The controller in use, if one is connected.
+    pub device: Option<Device>,
+    /// What its buttons do in the open screen. See `pads::hints`.
+    pub line: Vec<(i32, String)>,
+    hand: Hand,
     pointer: [f32; 2],
     message: String,
     /// Whether Kestrel can draw the world here, so its looks have an effect.
@@ -600,12 +616,35 @@ fn data(
 }
 
 /// What each key does, for the one page that shows it.
-fn keyboard(ui: &Ui, shown: &mut BTreeMap<String, Value>) {
-    if &*ui.state("page").text() == "controls" {
-        let part = |name: &str| shown.get(name).cloned().unwrap_or_default();
-        let board = board(&part("keys"), &part("plugins"));
-        shown.insert("board".into(), board);
-    }
+/// The keyboard or the controller with what everything on it does, on the page about it.
+fn keyboard(
+    ui: &Ui,
+    shown: &mut BTreeMap<String, Value>,
+    options: &Options,
+    device: Option<&Device>,
+) {
+    let part = |name: &str| shown.get(name).cloned().unwrap_or_default();
+    let (keys, plugins) = (part("keys"), part("plugins"));
+    match &*ui.state("page").text() {
+        "controls" => shown.insert("board".into(), board(&keys, &plugins)),
+        "pad" => {
+            let all = flat(&keys, &plugins);
+            shown.insert("pad".into(), pads::page(device, options, &all))
+        }
+        _ => None,
+    };
+}
+
+/// Typing with a controller.
+#[derive(Default)]
+struct Hand {
+    typer: Typer,
+    open: bool,
+    /// The player closed it, so it stays away from this field.
+    shut: bool,
+    held: u32,
+    /// When a held button goes on by itself.
+    next: f64,
 }
 
 impl Menu {
@@ -629,6 +668,9 @@ impl Menu {
             renderer: Renderer::new(device, queue, output),
             above,
             language: "".into(),
+            device: None,
+            line: Vec::new(),
+            hand: Hand::default(),
             pointer: [0.; 2],
             message,
             looks: true,
@@ -1135,7 +1177,16 @@ impl Menu {
             }
             now_shown.extend(more.into_iter().map(|(name, v)| (name.to_string(), v)));
         }
-        keyboard(&self.ui, &mut now_shown);
+        let device = self.device.as_ref();
+        keyboard(&self.ui, &mut now_shown, options, device);
+        if !self.line.is_empty() {
+            let line = pads::hints(&self.line, options, device, false);
+            now_shown.insert("pad_line".into(), line);
+        }
+        if self.hand.open {
+            let rows = self.hand.typer.data(&self.language, options, device);
+            now_shown.insert("pad_typing".into(), rows);
+        }
         let ids = options.favorites().iter().map(|f| Value::from(f.as_str()));
         now_shown.insert("favorite_ids".into(), ids.collect());
         now_shown.insert("looks".into(), self.looks.into());
@@ -1316,6 +1367,93 @@ impl Menu {
     pub fn typing(&self) -> bool {
         self.ui.typing()
     }
+    /// The controller types on the keyboard on the screen. Says whether that is open.
+    /// `may` is false while the player doesn't use the controller or doesn't want it.
+    /// `crossed` says that its cross chose the control, and not the pointer.
+    pub fn pad_types(&mut self, may: bool, crossed: bool, held: u32, stick: [f32; 2]) -> bool {
+        const WAIT: f64 = 0.4;
+        const AGAIN: f64 = 0.09;
+        const A: u32 = 1;
+        const B: u32 = 2;
+        const X: u32 = 4;
+        const Y: u32 = 8;
+        const START: u32 = 1 << 8;
+        const SHIFT: u32 = 1 << 14;
+        // The stick counts as the cross.
+        let mut held = held;
+        for (i, on) in [
+            stick[1] > 0.5,
+            stick[1] < -0.5,
+            stick[0] < -0.5,
+            stick[0] > 0.5,
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            held |= u32::from(on) << (4 + i);
+        }
+        let fresh = held & !std::mem::replace(&mut self.hand.held, held);
+        if !may || !self.typing() {
+            self.hand = Hand {
+                held,
+                // Going over a field with the cross doesn't choose it yet.
+                shut: crossed,
+                ..Hand::default()
+            };
+            return false;
+        }
+        if self.hand.shut {
+            // Choosing the field brings it. The pointer may be on something else.
+            self.hand.shut = fresh & A == 0;
+            self.hand.open = !self.hand.shut && crossed;
+            return self.hand.open;
+        }
+        if !std::mem::replace(&mut self.hand.open, true) {
+            return true;
+        }
+        let mut does = fresh;
+        if fresh != 0 {
+            self.hand.next = self.now + WAIT;
+        } else if held != 0 && self.now >= self.hand.next {
+            does = held & (X | 0xf0);
+            self.hand.next = self.now + AGAIN;
+        }
+        let on = |bit: u32| i32::from(does & bit != 0);
+        let (right, down) = (on(1 << 7) - on(1 << 6), on(1 << 5) - on(1 << 4));
+        if (right, down) != (0, 0) {
+            self.hand.typer.go(right, down, &self.language);
+        }
+        if does & SHIFT != 0 {
+            self.hand.typer.shift = !self.hand.typer.shift;
+        }
+        let typed = if does & A != 0 {
+            self.hand.typer.press(&self.language)
+        } else if does & X != 0 {
+            Typed::Delete
+        } else if does & Y != 0 {
+            Typed::Text(" ".into())
+        } else if does & START != 0 {
+            Typed::Send
+        } else {
+            Typed::Nothing
+        };
+        match typed {
+            Typed::Text(text) => self.insert(&text),
+            Typed::Delete => self.key("backspace", false, false),
+            Typed::Send => self.key("enter", false, false),
+            Typed::Nothing => {}
+        }
+        if does & B != 0 || does & START != 0 {
+            self.hand.shut = true;
+            self.hand.open = false;
+        }
+        true
+    }
+    /// The keys that the game and plugins have, for a controller's buttons.
+    pub fn all_keys(&self) -> Value {
+        let part = |name: &str| self.facts.get(name).cloned().unwrap_or_default();
+        flat(&part("keys"), &part("plugins"))
+    }
     /// Put typed or pasted text into the field in use.
     pub fn insert(&mut self, text: &str) {
         self.ui.insert(text);
@@ -1412,6 +1550,8 @@ impl Menu {
                 "shader_pack" => options.choose_pack(&text(0)),
                 "shader_preset" => options.preset(&text(0)),
                 "options_reset" => options.reset(),
+                "pad_bind" => options.bind(&text(0), &text(1)),
+                "pad_own" => options.set_pad_own(command.args[0].truthy()),
                 name => {
                     let args = command.args.iter().map(json).collect();
                     self.requests.push(Request {
@@ -1435,6 +1575,7 @@ mod tests {
         info: Info,
         now: f64,
         facts: BTreeMap<String, Value>,
+        device: Option<Device>,
     }
     impl Walk {
         fn new(dir: &Path) -> Self {
@@ -1453,6 +1594,7 @@ mod tests {
                 info,
                 now: 0.,
                 facts: BTreeMap::new(),
+                device: None,
             };
             w.wait();
             w
@@ -1462,7 +1604,7 @@ mod tests {
                 self.now += 2.;
                 let mut shown = data(&self.info, "", &self.options);
                 shown.extend(self.facts.clone());
-                keyboard(&self.ui, &mut shown);
+                keyboard(&self.ui, &mut shown, &self.options, self.device.as_ref());
                 self.ui.set_data(shown);
                 self.ui.update(self.now, [1280., 720.]);
             }
@@ -1508,6 +1650,7 @@ mod tests {
                     ("shader_preset", Some(id)) => self.options.preset(&id),
                     ("shader_pack", Some(id)) => self.options.choose_pack(&id),
                     ("option_type", Some(id)) => self.options.type_in(&id, &c.args[1].text()),
+                    ("pad_bind", Some(id)) => self.options.bind(&id, &c.args[1].text()),
                     _ => out.push(c.name.to_string()),
                 }
             }
@@ -1549,6 +1692,36 @@ mod tests {
         w.click("Controls");
         w.click("Invert vertical look, off");
         assert!(w.options.on("invert"));
+    }
+
+    #[test]
+    fn a_controllers_buttons_are_set_on_its_page() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut w = Walk::new(dir.path());
+        w.facts.insert("keys".into(), value(&serde_json::json!([{"label": "Inventory", "keys": [
+            {"id": "key.hotbar.3", "label": "Hotbar Slot 3", "key": "3", "code": 4, "twin": ""}]}])));
+        w.click("Settings");
+        w.click("Controls");
+        w.click("Controller settings");
+        w.device = Some(Device {
+            has: 0xffff,
+            all: vec![(1, "One".into()), (2, "Two".into())],
+            name: "One".into(),
+            ..Device::default()
+        });
+        w.wait();
+        w.click("RT, Attack");
+        w.click("Hotbar Slot 3");
+        assert_eq!(w.options.bound("pad_rt"), "key.hotbar.3");
+        w.click("RT, Hotbar Slot 3");
+        w.click("Attack");
+        assert_eq!(w.options.bound("pad_rt"), "Attack");
+        assert!(w.click("Controller, One").is_empty());
+        assert_eq!(w.click("Two"), ["pad_use"]);
+        w.click("Player list");
+        w.click("Hotbar Slot 3");
+        assert_eq!(w.options.bound("pad_w4"), "key.hotbar.3");
+        assert_eq!(w.click("Settings of its own, off"), ["pad_own"]);
     }
 
     #[test]

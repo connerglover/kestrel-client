@@ -171,7 +171,7 @@ mod entry {
         at: i64,
         size: i32,
     ) -> i32 {
-        call(at, size, |block| with(|host| Ok(host.sticks(block))))
+        call(at, size, |block| with(|host| host.sticks(block)))
     }
 
     #[unsafe(no_mangle)]

@@ -17,7 +17,7 @@ pub(crate) const SCREEN: &str = "hud";
 pub const CONTRACT: Contract = Contract {
     data: &[
         "fps", "keys", "place", "server", "calm", "plugins", "shown", "gui", "players", "message",
-        "speed", "style", "messages", "game", "look", "media",
+        "speed", "style", "messages", "game", "look", "media", "pad",
     ],
     actions: &[],
 };
@@ -63,6 +63,8 @@ pub struct Shown {
     pub messages: Value,
     /// What plays in another app, while the player wants to see that.
     pub media: Value,
+    /// What the controller's buttons do now, and its radial menu while that is open.
+    pub pad: Value,
 }
 
 /// A picture that the game draws itself, where the theme leaves room for it.
@@ -638,6 +640,7 @@ fn data(s: &Shown, gui: &Gui) -> BTreeMap<String, Value> {
         ("message", s.message.as_str().into()),
         ("speed", s.speed.clone()),
         ("media", s.media.clone()),
+        ("pad", s.pad.clone()),
         ("gui", gui.data()),
         (
             "plugins",

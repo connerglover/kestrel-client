@@ -33,7 +33,7 @@ The owner asked for this plan on 2026-12-22. New screens start as one clickable 
 - [x] Statistics beyond PvP, like Better Stats: everything Minecraft counts, with items and creatures, and eight numbers for the HUD ([evidence](docs/real-game.md#progress)). Open: a real server.
 - [x] Favorite worlds and servers that stay at the top, like Cherished Worlds (https://modrinth.com/mod/cherished-worlds).
 - [x] Chests, signs and heads that don't move are drawn a section at a time, like Better Block Entities ([evidence](docs/real-game.md#chests-signs-and-heads)). Open: the gain on a real graphics card.
-- [ ] Controllers as completely as Controlify does it (https://modrinth.com/mod/controlify): compare feature by feature, then add what is missing.
+- [x] Controllers as completely as Controlify does it ([evidence](docs/real-game.md#accessibility)). Open: a real controller, a way to set up one that SDL doesn't know, and resistance in the triggers of a DualSense.
 - [x] A deleted world goes to an archive for 30 days, where it can be brought back, and is only then removed. A box in the delete window removes it at once.
 - [x] Every key as a plain list at the bottom of the controls page.
 - [ ] Freecam (https://modrinth.com/mod/freecam) as a plugin. Own worlds and replays always. On every server it stays off while "Keep to servers' rules" is on.

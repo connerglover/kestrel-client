@@ -528,7 +528,7 @@ public final class Hooks {
             client.gameRenderer.setupHudMatrixMode();
             GlStateManager.clear(GL11.GL_DEPTH_BUFFER_BIT);
             Plugins.pictures(client, Native.block(), true);
-            if (view && Views.hasTip()) {
+            if (view && (Views.hasTip() || Pad.shows())) {
                 Native.begin().putInt(client.width).putInt(client.height).putFloat(scale);
                 Native.above();
             }

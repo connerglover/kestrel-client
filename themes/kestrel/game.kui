@@ -240,6 +240,7 @@ key "escape" {
   else if page == "worlds" and picked != "" and over_boxes { set picked = "" }
   else if query != "" { set query = "" }
   else if dropped != "" { set dropped = "" }
+  else if bind != "" { set bind = "" }
   else if page == "plugin" { set plugin = ""  set page = "plugins" }
   else if page == "theme" { set page = "hud" }
   else if plugin != "" { set plugin = "" }
@@ -659,9 +660,9 @@ let flying = stage and stage.state == "fly"
 let entering = stage and (stage.state == "play" or stage.veil == "portal")
 // Where the camera stands: in front of the player, near them, or so that they are
 // beside a page. That one says how much room there is, in thousandths of the picture.
-let page_wide = min(width - 24, familiar ? (page == "" or page == "options" ? 652 : page == "controls" ? 1160 : 960) : page == "controls" ? 1160 : page == "look" ? clamp(width * 0.64, 520, 900) : 900)
+let page_wide = min(width - 24, familiar ? (page == "" or page == "options" ? 652 : page == "controls" or page == "pad" ? 1160 : 960) : page == "controls" or page == "pad" ? 1160 : page == "look" ? clamp(width * 0.64, 520, 900) : 900)
 let key_size = clamp((page_wide - (familiar ? 36 : slim ? 88 : 232)) / 18.25, 10, 54)  // A letter's place on the keyboard
-let page_high = min(height - 24, page == "controls" or page == "look" ? 760 : 620)
+let page_high = min(height - 24, page == "controls" or page == "pad" or page == "look" ? 760 : 620)
 // A page moves to the left there when the player needs the room.
 let page_left = page == "look" and not familiar ? 12 : familiar or status != "home" ? max(0, width - page_wide) / 2 : max(12, min((width - page_wide) / 2, width - page_wide - 0.32 * height))
 let beside = "beside " + round(max(0, width - page_wide - page_left) / width * 1000)
@@ -1480,7 +1481,7 @@ part Page() {
     if page == "plugin" { each p in plugins { if p.id == plugin { Plugin(p) } } }
     if page == "profile" { Profile() }
     if page == "general" { General() }
-    if page == "pad" { Top("Controller")  Group("pad", "")  Group("pad_buttons", "Buttons in a world") }
+    if page == "pad" { Controller() }
     if page == "access" { Top("Accessibility")  Group("access", "")  Group("access_color", "Color vision")  Group("access_voice", "Read aloud") }
   } } } }
 }
@@ -4351,8 +4352,185 @@ part View() {
 }
 
 // What shows above the items: words about what the pointer is on.
+// ---------- The controller ----------
+state bind = ""        // The button or part of the radial menu whose uses show
+let ring = ["M95.7 10.2A150 150 0 0 1 204.3 10.2L170.0 93.4A60 60 0 0 0 130.0 93.4z", "M210.4 12.7A150 150 0 0 1 287.3 89.6L204.1 124.1A60 60 0 0 0 175.9 95.9z", "M289.8 95.7A150 150 0 0 1 289.8 204.3L206.6 170.0A60 60 0 0 0 206.6 130.0z", "M287.3 210.4A150 150 0 0 1 210.4 287.3L175.9 204.1A60 60 0 0 0 204.1 175.9z", "M204.3 289.8A150 150 0 0 1 95.7 289.8L130.0 206.6A60 60 0 0 0 170.0 206.6z", "M89.6 287.3A150 150 0 0 1 12.7 210.4L95.9 175.9A60 60 0 0 0 124.1 204.1z", "M10.2 204.3A150 150 0 0 1 10.2 95.7L93.4 130.0A60 60 0 0 0 93.4 170.0z", "M12.7 89.6A150 150 0 0 1 89.6 12.7L124.1 95.9A60 60 0 0 0 95.9 124.1z"]
+let ring_at = [[0, -0.355], [0.251, -0.251], [0.355, 0], [0.251, 0.251], [0, 0.355], [-0.251, 0.251], [-0.355, 0], [-0.251, -0.251]]  // The middle of each part, from the ring's
+// A button of the controller, as the game describes it.
+part PadGlyph(g, k) {
+  row {
+    let tone = g.tint == "green" ? #a9cf86 : g.tint == "red" ? #f08a7a : g.tint == "blue" ? #8fb8ea : g.tint == "yellow" ? #ffc46b : g.tint == "pink" ? #e6a3cf : #f2e6cf
+    min_width: 24 * k  height: 24 * k  padding: [0, 6 * k, 1, 6 * k]  align: center  justify: center  shrink: 0
+    radius: g.shape == "round" ? 12 * k : 5 * k  fill: #0c1016  border: 1.5  border_color: #5b6b7c  pixel: 0
+    if g.path != "" { icon { path: g.path  view: 12  width: 12 * k  height: 12 * k  stroke: g.line ? 1.8 : 0  color: tone  shrink: 0 } }
+    else { text { text: g.name  own: true  font: "Jersey 10"  size: 16 * k  weight: 400  line: 1  color: tone  shrink: 0 } }
+  }
+}
+// `sign` shows its letter, and `stick` is where the real one is.
+part PadSpot(b, x, y, w, h, r, k, sign, stick) {
+  box {
+    let on = pick(pad.down, b.id) or bind == b.id
+    let g = b.glyph
+    let tone = on ? on_accent : g.tint == "green" ? #a9cf86 : g.tint == "red" ? #f08a7a : g.tint == "blue" ? #8fb8ea : g.tint == "yellow" ? #ffc46b : g.tint == "pink" ? #e6a3cf : ink
+    absolute: true  left: x * k  top: y * k  width: w * k  height: h * k  radius: r * k  pixel: 0  align: center  justify: center
+    fill: on ? accent : hover ? hovered : slot  border: 2  border_color: on ? lighter : #5b6b7c
+    label: g.said + ", " + b.does  on click { set bind = bind == b.id ? "" : b.id }
+    if sign and g.path != "" { icon { path: g.path  view: 12  width: 15 * k  height: 15 * k  stroke: 1.8  color: tone } }
+    else if sign { text { text: g.name  own: true  font: px  size: 18 * k  weight: 400  line: 1  color: tone } }
+    if stick { box { width: 34 * k  height: 34 * k  radius: 17 * k  shrink: 0  fill: lit  x: pick(stick, 0) * 12 * k  y: pick(stick, 1) * -12 * k } }
+  }
+}
+part PadDrawing(k) {
+  box {
+    width: 430 * k  height: 300 * k  shrink: 0
+    let body = "M120 50h190c52 0 72 22 84 74 12 50 26 108 16 140-8 24-34 26-52 6-20-22-34-48-58-48H130c-24 0-38 26-58 48-18 20-44 18-52-6-10-32 4-90 16-140 12-52 32-74 84-74z"
+    icon { absolute: true  left: 0  top: 0  path: body  view: 430  width: 430 * k  height: 430 * k  color: faint }
+    icon { absolute: true  left: 0  top: 0  path: body  view: 430  width: 430 * k  height: 430 * k  color: lit  stroke: 3 }
+    PadSpot(pick(pad.left, 0), 74, 4, 62, 34, 10, k, false, false)
+    PadSpot(pick(pad.right, 0), 294, 4, 62, 34, 10, k, false, false)
+    PadSpot(pick(pad.left, 1), 62, 34, 92, 20, 7, k, false, false)
+    PadSpot(pick(pad.right, 1), 276, 34, 92, 20, 7, k, false, false)
+    PadSpot(pick(pad.left, 2), 80, 82, 60, 60, 30, k, false, pick(pad.sticks, 0))
+    PadSpot(pick(pad.right, 6), 242, 146, 60, 60, 30, k, false, pick(pad.sticks, 1))
+    PadSpot(pick(pad.right, 2), 310, 66, 32, 32, 16, k, true, false)
+    PadSpot(pick(pad.right, 4), 340, 96, 32, 32, 16, k, true, false)
+    PadSpot(pick(pad.right, 5), 310, 126, 32, 32, 16, k, true, false)
+    PadSpot(pick(pad.right, 3), 280, 96, 32, 32, 16, k, true, false)
+    PadSpot(pick(pad.left, 7), 179, 97, 18, 18, 9, k, false, false)
+    PadSpot(pick(pad.right, 7), 233, 97, 18, 18, 9, k, false, false)
+    PadSpot(pick(pad.left, 3), 149, 146, 20, 24, 3, k, false, false)
+    PadSpot(pick(pad.left, 6), 149, 186, 20, 24, 3, k, false, false)
+    PadSpot(pick(pad.left, 4), 127, 168, 24, 20, 3, k, false, false)
+    PadSpot(pick(pad.left, 5), 167, 168, 24, 20, 3, k, false, false)
+    box { absolute: true  left: 203 * k  top: 66 * k  width: 24 * k  height: 10 * k  radius: 5 * k  pixel: 0  fill: pad.here ? good : lit }
+  }
+}
+part PadBind(b) {
+  row {
+    let on = bind == b.id
+    let held = pick(pad.down, b.id)
+    let down = pressed
+    label: b.glyph.said + ", " + b.does  height: 36  padding: pressed ? [4, 10, 0, 8] : [0, 10, 4, 8]  gap: 9  radius: 2  clip: true  align: center  shrink: 0
+    fill: on or held ? accent : hover ? hovered : faint  color: on or held ? on_accent : ink
+    on click { set bind = on ? "" : b.id }
+    Edge(down, on or held)
+    PadGlyph(b.glyph, 1)
+    text { text: b.does  font: px  size: 17  weight: 400  line: 1.1  grow: 1  width: 0  clip: true }
+    Glyph(on ? i_up : i_down, 10)
+  }
+}
+// Everything that a button can do.
+part PadUses(b) {
+  column {
+    max_height: 300  scroll: true  padding: [8, 10, 10, 10]  margin: [10, 0, 4, 0]  radius: 2  fill: sunk  shrink: 0  enter 140ms out { opacity: 0 }
+    each g in pad.choices {
+      if g.name != "" { Heading(g.name) }
+      row { gap: 2  wrap: true  each c in g.all { row { width: 206  radius: 2  label: c.label  on click { pad_bind(b.id, c.what)  set bind = "" }  column { grow: 1  Choice(c.label, b.what == c.what) } } } }
+    }
+  }
+}
+part PadRing(size) {
+  box {
+    width: size  height: size  shrink: 0
+    each b in pad.wheel { icon { absolute: true  left: 0  top: 0  path: pick(ring, index)  view: 300  width: size  height: size  color: bind == b.id ? accent : faint } }
+    each b in pad.wheel {
+      let on = bind == b.id
+      let at = pick(ring_at, index)
+      column {
+        absolute: true  left: size * (0.5 + pick(at, 0)) - 37  top: size * (0.5 + pick(at, 1)) - 23  width: 74  height: 46  align: center  justify: center  radius: 2
+        label: b.does  color: on ? on_accent : hover ? lighter : ink
+        on click { set bind = on ? "" : b.id }
+        text { text: b.does  font: px  size: 16  weight: 400  line: 1  wrap: true  text_align: center  max_width: 74 }
+      }
+    }
+  }
+}
+part Controller() {
+  row {
+    min_height: 40  gap: 12  align: center  margin: [0, 0, 8, 0]  opacity: away ? 0 : 1
+    Title("Controller")
+    if pad.battery >= 0 { text { text: "Battery " + pad.battery + "%"  size: 13  color: pad.battery <= 15 ? warn_ink : soft } }
+    if len(pad.all) > 1 { Drop("pad device", "Controller", pad.name) } else if pad.here { Theirs(pad.name) }
+  }
+  if dropped == "pad device" {
+    column { self: end  width: 260  padding: 4  margin: [0, 0, 10, 0]  radius: 2  fill: sunk  each d in pad.all { row { radius: 2  label: d.name  on click { pad_use(d.id)  set dropped = "" }  column { grow: 1  Choice(d.name, d.name == pad.name) } } } }
+  }
+  if pad.on and not away {
+    if not pad.here { text { text: "No controller is connected. What you set here waits for one."  color: soft  margin: [0, 0, 10, 0] } }
+    let k = page_wide > 1100 ? 0.95 : 0.62
+    row {
+      gap: 12  align: center  shrink: 0
+      column { grow: 1  width: 0  gap: 4  each b in pad.left { PadBind(b) } }
+      if page_wide > 860 { PadDrawing(k) }
+      column { grow: 1  width: 0  gap: 4  each b in pad.right { PadBind(b) } }
+    }
+    if len(pad.extra) > 0 { row { gap: 4  wrap: true  margin: [8, 0, 0, 0]  each b in pad.extra { column { width: 160  PadBind(b) } } } }
+    text { text: "The left stick walks and the right one looks around."  size: 13  color: soft  text_align: center  margin: [8, 0, 4, 0] }
+    each b in pad.left { if bind == b.id { PadUses(b) } }
+    each b in pad.right { if bind == b.id { PadUses(b) } }
+    each b in pad.extra { if bind == b.id { PadUses(b) } }
+  }
+  Group("pad", "")
+  if pad.loose != "" and not away {
+    row { min_height: 50  gap: 12  align: center  Words("Dead zones", "Let go of both sticks and measure them again if the view moves by itself.", "")  text { text: pad.loose  font: px  size: 17  weight: 400 }  row { radius: 2  on click { pad_measure() }  Small("Measure", false) } }
+    box { height: 1  fill: rule }
+  }
+  Group("pad_motion", "Motion")
+  Group("pad_shake", "Vibration")
+  Group("pad_screen", "On the screen")
+  if pad.on and not away {
+    Heading("Radial menu")
+    row {
+      gap: 20  align: center  wrap: width < 1000
+      PadRing(300)
+      column {
+        grow: 1  width: 0  min_width: 200  gap: 8
+        text { text: "Hold the button of the radial menu, point with the right stick and let go."  color: soft  wrap: true }
+        each b in pad.wheel { if bind == b.id { Name(b.does)  PadUses(b) } }
+        if not contains(bind, "pad_w") { text { text: "Choose a part of the ring to say what it does."  color: soft  wrap: true } }
+      }
+    }
+    if pad.here {
+      Heading("This controller")
+      row { min_height: 50  gap: 12  align: center  Words("Settings of its own", "Otherwise it shares them with every other controller.", "")  row { radius: 2  label: "Settings of its own" + (pad.own ? ", on" : ", off")  on click { pad_own(not pad.own) }  Switch(pad.own) } }
+    }
+  }
+}
+// What the buttons do with the slot at the pointer.
+part PadLine() {
+  if pad_line and not pad_typing {
+    row {
+      absolute: true  left: 50%  x: -50%  bottom: 14  gap: 6
+      each h in pad_line { row { align: center  gap: 8  height: 32  padding: [0, 10, 0, 5]  radius: 3  fill: #0f141bd8  PadGlyph(h.glyph, 1)  Name(h.text) } }
+    }
+  }
+}
+// The keyboard on the screen. The game moves in it and types.
+part PadTyping() {
+  if pad_typing {
+    column {
+      absolute: true  left: 50%  x: -50%  bottom: status == "view" and kind == "chat" ? 64 : 24  width: 660  gap: 4  padding: 10  radius: 4  fill: base  border: 2  border_color: lit
+      enter 140ms out { opacity: 0  y: 12 }
+      each r in pad_typing {
+        row {
+          gap: 4
+          each c in r {
+            row {
+              grow: c.wide  width: 0  height: 42  gap: 7  radius: 2  clip: true  align: center  justify: center  fill: c.on ? accent : faint  color: c.on ? on_accent : ink
+              Edge(false, c.on)
+              if c.glyph { PadGlyph(c.glyph, 0.9) }
+              if len(c.name) > 1 { Name(c.name) } else { Theirs(c.name) }
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
 screen over {
   pixel: 2  color: ink  size: 13.5  weight: 560
+  if status == "view" { PadLine()  PadTyping() }
   if tip {
     // Long ones move up until they end in the window, and get smaller if they still don't fit.
     let tall = 20 + 19 * len(tip)
@@ -4395,6 +4573,7 @@ screen game {
   else if status != "closed" and familiar and status == "paused" { OldPause() }
   else if status != "closed" { Pause() }
   if kind == "lost" and status == "view" or status == "home" and not entering and not on_hud and (page == "" or page == "worlds" or page == "servers" or page == "create") or (status == "paused" and (page == "" or here_on) or status == "dead") and not familiar { Toast() }
+  if status != "view" { PadTyping() }
   if app_ask != "" { Sure() }
   if asking == "exit" { Ask("Quit Kestrel?", "Everything is saved.", "Quit") }
   if asking == "world" { each w in worlds { if w.id == picked { Ask("Delete " + w.name + "?", at_once ? "It can't be brought back." : "You can restore it under Deleted for 30 days.", "Delete") } } }

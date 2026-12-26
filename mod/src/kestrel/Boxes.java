@@ -891,6 +891,13 @@ final class Boxes {
         return new PacketByteBuf(io.netty.buffer.Unpooled.buffer());
     }
 
+    /** Whether what is in it can be put in order or taken at once. */
+    static boolean sorts(MinecraftClient client, Screen screen) {
+        return client.isIntegratedServerRunning() && (screen instanceof ChestScreen || screen instanceof DispenserScreen
+                || screen instanceof HopperScreen || screen instanceof HorseScreen && ((HandledScreen) screen).screenHandler.slots.size() > 38)
+                && client.player.inventory.getCursorStack() == null;
+    }
+
     /** A button of the theme. */
     static void press(MinecraftClient client, HandledScreen screen, String what, int which) {
         if (what.equals("tab") && screen instanceof CreativeInventoryScreen && which < ItemGroup.itemGroups.length) {
@@ -901,9 +908,7 @@ final class Boxes {
                 fill((CreativeInventoryScreen) screen);
                 Views.set("find", "");
             }
-        } else if ((what.equals("sort") || what.equals("all")) && client.isIntegratedServerRunning()
-                && (screen instanceof ChestScreen || screen instanceof DispenserScreen || screen instanceof HopperScreen
-                || screen instanceof HorseScreen) && client.player.inventory.getCursorStack() == null) {
+        } else if ((what.equals("sort") || what.equals("all")) && sorts(client, screen)) {
             // What an animal wears stays on it.
             int start = screen instanceof HorseScreen ? 2 : 0;
             if (what.equals("sort")) {

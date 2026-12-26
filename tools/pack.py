@@ -83,6 +83,9 @@ def notices(target, to):
         if one not in used:
             used.add(one)
             left += needs[one]
+    # Reading controllers is built in from SDL's own source, which only its build script names.
+    sdl = next(p for p in told["packages"] if p["name"] == "sdl3-src")
+    shutil.copy2(Path(sdl["manifest_path"]).parent / "SDL/LICENSE.txt", to / "SDL.txt")
     texts, missing = {}, []
     for p in sorted(told["packages"], key=lambda p: (p["name"], p["version"])):
         if p["id"] in own or p["id"] not in used:

@@ -138,7 +138,9 @@ fn place(page: &Value) -> String {
     match &*page.field("id").text() {
         "sound_mix" | "sound_home" => "Sound".into(),
         "home" | "general_game" => "Menus".into(),
-        "pad_buttons" => "Controller".into(),
+        "pad_buttons" | "pad_motion" | "pad_shake" | "pad_screen" | "pad_wheel" => {
+            "Controller".into()
+        }
         "access_color" | "access_voice" => "Accessibility".into(),
         _ => page.field("label").text().to_string(),
     }
