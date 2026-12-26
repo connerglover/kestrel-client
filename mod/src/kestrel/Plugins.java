@@ -59,8 +59,8 @@ public final class Plugins {
     private static int quiet, zoom, zoomSlow, zoomGlide, zoomWheel, bright, time, rain, around, sprint, sneak, shake, hurtColor, hurtPlayers, hurtStrength,
             fire, blur, lineColor, lineStrength, lineWidth, cross, crossColor, crossSize, crossGap, crossWidth, particles,
             boxes, ownName, nameSize, pings, boardHidden, boardNumbers, chatTimes, chatClear, chatLong,
-            handX, handY, handSize, handSwords, crossTint, crossGrow, crossSpread, crossMark, crossRows, crossDot, crossOutline, crossStrength,
-            crossBlend, crossThird;
+            handX, handY, handSize, handSwords, crossTint, crossGrow, crossSpread, crossMark, crossDot, crossOutline, crossStrength,
+            crossBlend, crossContrast, crossThird;
 
     private static int upDown;
     private static int[] watched = {};
@@ -137,11 +137,11 @@ public final class Plugins {
         crossGrow = place("crosshair_grow");
         crossSpread = place("crosshair_spread");
         crossMark = place("crosshair_mark");
-        crossRows = place("crosshair_row_0");
         crossDot = place("crosshair_dot");
         crossOutline = place("crosshair_outline");
         crossStrength = place("crosshair_strength");
         crossBlend = place("crosshair_blend");
+        crossContrast = place("crosshair_contrast");
         crossThird = place("crosshair_third");
         Marks.dropStyle = place("drop_style");
         Marks.dropSize = place("drop_size");
@@ -258,6 +258,7 @@ public final class Plugins {
         Parts.want(Native.read());
         String say = Native.read();
         Extras.wishes(Native.read());
+        Reticle.code = Native.read();
         Extras.marked(Native.read());
         if (!say.isEmpty() && client.player != null) {
             client.player.sendChatMessage(say);
@@ -1121,7 +1122,7 @@ public final class Plugins {
         float outline = get(crossOutline, 0);
         float strength = get(crossStrength, 1);
         // Minecraft's own shape keeps Minecraft's own look until something changes it.
-        boolean plain = shape == 0 && tint != tint && grow == 1 && spread == 0 && !on(crossDot) && outline == 0
+        boolean plain = shape == 0 && !on(crossContrast) && tint != tint && grow == 1 && spread == 0 && !on(crossDot) && outline == 0
                 && strength == 1 && get(crossSize, 5) == 5 && get(crossColor, 0xFFFFFF) == 0xFFFFFF && client().options.perspective == 0;
         if (!usual || plain && mark <= 0) {
             return usual;
@@ -1132,7 +1133,9 @@ public final class Plugins {
         }
         Window window = new Window(client);
         float unit = window.getScaleFactor();
-        int color = (int) (tint == tint ? tint : get(crossColor, 0xFFFFFF));
+        // A color for a player or creature comes before black or white.
+        boolean contrast = on(crossContrast) && tint != tint;
+        int color = contrast ? 0xFFFFFF : (int) (tint == tint ? tint : get(crossColor, 0xFFFFFF));
         // At the usual size of 5, Minecraft's shape is as large as Minecraft's.
         float size = get(crossSize, 5) * (shape == 0 ? 0.9f : 1) * grow;
         float gap = (shape == 0 ? 0 : get(crossGap, 2)) + spread;
@@ -1141,113 +1144,149 @@ public final class Plugins {
         // Whole pixels around the exact middle of the window.
         GlStateManager.scale(1 / unit, 1 / unit, 1);
         GlStateManager.translate(client.width / 2, client.height / 2, 0);
-        float zoom = Math.max(1, unit / 2);
-        GlStateManager.scale(zoom, zoom, 1);
-        if (shape == 7) {
-            // Points below a pixel would vanish.
-            size = Math.max(size / 5 * wide, 1 / zoom);
+        float zoom = shape == 0 ? unit : Math.max(1, unit / 2);
+        boolean round = shape == 2 || shape == 3 || shape == 5 || shape == 7 && Reticle.lines();
+        if (shape == 7 && round) {
+            size = size / 5;
+        } else if (shape == 7) {
+            size = size / 5 * wide;
         }
         GlStateManager.disableTexture();
         // The game leaves out whatever is fainter than a tenth.
         GlStateManager.disableAlphaTest();
         GlStateManager.enableBlend();
         GlStateManager.blendFuncSeparate(770, 771, 1, 0);
+        if (contrast && Reticle.contrast(client)) {
+            GlStateManager.blendFuncSeparate(1, 771, 1, 0);
+            Reticle.flat(!round);
+            if (outline > 0) {
+                GlStateManager.color(1, 0, 0, strength * 0.8f);
+                one(round, shape, size, gap, wide, outline, zoom);
+            }
+            GlStateManager.color(0, 0, 0, strength);
+            one(round, shape, size, gap, wide, 0, zoom);
+            if (mark > 0) {
+                Reticle.flat(true);
+                GlStateManager.color(0, 0, 0, Math.min(1, mark));
+                mark(spread, Math.max(1, unit / 2));
+            }
+            Reticle.plain();
+            GlStateManager.blendFuncSeparate(770, 771, 1, 0);
+            return done(false);
+        }
         if (!plain && outline > 0) {
+            // Smooth ones are as strong as they cover a pixel already. Black stays black either way.
             GlStateManager.color(0, 0, 0, strength * 0.8f);
-            shape(shape, size, gap, wide, outline);
+            GlStateManager.blendFuncSeparate(round ? 1 : 770, 771, 1, 0);
+            one(round, shape, size, gap, wide, outline, zoom);
+            GlStateManager.blendFuncSeparate(770, 771, 1, 0);
         }
         // Inverting takes a color's brightness for its strength.
-        boolean invert = !plain && (on(crossBlend) || shape == 0 && tint != tint);
-        float by = invert ? strength : 1;
+        boolean invert = !plain && !contrast && (on(crossBlend) || shape == 0 && tint != tint);
+        float by = invert || round ? strength : 1;
+        if (round) {
+            GlStateManager.blendFuncSeparate(1, 771, 1, 0);
+        }
         if (invert) {
             GlStateManager.blendFuncSeparate(775, 769, 1, 0);
         }
         GlStateManager.color((color >> 16 & 255) / 255f * by, (color >> 8 & 255) / 255f * by, (color & 255) / 255f * by,
                 invert ? 1 : strength);
         if (!plain) {
-            shape(shape, size, gap, wide, 0);
+            one(round, shape, size, gap, wide, 0, zoom);
         }
         GlStateManager.blendFuncSeparate(770, 771, 1, 0);
         if (mark > 0) {
             GlStateManager.color(1, 1, 1, Math.min(1, mark));
-            for (int i = 0; i < 4; i++) {
-                GlStateManager.pushMatrix();
-                GlStateManager.rotate(45 + i * 90, 0, 0, 1);
-                bar(6 + spread, -0.5f, 10 + spread, 0.5f);
-                GlStateManager.popMatrix();
-            }
+            mark(spread, Math.max(1, unit / 2));
         }
+        return done(plain);
+    }
+
+    private static boolean done(boolean usual) {
         GlStateManager.enableAlphaTest();
         GlStateManager.enableTexture();
         GlStateManager.color(1, 1, 1, 1);
         GlStateManager.popMatrix();
-        return plain;
+        return usual;
     }
 
-    /** One of the shapes, each side of it moved outwards by `more`. */
-    private static void shape(int shape, float size, float gap, float wide, float more) {
-        float half = wide / 2;
-        if (shape == 0) {
-            // Without the middle twice, which would invert it back.
-            edge(-size, -half, size, half, more);
-            edge(-half, -size, half, -half, more);
-            edge(-half, half, half, size, more);
-        } else if (shape == 1) {
-            edge(-half, -gap - size, half, -gap, more);
-            edge(-half, gap, half, gap + size, more);
-            edge(-gap - size, -half, -gap, half, more);
-            edge(gap, -half, gap + size, half, more);
-        } else if (shape == 2) {
-            ring(0, Math.max(1, size / 2) + more);
-        } else if (shape == 3) {
-            ring(Math.max(0, size - more), size + wide + more);
-        } else if (shape == 4) {
-            edge(-size - wide, -size - wide, size + wide, -size, more);
-            edge(-size - wide, size, size + wide, size + wide, more);
-            edge(-size - wide, -size, -size, size, more);
-            edge(size, -size, size + wide, size, more);
-        } else if (shape == 7) {
-            drawing(size, more);
+    /** The short mark after a hit. */
+    private static void mark(float spread, float zoom) {
+        GlStateManager.scale(zoom, zoom, 1);
+        for (int i = 0; i < 4; i++) {
+            GlStateManager.pushMatrix();
+            GlStateManager.rotate(45 + i * 90, 0, 0, 1);
+            bar(6 + spread, -0.5f, 10 + spread, 0.5f);
+            GlStateManager.popMatrix();
+        }
+    }
+
+    private static void one(boolean round, int shape, float size, float gap, float wide, float more, float zoom) {
+        // Whole pixels, or an outline would be wider on one side than on the other.
+        int edge = more > 0 ? Math.max(1, Math.round(more * zoom)) : 0;
+        if (round) {
+            float spread = shape == 7 ? get(crossSpread, 0) * zoom : 0;
+            Reticle.draw(shape, size * zoom, wide * zoom, spread, edge, on(crossDot));
         } else {
-            float low = size * 1.2f + more;
-            float side = size + more;
-            GL11.glBegin(GL11.GL_TRIANGLE_STRIP);
-            GL11.glVertex2f(-side, low);
-            GL11.glVertex2f(-size + wide * 1.6f + more, low);
-            GL11.glVertex2f(0, -more * 1.5f);
-            GL11.glVertex2f(0, wide * 1.8f + more * 1.5f);
-            GL11.glVertex2f(side, low);
-            GL11.glVertex2f(size - wide * 1.6f - more, low);
-            GL11.glEnd();
-        }
-        if (on(crossDot) && shape != 0 && shape != 2 && shape != 7) {
-            edge(-half, -half, half, half, more);
+            shape(shape, size * zoom, Math.round(gap * zoom), Math.max(1, Math.round(wide * zoom)), edge, zoom);
         }
     }
 
-    /** What the player drew. The place in the middle is the one that aims. */
-    private static void drawing(float unit, float more) {
-        float spread = get(crossSpread, 0);
+    /** One of the shapes in whole pixels, each side of it moved outwards by `more`. */
+    private static void shape(int shape, float size, int gap, int wide, int more, float zoom) {
+        // An odd width has a pixel in its middle, so everything right of it and below starts one later.
+        int odd = wide % 2;
+        int from = -(wide / 2);
+        int to = from + wide;
+        int far = Math.round(size);
+        if (shape == 0) {
+            far = Math.round(size - odd / 2f);
+            // Without the middle twice, which would invert it back.
+            edge(-far, from, far + odd, to, more);
+            edge(from, -far, to, from, more);
+            edge(from, to, to, far + odd, more);
+        } else if (shape == 1) {
+            edge(from, -gap - far, to, -gap, more);
+            edge(from, gap + odd, to, gap + far + odd, more);
+            edge(-gap - far, from, -gap, to, more);
+            edge(gap + odd, from, gap + far + odd, to, more);
+        } else if (shape == 4) {
+            int out = far + odd;
+            edge(-far - wide, -far - wide, out + wide, -far, more);
+            edge(-far - wide, out, out + wide, out + wide, more);
+            edge(-far - wide, -far, -far, out, more);
+            edge(out, -far, out + wide, out, more);
+        } else {
+            drawing(Math.max(1, far), Math.round(get(crossSpread, 0) * zoom), more);
+        }
+        if (on(crossDot) && shape != 0 && shape != 7) {
+            edge(from, from, to, to, more);
+        }
+    }
+
+    /** A drawing of points. The place in the middle is the one that aims. */
+    private static void drawing(int unit, int spread, int more) {
+        int half = unit / 2;
         for (int y = -7; y <= 7; y++) {
-            int row = Math.round(get(crossRows + y + 7, 0));
             for (int x = -7; x <= 7; x++) {
-                if ((row >> 7 - x & 1) == 0) {
+                if (!Reticle.point(x + 7, y + 7)) {
                     continue;
                 }
                 int from = x;
                 // Places beside each other are one bar, unless they move apart.
-                while (spread == 0 && x < 7 && (row >> 6 - x & 1) != 0) {
+                while (spread == 0 && x < 7 && Reticle.point(x + 8, y + 7)) {
                     x++;
                 }
-                float right = Math.abs(x) >= Math.abs(y) ? Integer.signum(x) * spread : 0;
-                float down = Math.abs(y) >= Math.abs(x) ? Integer.signum(y) * spread : 0;
-                edge((from - 0.5f) * unit + right, (y - 0.5f) * unit + down, (x + 0.5f) * unit + right,
-                        (y + 0.5f) * unit + down, more);
+                int right = Math.abs(x) >= Math.abs(y) ? Integer.signum(x) * spread : 0;
+                int down = Math.abs(y) >= Math.abs(x) ? Integer.signum(y) * spread : 0;
+                edge(from * unit - half + right, y * unit - half + down, (x + 1) * unit - half + right,
+                        (y + 1) * unit - half + down, more);
             }
         }
     }
 
-    private static void edge(float left, float top, float right, float bottom, float more) {
+    private static void edge(int left, int top, int right, int bottom, int more) {
         bar(left - more, top - more, right + more, bottom + more);
     }
 
@@ -1258,16 +1297,6 @@ public final class Plugins {
         GL11.glVertex2f(right, bottom);
         GL11.glVertex2f(right, top);
         GL11.glVertex2f(left, top);
-        GL11.glEnd();
-    }
-
-    private static void ring(float inner, float outer) {
-        GL11.glBegin(GL11.GL_TRIANGLE_STRIP);
-        for (int i = 0; i <= 48; i++) {
-            double turn = i * Math.PI / 24;
-            GL11.glVertex2d(Math.cos(turn) * outer, Math.sin(turn) * outer);
-            GL11.glVertex2d(Math.cos(turn) * inner, Math.sin(turn) * inner);
-        }
         GL11.glEnd();
     }
 

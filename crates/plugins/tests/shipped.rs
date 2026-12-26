@@ -902,7 +902,7 @@ const ELSEWHERE: &[(&str, &str, &str, &str)] = &[
     ("picture", "strength", HUD, "picture.opt.strength"),
     ("picture", "sharp", HUD, "picture.opt.sharp"),
     ("picture", "file", HOST, "value(a, \"file\")"),
-    ("crosshair", "drawing", HOST, "value(about, \"drawing\")"),
+    ("crosshair", "drawing", HOST, "value(a, \"drawing\")"),
     ("item_counter", "items", HOST, "value(a, \"items\")"),
     ("own_text", "line_1", HOST, "\"line_1\""),
     ("own_text", "line_2", HOST, "\"line_2\""),
@@ -1028,10 +1028,8 @@ fn every_change_reaches_the_game() {
     }
     code += &std::fs::read_to_string(root.join(HOST)).unwrap();
     for (name, ..) in kestrel_plugins::about::CHANGES {
-        // Kestrel reads whether a plugin speaks from its description alone, and the
-        // rows of a drawing follow the first one.
-        let row = name.starts_with("crosshair_row_");
-        let known = *name == "speaks" || row || code.contains(&format!("\"{name}\""));
+        // Kestrel reads whether a plugin speaks from its description alone.
+        let known = *name == "speaks" || code.contains(&format!("\"{name}\""));
         assert!(known, "Nothing carries out {name}.");
     }
 }

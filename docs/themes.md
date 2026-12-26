@@ -318,9 +318,9 @@ The launcher and the game's menu both have `plugins`, a list with these fields:
 | `opens` `screen` | Only in the game: whether its screen can be opened now, and the screen's `icon` `width` `height` `key` |
 | `sees` | A sentence that says what it can see |
 | `find` `part` | Only in the launcher: its name, note and settings in one text for searching, and the number of its heading |
-| `settings` | `id` `label` `note` `kind` `text` `changed`, and by kind: `on`, `choices`, `at` and `step` from 0 to 1, `color`, or `picture` and `pictures` (icon paths of a drawing and of its choices, 15 wide) |
+| `settings` | `id` `label` `note` `kind` `text` `changed`, and by kind: `on`, `choices`, `at` and `step` from 0 to 1, `color`, or `picture` and `pictures` (icon paths of a drawing and of its choices, 15 wide), and `pen` and `pens` (the `stroke` of those icons, which is 0 for an older drawing of points) |
 
-A setting's `id` works with `option_press` (toggle), `option_choose` (choice, or a color such as `"#ff4d4d"`), `option_slide` and `option_type` (slider, color), `option_draw(id, at, down, mirror)` in the game (a stroke on a drawing, from `on slide`; `mirror` draws in all quarters), `option_choose(id, "turn")` and `"clear"` (drawing), `key_listen` (key) and `option_reset`.
+A setting's `id` works with `option_press` (toggle), `option_choose` (choice, or a color such as `"#ff4d4d"`), `option_slide` and `option_type` (slider, color), `option_draw(id, at, down, mirror)` in the game (a stroke on a drawing, from `on slide`; `mirror` draws in all quarters), `option_circle` with the same values, `option_choose(id, "turn")`, `"clear"`, `"undo"` and `"smooth"` (drawing; the last one makes lines of points), `key_listen` (key) and `option_reset`.
 
 # HUD
 

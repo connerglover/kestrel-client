@@ -11,15 +11,16 @@ const DOT: usize = 6;
 const OUTLINE: usize = 7;
 const STRENGTH: usize = 8;
 const BLEND: usize = 9;
-const THIRD: usize = 10;
-const PLAYER: usize = 11;
-const TINT: usize = 12;
-const CREATURE: usize = 13;
-const CREATURE_TINT: usize = 14;
-const MOVING: usize = 15;
-const BOW: usize = 16;
-const HIT: usize = 17;
-const HEALTH: usize = 18;
+const CONTRAST: usize = 10;
+const THIRD: usize = 11;
+const PLAYER: usize = 12;
+const TINT: usize = 13;
+const CREATURE: usize = 14;
+const CREATURE_TINT: usize = 15;
+const MOVING: usize = 16;
+const BOW: usize = 17;
+const HIT: usize = 18;
+const HEALTH: usize = 19;
 struct Seen {
     hits: i32,
     when: i32,
@@ -30,9 +31,9 @@ struct Seen {
 }
 
 kestrel_sdk::plugin!(
-    r##"{"id": "crosshair", "name": "Crosshair", "note": "Your own crosshair, and how it reacts. Reactions are off on servers known to forbid them.", "group": "Game HUD", "reads": ["keys", "player", "fight", "aim"], "changes": ["crosshair", "crosshair_color", "crosshair_size", "crosshair_gap", "crosshair_width", "crosshair_dot", "crosshair_outline", "crosshair_strength", "crosshair_blend", "crosshair_third", "crosshair_tint", "crosshair_grow", "crosshair_spread", "crosshair_mark"], "settings": [
+    r##"{"id": "crosshair", "name": "Crosshair", "note": "Your own crosshair, and how it reacts. Reactions are off on servers known to forbid them.", "group": "Game HUD", "reads": ["keys", "player", "fight", "aim"], "changes": ["crosshair", "crosshair_color", "crosshair_size", "crosshair_gap", "crosshair_width", "crosshair_dot", "crosshair_outline", "crosshair_strength", "crosshair_blend", "crosshair_contrast", "crosshair_third", "crosshair_tint", "crosshair_grow", "crosshair_spread", "crosshair_mark"], "settings": [
     {"id": "shape", "label": "Shape", "kind": "choice", "default": "Cross", "choices": ["Minecraft", "Cross", "Dot", "Circle", "Square", "Arrow", "None", "Drawn"]},
-    {"id": "drawing", "label": "Your drawing", "note": "Size and thickness make every point larger.", "kind": "drawing", "default": "000000000400080010002000001e3c000002000400080010000000000", "choices": ["000000000400080010002000001e3c000002000400080010000000000", "000000000000080010002000400ff8010002000400080000000000000", "0000000000000000000020004003e0010002000000000000000000000", "000000000000000000000000000080000000000000000000000000000", "000000001f0063010106030802100420086030404063007c000000000", "000000001f0063010106030802108420086030404063007c000000000", "000000000000000000000000001e3c000002000400080010000000000", "000000000000808082008800000000000008802080808000000000000", "000000000000000000000000000080028008802080808000000000000", "00000000ffe10042008401080210042008401080210043ff800000000", "00000000e0e1004200800000000000000000008021004383800000000", "000000000400140044010404041004101010401100140010000000000"]},
+    {"id": "drawing", "label": "Your drawing", "note": "Size makes it larger, and thickness its lines.", "kind": "drawing", "default": "vlf5fblfjfpl5fbfljfpf", "choices": ["vlf5fblfjfpl5fbfljfpf", "vlf7fnl7fnf", "vlfbfjlbfjf", "vlffff", "voffa", "voffalffff", "vl5fbfljfpflfjfp", "vl77bbljbn7l7nbjljjnn", "vl7nfflffnn", "vl55p5l5pppl555plp5pp", "vl5595l5559l5p9pl5l5pll5p5lp5p9llppplplpp", "vlf5pflfppfl5ffpl5ff5", "vlf5fblfjfpl5fbfljfpflffff", "vaa12aa52aa92aad2lffff", "va9e4a964lffff", "voff7lf2f8lfmfsl2f8flmfsf", "vaa16lfffflf5f9", "voff4", "vl8kfdlfdmkl8qfjlfjmq", "vlf6ffl7kfflffnk"]},
     {"id": "color", "label": "Color", "kind": "color", "default": "#ffffff"},
     {"id": "size", "label": "Size", "kind": "slider", "default": 5.0, "min": 1, "max": 20, "step": 1},
     {"id": "gap", "label": "Gap", "kind": "slider", "default": 2.0, "min": 0, "max": 12, "step": 1, "needs": ["shape", "Cross"]},
@@ -40,7 +41,8 @@ kestrel_sdk::plugin!(
     {"id": "dot", "label": "Dot in the middle", "kind": "toggle", "default": false, "needs": ["shape", "Cross", "Circle", "Square", "Arrow"]},
     {"id": "outline", "label": "Dark outline", "kind": "slider", "default": 0.0, "min": 0, "max": 3, "step": 0.5},
     {"id": "strength", "label": "Visibility", "kind": "slider", "default": 100.0, "min": 10, "max": 100, "step": 5, "unit": "%"},
-    {"id": "blend", "label": "Invert what is behind it", "note": "As Minecraft's own does. It stays visible on any background.", "kind": "toggle", "default": false},
+    {"id": "blend", "label": "Invert what is behind it", "note": "As Minecraft's own does. On gray, such as stone, it turns gray too.", "kind": "toggle", "default": false},
+    {"id": "contrast", "label": "Black or white", "note": "White on anything dark and black on anything bright, at every spot. The outline is the opposite. It replaces color and inverting.", "kind": "toggle", "default": false},
     {"id": "third", "label": "Show in third person", "kind": "toggle", "default": true},
     {"id": "player", "under": "Reactions", "label": "On a player in reach", "kind": "choice", "default": "Stay", "choices": ["Stay", "Color", "Grow", "Both"]},
     {"id": "tint", "label": "Color on a player", "kind": "color", "default": "#ff4d4d", "needs": ["player", "Color", "Both"]},
@@ -68,6 +70,7 @@ kestrel_sdk::plugin!(
             ("crosshair_dot", DOT),
             ("crosshair_outline", OUTLINE),
             ("crosshair_blend", BLEND),
+            ("crosshair_contrast", CONTRAST),
             ("crosshair_third", THIRD),
         ] {
             out.set(change, g.num(at));

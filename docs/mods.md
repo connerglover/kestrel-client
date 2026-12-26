@@ -15,7 +15,7 @@ The owner listed what Kestrel should have on 2026-12-23, with pictures of Lunar 
 | Keystrokes | Done. Arrows, spacing, corners, colors, sprint |
 | Potion effects | Done. Level, order, time, red at the end, pictures |
 | Compass and direction | Done before |
-| Crosshair, all in one | The two plugins are one, with outline, dot, inverting and third person. You can draw your own on a grid of 15 by 15, begin with one of 12, turn it and share it as a code. It can react to creatures and players in reach, to drawing a bow and to your own health |
+| Crosshair, all in one | The two plugins are one, with outline, dot, inverting, black or white by what is behind each spot, and third person. You can draw your own with lines and circles, begin with one of 20, turn it and share it as a code. It can react to creatures and players in reach, to drawing a bow and to your own health |
 | Block indicator (WAILA) | Done. The block you look at, whether your tool can harvest it, how long it takes and how far you are |
 | Block overlay | Done. The outline has color, strength and width, and one side or the whole block can be filled. Left out: showing it through other blocks |
 | Waypoints | Done. Places in the notes show on the compass and in the world, with a beam, a name and the distance |

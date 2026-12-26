@@ -9,6 +9,7 @@ pub mod choices;
 mod guest;
 pub mod panel;
 pub mod run;
+pub mod sketch;
 
 pub use about::{About, Kind, Screen, Setting, folder};
 pub use choices::Choices;

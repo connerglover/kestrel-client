@@ -2384,15 +2384,6 @@ impl Host {
         self.shown.speed = self.speed.panel(now, &self.options);
         self.shown.message = self.book.message(now).into();
         let mut changes = self.plugins.changes();
-        // The crosshair is the player's own drawing. A plugin can't hand over a whole one.
-        if changes.get("crosshair") == Some(&7.)
-            && let Some(about) = self.plugins.all().find(|a| a.id == "crosshair")
-        {
-            let code = self.choices.value(about, "drawing");
-            let names = CHANGES.iter().filter(|c| c.0.starts_with("crosshair_row_"));
-            let rows = about::rows(code.as_str().unwrap_or_default());
-            changes.extend(names.map(|c| c.0).zip(rows));
-        }
         changes.insert("quiet", self.quiet.into());
         changes.insert("quick_items", self.options.on("quick_items").into());
         changes.insert("up_down", self.options.num("up_down"));
@@ -2518,6 +2509,15 @@ impl Host {
         let counter = self.plugins.all().find(|a| a.id == "item_counter");
         let wishes = counter.map(|a| self.choices.value(a, "items"));
         block.put_text(wishes.as_ref().and_then(|w| w.as_str()).unwrap_or_default());
+        // The crosshair can be the player's own drawing, which a plugin can't hand over.
+        let cross = self.plugins.all().find(|a| a.id == "crosshair");
+        let drawing = cross.map(|a| self.choices.value(a, "drawing"));
+        block.put_text(
+            drawing
+                .as_ref()
+                .and_then(|d| d.as_str())
+                .unwrap_or_default(),
+        );
         let map = self.plugins.all().find(|a| a.id == "map");
         let map = map.is_some_and(|a| self.choices.on(a));
         let marks = if map || changes.get("marks") == Some(&1.) {

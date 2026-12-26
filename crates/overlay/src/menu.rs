@@ -127,6 +127,8 @@ pub const CONTRACT: Contract = Contract {
         ("option_type", 2),
         // A drawing, where it is touched from 0 to 1, and whether all quarters change.
         ("option_draw", 4),
+        // The same with a circle around where the stroke began.
+        ("option_circle", 4),
         ("option_reset", 1),
         ("favorite", 1),
         // Compare with the world as it is now.
@@ -1370,7 +1372,7 @@ impl Menu {
         }
         let mut asks = Vec::new();
         for mut command in self.ui.take_commands() {
-            if &*command.name == "option_draw" {
+            if matches!(&*command.name, "option_draw" | "option_circle") {
                 let first = !std::mem::replace(&mut self.drew, true);
                 command.args.push(first.into());
             }
@@ -2445,7 +2447,7 @@ mod tests {
         let mut w = Walk::new(dir.path());
         let facts = serde_json::json!({
             "plugins": [{"id": "crosshair", "name": "Crosshair", "note": "", "group": "HUD", "first": true, "on": true, "settings": [
-                {"id": "plugin.crosshair.drawing", "label": "Drawing", "kind": "drawing", "text": "0", "choices": ["0"], "picture": "", "pictures": [""]}]}],
+                {"id": "plugin.crosshair.drawing", "label": "Drawing", "kind": "drawing", "text": "v", "choices": ["v"], "picture": "", "pictures": [""], "pen": 1.0, "pens": [1.0]}]}],
         });
         let facts = facts.as_object().unwrap().iter();
         w.facts = facts.map(|(k, v)| (k.clone(), value(v))).collect();
@@ -2463,6 +2465,11 @@ mod tests {
         assert_eq!(w.done(), ["option_draw"]);
         w.ui.pointer_up();
         assert!(w.done().is_empty());
+        w.click("Circles");
+        w.point("Your drawing", 0.1);
+        w.ui.pointer_down();
+        assert_eq!(w.done(), ["option_circle"]);
+        w.ui.pointer_up();
     }
 
     #[test]

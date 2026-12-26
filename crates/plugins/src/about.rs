@@ -1,5 +1,5 @@
 //! A plugin's description, which sits in its file and can be read without running it.
-use crate::{Result, live::SETTINGS};
+use crate::{Result, live::SETTINGS, sketch};
 use serde::Deserialize;
 use serde_json::Value;
 use std::{
@@ -81,6 +81,7 @@ pub const CHANGES: &[(&str, f32, f32)] = &[
     ("crosshair_outline", 0., 3.),
     ("crosshair_strength", 0., 1.),
     ("crosshair_blend", 0., 1.),
+    ("crosshair_contrast", 0., 1.),
     ("crosshair_third", 0., 1.),
     ("particles", 0., 10.),
     // One bit for those of critical hits and one for those of enchanted ones.
@@ -195,22 +196,6 @@ pub const CHANGES: &[(&str, f32, f32)] = &[
     ("crosshair_grow", 1., 2.),
     ("crosshair_spread", 0., 12.),
     ("crosshair_mark", 0., 1.),
-    // A drawing of 15 by 15, one bit for each place. Kestrel fills these in itself.
-    ("crosshair_row_0", 0., 32767.),
-    ("crosshair_row_1", 0., 32767.),
-    ("crosshair_row_2", 0., 32767.),
-    ("crosshair_row_3", 0., 32767.),
-    ("crosshair_row_4", 0., 32767.),
-    ("crosshair_row_5", 0., 32767.),
-    ("crosshair_row_6", 0., 32767.),
-    ("crosshair_row_7", 0., 32767.),
-    ("crosshair_row_8", 0., 32767.),
-    ("crosshair_row_9", 0., 32767.),
-    ("crosshair_row_10", 0., 32767.),
-    ("crosshair_row_11", 0., 32767.),
-    ("crosshair_row_12", 0., 32767.),
-    ("crosshair_row_13", 0., 32767.),
-    ("crosshair_row_14", 0., 32767.),
 ];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
@@ -223,7 +208,8 @@ pub enum Kind {
     Color,
     /// A key or mouse button, as the game numbers them. 0 is none.
     Key,
-    /// 15 by 15 places, written as 57 hexadecimal digits. The choices are ones to begin with.
+    /// Lines and circles as in `sketch`, or 15 by 15 points as 57 hexadecimal digits. The
+    /// choices are ones to begin with.
     Drawing,
     /// Words of the player's own. Only Kestrel reads them.
     Text,
@@ -255,12 +241,6 @@ pub fn code(places: &[bool]) -> String {
         .chunks(4)
         .map(|four| char::from_digit(digit(four), 16));
     digits.flatten().collect()
-}
-/// Each row as one number, its left end first.
-pub fn rows(code: &str) -> Vec<f32> {
-    let row = |r: &[bool]| r.iter().fold(0_u16, |n, on| n * 2 + u16::from(*on));
-    let places = drawn(code).unwrap_or_default();
-    places.chunks(GRID).map(|r| f32::from(row(r))).collect()
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize)]
@@ -407,7 +387,7 @@ impl Setting {
                 let n = color(value.as_str()?)?;
                 Some(format!("#{n:06x}").into())
             }
-            Kind::Drawing => drawn(value.as_str()?).map(|p| code(&p).into()),
+            Kind::Drawing => sketch::fit(value.as_str()?, &self.choices).map(Value::from),
             Kind::Text => {
                 let text = value.as_str()?.chars().filter(|c| !c.is_control());
                 Some(text.take(WORDS).collect::<String>().into())
@@ -447,7 +427,7 @@ impl Setting {
                     && unique.len() == self.choices.len()
                     && self.choices.iter().all(|c| plain(c, 32))
             }
-            Kind::Drawing => self.choices.iter().all(|c| drawn(c).is_some()),
+            Kind::Drawing => self.choices.iter().all(|c| sketch::fit(c, &[]).is_some()),
             _ => true,
         };
         let text = plain(&self.label, 48)

@@ -172,8 +172,8 @@ Artist	Artista
 As I left it	Como lo dejé
 As Kestrel has it	Como lo tiene Kestrel
 As Minecraft looks	Como se ve en Minecraft
-As Minecraft's own does. It stays visible on any background.	Como el de Minecraft. Se ve sobre cualquier fondo.
 As if it were real	Como si fuera real
+As Minecraft's own does. On gray, such as stone, it turns gray too.	Como el de Minecraft. Sobre gris, como la piedra, también se ve gris.
 As on your clock	Como en tu reloj
 As soon as you join it or open it	En cuanto te unas o lo abras
 As they came	Como llegaron
@@ -247,6 +247,7 @@ Biome scale offset	Compensación de escala de bioma
 Biome scale weight	Peso de escala de bioma
 Biome size	Tamaño de bioma
 Bits of blocks while breaking them	Trozos de bloque al romperlos
+Black or white	Negro o blanco
 Black sky below sea level	Cielo negro bajo el nivel del mar
 Block hitting	Bloqueo al golpear
 Block indicator	Indicador de bloqueo
@@ -367,6 +368,7 @@ Choose the terrain, ores and places	Elige el terreno, los minerales y los lugare
 Chunk borders	Bordes de chunks
 Chunks drawn	Chunks dibujados
 Circle	Círculo
+Circles	Círculos
 Clarity	Claridad
 Classic	Clásico
 Classic flat	Plano clásico
@@ -612,6 +614,8 @@ Downloading	Descargando
 Downloading Resource Pack	Descargando paquete de recursos
 Downloads from Mojang the first time you play	Se descarga de Mojang la primera vez que juegas
 Drag a setting to move it.	Arrastra un ajuste para moverlo.
+Drag outwards from its middle. Click its edge to remove it.	Arrastra desde el centro hacia fuera. Haz clic en el borde para quitarlo.
+Drag to draw a line. Click to place a dot, or to remove what is there.	Arrastra para trazar una línea. Haz clic para poner un punto o quitar lo que haya.
 Drag to move, or use the arrow keys	Arrastra para mover o usa las flechas
 Draw in all quarters, off	Dibujar en todos los cuartos, desactivado
 Draw in all quarters, on	Dibujar en todos los cuartos, activado
@@ -946,6 +950,7 @@ In my own worlds	En mis propios mundos
 In one line	En una línea
 In percent, with Protection counted as much as it does on average.	En porcentaje, contando Protección según su efecto medio.
 In percent. 0 never warns.	En porcentaje. 0 nunca avisa.
+In the game every spot turns black or white, by what is behind it.	En el juego, cada punto se vuelve negro o blanco según lo que haya detrás.
 In the game it inverts what is behind it.	En el juego invierte lo que hay detrás.
 In the keyring of this computer	En el llavero de este equipo
 In the menu	En el menú
@@ -1235,6 +1240,7 @@ Line 4	Línea 4
 Line at the height of the eyes	Línea a la altura de los ojos
 Line where they look	Línea hacia donde miran
 Line {}	Línea {}
+Lines	Líneas
 Lines around the chunk you are in, with blue ones every 16 blocks up.	Líneas alrededor del chunk en el que estás, con otras azules cada 16 bloques hacia arriba.
 Links can be opened	Se pueden abrir enlaces
 Lists that people put online. Kestrel doesn't check them, but every plugin says what it can see.	Listas que publica la gente en internet. Kestrel no las revisa, pero cada plugin indica lo que puede ver.
@@ -1301,6 +1307,7 @@ Main noise, Z	Ruido principal, Z
 Make	Crear
 Make a report of the crash	Crear un informe del fallo
 Make another	Crear otro
+Make it smooth	Suavizar
 Make some room, then play again.	Libera espacio y vuelve a jugar.
 Make your own	Crea el tuyo
 Makes some sounds quieter or louder than the rest. One that is already as loud as the game can play it stays as it is.	Hace que algunos sonidos suenen más bajos o fuertes que el resto. Los que ya suenan tan fuerte como el juego permite se quedan igual.
@@ -2082,7 +2089,7 @@ Single sounds	Sonidos sueltos
 Singleplayer	Un jugador
 Sits on your shoulder and leads the way.	Se posa en tu hombro y te guía.
 Size	Tamaño
-Size and thickness make every point larger.	El tamaño y el grosor agrandan cada punto.
+Size makes it larger, and thickness its lines.	El tamaño lo agranda y el grosor engrosa sus líneas.
 Size of this window's text	Tamaño del texto de esta ventana
 Size of {}, {}	Tamaño de {}, {}
 Skin	Skin
@@ -2709,6 +2716,7 @@ Which way you face, and whether X and Z go up or down that way.	Hacia dónde mir
 Which way you face.	Hacia dónde miras.
 While moving	Al moverte
 While this is hidden: arrow keys jump and change the speed, Enter pauses, K adds a view to the camera path, clicking a player follows them, and sneaking lets go.	Mientras esto está oculto: las flechas saltan y cambian la velocidad, Intro pausa, K añade una vista al recorrido de la cámara, hacer clic en un jugador lo sigue y agacharse lo suelta.
+White on anything dark and black on anything bright, at every spot. The outline is the opposite. It replaces color and inverting.	En cada punto, blanco sobre lo oscuro y negro sobre lo claro. El contorno es al revés. Sustituye al color y a la inversión.
 Who gets something, and when	Quién recibe algo y cuándo
 Wide	Ancho
 Width	Anchura

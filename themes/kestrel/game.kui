@@ -565,8 +565,10 @@ part Control(c, place) {
   }
   box { height: 1  fill: away ? clear : rule }
 }
-// Fifteen by fifteen points to draw on, and some to begin with.
+// A field to draw lines and circles on, and some drawings to begin with. Older ones are
+// made of points.
 state mirrored = true
+state rounding = false
 part Drawing(c) {
   column {
     gap: 10  margin: [2, 0, 12, 0]  shrink: 0  opacity: away ? 0 : 1
@@ -574,27 +576,41 @@ part Drawing(c) {
       gap: 6  wrap: true
       each p in c.pictures {
         let code = pick(c.choices, index)
-        row { radius: 2  label: "Drawing " + (index + 1)  on click { option_choose(c.id, code) }  box { width: 44  height: 44  radius: 2  align: center  justify: center  fill: hover ? hovered : sunk  border: 2  border_color: c.text == code ? accent : clear  icon { path: p  view: 15  width: 30  height: 30  color: ink } } }
+        row { radius: 2  label: "Drawing " + (index + 1)  on click { option_choose(c.id, code) }  box { width: 44  height: 44  radius: 2  align: center  justify: center  fill: hover ? hovered : sunk  border: 2  border_color: c.text == code ? accent : clear  icon { path: p  stroke: pick(c.pens, index)  view: 15  width: 30  height: 30  color: ink } } }
       }
     }
     row {
       gap: 14
       box {
         width: 240  height: 240  shrink: 0  fill: sunk  label: "Your drawing"  value: 0.5  step: 0
-        on slide { option_draw(c.id, at, down, mirrored) }
+        on slide { if rounding and c.pen > 0 { option_circle(c.id, at, down, mirrored) } else { option_draw(c.id, at, down, mirrored) } }
         box { absolute: true  left: 112  top: 0  width: 16  height: 240  fill: base }
         box { absolute: true  left: 0  top: 112  width: 240  height: 16  fill: base }
         each n in [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14] { box { absolute: true  left: n * 16  top: 0  width: 1  height: 240  fill: rule }  box { absolute: true  left: 0  top: n * 16  width: 240  height: 1  fill: rule } }
-        icon { absolute: true  left: 0  top: 0  path: c.picture  view: 15  width: 240  height: 240  color: accent }
+        icon { absolute: true  left: 0  top: 0  path: c.picture  stroke: c.pen  view: 15  width: 240  height: 240  color: accent }
       }
       column {
         gap: 6  grow: 1  width: 0  min_width: 0
         row { gap: 10  align: center  Name("All quarters")  row { radius: 2  label: "Draw in all quarters" + (mirrored ? ", on" : ", off")  on click { set mirrored = not mirrored }  Switch(mirrored) } }
-        row { radius: 2  on click { option_choose(c.id, "turn") }  Small("Turn", false) }
-        row { radius: 2  on click { option_choose(c.id, "clear") }  Small("Clear", false) }
+        if c.pen > 0 {
+          row {
+            self: start  radius: 2  padding: 2  gap: 2  fill: sunk  shrink: 0
+            row { radius: 2  on click { set rounding = false }  Pill("Lines", not rounding) }
+            row { radius: 2  on click { set rounding = true }  Pill("Circles", rounding) }
+          }
+          text { text: rounding ? "Drag outwards from its middle. Click its edge to remove it." : "Drag to draw a line. Click to place a dot, or to remove what is there."  size: 13  color: soft  wrap: true  line: 1.35 }
+        } else {
+          row { radius: 2  on click { option_choose(c.id, "smooth") }  Small("Make it smooth", false) }
+        }
+        row {
+          gap: 6  wrap: true
+          row { radius: 2  on click { option_choose(c.id, "undo") }  Small("Undo", false) }
+          row { radius: 2  on click { option_choose(c.id, "turn") }  Small("Turn", false) }
+          row { radius: 2  on click { option_choose(c.id, "clear") }  Small("Clear", false) }
+        }
         text { text: "Its code, to share or paste"  size: 13  color: soft  wrap: true  margin: [8, 0, 0, 0] }
         if typing == c.id {
-          box { height: 30  Field()  input { bind: typed  label: "Code of the drawing"  autofocus: true  limit: 80  height: 30  padding: [0, 8]  size: 13  on submit { option_type(c.id, typed)  set typing = "" }  on leave { option_type(c.id, typed)  set typing = "" } } }
+          box { height: 30  Field()  input { bind: typed  label: "Code of the drawing"  autofocus: true  limit: 241  height: 30  padding: [0, 8]  size: 13  on submit { option_type(c.id, typed)  set typing = "" }  on leave { option_type(c.id, typed)  set typing = "" } } }
         } else {
           row { height: 30  padding: [0, 8]  radius: 2  align: center  clip: true  fill: hover ? faint : sunk  label: "Code of the drawing, change it"  on click { set typed = c.text  set typing = c.id }  text { text: c.text  size: 13  color: soft } }
         }
@@ -3137,19 +3153,22 @@ part Hoop(inner, outer, tint) { box { absolute: true  left: 100 - outer * 4  top
 part Aimed(s, more, tint) {
   let shape = pick(s, 0).text
   let plain = shape == "Minecraft"
-  let size = number(pick(s, 3).text) * (plain ? 0.9 : 1)
+  let size = number(pick(s, 3).text) * (plain ? 1.8 : 1)
   let gap = plain ? 0 : number(pick(s, 4).text)
-  let wide = plain ? 1 : number(pick(s, 5).text)
+  let wide = plain ? 2 : number(pick(s, 5).text)
+  // Minecraft's own is drawn twice as large as the others.
+  let out = plain ? more * 2 : more
   let far = size + wide
   if plain or shape == "Cross" {
-    Beam(0 - gap - size, 0 - wide / 2, size, wide, more, tint)  Beam(gap, 0 - wide / 2, size, wide, more, tint)
-    Beam(0 - wide / 2, 0 - gap - size, wide, size, more, tint)  Beam(0 - wide / 2, gap, wide, size, more, tint)
+    Beam(0 - gap - size, 0 - wide / 2, size, wide, out, tint)  Beam(gap, 0 - wide / 2, size, wide, out, tint)
+    Beam(0 - wide / 2, 0 - gap - size, wide, size, out, tint)  Beam(0 - wide / 2, gap, wide, size, out, tint)
   }
   if shape == "Dot" { Hoop(0, max(1, size / 2) + more, tint) }
   if shape == "Circle" { Hoop(max(0, size - more), far + more, tint) }
   if shape == "Square" { Beam(0 - far, 0 - far, far * 2, wide, more, tint)  Beam(0 - far, size, far * 2, wide, more, tint)  Beam(0 - far, 0 - size, wide, size * 2, more, tint)  Beam(size, 0 - size, wide, size * 2, more, tint) }
   if shape == "Arrow" { icon { absolute: true  left: 0  top: 0  width: 200  height: 200  view: 200  color: tint  path: "M" + (100 - (size + more) * 4) + " " + (100 + (size * 1.2 + more) * 4) + "L100 " + (100 - more * 6) + "L" + (100 + (size + more) * 4) + " " + (100 + (size * 1.2 + more) * 4) + "L" + (100 + (size - wide * 1.6 - more) * 4) + " " + (100 + (size * 1.2 + more) * 4) + "L100 " + (100 + wide * 7.2 + more * 6) + "L" + (100 - (size - wide * 1.6 - more) * 4) + " " + (100 + (size * 1.2 + more) * 4) + "Z" } }
-  if shape == "Drawn" { icon { absolute: true  left: 100 - 6 * size * wide  top: 100 - 6 * size * wide  width: 12 * size * wide  height: 12 * size * wide  view: 15  color: tint  path: pick(s, 1).picture } }
+  if shape == "Drawn" and pick(s, 1).pen > 0 { icon { absolute: true  left: 100 - 6 * size  top: 100 - 6 * size  width: 12 * size  height: 12 * size  view: 15  color: tint  path: pick(s, 1).picture  stroke: (wide + more * 2) * 5 / size } }
+  if shape == "Drawn" and not (pick(s, 1).pen > 0) { icon { absolute: true  left: 100 - 6 * size * wide  top: 100 - 6 * size * wide  width: 12 * size * wide  height: 12 * size * wide  view: 15  color: tint  path: pick(s, 1).picture } }
   if pick(s, 6).on and not contains(["Minecraft", "Dot", "Drawn"], shape) { Beam(0 - wide / 2, 0 - wide / 2, wide, wide, more, tint) }
 }
 part Aiming() {
@@ -3167,13 +3186,16 @@ part Aiming() {
           if block != "" { image { absolute: true  left: 0  top: 0  width: 300  height: 300  pack: block  crisp: true } }
           box {
             absolute: true  left: 50%  top: 50%  width: 200  height: 200  margin: [-100, 0, 0, -100]  opacity: number(pick(p.settings, 8).at) * 0.9 + 0.1
-            if pick(p.settings, 7).at > 0 { Aimed(p.settings, number(pick(p.settings, 7).text), #000000cc) }
-            Aimed(p.settings, 0, pick(p.settings, 2).color)
+            let most = pick(p.settings, 10).on
+            // This sky is bright enough for black. Stone and wood are not.
+            let sky = block == ""
+            if pick(p.settings, 7).at > 0 { Aimed(p.settings, number(pick(p.settings, 7).text), most and sky ? #ffffffcc : #000000cc) }
+            Aimed(p.settings, 0, most ? (sky ? #000000 : #ffffff) : pick(p.settings, 2).color)
           }
         }
       }
     }
-    if pick(p.settings, 9).on { text { text: "In the game it inverts what is behind it."  size: 13  color: soft  margin: [6, 0, 0, 0]  opacity: away ? 0 : 1 } }
+    if pick(p.settings, 9).on or pick(p.settings, 10).on { text { text: pick(p.settings, 10).on ? "In the game every spot turns black or white, by what is behind it." : "In the game it inverts what is behind it."  size: 13  color: soft  margin: [6, 0, 0, 0]  opacity: away ? 0 : 1 } }
     box { height: 8  shrink: 0 }
     Inside(p)
   } }

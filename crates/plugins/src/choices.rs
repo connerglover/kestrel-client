@@ -1,6 +1,6 @@
 //! Which plugins are on and how they are set, for each profile. The launcher
 //! and the game both change this file, so each change starts from what is there.
-use crate::{About, Kind, Result, Setting};
+use crate::{About, Kind, Result, Setting, sketch::Stroke};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::{
@@ -158,6 +158,10 @@ pub struct Choices {
     ink: String,
     /// Whether the stroke in a drawing draws or wipes.
     pub(crate) brush: bool,
+    /// The line or circle that is being drawn.
+    pub(crate) stroke: Option<Stroke>,
+    /// Drawings from before each change, by the setting they belong to.
+    pub(crate) drawings: Vec<(String, Value)>,
 }
 
 /// The nearest value a plugin's setting allows. Its colors can follow the theme.
@@ -191,6 +195,8 @@ impl Choices {
                 saved,
                 ink: "#f2e6cf".into(),
                 brush: true,
+                stroke: None,
+                drawings: Vec::new(),
             },
             problem,
         )
@@ -206,6 +212,7 @@ impl Choices {
         }
     }
     pub fn profile(&mut self, id: u64) {
+        self.drawings.clear();
         self.profile = id;
     }
     /// The profile that everything here is about.

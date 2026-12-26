@@ -1258,7 +1258,7 @@ part Control(c) {
       }
     }
     if c.kind == "text" { Phrase(c) }
-    if c.kind == "drawing" { icon { path: c.picture  view: 15  width: 30  height: 30  color: ink } }
+    if c.kind == "drawing" { icon { path: c.picture  stroke: c.pen  view: 15  width: 30  height: 30  color: ink } }
     if c.kind == "slider" or c.kind == "color" { Typed(c) }
     if c.kind == "color" { row {
       radius: 2  shrink: 0  label: c.label + ", mix a color" + (mixing == c.id ? ", open" : "")  on click { set mixed = tones(c.color)  set mixing = mixing == c.id ? "" : c.id }
@@ -1284,7 +1284,7 @@ part Control(c) {
     text { text: "Draw it in the game, or begin with one of these."  size: 13  color: soft  wrap: true }
     row {
       gap: 6  wrap: true  padding: [6, 0, 10, 0]  shrink: 0
-      each p in c.pictures { row { radius: 2  label: "Drawing " + (index + 1)  on click { option_choose(c.id, pick(c.choices, index)) }  box { width: 40  height: 40  radius: 2  align: center  justify: center  fill: hover ? hovered : sunk  border: 2  border_color: c.text == pick(c.choices, index) ? accent : clear  icon { path: p  view: 15  width: 30  height: 30  color: ink } } } }
+      each p in c.pictures { row { radius: 2  label: "Drawing " + (index + 1)  on click { option_choose(c.id, pick(c.choices, index)) }  box { width: 40  height: 40  radius: 2  align: center  justify: center  fill: hover ? hovered : sunk  border: 2  border_color: c.text == pick(c.choices, index) ? accent : clear  icon { path: p  stroke: pick(c.pens, index)  view: 15  width: 30  height: 30  color: ink } } } }
     }
   }
   if c.kind == "color" {

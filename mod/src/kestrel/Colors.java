@@ -35,7 +35,7 @@ public final class Colors {
         Framebuffer all = (Framebuffer) picture;
         int now = (int) Plugins.get(kind, 0);
         if (now > 0 && program == 0) {
-            program = make();
+            program = make(VERTEX, FRAGMENT, "the colors for color-blind players");
         }
         if (now <= 0 || program < 0) {
             all.draw(width, height);
@@ -48,9 +48,10 @@ public final class Colors {
         GL20.glUseProgram(0);
     }
 
-    private static int make() {
+    /** A program of the graphics card, or -1 when its driver doesn't take it. */
+    static int make(String vertex, String fragment, String what) {
         int made = GL20.glCreateProgram();
-        String[] parts = {VERTEX, FRAGMENT};
+        String[] parts = {vertex, fragment};
         for (int i = 0; i < 2; i++) {
             int part = GL20.glCreateShader(i == 0 ? GL20.GL_VERTEX_SHADER : GL20.GL_FRAGMENT_SHADER);
             GL20.glShaderSource(part, parts[i]);
@@ -62,7 +63,7 @@ public final class Colors {
         if (GL20.glGetProgrami(made, GL20.GL_LINK_STATUS) == GL11.GL_TRUE) {
             return made;
         }
-        System.out.println("[Kestrel] Could not add the colors for color-blind players. " + GL20.glGetProgramInfoLog(made, 500));
+        System.out.println("[Kestrel] Could not add " + what + ". " + GL20.glGetProgramInfoLog(made, 500));
         GL20.glDeleteProgram(made);
         return -1;
     }

@@ -3,6 +3,7 @@
 use crate::{
     About, Choices, Kind, Result, Setting,
     about::{self, GRID, color},
+    sketch::{self, Stroke},
 };
 use kestrel_interface::Value;
 use serde_json::Value as Json;
@@ -139,6 +140,8 @@ fn painted(id: &str, s: &Setting, value: &Json, seen: &Json, idle: bool) -> Valu
         Kind::Drawing => "drawing",
         Kind::Text => "text",
     };
+    // How thick the pen is for a drawing of lines. One of points is filled instead.
+    let pen = |code: &str| Value::from(f64::from(u8::from(code.starts_with('v'))));
     let picture = |code: &str| match s.kind {
         Kind::Drawing => Value::from(shape(code).as_str()),
         _ => "".into(),
@@ -166,10 +169,15 @@ fn painted(id: &str, s: &Setting, value: &Json, seen: &Json, idle: bool) -> Valu
         ),
         ("picture", picture(value.as_str().unwrap_or_default())),
         ("pictures", s.choices.iter().map(|c| picture(c)).collect()),
+        ("pen", pen(value.as_str().unwrap_or_default())),
+        ("pens", s.choices.iter().map(|c| pen(c)).collect()),
     ])
 }
 /// A drawing as the path of an icon.
 fn shape(code: &str) -> String {
+    if let Some(all) = sketch::read(code) {
+        return sketch::path(&all);
+    }
     let places = about::drawn(code).unwrap_or_default();
     let on = places.iter().enumerate().filter(|p| *p.1);
     on.map(|(i, _)| format!("M{} {}h1v1h-1z", i % GRID, i / GRID))
@@ -307,6 +315,7 @@ pub fn act(
             | "option_type"
             | "option_reset"
             | "option_draw"
+            | "option_circle"
     );
     if !known {
         return None;
@@ -331,6 +340,45 @@ pub fn act(
         && let Err(e) = choices.set(about, &user.id, &DRAWN.into())
     {
         return Some(Err(e));
+    }
+    if s.kind == Kind::Drawing && action != "option_reset" {
+        if args.get(1).is_some_and(|w| &*w.text() == "undo") {
+            // Whatever changed nothing is skipped.
+            let last = choices.drawings.iter();
+            let Some(at) = last.clone().rposition(|d| d.0 == first && d.1 != now) else {
+                return Some(Ok(()));
+            };
+            let old = choices.drawings[at].1.clone();
+            choices.drawings.truncate(at);
+            return Some(choices.set(about, &s.id, &old));
+        }
+        // A whole stroke is one change.
+        let drags = matches!(action, "option_draw" | "option_circle");
+        if !drags || args.get(4).is_some_and(Value::truthy) {
+            if choices.drawings.len() == 100 {
+                choices.drawings.remove(0);
+            }
+            choices.drawings.push((first.clone(), now.clone()));
+        }
+    }
+    let lines = now.as_str().and_then(sketch::read);
+    if matches!(action, "option_draw" | "option_circle")
+        && let Some(before) = lines
+    {
+        let along = |i: usize| {
+            let at = args.get(i).and_then(Value::num).unwrap_or(0.);
+            (at.clamp(0., 1.) * 2. * GRID as f64).round() as u8
+        };
+        let to = (along(1), along(2));
+        let yes = |i: usize| args.get(i).is_some_and(Value::truthy);
+        if yes(4) {
+            choices.stroke = Some(Stroke { before, from: to });
+        }
+        let Some(stroke) = &choices.stroke else {
+            return Some(Ok(()));
+        };
+        let all = stroke.to(to, action == "option_circle", yes(3));
+        return Some(choices.set(about, &s.id, &sketch::write(&all).into()));
     }
     if action == "option_draw" {
         // The first place of a stroke decides whether it draws or wipes.
@@ -376,15 +424,22 @@ pub fn changed(s: &Setting, now: &Json, action: &str, args: &[Value]) -> Json {
     match action {
         "option_press" => (*now != true).into(),
         "option_choose" if s.kind == Kind::Drawing => {
+            let lines = now.as_str().and_then(sketch::read);
             let places = now.as_str().and_then(about::drawn).unwrap_or_default();
-            match &*word(1) {
-                "clear" => about::code(&[false; GRID * GRID]).into(),
-                "turn" => {
+            match (&*word(1), lines) {
+                ("clear", Some(_)) => sketch::write(&[]).into(),
+                ("turn", Some(all)) => sketch::write(&sketch::turn(&all)).into(),
+                ("smooth", None) => match sketch::smooth(&places) {
+                    Some(all) => sketch::write(&all).into(),
+                    None => now.clone(),
+                },
+                ("clear", _) => about::code(&[false; GRID * GRID]).into(),
+                ("turn", _) => {
                     let from = |i: usize| (GRID - 1 - i % GRID) * GRID + i / GRID;
                     let turned = (0..places.len()).map(|i| places[from(i)]);
                     about::code(&turned.collect::<Vec<_>>()).into()
                 }
-                other => other.into(),
+                (other, _) => other.into(),
             }
         }
         "option_type" if s.kind == Kind::Drawing => word(1).trim().to_lowercase().into(),
@@ -455,7 +510,7 @@ mod tests {
             all.extend_from_slice(args);
             act(&[&about], &mut choices, action, &all).unwrap().unwrap();
             let code = choices.value(&about, "own");
-            about::rows(code.as_str().unwrap())
+            code.as_str().unwrap().to_string()
         };
         let draw = |x: f64, y: f64, all: bool, first: bool| {
             [
@@ -465,24 +520,43 @@ mod tests {
                 first.into(),
             ]
         };
+        let rows = |code: String| -> Vec<u16> {
+            let row = |r: &[bool]| r.iter().fold(0, |n, on| n * 2 + u16::from(*on));
+            let places = about::drawn(&code).unwrap();
+            places.chunks(GRID).map(row).collect()
+        };
         // A stroke along the top, in all quarters.
         go("option_draw", &draw(0., 0., true, true));
-        let rows = go("option_draw", &draw(1., 0., true, false));
-        let both = f32::from(0b110_0000_0000_0011_u16);
-        assert_eq!((rows[0], rows[14], rows[7]), (both, both, 0.));
+        let all = rows(go("option_draw", &draw(1., 0., true, false)));
+        let both = 0b110_0000_0000_0011;
+        assert_eq!((all[0], all[14], all[7]), (both, both, 0));
         // One that begins on a point wipes.
-        assert_eq!(
-            go("option_draw", &draw(0., 0., false, true))[0],
-            f32::from(0b010_0000_0000_0011_u16)
-        );
+        let wiped = go("option_draw", &draw(0., 0., false, true));
+        assert_eq!(rows(wiped)[0], 0b010_0000_0000_0011);
         let turned = go("option_choose", &["turn".into()]);
-        assert_eq!(
-            (turned[0], turned[1], turned[14]),
-            (16385. - 1., 16385., 16385.)
-        );
+        let some = rows(turned.clone());
+        assert_eq!((some[0], some[1], some[14]), (16384, 16385, 16385));
         go("option_type", &["not a drawing".into()]);
         assert_eq!(turned, go("option_type", &["12".into()]));
-        assert_eq!(go("option_choose", &["clear".into()]), [0.; 15]);
+        // Its points become lines, and each step can be taken back.
+        let lines = go("option_choose", &["smooth".into()]);
+        assert!(lines.starts_with('v'));
+        assert_eq!(go("option_choose", &["undo".into()]), turned);
+        assert_eq!(go("option_choose", &["clear".into()]), empty);
+        go("option_choose", &["smooth".into()]);
+        go("option_draw", &draw(7., 2., false, true));
+        assert_eq!(go("option_draw", &draw(7., 5., false, false)), "vlf5fb");
+        assert_eq!(
+            go("option_circle", &draw(7., 7., false, true)),
+            "vlf5fboff1"
+        );
+        assert_eq!(
+            go("option_circle", &draw(7., 12., false, false)),
+            "vlf5fboffa"
+        );
+        assert_eq!(go("option_choose", &["undo".into()]), "vlf5fb");
+        assert_eq!(go("option_choose", &["turn".into()]), "vljfpf");
+        assert_eq!(go("option_choose", &["clear".into()]), "v");
         assert_eq!(choices.value(&about, "shape"), DRAWN);
         assert!(choices.on(&about));
         // Turning it off lasts until something is changed again.
