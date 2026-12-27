@@ -957,6 +957,11 @@ impl Ui {
     pub fn moving(&self) -> bool {
         self.moving || (self.timed && !self.calm)
     }
+    /// Whether something looks different depending on what the whole page lies on.
+    pub fn needs_behind(&mut self, scale: f32) -> bool {
+        let own = |m: &Mark| m.blend != Blend::Normal || matches!(m.paint, Paint::Glass { .. });
+        self.paint(scale).iter().any(own)
+    }
     pub fn take_problem(&mut self) -> Option<String> {
         self.problem.take()
     }

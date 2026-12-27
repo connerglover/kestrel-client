@@ -4,7 +4,7 @@ The launcher's **Minecraft 1.8.9** build is Mojang's own game with Kestrel added
 
 ## How it works
 
-1. `crates/stock` downloads the game, its libraries, sounds and Java 8 from Mojang into the launcher's `minecraft` folder. Every file has a known SHA-1 and size, and the version list itself is pinned. Matching files from another launcher on the computer are copied instead of downloaded.
+1. `crates/stock` downloads the game, its libraries, sounds and Java 8 from Mojang into the launcher's `minecraft` folder. Every file has a known SHA-1 and size, and the version list itself is pinned. Matching files from another launcher on the computer are copied instead of downloaded. For Apple's processors, Java and the window library come from [elsewhere](#on-a-mac).
 2. The game starts with Kestrel's add-on (`mod/`). As some of the game's classes load, the add-on inserts a few calls into them, listed in `mod/src/kestrel/Agent.java`. The files on disk stay as Mojang made them.
 3. The add-on loads `crates/bridge`, which opens Vulkan on the same graphics card, or Metal on a Mac. The game's OpenGL picture and Kestrel's drawing share graphics memory, so nothing is copied through the processor.
 
@@ -476,10 +476,19 @@ Kestrel draws with Metal, without MoltenVK or ANGLE. `share/metal.rs` makes each
 - There are no signals between the two. OpenGL sends its work with `glFlush` before Metal starts. Metal's work is waited for until the system has scheduled it, and OpenGL then gets the surface anew. A small program on macOS 15 and 26 compared 60 pictures each way: leaving out either of the last two steps showed old pictures, and with both every picture was right.
 - Apple's OpenGL stops at version 2.1. Shared pictures are textures that count in pixels there, colors are stored blue first, nothing is drawn without corners, and a frame with only depth has to be told that it has no color.
 - The game's own work on the card can't be timed there, and the card's load and temperature aren't known.
+- Mojang has no Java 8 and no LWJGL 2 for Apple's processors. There the launcher gets Java from Azul (Zulu 8) and LWJGL 2.9.4 from MinecraftMachina on GitHub, the build that Prism Launcher uses, so the game runs without Rosetta. Both are pinned by size and SHA-1 like everything else, and only these two servers are asked besides Mojang's. Macs with Intel's processor keep Mojang's.
 
 Tried on 2026-12-27 on GitHub's Mac (macOS 15, Apple processor, the game in Rosetta) with pictures: the main menu, Minecraft's own look and Photoreal in one's own world, the empty hand, an enchanted sword, third person and the HUD, without an OpenGL error. That Mac has no OpenGL on its card, so it drew 1 to 5 frames a second, which says nothing about real ones.
 
-The owner played on a MacBook Air (M3, 16 GB, macOS 27) on 2026-12-26 and reported 120 frames a second with Competitive, 107 with Classic and 26 with Enhanced. 120 is also Minecraft's usual frame rate limit, so Competitive may be faster than that. The preset, window size, render distance and place aren't known, and nothing says yet what holds Enhanced back. Not tried or not reported: full screen, sound, controllers, macOS 26 in the game, and Macs with Intel's processor.
+Tried again on 2026-12-27 without Rosetta, on macOS 15 and 26: the arm64 Java started, and Competitive, Classic and Enhanced 2 had the right pictures in first and third person, without an error. Compared with Rosetta on the same kind of machine, the middle frame got 11 to 50% shorter from native Java alone. OpenGL is drawn by the processor there, so that says little about a real Mac.
+
+The owner played on a MacBook Air (M3, 16 GB, macOS 27) on 2026-12-26 and reported 120 frames a second with Competitive, 107 with Classic and 26 with Enhanced. That was still through Rosetta and before the HUD became a picture of its own. 120 is also Minecraft's usual frame rate limit, so Competitive may be faster than that. The preset, window size, render distance and place aren't known, and nothing says yet what holds Enhanced back. Not tried or not reported: full screen, sound, controllers, macOS 26 in the game, native Java on a real Mac and on macOS 27, and Macs with Intel's processor.
+
+### How the HUD is drawn
+
+Since 2026-12-26 the HUD is a picture of its own that is clear where nothing is. It is drawn again at most 125 times a second and laid over every frame in between, so in those frames the game's OpenGL and Kestrel's device take turns once less. Blending or glass on the HUD needs what is behind it, so with those it is drawn every frame as before.
+
+Measured on 2026-12-26 on Windows with an NVIDIA card, 844 by 470, 12 chunks, in one's own world, the middle frame of three stretches of 6 seconds: Competitive went from 0.94 to 0.96 ms down to 0.73 to 0.77 ms, and Classic from 1.26 to 1.33 ms down to 1.06 to 1.14 ms. Enhanced 3 showed no difference beyond its own spread of 3.7 to 4.6 ms. On a display with more than 125 Hz, the HUD's own movement has fewer steps than the display could show.
 
 ## Starting the game
 
@@ -518,7 +527,7 @@ Not tried yet: a real account all the way into a server.
 ## Rules
 
 - Never commit or ship anything from Minecraft, including renamed or decompiled classes. `mod/build.py` keeps those in ignored `out/mod/tools`. The finished add-on holds Kestrel's classes and [ASM](../mod/ASM-LICENSE.txt).
-- The download only connects to the Mojang hosts listed at the top of `crates/stock/src/fetch.rs`.
+- The download only connects to the hosts listed at the top of `crates/stock/src/fetch.rs`.
 - Releases only start the game for someone who signed in and owns it. The `unsigned` feature also starts it as a local player, for development. Signed-in servers refuse such a player.
 - The game's folder is `minecraft/game`. Kestrel doesn't change worlds or settings of other launchers.
 

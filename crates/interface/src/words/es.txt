@@ -198,6 +198,7 @@ August {}, {}:{}	{} de agosto, {}:{}
 Auto	Auto
 Automatic	Automático
 Automatic ({} GB)	Automático ({} GB)
+Azul and GitHub	Azul y GitHub
 Back	Atrás
 Back to game	Volver al juego
 Back to how it came. Your version is in this profile's folder as {}.	Vuelve a como venía. Tu versión está en la carpeta de este perfil como {}.
@@ -703,6 +704,7 @@ Even layers, good for building	Capas uniformes, buenas para construir
 Evening	Atardecer
 Every 15 minutes, for the players who bought a booster.	Cada 15 minutos, para los jugadores que compraron un potenciador.
 Every build starts by itself, with made-up data. An open game follows along.	Cada compilación se inicia sola, con datos inventados. Un juego abierto la va siguiendo.
+Every file is as it should be	Todos los archivos están como deben
 Every key	Todas las teclas
 Every key by what it does	Todas las teclas según lo que hacen
 Every landscape is 16 times bigger	Cada paisaje es 16 veces más grande
@@ -727,6 +729,7 @@ Eye adaptation	Adaptación del ojo
 F2 takes one in the game.	F2 hace una en el juego.
 F2 takes one while you play.	F2 hace una mientras juegas.
 Facing	Mirando hacia
+For Java on a Mac with Apple's chip	Para Java en un Mac con chip de Apple
 Force close	Forzar cierre
 Force it to close	Forzar el cierre
 Force Minecraft to close	Forzar el cierre de Minecraft
@@ -1122,6 +1125,7 @@ January {}, {}	{} de enero de {}
 January {}, {}, {}	{} de enero de {}, {}
 January {}, {}:{}	{} de enero, {}:{}
 Java	Java
+Java and a part of Minecraft's window, only on a Mac with Apple's chip, since Mojang doesn't have them for it. They come when you first play.	Java y una parte de la ventana de Minecraft, solo en un Mac con chip de Apple, porque Mojang no los tiene para él. Llegan la primera vez que juegas.
 Java didn't accept its options.	Java no aceptó sus opciones.
 Java options	Opciones de Java
 Jersey 10	Jersey 10

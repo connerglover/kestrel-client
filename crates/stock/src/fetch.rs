@@ -21,6 +21,10 @@ const HOSTS: [&str; 7] = [
     "libraries.minecraft.net",
     "resources.download.minecraft.net",
 ];
+/// Where the parts for Apple's processors are.
+const APPLE_HOSTS: [&str; 2] = ["cdn.azul.com", "github.com"];
+/// GitHub sends its files from here.
+const GITHUB_FILES: &str = "https://release-assets.githubusercontent.com/";
 const AT_ONCE: usize = 12;
 
 pub struct Job {
@@ -50,10 +54,13 @@ pub fn sha1_of(bytes: &[u8]) -> String {
 }
 
 pub fn allowed(url: &str) -> bool {
+    from(url, &HOSTS) || from(url, &APPLE_HOSTS)
+}
+fn from(url: &str, hosts: &[&str]) -> bool {
     let host = url
         .strip_prefix("https://")
         .and_then(|u| u.split('/').next());
-    host.is_some_and(|h| HOSTS.contains(&h))
+    host.is_some_and(|h| hosts.contains(&h))
 }
 
 fn agent() -> &'static ureq::Agent {
@@ -80,8 +87,23 @@ pub fn get(url: &str, most: u64) -> Result<Vec<u8>> {
     if !allowed(url) {
         return Err("The download list names an unexpected server.".into());
     }
-    let failed = |e: String| format!("Could not download from Mojang. Check your connection. {e}");
-    let mut answer = agent().get(url).call().map_err(|e| failed(e.to_string()))?;
+    let who = match url.split('/').nth(2) {
+        Some(host) if from(url, &APPLE_HOSTS) => host,
+        _ => "Mojang",
+    };
+    let failed = |e: String| format!("Could not download from {who}. Check your connection. {e}");
+    let ask = |url: &str| agent().get(url).call().map_err(|e| failed(e.to_string()));
+    let mut answer = ask(url)?;
+    let next = answer
+        .headers()
+        .get("location")
+        .and_then(|l| l.to_str().ok());
+    if let Some(next) = next
+        .filter(|n| n.starts_with(GITHUB_FILES))
+        .map(String::from)
+    {
+        answer = ask(&next)?;
+    }
     if answer.status() != 200 {
         return Err(failed(format!("The server answered {}.", answer.status())));
     }
@@ -182,7 +204,7 @@ pub fn fetch(
     let total = jobs.iter().map(|j| j.size).sum();
     let (next, done) = (AtomicUsize::new(0), AtomicU64::new(0));
     let (stop, problem) = (AtomicBool::new(false), Mutex::new(None));
-    let online = AtomicBool::new(false);
+    let (online, apple) = (AtomicBool::new(false), AtomicBool::new(false));
     std::thread::scope(|scope| {
         for _ in 0..AT_ONCE {
             scope.spawn(|| {
@@ -191,7 +213,11 @@ pub fn fetch(
                         return;
                     };
                     match one(job, root, others) {
-                        Ok(came) => drop(online.fetch_or(came, Ordering::Relaxed)),
+                        Ok(came) => {
+                            let elsewhere = from(&job.url, &APPLE_HOSTS);
+                            let who = if elsewhere { &apple } else { &online };
+                            who.fetch_or(came, Ordering::Relaxed);
+                        }
                         Err(e) => {
                             stop.store(true, Ordering::Relaxed);
                             problem.lock().unwrap().get_or_insert(e);
@@ -199,11 +225,11 @@ pub fn fetch(
                         }
                     }
                     let done = done.fetch_add(job.size, Ordering::Relaxed) + job.size;
-                    let online = online.load(Ordering::Relaxed);
                     progress(Progress {
                         done,
                         total,
-                        online,
+                        online: online.load(Ordering::Relaxed),
+                        apple: apple.load(Ordering::Relaxed),
                     });
                 }
             });

@@ -541,7 +541,7 @@ fn the_original_game_comes_with_every_launcher() {
     }
     let asks = w.click("Play");
     assert_eq!(asks, [Ask::Get(dir.path().join("minecraft"), None)]);
-    w.desk.progress(43, true);
+    w.desk.progress(43, [true, false]);
     w.wait();
     assert!(w.sees("Step 2 of 6") && w.sees("43%"));
     w.click("Home");
@@ -1718,7 +1718,7 @@ fn launch_control_opens_by_itself_and_can_stop_a_start() {
     assert!(matches!(&asks[..], [Ask::Get(..)]), "{asks:?}");
     assert!(w.sees("Starting Minecraft") && w.sees("Check your sign-in"));
     assert!(w.sees("Step 1 of 6"));
-    w.desk.progress(3, false);
+    w.desk.progress(3, [false; 2]);
     w.wait();
     assert!(w.sees("Step 2 of 6"));
     // It stays where it is while the player looks at something else.

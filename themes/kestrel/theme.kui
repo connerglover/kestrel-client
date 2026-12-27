@@ -1894,6 +1894,7 @@ part PrivacyPage() {
   Fact("Kestrel collects nothing", "It has no accounts of its own, no ads, no statistics and no hidden reports. What you do stays on this computer.")
   Heading("Who gets something, and when")
   Fact("Mojang", "The files of Minecraft when you first play, news on Home, and your name and skin when you are signed in. Names and skins of players come from there too.")
+  Fact("Azul and GitHub", "Java and a part of Minecraft's window, only on a Mac with Apple's chip, since Mojang doesn't have them for it. They come when you first play.")
   Fact("Microsoft", "Your sign-in, in your own browser. Kestrel never sees your password. It asks again before you play when the sign-in is about to run out.")
   Fact("Servers in your list", "The menus of the game ask them who is playing and how fast they answer. The launcher only does when you ask it to. A server you join gets what Minecraft always sends.")
   Fact("Sources of plugins", "Only the ones you add, and only when you look at them or get a plugin.")

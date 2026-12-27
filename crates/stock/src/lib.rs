@@ -43,6 +43,31 @@ const RUNTIME: &str = if cfg!(windows) {
     "linux"
 };
 
+/// Mojang has nothing of this version for Apple's processors, so there these come from
+/// elsewhere. The checksums pin what was looked at.
+const APPLE: bool = cfg!(all(target_os = "macos", target_arch = "aarch64"));
+const APPLE_JAVA: &str = "zulu8.98.0.201-ca-jre8.0.514-macosx_aarch64";
+/// Azul's Java 8. The name is its download's too.
+fn apple_java() -> Download {
+    Download {
+        path: String::new(),
+        sha1: "4fc56bd4f5e5cb10e9f0aa21f2b07e64569b36d8".into(),
+        size: 40_356_165,
+        url: format!("https://cdn.azul.com/zulu/bin/{APPLE_JAVA}.zip"),
+    }
+}
+/// The game's library for the window, input and sound, the same build that Prism Launcher uses.
+fn apple_window() -> Download {
+    const BUILD: &str =
+        "https://github.com/MinecraftMachina/lwjgl/releases/download/2.9.4-20150209-mmachina.2";
+    Download {
+        path: "org/lwjgl/lwjgl/lwjgl-platform/lwjgl-platform-natives-osx-arm64.jar".into(),
+        sha1: "eff546c0b319d6ffc7a835652124c18089c67f36".into(),
+        size: 488_316,
+        url: format!("{BUILD}/lwjgl-platform-2.9.4-nightly-20150209-natives-osx.jar"),
+    }
+}
+
 /// How far the download is.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Progress {
@@ -50,6 +75,8 @@ pub struct Progress {
     pub total: u64,
     /// Something really came from Mojang, and wasn't here already.
     pub online: bool,
+    /// The same for the parts from Azul and GitHub.
+    pub apple: bool,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -217,7 +244,7 @@ pub fn install(root: &Path, progress: &(dyn Fn(Progress) + Sync)) -> Result<Game
             jobs.push(Job::new(path.clone(), file));
             classpath.push(path);
         }
-        if let Some(name) = library.natives.get(SYSTEM) {
+        if let Some(name) = library.natives.get(SYSTEM).filter(|_| !APPLE) {
             let name = name.replace("${arch}", "64");
             if let Some(file) = library.downloads.classifiers.get(&name) {
                 let path = inside(&libraries, &file.path)?;
@@ -227,6 +254,12 @@ pub fn install(root: &Path, progress: &(dyn Fn(Progress) + Sync)) -> Result<Game
         }
     }
     classpath.push(jar);
+    if APPLE {
+        let file = apple_window();
+        let path = inside(&libraries, &file.path)?;
+        jobs.push(Job::new(path.clone(), &file));
+        packed.push(path);
+    }
 
     let assets = root.join("assets");
     let index = &version.assets;
@@ -252,12 +285,23 @@ pub fn install(root: &Path, progress: &(dyn Fn(Progress) + Sync)) -> Result<Game
     jobs.push(Job::new(logging.clone(), &log.file));
 
     let home = root.join("java");
-    let java = runtime(&home, &mut jobs)?;
+    let zip = home.join(format!("{APPLE_JAVA}.zip"));
+    let java = if APPLE {
+        jobs.push(Job::new(zip.clone(), &apple_java()));
+        home.join(APPLE_JAVA).join("Contents/Home/bin/java")
+    } else {
+        runtime(&home, &mut jobs)?
+    };
     jobs.sort_by(|a, b| a.path.cmp(&b.path));
     jobs.dedup_by(|a, b| a.path == b.path);
     fetch(&jobs, root, &others(), progress)?;
 
-    let natives = root.join("natives").join(VERSION);
+    if APPLE {
+        unpack(&zip, &home)?;
+    }
+    // Java made for the other processor can't use these.
+    let natives = if APPLE { "1.8.9-arm64" } else { VERSION };
+    let natives = root.join("natives").join(natives);
     for file in packed {
         unpack(&file, &natives)?;
     }
@@ -394,6 +438,14 @@ fn unpack(file: &Path, to: &Path) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn parts_for_apples_processors_come_from_known_servers() {
+        for file in [apple_java(), apple_window()] {
+            assert!(fetch::allowed(&file.url) && file.sha1.len() == 40);
+        }
+        assert!(apple_java().url.contains(APPLE_JAVA));
+    }
 
     #[test]
     fn listed_paths_stay_inside_their_folder() {

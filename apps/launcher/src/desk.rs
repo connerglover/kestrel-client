@@ -156,8 +156,8 @@ struct Getting {
     who: Option<String>,
     way: Way,
     percent: u8,
-    /// Files came from Mojang.
-    online: bool,
+    /// Files came from Mojang, and from Azul and GitHub.
+    online: [bool; 2],
     /// The player doesn't want to play after all. The check goes on, since it can renew the
     /// sign-in, and serves the next start.
     stopped: bool,
@@ -1195,15 +1195,18 @@ impl Desk {
             _ => State::Stopped,
         };
     }
-    pub fn progress(&mut self, percent: u8, online: bool) {
+    pub fn progress(&mut self, percent: u8, online: [bool; 2]) {
         if let Some(control) = self.control.as_mut().filter(|c| c.state == State::Starting) {
             control.reach(1);
         }
         if let Some(g) = &mut self.getting {
             g.percent = percent;
-            if online && !g.online {
-                g.online = true;
+            let before = std::mem::replace(&mut g.online, online);
+            if online[0] && !before[0] {
                 self.talk("Mojang", "For the files of Minecraft");
+            }
+            if online[1] && !before[1] {
+                self.talk("Azul and GitHub", "For Java on a Mac with Apple's chip");
             }
             self.refresh();
         }
@@ -1254,7 +1257,7 @@ impl Desk {
         match started {
             Ok(run) => {
                 if let Some(control) = &mut self.control {
-                    control.note("Every file is as Mojang made it");
+                    control.note("Every file is as it should be");
                     control.started(&run.command, &run.memory);
                 }
                 self.running = Some(run);
@@ -1626,7 +1629,7 @@ impl Desk {
                         who: account.as_ref().map(|a| a.id().into()),
                         way,
                         percent: 0,
-                        online: false,
+                        online: [false; 2],
                         stopped: false,
                     });
                     asks.push(Ask::Get(self.library.game_folder(), account));

@@ -792,15 +792,20 @@ impl Hud {
     pub fn pictures(&self, dpi: f32) -> Vec<Drawn> {
         pictures(&self.ui, dpi)
     }
+    /// Whether something on it looks different depending on what is behind.
+    pub fn needs_behind(&mut self, dpi: f32) -> bool {
+        self.ui.needs_behind(dpi)
+    }
+    /// Without `behind`, the rest of `output` stays clear.
     pub fn draw(
         &mut self,
         dpi: f32,
         size: [u32; 2],
-        behind: &wgpu::TextureView,
+        behind: Option<&wgpu::TextureView>,
         output: &wgpu::TextureView,
     ) {
         self.renderer
-            .draw_over(&mut self.ui, dpi, size, Some(behind), output);
+            .draw_over(&mut self.ui, dpi, size, behind, output);
     }
 }
 

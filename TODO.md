@@ -161,7 +161,7 @@ Needed from the owner: a side-by-side session with Lunar for step 4, and sending
 - [ ] [Plugin sources](docs/plugins.md#sources): a source published online, review.
 - [ ] Comparison suite and broad hardware checks for the [performance goals](docs/benchmarks.md).
 - [ ] The private Rust port. Its state is in `PORT_TRACKER.md` in its own folder, `../minecraft-1.8.9-rust/rust-port`.
-- [ ] Kestrel in the game on a Mac. It draws with Metal since 2026-12-27 and works on GitHub's Mac ([what was tried](docs/real-game.md#on-a-mac)). The owner plays on an M3 MacBook Air since 2026-12-26. Still open: Enhanced runs at only 26 frames a second there, and Java and LWJGL for Apple's processors instead of Rosetta.
+- [ ] Kestrel in the game on a Mac. It draws with Metal since 2026-12-27 and works on GitHub's Mac ([what was tried](docs/real-game.md#on-a-mac)). The owner plays on an M3 MacBook Air since 2026-12-26. Since 2026-12-26 the game runs there without Rosetta. Still open: the owner wants 400 frames a second with Competitive and 300 with Classic, which needs a recording from that Mac with this version, and Enhanced ran at only 26.
 - [ ] [Packages](docs/shipping.md#signing): handing the package to the Microsoft Store and its approval, and the first tagged release. The Store's name, Kestrel Client, is reserved, and Discord's app is set up, since 2026-12-26. Apple's certificate and the key for updates are set up since 2026-12-25.
 - [ ] Clean installs on every platform and a full audit before shipping.
 

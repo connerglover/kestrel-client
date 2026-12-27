@@ -30,6 +30,8 @@ struct Pair {
     /// For Minecraft's own picture: its blocks and how deep they are, how deep
     /// everything is by the time water comes, and that water.
     flat: Option<[Side; 4]>,
+    /// The HUD alone, which stays as it is until something on it changes.
+    layer: Option<Side>,
 }
 /// What the game drew itself, before Kestrel adds the world. Each has a color
 /// and a distance.
@@ -138,7 +140,7 @@ impl Share {
                 for old in old.parts.into_iter().flatten() {
                     self.gl.delete(&old.gl);
                 }
-                for old in old.flat.into_iter().flatten() {
+                for old in old.flat.into_iter().flatten().chain(old.layer) {
                     self.gl.delete(&old.gl);
                 }
             }
@@ -150,6 +152,7 @@ impl Share {
                 layers: None,
                 parts: None,
                 flat: None,
+                layer: None,
             });
         }
         Ok(())
@@ -301,7 +304,7 @@ impl Share {
         self.turn(|| draw([&color.view, &depth.view]))?;
         self.clock.turn(part);
         self.gl
-            .lay(&color.gl, Some(&depth.gl), self.names()[1], part)
+            .lay(&color.gl, Some(&depth.gl), Some(self.names()[1]), part)
     }
     /// Draw what is clear in it over everything the game has drawn by now. `draw`
     /// gets how deep that is and the picture to fill.
@@ -317,7 +320,44 @@ impl Share {
         self.gl.hand_over(&[&there.gl], self.names()[0]);
         self.turn(|| draw(&there.view, &water.view))?;
         self.clock.turn(part);
-        self.gl.lay(&water.gl, None, self.names()[1], part)
+        self.gl.lay(&water.gl, None, Some(self.names()[1]), part)
+    }
+
+    /// Whether `layer` has one of this size to show again.
+    pub fn has_layer(&self, size: [u32; 2]) -> bool {
+        let pair = self.pair.as_ref().filter(|p| p.size == size);
+        pair.is_some_and(|p| p.layer.is_some())
+    }
+    /// Lay a picture that is clear where nothing is over what the game has drawn. Without
+    /// `draw` that is the last one again, and the two devices don't have to take turns.
+    pub fn layer(
+        &mut self,
+        size: [u32; 2],
+        draw: Option<impl FnOnce(&wgpu::TextureView)>,
+    ) -> Result<(), String> {
+        self.fit(size)?;
+        if draw.is_some() && !self.has_layer(size) {
+            self.gl.forget_errors();
+            let made = self.side(size, Kind::Color, wgpu::TextureUses::UNINITIALIZED)?;
+            if let Some(pair) = &mut self.pair {
+                pair.layer = Some(made);
+            }
+        }
+        let Some(layer) = self.pair.as_ref().and_then(|p| p.layer.as_ref()) else {
+            return Ok(());
+        };
+        let part = self.clock.part();
+        let mut done = None;
+        if let Some(draw) = draw {
+            self.gl.hand_over(&[], self.names()[0]);
+            self.turn(|| {
+                self.clock.alone(Some(part));
+                draw(&layer.view);
+                self.clock.alone(None);
+            })?;
+            done = Some(self.names()[1]);
+        }
+        self.gl.lay(&layer.gl, None, done, part)
     }
 
     /// What OpenGL calls the signals, if there are any.
@@ -336,7 +376,12 @@ impl Share {
         let mut sent = self.sent.borrow_mut();
         sent.push_back(self.queue.submit([]));
         #[cfg(target_os = "macos")]
-        device::settle(&self.queue)?;
+        {
+            let part = self.clock.turn(Part::Card);
+            let settled = device::settle(&self.queue);
+            self.clock.turn(part);
+            settled?;
+        }
         // Nothing else slows the game down when its window isn't on the screen.
         let last = self.signals.is_none().then(|| sent.pop_back()).flatten();
         if last.is_some() || sent.len() > WAITING {

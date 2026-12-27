@@ -49,7 +49,8 @@ enum Event {
     /// The game wrote something.
     Wrote(Vec<control::Line>),
     Finished(Option<i32>),
-    Progress(u8, bool),
+    /// How far, and whether something came from Mojang and from Azul and GitHub.
+    Progress(u8, [bool; 2]),
     /// The skin of an account arrived.
     Face,
     Got(launch::Checked, Result<kestrel_stock::Game>),
@@ -862,14 +863,15 @@ impl App {
         let root = self.desk.library.root.clone();
         thread::spawn(move || {
             let checked = launch::check(account.as_ref());
-            let shown = Mutex::new((0, false, events.clone()));
+            let shown = Mutex::new((0, [false; 2], events.clone()));
             let game = kestrel_stock::install(&folder, &|p| {
                 let percent = (p.done * 100 / p.total.max(1)).min(100) as u8;
-                if let Ok(mut shown) = shown.lock()
-                    && (percent > shown.0 || p.online && !shown.1)
-                {
-                    shown.0 = percent.max(shown.0);
-                    shown.1 |= p.online;
+                if let Ok(mut shown) = shown.lock() {
+                    let from = [p.online | shown.1[0], p.apple | shown.1[1]];
+                    if percent <= shown.0 && from == shown.1 {
+                        return;
+                    }
+                    (shown.0, shown.1) = (percent.max(shown.0), from);
                     let _ = shown.2.send_event(Event::Progress(shown.0, shown.1));
                 }
             });

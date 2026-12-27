@@ -141,6 +141,7 @@ pub struct Host {
     shaders: PathBuf,
     /// The HUD or the menus, while the player changes them.
     arrange: Option<Arrange>,
+    laid: Laid,
     world: Option<World>,
     /// The same for Minecraft's own picture. There is only one of them.
     plain: Option<Plain>,
@@ -309,6 +310,18 @@ const STATISTICS: &str = "statistics";
 const NOW_PLAYING: &str = "now_playing";
 /// How long the key for a plugin's screen waits for the menu, in seconds.
 const OPENING: f64 = 0.5;
+/// Seconds from one picture of the HUD to the next, at least.
+const HUD_PACE: f64 = 1. / 125.;
+/// The HUD as it was drawn last.
+#[derive(Default)]
+struct Laid {
+    at: f64,
+    dpi: f32,
+    /// Something on it shows what is behind, so it has to be drawn in every frame.
+    glass: bool,
+    /// It changed since.
+    old: bool,
+}
 /// The add-on adds this to the key that opens the quick menu.
 const QUICK_KEY: i32 = 1 << 20;
 
@@ -527,6 +540,7 @@ impl Host {
             staged: Default::default(),
             shaders,
             arrange: None,
+            laid: Laid::default(),
             world: None,
             plain: None,
             far,
@@ -2680,11 +2694,31 @@ impl Host {
                 }
                 self.hud.feed(shown);
             } else if !home {
-                self.hud.update(now, logical, self.shown.clone());
-                if !self.clear() {
+                let clear = self.clear();
+                // Nobody sees more of it than this, and the game can be a lot faster.
+                let laid = &mut self.laid;
+                let fits = laid.dpi == dpi && (laid.glass || self.share.has_layer(size));
+                let due = now - laid.at >= HUD_PACE || !fits || laid.glass;
+                if due && self.hud.update(now, logical, self.shown.clone()) || !fits {
+                    let glass = self.hud.needs_behind(dpi);
+                    *laid = Laid {
+                        at: now,
+                        dpi,
+                        glass,
+                        old: true,
+                    };
+                }
+                if !clear {
                     let hud = &mut self.hud;
-                    self.share
-                        .over(size, |behind, output| hud.draw(dpi, size, behind, output))?;
+                    if laid.glass {
+                        self.share.over(size, |behind, output| {
+                            hud.draw(dpi, size, Some(behind), output);
+                        })?;
+                    } else {
+                        let draw = |to: &wgpu::TextureView| hud.draw(dpi, size, None, to);
+                        self.share.layer(size, laid.old.then_some(draw))?;
+                        laid.old = false;
+                    }
                 }
             }
         }

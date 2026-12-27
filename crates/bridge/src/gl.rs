@@ -598,12 +598,13 @@ impl Gl {
         }
     }
     /// Wait for a picture of Kestrel's and lay it over what the game has drawn.
-    /// With `depth` the game's next things can be behind it.
+    /// With `depth` the game's next things can be behind it. `done` is the signal for a new
+    /// picture, or nothing if this one was laid before.
     pub fn lay(
         &self,
         color: &Picture,
         depth: Option<&Picture>,
-        done: Option<u32>,
+        done: Option<Option<u32>>,
         part: Part,
     ) -> Result<(), String> {
         let (program, [clear, size]) = match self.layer.get() {
@@ -625,7 +626,9 @@ impl Gl {
             }
         };
         let all: Vec<&Picture> = [Some(color), depth].into_iter().flatten().collect();
-        self.wait(done, &all);
+        if let Some(done) = done {
+            self.wait(done, &all);
+        }
         // SAFETY: every setting is put back.
         unsafe {
             self.mark(Some(part));
