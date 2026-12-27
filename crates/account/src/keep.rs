@@ -2,7 +2,8 @@
 //!
 //! On Windows the file is encrypted for this Windows user, so a copy of it is
 //! useless on another computer or to another user. On Linux the desktop's keyring
-//! has it. Elsewhere, and without a keyring, it lasts until the launcher closes.
+//! has it. On a Mac the file is encrypted with a key from the Keychain. Elsewhere, and
+//! without a keyring, it lasts until the launcher closes.
 use crate::Account;
 use serde::{Serialize, de::DeserializeOwned};
 use std::{
@@ -156,9 +157,11 @@ mod seal {
     }
 }
 
+#[cfg(target_os = "macos")]
+use crate::keychain as seal;
 #[cfg(target_os = "linux")]
 use crate::keyring as seal;
-#[cfg(not(any(windows, target_os = "linux")))]
+#[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
 mod seal {
     use std::path::Path;
     pub fn forget(_: &Path) {}
@@ -170,7 +173,7 @@ mod seal {
     }
 }
 
-#[cfg(all(test, any(windows, target_os = "linux")))]
+#[cfg(all(test, any(windows, target_os = "linux", target_os = "macos")))]
 mod tests {
     use super::*;
 
@@ -185,7 +188,7 @@ mod tests {
         }
     }
 
-    /// Linux needs a keyring that is unlocked. KESTREL_KEYRING says that there is one.
+    /// Linux and the Mac need a keyring that is unlocked. KESTREL_KEYRING says that there is one.
     fn keeps(root: &Path) -> bool {
         let file = root.join("try");
         let kept = seal::close(&file, b"try").unwrap();

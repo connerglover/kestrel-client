@@ -21,7 +21,7 @@ Kestrel talks to these from your computer. Like every service on the internet, t
 
 ## What stays on your computer
 
-- Your sign-in, encrypted by Windows or kept in the keyring of your Linux desktop. Signing out deletes it. Profiles you share never have it.
+- Your sign-in, encrypted by Windows, kept in the keyring of your Linux desktop, or on a Mac encrypted with a key from your Keychain. Signing out deletes it. Profiles you share never have it.
 - Your profiles, worlds, settings, notes, pictures and logs.
 - Replays, only if you turn on the plugin for them. They hold what you saw and the chat.
 - A list of what left your computer, on Home in the launcher. It goes back a week.

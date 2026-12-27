@@ -519,7 +519,7 @@ Tried on 2026-12-26 in the real launcher with the test game on Linux: a start, h
 
 `crates/account` opens Microsoft's page in the player's own browser, with PKCE and a new secret each time. The browser comes back to `http://localhost` on this computer. Kestrel never sees the password. The code then becomes a Minecraft session through the servers listed at the top of `crates/account/src/web.rs`.
 
-- `account.bin` in Kestrel's data folder keeps the sign-in, encrypted for the current Windows user. Signing out deletes it. `accounts.bin` beside it has everyone who is signed in. On Linux the desktop's keyring keeps it.
+- `account.bin` in Kestrel's data folder keeps the sign-in, encrypted for the current Windows user. Signing out deletes it. `accounts.bin` beside it has everyone who is signed in. On Linux the desktop's keyring keeps it. On a Mac both files are encrypted with a key that the login Keychain has as "Kestrel sign-in". Until 2026-12-27 a Mac forgot the sign-in whenever the launcher closed.
 - A session is renewed before playing when it has under six hours left. Without a connection, single player still works.
 - The game gets the session on its command line, as with Mojang's launcher. Minecraft 1.8.9 writes it to its log, so `crates/stock` adds a rule to the log settings that leaves that line out. Never print or log a session.
 - Kestrel's registration belongs to the owner. Mojang approved it, and the owner has been signing in with it for days, as they said on 2026-12-26. Minecraft answers a registration that isn't approved with 403.
