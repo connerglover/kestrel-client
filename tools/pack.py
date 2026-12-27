@@ -39,6 +39,7 @@ import sys
 import tempfile
 import urllib.request
 import zipfile
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -109,9 +110,12 @@ def notices(target, to):
     (to / "third-party.txt").write_text(line.join(parts) + "\n", encoding="utf-8")
 
 
-def pack(folder, to, inside=""):
+def pack(folder, to, portable=False):
     """A zip with sorted names and one date, so that the same files give the same zip."""
+    inside = "Kestrel/" if portable else ""
     with zipfile.ZipFile(to, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
+        if portable:
+            z.writestr(zipfile.ZipInfo(inside + "portable.txt", (2020, 1, 1, 0, 0, 0)), PORTABLE)
         for file in sorted(f for f in folder.rglob("*") if f.is_file()):
             about = zipfile.ZipInfo(inside + file.relative_to(folder).as_posix(), (2020, 1, 1, 0, 0, 0))
             about.compress_type = zipfile.ZIP_DEFLATED
@@ -148,6 +152,12 @@ def appimage(stage, to):
         to.write_bytes(start + files.read_bytes())
     to.chmod(0o755)
     print(f"{to} ({to.stat().st_size / 2**20:.1f} MB)")
+
+
+def installer(stage, to):
+    run("makensis", "-V2", f"-DVERSION={VERSION}", f"-DFILES={stage / '*'}", f"-DOUT={to}",
+        f"-DICON={ROOT / 'apps/launcher/kestrel.ico'}", ROOT / "tools/install.nsi")
+    print(to)
 
 
 def store_version(version):
@@ -337,16 +347,17 @@ def build(options):
     if made_for.startswith("macos"):
         mac(stage, name)
         return shutil.rmtree(stage)
-    pack(stage, OUT / f"{name}.zip")
-    if made_for.startswith("windows"):
-        run("makensis", "-V2", f"-DVERSION={VERSION}", f"-DFILES={stage / '*'}", f"-DOUT={OUT / (name + '-setup.exe')}",
-            f"-DICON={ROOT / 'apps/launcher/kestrel.ico'}", ROOT / "tools/install.nsi")
-        print(OUT / f"{name}-setup.exe")
-        msix(stage, OUT / f"{name}.msix")
-    else:
-        appimage(stage, OUT / f"{name}.AppImage")
-    (stage / "portable.txt").write_text(PORTABLE)
-    pack(stage, OUT / f"{name}-portable.zip", "Kestrel/")
+    # Each takes a while on its own, and none of them changes what is in `stage`.
+    with ThreadPoolExecutor() as pool:
+        jobs = [pool.submit(pack, stage, OUT / f"{name}.zip"),
+                pool.submit(pack, stage, OUT / f"{name}-portable.zip", portable=True)]
+        if made_for.startswith("windows"):
+            jobs += [pool.submit(installer, stage, OUT / f"{name}-setup.exe"),
+                     pool.submit(msix, stage, OUT / f"{name}.msix")]
+        else:
+            jobs.append(pool.submit(appimage, stage, OUT / f"{name}.AppImage"))
+        for job in jobs:
+            job.result()
     shutil.rmtree(stage)
 
 
