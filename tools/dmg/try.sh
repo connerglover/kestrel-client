@@ -20,6 +20,9 @@ HOME=$(mktemp -d) "$copy/Contents/MacOS/kestrel-launcher" & started=$!
 sleep 20
 screencapture -x out/tried/app.png || true
 kill -0 $started
-kill $started
+# Clicks once got lost on a Mac, so it has to close by its own button.
+swift "$(dirname "$0")/close.swift"
+sleep 5
+if kill -0 $started 2> /dev/null; then echo "::error::The app ignored a click on Close."; kill $started; exit 1; fi
 hdiutil detach "$place" -force
-echo "The image opened, and the app stayed open."
+echo "The image opened, and the app stayed open until a click closed it."

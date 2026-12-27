@@ -277,6 +277,8 @@ struct App {
     pointer: Option<[f32; 2]>,
     edge: Option<ResizeDirection>,
     pressed: Option<Instant>,
+    /// How large the window was when it last filled the screen.
+    filled: Option<winit::dpi::PhysicalSize<u32>>,
     swiped: Option<Instant>,
     keys: ModifiersState,
     clipboard: Option<arboard::Clipboard>,
@@ -317,6 +319,7 @@ pub fn run(desk: Desk) -> Result<bool> {
         pointer: None,
         edge: None,
         pressed: None,
+        filled: None,
         swiped: None,
         keys: ModifiersState::empty(),
         clipboard: None,
@@ -446,6 +449,24 @@ impl App {
             self.desk.place_desktop([at.x, at.y], self.scale());
         }
     }
+    /// Whether the window fills the screen. On a Mac, winit finds out by giving the window a
+    /// title bar for a moment, which loses clicks when every frame asks.
+    fn maximized(&self) -> bool {
+        self.window.as_ref().is_some_and(|w| {
+            if cfg!(target_os = "macos") {
+                self.filled == Some(w.inner_size())
+            } else {
+                w.is_maximized()
+            }
+        })
+    }
+    fn maximize(&mut self) {
+        if let Some(window) = &self.window {
+            let on = !window.is_maximized();
+            window.set_maximized(on);
+            self.filled = on.then(|| window.inner_size());
+        }
+    }
     /// How many pixels there are to one of the interface's.
     fn scale(&self) -> f32 {
         self.window.as_ref().map_or(1., |w| {
@@ -459,6 +480,7 @@ impl App {
         self.desk.fade(Instant::now());
         let dpi = self.scale();
         let pace = self.pace();
+        let maximized = self.maximized();
         let (Some(window), Some(gpu)) = (&self.window, &mut self.gpu) else {
             return Ok(());
         };
@@ -470,7 +492,6 @@ impl App {
             (gpu.config.width, gpu.config.height) = (size.width, size.height);
             gpu.surface.configure(&gpu.device, &gpu.config);
         }
-        let maximized = window.is_maximized();
         let resized = self.desk.flew != [size.width, size.height];
         // Early by less than a frame, so that it keeps its pace.
         let due = self
@@ -570,7 +591,7 @@ impl App {
     fn edge_at(&self, [x, y]: [f32; 2]) -> Option<ResizeDirection> {
         use ResizeDirection as R;
         let window = self.window.as_ref()?;
-        if window.is_maximized() {
+        if self.maximized() {
             return None;
         }
         let size = window.inner_size().to_logical::<f32>(self.scale().into());
@@ -645,7 +666,7 @@ impl App {
             };
             match ask {
                 Ask::Minimize => window.set_minimized(true),
-                Ask::Maximize => window.set_maximized(!window.is_maximized()),
+                Ask::Maximize => self.maximize(),
                 Ask::Close => events.exit(),
                 Ask::HandOver => {
                     self.over = true;
@@ -1327,7 +1348,7 @@ impl ApplicationHandler<Event> for App {
                         .is_some_and(|t| t.elapsed() < Duration::from_millis(400));
                     self.pressed = (!twice).then(Instant::now);
                     if twice {
-                        window.set_maximized(!window.is_maximized());
+                        self.maximize();
                     } else {
                         let window = window.clone();
                         self.look_behind();
