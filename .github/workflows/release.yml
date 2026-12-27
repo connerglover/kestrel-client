@@ -30,11 +30,11 @@ jobs:
   addon:
     runs-on: ubuntu-22.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Compare the tag with the version in Cargo.toml
         if: github.ref_type == 'tag'
         run: grep -qxF "version = \"${GITHUB_REF_NAME#v}\"" Cargo.toml
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: |
             out/mod/tools/names.jar
@@ -46,7 +46,7 @@ jobs:
           export JAVA_HOME=$JAVA_HOME_21_X64
           python3 -B tools/build-client-plugins.py
           python3 -B mod/build.py --no-library
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: addon
           path: out/mod/addon
@@ -73,14 +73,14 @@ jobs:
       KESTREL_STORE_PUBLISHER: ${{ vars.KESTREL_STORE_PUBLISHER }}
       KESTREL_STORE_SHOWN: ${{ vars.KESTREL_STORE_SHOWN }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
       - id: rust
         run: echo "version=$(rustc -V | tr -d ' ()')" >> "$GITHUB_OUTPUT"
       # The finished parts, if a run by hand made them from this very commit. Then there is only packing to do.
-      - uses: actions/cache/restore@v4
+      - uses: actions/cache/restore@v6
         id: ready
         with:
           path: &ready |
@@ -90,7 +90,7 @@ jobs:
             C:\Program Files (x86)\NSIS
           key: programs-${{ matrix.system }}-${{ vars.KESTREL_UPDATE_KEY }}-${{ vars.KESTREL_DISCORD }}-${{ github.sha }}
           restore-keys: programs-${{ matrix.system }}-
-      - uses: actions/cache/restore@v4
+      - uses: actions/cache/restore@v6
         id: kept
         if: steps.ready.outputs.cache-hit != 'true'
         with:
@@ -151,7 +151,7 @@ jobs:
           ${{ matrix.system == 'macos' && '--target aarch64-apple-darwin' || '' }}
           ${{ matrix.system == 'macos-intel' && '--target x86_64-apple-darwin' || '' }}
       - if: matrix.system == 'macos-intel'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: intel
           path: out/programs/x86_64-apple-darwin
@@ -176,14 +176,14 @@ jobs:
       - if: inputs.sign && matrix.system == 'macos'
         run: tools/dmg/try.sh
       # Only the Store can take this one. Nobody can install it before that.
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: matrix.system == 'windows'
         with:
           name: for-the-microsoft-store
           path: out/pack/*.msix
           if-no-files-found: error
           retention-days: 90
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: matrix.system != 'macos-intel' && !(inputs.sign && matrix.system == 'macos')
         with:
           name: packages-${{ matrix.system }}
@@ -196,12 +196,12 @@ jobs:
           compression-level: 0
           retention-days: 14
       # Tags can use what main kept, but not the other way around.
-      - uses: actions/cache/save@v4
+      - uses: actions/cache/save@v6
         if: github.ref_type != 'tag' && steps.ready.outputs.cache-hit != 'true'
         with:
           path: *ready
           key: ${{ steps.ready.outputs.cache-primary-key }}
-      - uses: actions/cache/save@v4
+      - uses: actions/cache/save@v6
         if: github.ref_type != 'tag' && steps.ready.outputs.cache-hit != 'true' && steps.kept.outputs.cache-hit != 'true'
         with:
           path: *kept
@@ -212,14 +212,14 @@ jobs:
     needs: pack
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
         with:
           pattern: packages-*
           path: out/pack
           merge-multiple: true
       - run: python3 -B tools/pack.py jar
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: packages-jar
           path: out/pack/*.jar
@@ -240,8 +240,8 @@ jobs:
     env:
       KESTREL_STORE_PUBLISHER: ${{ vars.KESTREL_STORE_PUBLISHER }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
         if: ${{ !(inputs.sign && matrix.system == 'macos') }}
         with:
           name: ${{ matrix.from }}
@@ -252,7 +252,7 @@ jobs:
       # A signed one was tried where it was made, since it isn't kept.
       - if: matrix.system == 'macos' && !inputs.sign
         run: tools/dmg/try.sh
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: tried-${{ matrix.system }}
@@ -270,7 +270,7 @@ jobs:
       SIGNING_KEY: ${{ secrets.KESTREL_SIGNING_KEY }}
       TAG: ${{ github.ref_name }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Draft the release
         run: |
           case $TAG in *-*) test=--prerelease ;; *) test= ;; esac
