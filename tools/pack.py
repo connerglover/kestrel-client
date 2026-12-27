@@ -1,6 +1,6 @@
 """Pack Kestrel for players, and list versions for the updater.
 
-    python -B tools/pack.py build [--addon FOLDER] [--intel FOLDER] [--target TRIPLE]
+    python -B tools/pack.py build [--addon FOLDER] [--ready] [--target TRIPLE]
     python -B tools/pack.py programs [--target TRIPLE]
     python -B tools/pack.py fresh
     python -B tools/pack.py key FILE
@@ -14,7 +14,7 @@
 The add-on is built too, unless FOLDER has one that `mod/build.py --no-library` made.
 Nothing of Minecraft is packed. docs/shipping.md has what signing needs.
 
-`programs` only compiles, into out/programs. `fresh` is for GitHub's machines, see there.
+`programs` only compiles, into out/programs, and `build --ready` packs what is there. `fresh` is for GitHub's machines, see there.
 
 `key` makes the key that signs the list, and prints what goes into KESTREL_UPDATE_KEY
 when building. Keep the file secret: whoever has it can replace everyone's Kestrel.
@@ -296,8 +296,11 @@ def programs(options):
     names = (("kestrel-launcher.exe", "kestrel_bridge.dll") if made_for.startswith("windows") else
              ("kestrel-launcher", "libkestrel_bridge.dylib" if made_for.startswith("macos") else "libkestrel_bridge.so"))
     place = ROOT / "out/programs" / (target or made_for)
-    place.mkdir(parents=True, exist_ok=True)
-    return [Path(shutil.copy2(ROOT / "target/pack" / (target or "") / "release" / name, place)) for name in names]
+    shutil.rmtree(place, ignore_errors=True)
+    place.mkdir(parents=True)
+    for name in names:
+        shutil.copy2(ROOT / "target/pack" / (target or "") / "release" / name, place)
+    notices(target, place / "licenses")
 
 
 def build(options):
@@ -309,14 +312,12 @@ def build(options):
     if not options.addon:
         run(sys.executable, "-B", ROOT / "tools/build-client-plugins.py")
         run(sys.executable, "-B", ROOT / "mod/build.py", "--no-library")
-    launchers, bridges = [], []
-    for one in targets:
-        if options.intel and one == MAC[1]:
-            launcher, bridge = options.intel / "kestrel-launcher", options.intel / "libkestrel_bridge.dylib"
-        else:
-            launcher, bridge = programs(argparse.Namespace(target=one))
-        launchers.append(launcher)
-        bridges.append(bridge)
+    if not options.ready:
+        for one in targets:
+            programs(argparse.Namespace(target=one))
+    places = [ROOT / "out/programs" / (one or made_for) for one in targets]
+    launchers = [next(place.glob("kestrel-launcher*")) for place in places]
+    bridges = [next(place.glob("*kestrel_bridge.*")) for place in places]
     exe = launchers[0].name
     stage = OUT / "stage"
     shutil.rmtree(stage, ignore_errors=True)
@@ -330,7 +331,7 @@ def build(options):
     else:
         shutil.copy2(launchers[0], stage)
         shutil.copy2(bridges[0], stage / "addon")
-    notices(targets[0], stage / "licenses")
+    shutil.copytree(places[0] / "licenses", stage / "licenses")
     if made_for.startswith("linux"):
         shutil.copy2(ROOT / "tools/install.sh", stage)
         shutil.copy2(ROOT / "branding/logo/app-icon.svg", stage / "kestrel.svg")
@@ -408,7 +409,7 @@ def main():
     kinds = parser.add_subparsers(required=True)
     one = kinds.add_parser("build")
     one.add_argument("--addon", type=Path)
-    one.add_argument("--intel", type=Path, help="on a Mac, the programs for Intel, made on another one")
+    one.add_argument("--ready", action="store_true", help="pack what `programs` made before")
     one.add_argument("--target")
     one.set_defaults(run=build)
     one = kinds.add_parser("programs")

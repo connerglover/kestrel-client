@@ -83,20 +83,30 @@ jobs:
           python-version: "3.13"
       - id: rust
         run: echo "version=$(rustc -V | tr -d ' ()')" >> "$GITHUB_OUTPUT"
+      # The finished programs, if main compiled this very commit. Then there is only packing to do.
+      - uses: actions/cache/restore@v4
+        id: ready
+        with:
+          path: &ready |
+            out/programs
+            out/tools
+            C:\Program Files (x86)\NSIS
+          key: programs-${{ matrix.system }}-${{ vars.KESTREL_UPDATE_KEY }}-${{ vars.KESTREL_DISCORD }}-${{ github.sha }}
+          restore-keys: programs-${{ matrix.system }}-
       - uses: actions/cache/restore@v4
         id: kept
+        if: steps.ready.outputs.cache-hit != 'true'
         with:
           path: &kept |
             ~/.cargo/registry
             target/pack
-            out/tools
-            C:\Program Files (x86)\NSIS
           key: ${{ matrix.system }}-${{ steps.rust.outputs.version }}-${{ hashFiles('Cargo.lock') }}-${{ github.sha }}
           restore-keys: |
             ${{ matrix.system }}-${{ steps.rust.outputs.version }}-${{ hashFiles('Cargo.lock') }}-
             ${{ matrix.system }}-${{ steps.rust.outputs.version }}-
-      - run: python -B tools/pack.py fresh
-      - if: matrix.system == 'linux'
+      - if: steps.ready.outputs.cache-hit != 'true'
+        run: python -B tools/pack.py fresh
+      - if: matrix.system == 'linux' && steps.ready.outputs.cache-hit != 'true'
         run: |
           need="libgl-dev libasound2-dev libudev-dev libxkbcommon-dev libwayland-dev"
           mkdir -p out/tools/dev
@@ -136,10 +146,13 @@ jobs:
           if [ -z "$NOTARY_KEY" ]; then echo "::warning::Apple didn't check the Mac app, because MAC_NOTARY_KEY is missing."; exit; fi
           printf %s "$NOTARY_KEY" > "$RUNNER_TEMP/notary.p8"
           { echo "KESTREL_NOTARY_KEY=$RUNNER_TEMP/notary.p8"; echo "KESTREL_NOTARY_ID=$NOTARY_ID"; echo "KESTREL_NOTARY_ISSUER=$NOTARY_ISSUER"; } >> "$GITHUB_ENV"
-      - if: matrix.system == 'macos-intel'
-        run: |
-          rustup target add x86_64-apple-darwin
-          python -B tools/pack.py programs --target x86_64-apple-darwin
+      - if: matrix.system == 'macos-intel' && steps.ready.outputs.cache-hit != 'true'
+        run: rustup target add x86_64-apple-darwin
+      - if: steps.ready.outputs.cache-hit != 'true'
+        run: >-
+          python -B tools/pack.py programs
+          ${{ matrix.system == 'macos' && '--target aarch64-apple-darwin' || '' }}
+          ${{ matrix.system == 'macos-intel' && '--target x86_64-apple-darwin' || '' }}
       - if: matrix.system == 'macos-intel'
         uses: actions/upload-artifact@v4
         with:
@@ -147,8 +160,6 @@ jobs:
           path: out/programs/x86_64-apple-darwin
           if-no-files-found: error
           retention-days: 1
-      - if: matrix.system != 'macos-intel'
-        run: python -B tools/pack.py programs ${{ matrix.system == 'macos' && '--target aarch64-apple-darwin' || '' }}
       - name: Fetch what the other computers made
         if: matrix.system != 'macos-intel'
         run: |
@@ -160,7 +171,10 @@ jobs:
             [ -d out/made/$part ] || { cat out/why; exit 1; }
           done
       - if: matrix.system != 'macos-intel'
-        run: python -B tools/pack.py build --addon out/made/addon ${{ matrix.system == 'macos' && '--intel out/made/intel' || '' }}
+        run: |
+          [ ! -d out/made/intel ] || rm -rf out/programs/x86_64-apple-darwin
+          [ ! -d out/made/intel ] || mv out/made/intel out/programs/x86_64-apple-darwin
+          python -B tools/pack.py build --addon out/made/addon --ready
       - if: inputs.sign && matrix.system == 'macos'
         run: tools/dmg/try.sh
       # The Store takes this one, and nobody can install it before that, so it stays out of releases.
@@ -185,7 +199,12 @@ jobs:
           retention-days: 14
       # Tags can use what main kept, but not the other way around.
       - uses: actions/cache/save@v4
-        if: github.ref_type != 'tag' && steps.kept.outputs.cache-hit != 'true'
+        if: github.ref_type != 'tag' && steps.ready.outputs.cache-hit != 'true'
+        with:
+          path: *ready
+          key: ${{ steps.ready.outputs.cache-primary-key }}
+      - uses: actions/cache/save@v4
+        if: github.ref_type != 'tag' && steps.ready.outputs.cache-hit != 'true' && steps.kept.outputs.cache-hit != 'true'
         with:
           path: *kept
           key: ${{ steps.kept.outputs.cache-primary-key }}
