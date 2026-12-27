@@ -18,6 +18,7 @@ unsafe extern "system" {
     #[cfg_attr(windows, link_name = "wglGetProcAddress")]
     #[cfg_attr(not(windows), link_name = "glXGetProcAddressARB")]
     fn look_up(name: *const c_char) -> *const c_void;
+    #[cfg(not(target_os = "macos"))]
     fn glGetString(name: u32) -> *const c_char;
     fn glGetIntegerv(name: u32, out: *mut i32);
     fn glDisable(what: u32);
@@ -207,11 +208,11 @@ use shared::*;
 
 macro_rules! calls {
     ($($(#[$only:meta])? $field:ident $name:tt ($($arg:ty),*) $(-> $out:ty)?;)*) => {
-        pub struct Gl { signals: Option<Signals>, known: Cell<Option<u32>>, meter: RefCell<Option<Meter>>, sun: RefCell<Option<Sun>>, hand: RefCell<Option<Hand>>, layer: Cell<Option<(u32, [i32; 2])>>, stamps: RefCell<Option<Stamps>>, $($(#[$only])? $field: unsafe extern "system" fn($($arg),*) $(-> $out)?,)* }
+        pub struct Gl { #[cfg(not(target_os = "macos"))] signals: Option<Signals>, known: Cell<Option<u32>>, meter: RefCell<Option<Meter>>, sun: RefCell<Option<Sun>>, hand: RefCell<Option<Hand>>, layer: Cell<Option<(u32, [i32; 2])>>, stamps: RefCell<Option<Stamps>>, $($(#[$only])? $field: unsafe extern "system" fn($($arg),*) $(-> $out)?,)* }
         impl Gl {
             /// Needs the game's OpenGL context on this thread.
             pub fn load() -> Result<Self, String> {
-                Ok(Self { signals: Signals::load(), known: None.into(), meter: None.into(), sun: None.into(), hand: None.into(), layer: None.into(), stamps: Stamps::load().into(), $($(#[$only])? $field: {
+                Ok(Self { #[cfg(not(target_os = "macos"))] signals: Signals::load(), known: None.into(), meter: None.into(), sun: None.into(), hand: None.into(), layer: None.into(), stamps: Stamps::load().into(), $($(#[$only])? $field: {
                     let p = find($name)?;
                     // SAFETY: the types are the ones the extension documents.
                     unsafe { std::mem::transmute::<*const c_void, unsafe extern "system" fn($($arg),*) $(-> $out)?>(p) }

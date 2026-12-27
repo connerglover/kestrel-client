@@ -23,14 +23,6 @@ pub const SHARED_BINDING: u32 = 0x84F6;
 pub type Handle = CFRetained<IOSurfaceRef>;
 /// The surface, and which kind of numbers is in it.
 pub struct Memory(Handle, u32);
-/// Both sides take turns without signals.
-pub struct Signals;
-impl Signals {
-    pub fn load() -> Option<Self> {
-        None
-    }
-}
-
 #[link(name = "OpenGL", kind = "framework")]
 unsafe extern "C" {
     fn CGLGetCurrentContext() -> *mut c_void;
