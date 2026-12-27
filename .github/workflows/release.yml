@@ -98,12 +98,12 @@ jobs:
       - run: python -B tools/pack.py fresh
       - if: matrix.system == 'linux'
         run: |
-          need="pkg-config libgl-dev libasound2-dev libudev-dev libxkbcommon-dev libwayland-dev squashfs-tools"
-          mkdir -p out/tools/debs
-          sudo dpkg -i out/tools/debs/*.deb && exit
+          need="libgl-dev libasound2-dev libudev-dev libxkbcommon-dev libwayland-dev"
+          mkdir -p out/tools/dev
+          sudo dpkg -i out/tools/dev/*.deb && exit
           sudo apt-get update
-          sudo apt-get install -y --fix-broken -o Dir::Cache::Archives="$PWD/out/tools/debs" -o APT::Keep-Downloaded-Packages=true $need
-          sudo rm -rf out/tools/debs/partial out/tools/debs/lock
+          sudo apt-get install -y --fix-broken -o Dir::Cache::Archives="$PWD/out/tools/dev" -o APT::Keep-Downloaded-Packages=true $need
+          sudo rm -rf out/tools/dev/partial out/tools/dev/lock
       - if: matrix.system == 'windows'
         run: |
           [ -e "/c/Program Files (x86)/NSIS/makensis.exe" ] || choco install nsis -y --no-progress
