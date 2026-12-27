@@ -24,7 +24,8 @@ pub mod share;
 pub use backup::ProfileBackup;
 pub use catalog::CatalogFile;
 pub use disk::{
-    check_new_file, read_selected_file, recycle, selected_directory, write_new_file, write_whole,
+    check_new_file, open_path, put_away, read_selected_file, recycle, selected_directory,
+    show_path, write_new_file, write_whole,
 };
 pub use exchange::ProfileParts;
 pub use kept::Kept;

@@ -37,9 +37,9 @@ The owner asked for this plan on 2026-12-22. New screens start as one clickable 
 - [x] A deleted world goes to an archive for 30 days, where it can be brought back, and is only then removed. A box in the delete window removes it at once.
 - [x] Every key as a plain list at the bottom of the controls page.
 - [x] Freecam (https://modrinth.com/mod/freecam) as a plugin ([evidence](docs/real-game.md#freecam)). In replays the player flies already. On every server it stays off while "Keep to servers' rules" is on.
-- [ ] The hotbar moves with what you do, like Immersive Hotbar (https://modrinth.com/mod/immersive-hotbar).
-- [ ] Compare the Pickups plugin with Pickup Notifications (https://modrinth.com/mod/pickup-notifications) and add what is missing.
-- [ ] What Screenshot Gallery (https://modrinth.com/mod/screenshot-gallery) can do and Kestrel's screenshots page can't.
+- [x] The hotbar moves with what you do, like Immersive Hotbar (https://modrinth.com/mod/immersive-hotbar), as settings of the plugins Hotbar, Item name and Experience, off at first ([evidence](docs/real-game.md#hotbar-and-pickups)).
+- [x] What Pickup Notifications (https://modrinth.com/mod/pickup-notifications) has and Picked up items didn't: names, rarity, experience, waiting lines and the picture's side ([evidence](docs/real-game.md#hotbar-and-pickups)).
+- [x] What Screenshot Gallery (https://modrinth.com/mod/screenshot-gallery) can do and Kestrel's screenshots page couldn't: filling the screen, arrow keys, showing the file in its folder, and deleting on Mac and Linux.
 - [x] Time played beside every world and every server, like World Play Time (https://modrinth.com/mod/world-play-time-reborn).
 - The owner wants no builds on GitHub until they say they are done with this list.
 - [ ] Clicks per second could be turned on without showing, and was missing in Edit HUD. A plugin's place that is missing from a changed HUD now comes back when the game starts. It is the likely cause, but the owner's file wasn't seen, so their look decides.

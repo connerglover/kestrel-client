@@ -276,6 +276,19 @@ groups! {
         /// isn't known to forbid it.
         map: u8,
     }
+    /// What an item is called, for Kestrel itself. Plugins get no such list, because
+    /// what they are sent has to fit into `ROOM`.
+    Named {
+        id: i32, kind: i32,
+        /// As an RGB color, the way the game writes the name. White for common things.
+        color: i32,
+        name: Text<32>,
+    }
+    /// Also `items`.
+    Got {
+        /// Points of experience collected since the game started.
+        points: i32,
+    }
     Game {
         settings: [f32; SETTINGS],
         /// Whether each key that belongs to a setting is held.
@@ -300,6 +313,7 @@ groups! {
         extra: Extra,
         around: Around,
         land: Land,
+        got: Got,
     }
 }
 

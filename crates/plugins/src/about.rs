@@ -66,6 +66,11 @@ pub const CHANGES: &[(&str, f32, f32)] = &[
     ("free_through", 0., 2.),
     ("free_view", 0., 2.),
     ("free_set", 0., 127.),
+    // How items in the hotbar move: 1 smooth, 2 bouncy. See Bar.java.
+    ("hotbar_moves", 0., 2.),
+    ("hotbar_much", 0.25, 2.),
+    ("hotbar_chosen", 1., 1.5),
+    ("hotbar_tilt", 0., 1.),
     ("sprint", 0., 1.),
     ("sneak", 0., 1.),
     ("old_swing", 0., 1.),

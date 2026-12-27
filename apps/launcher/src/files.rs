@@ -722,15 +722,7 @@ pub fn recycle(path: &Path) -> Result<()> {
 }
 #[cfg(not(all(windows, not(test))))]
 pub fn recycle(path: &Path) -> Result<()> {
-    // Kestrel's data is the folder with the launcher's own settings in it.
-    let root = path
-        .ancestors()
-        .find(|p| p.join("launcher.json").is_file())
-        .ok_or("It isn't one of Kestrel's files.")?;
-    let bin = root.join("deleted files");
-    let gone = fs::create_dir_all(&bin)
-        .and_then(|()| fs::rename(path, import::free_name(&bin, &file_name(path))));
-    gone.map_err(|e| e.to_string())
+    kestrel_store::put_away(path)
 }
 
 #[cfg(test)]

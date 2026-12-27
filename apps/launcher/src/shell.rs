@@ -351,41 +351,6 @@ fn watch(folder: Arc<Mutex<Option<PathBuf>>>, events: EventLoopProxy<Event>) {
     });
 }
 
-fn open_path(path: &std::path::Path) -> std::io::Result<()> {
-    let program = if cfg!(windows) {
-        "explorer"
-    } else if cfg!(target_os = "macos") {
-        "open"
-    } else {
-        "xdg-open"
-    };
-    std::process::Command::new(program).arg(path).spawn()?;
-    Ok(())
-}
-
-/// Open the folder that a file is in, with the file selected where that works.
-fn show_path(path: &std::path::Path) -> std::io::Result<()> {
-    if !path.exists() {
-        return Err(std::io::ErrorKind::NotFound.into());
-    }
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        // Explorer reads its own line, in which the quotes go around the path.
-        let line = format!("/select,\"{}\"", path.display());
-        let mut explorer = std::process::Command::new("explorer");
-        explorer.raw_arg(line).spawn().map(drop)
-    }
-    #[cfg(target_os = "macos")]
-    return std::process::Command::new("open")
-        .arg("-R")
-        .arg(path)
-        .spawn()
-        .map(drop);
-    #[cfg(not(any(windows, target_os = "macos")))]
-    open_path(path.parent().unwrap_or(path))
-}
-
 impl App {
     /// Ask Mojang for news now and then. Only themes that show it cause this.
     fn read_news(&mut self) {
@@ -692,7 +657,7 @@ impl App {
                     self.read_news();
                 }
                 Ask::Open(path) => {
-                    if let Err(e) = open_path(&path) {
+                    if let Err(e) = kestrel_store::open_path(&path) {
                         self.desk.notice = format!("Could not open {}. {e}", path.display());
                         self.desk.refresh();
                     }
@@ -756,7 +721,7 @@ impl App {
                 }
                 Ask::Do(work) => self.begin(work),
                 Ask::Show(path) => {
-                    if let Err(e) = show_path(&path) {
+                    if let Err(e) = kestrel_store::show_path(&path) {
                         self.desk.notice = format!("Could not show {}. {e}", path.display());
                         self.desk.refresh();
                     }

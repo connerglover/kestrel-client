@@ -66,6 +66,8 @@ part Line(r, p) {
     }
   } else if r.kind == "key" {
     Key(r.name, r.on, "", 60, 26, p)
+  } else if r.kind == "item" and p.opt.mirror {
+    row { gap: 5 * u  align: center  height: 16 * u  box { grow: 1 }  Amount(r, k, r.tint ? r.tint : k.text)  box { piece: r.picture  width: 16 * u  height: 16 * u  shrink: 0 } }
   } else if r.picture {
     row {
       gap: 5 * u  align: center  height: 16 * u
@@ -298,11 +300,15 @@ part Hotbar(p, s) {
     width: 182 * s  height: 22 * s
     if classic {
       Cut("widgets", 0, 0, 182, 22, 0, 0, s)
-      if slot >= 0 and p.opt.slide { box { absolute: true  left: 0  top: 0  width: 0  height: 0  x: slot * 20 * s  animate x 90ms  Cut("widgets", 0, 22, 24, 22, 0 - 1, -1, s) } }
+      if slot >= 0 and p.opt.slide {
+        if p.set.moves == 2 { box { absolute: true  left: 0  top: 0  width: 0  height: 0  x: slot * 20 * s  animate x 320ms spring  Cut("widgets", 0, 22, 24, 22, 0 - 1, -1, s) } }
+        else { box { absolute: true  left: 0  top: 0  width: 0  height: 0  x: slot * 20 * s  animate x 90ms  Cut("widgets", 0, 22, 24, 22, 0 - 1, -1, s) } }
+      }
       else if slot >= 0 { Cut("widgets", 0, 22, 24, 22, slot * 20 - 1, -1, s) }
     } else {
       box { absolute: true  left: 0  top: 0  width: 182 * s  height: 22 * s  pixel: look.step * s  radius: look.corner * s  fill: look.back }
-      if slot >= 0 { box { absolute: true  left: s + (p.opt.slide ? 0 : slot * 20 * s)  x: p.opt.slide ? slot * 20 * s : 0  animate x 90ms  top: s  width: 20 * s  height: 20 * s  pixel: look.step * s  radius: look.corner * s  fill: alpha(look.text, 0.14)  border: s  border_color: look.text } }
+      if slot >= 0 and p.opt.slide and p.set.moves == 2 { box { absolute: true  left: s  x: slot * 20 * s  animate x 320ms spring  top: s  width: 20 * s  height: 20 * s  pixel: look.step * s  radius: look.corner * s  fill: alpha(look.text, 0.14)  border: s  border_color: look.text } }
+      else if slot >= 0 { box { absolute: true  left: s + (p.opt.slide ? 0 : slot * 20 * s)  x: p.opt.slide ? slot * 20 * s : 0  animate x 90ms  top: s  width: 20 * s  height: 20 * s  pixel: look.step * s  radius: look.corner * s  fill: alpha(look.text, 0.14)  border: s  border_color: look.text } }
     }
     each n in [0, 1, 2, 3, 4, 5, 6, 7, 8] {
       box { absolute: true  left: (3 + 20 * n) * s  top: 3 * s  width: 16 * s  height: 16 * s  piece: "hot " + n }
@@ -437,10 +443,11 @@ part Hunger(p, s) {
   }
 }
 // A long bar, such as for experience. `row` is where it is on the game's picture.
-part Long(bar, row, tint, s) {
+part Long(bar, row, tint, s, glides) {
   if classic {
     Cut("icons", 0, row, 182, 5, 0, 0, s)
-    if bar.fill > 0 { Cut("icons", 0, row + 5, bar.fill, 5, 0, 0, s) }
+    if glides { box { absolute: true  left: 0  top: 0  width: bar.fill * s  height: 5 * s  clip: true  animate width 240ms  Cut("icons", 0, row + 5, 182, 5, 0, 0, s) } }
+    else if bar.fill > 0 { Cut("icons", 0, row + 5, bar.fill, 5, 0, 0, s) }
   } else {
     box {
       absolute: true  left: 0  top: 0  width: 182 * s  height: 5 * s  fill: #0b0b0bd9
@@ -454,18 +461,32 @@ part Long(bar, row, tint, s) {
     }
   }
 }
+part Level(x, s) {
+  each d in [[1, 0], [-1, 0], [0, 1], [0, -1]] { box { absolute: true  left: pick(d, 0) * s  top: pick(d, 1) * s  Plain(x.level, s, #000000) } }
+  Plain(x.level, s, #80ff20)
+}
 part Experience(p, s) {
   let x = game.experience
   box {
     width: 182 * s  height: 5 * s
-    if game.jump { Long(game.jump, 84, #ffcf4d, s) }
+    if game.jump { Long(game.jump, 84, #ffcf4d, s, false) }
     if x {
-      Long(x, 64, #7ed63f, s)
+      Long(x, 64, #7ed63f, s, p.opt.moves)
+      let rises = x.up and p.opt.moves
+      if rises {
+        let many = mod(x.level, 5) == 0 ? 28 : 12
+        each n in range(many) {
+          box {
+            absolute: true  left: 90 * s  top: -4 * s  width: 2 * s  height: 2 * s  fill: mod(n, 3) == 0 ? #e8ff9a : #80ff20
+            x: sin(n * 2.4) * (many * 1.5 + mod(n * 7, 11)) * s  y: (sin(n * 2.4 + 1.57) * 14 - 8) * s  opacity: 0
+            enter 850ms { x: 0  y: 0  opacity: 1 }
+          }
+        }
+      }
       if x.level > 0 and p.set.level == 1 {
         box {
           absolute: true  left: (floor((gui.w - x.wide) / 2) - floor(gui.w / 2) + 91) * s  top: -6 * s
-          each d in [[1, 0], [-1, 0], [0, 1], [0, -1]] { box { absolute: true  left: pick(d, 0) * s  top: pick(d, 1) * s  Plain(x.level, s, #000000) } }
-          Plain(x.level, s, #80ff20)
+          if rises { box { enter 500ms spring { scale: 1.9 }  Level(x, s) } } else { Level(x, s) }
         }
       }
     }
@@ -477,10 +498,10 @@ part Boss(p, s) {
     width: 182 * s  height: 15 * s
     if classic {
       box { absolute: true  left: (91 - floor(b.wide / 2)) * s  top: 0  Old(b.runs, s) }
-      box { absolute: true  left: 0  top: 10 * s  Long(b, 74, accent, s) }
+      box { absolute: true  left: 0  top: 10 * s  Long(b, 74, accent, s, false) }
     } else {
       row { absolute: true  left: 0  bottom: 6 * s  width: 182 * s  justify: center  Runs(b.runs, look, p.set.size) }
-      box { absolute: true  left: 0  top: 10 * s  Long(b, 74, #d86be8, s) }
+      box { absolute: true  left: 0  top: 10 * s  Long(b, 74, #d86be8, s, false) }
     }
     if p.set.number == 1 { box { absolute: true  left: 185 * s  top: 8.5 * s  Count(ceil(b.part * 100) + "%", s) } }
   }
@@ -772,7 +793,10 @@ screen hud {
     if level.on and (game.experience or game.jump) { box { label: "Experience"  absolute: true  left: 50%  x: -91 * u  bottom: classic ? 24 * u : 26 * u  box { x: aside  y: below  Experience(level, u * level.set.size) } } }
     let named = plugins.item_name
     if named.on and game.item_name { box { label: "Item name"  absolute: true  left: 50%  x: -50%  bottom: (game.item_name.low ? 37 : 51) * u  column { y: below  align: center  opacity: game.item_name.left
-      Words(game.item_name, u * named.set.size, true)
+      if named.opt.glide {
+        if game.item_name.turn { box { enter 200ms out { y: 7 * u  opacity: 0  scale: 0.85 }  Words(game.item_name, u * named.set.size, true) } }
+        else { box { enter 200ms out { y: 7 * u  opacity: 0  scale: 0.85 }  Words(game.item_name, u * named.set.size, true) } }
+      } else { Words(game.item_name, u * named.set.size, true) }
       if game.item_name.lines and len(game.item_name.lines) { column { align: center  padding: classic ? 0 : [2 * u, 6 * u]  pixel: look.step * look.u  radius: look.corner * look.u  fill: classic ? #00000000 : look.back  each l in game.item_name.lines { if classic { Old(l.runs, u * named.set.size) } else { Runs(l.runs, look, named.set.size * 0.85) } } } }
     } } }
     let large = plugins.titles

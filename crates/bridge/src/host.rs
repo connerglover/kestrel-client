@@ -35,8 +35,8 @@ use kestrel_plugins::{
     about::{self, CHANGES, Found, PAUSE},
     choices::{self, THEME},
     live::{
-        Act, Around, Block as Seeing, Card, Extra as More, FRAMES, Frames, Game, Heard, Land, News,
-        Places, Pressed, SETTINGS, Text, Wheel, Wire,
+        Act, Around, Block as Seeing, Card, Extra as More, FRAMES, Frames, Game, Got, Heard, Land,
+        Named, News, Places, Pressed, SETTINGS, Text, Wheel, Wire,
     },
     panel,
 };
@@ -165,6 +165,8 @@ pub struct Host {
     removed: Option<(bool, widgets::List, Option<String>)>,
     /// The game as it was last seen.
     seen: Game,
+    /// What the items are called that came into the inventory lately.
+    names: [Named; GOT],
     /// Whether the pause menu shows.
     paused: bool,
     /// Those of the launcher. Without one, the game has only the player it started with.
@@ -263,7 +265,8 @@ fn game(block: &mut Block) -> Result<Game, String> {
         + long::<Seeing>()
         + long::<More>()
         + long::<Around>()
-        + long::<Land>();
+        + long::<Land>()
+        + long::<Got>();
     let whole = long::<Game>();
     let mut bytes = vec![0; own];
     bytes.extend_from_slice(block.bytes(whole - own - later)?);
@@ -275,8 +278,31 @@ fn facing(yaw: f32) -> &'static str {
     ["south", "west", "north", "east"][((yaw / 90.).round() as i32).rem_euclid(4) as usize]
 }
 
+/// Give the items in these lines their names, and rare ones their color.
+fn name(rows: &mut [Row], names: &[Named], shown: bool, colored: bool) {
+    for row in rows {
+        if let Row::Item {
+            id,
+            kind,
+            unit,
+            tint,
+            ..
+        } = row
+            && let Some(known) = names.iter().find(|n| (n.id, n.kind) == (*id, *kind))
+        {
+            if shown && unit.is_empty() {
+                *unit = known.name.str().into();
+            }
+            *tint = (colored && known.color != 0xffffff).then_some(known.color);
+        }
+    }
+}
+
 /// The plugin whose lines are the player's own words.
 const OWN_TEXT: &str = "own_text";
+/// The one that lists what came into the inventory, and how many names of it the game sends.
+const PICKUPS: &str = "pickups";
+const GOT: usize = 16;
 /// The one with numbers that only the game knows.
 const STATISTICS: &str = "statistics";
 /// The plugin that shows what plays. Only the theme gets to know that.
@@ -516,6 +542,7 @@ impl Host {
             session: Session::default(),
             removed: None,
             seen: Game::default(),
+            names: Wire::EMPTY,
             paused: false,
             accounts: started.then(|| Accounts::open(home)),
             homely: false,
@@ -2421,6 +2448,8 @@ impl Host {
             game.extra = More::take(&mut block.bytes(long::<More>())?);
             game.around = Around::take(&mut block.bytes(long::<Around>())?);
             game.land = Land::take(&mut block.bytes(long::<Land>())?);
+            game.got = Got::take(&mut block.bytes(long::<Got>())?);
+            self.names = Wire::take(&mut block.bytes(long::<[Named; GOT]>())?);
             game.frames = Frames {
                 count: self.frames,
                 times: self.times,
@@ -2507,6 +2536,12 @@ impl Host {
                 }
             });
         }
+        if let Some(rows) = self.shown.plugins.get_mut(PICKUPS)
+            && let Some(about) = self.plugins.all().find(|a| a.id == PICKUPS)
+        {
+            let on = |id| self.choices.value(about, id).as_bool() != Some(false);
+            name(rows, &self.names, on("name"), on("rare"));
+        }
         if let Some(rows) = self.shown.plugins.get_mut(OWN_TEXT)
             && let Some(about) = self.plugins.all().find(|a| a.id == OWN_TEXT)
         {
@@ -2571,6 +2606,9 @@ impl Host {
         changes.insert("color_help", self.options.num("color_help") / 100.);
         if self.book.strict().is_some() {
             changes.remove("look_around");
+        }
+        if self.options.on("calm") {
+            changes.remove("hotbar_moves");
         }
         if self.book.guest().is_some() {
             changes.remove("free_camera");
@@ -2906,5 +2944,33 @@ mod tests {
             all,
             ["south", "west", "north", "east", "east", "south", "south"]
         );
+    }
+
+    #[test]
+    fn picked_up_items_get_their_names() {
+        let mut names = [Named::default(); 2];
+        (names[0].id, names[0].color) = (322, 0x55ffff);
+        names[0].name = Text::new("Golden Apple");
+        let row = |id, unit: &str| Row::Item {
+            id,
+            kind: 0,
+            left: 1.,
+            value: "+2".into(),
+            unit: unit.into(),
+            tint: None,
+        };
+        let said = |shown, colored| {
+            let mut rows = [row(322, ""), row(384, "XP")];
+            name(&mut rows, &names, shown, colored);
+            let said = |r: &Row| match r {
+                Row::Item { unit, tint, .. } => (unit.clone(), *tint),
+                _ => unreachable!(),
+            };
+            rows.each_ref().map(said)
+        };
+        let points = ("XP".to_string(), None);
+        let apple = ("Golden Apple".to_string(), Some(0x55ffff));
+        assert_eq!(said(true, true), [apple, points.clone()]);
+        assert_eq!(said(false, false), [(String::new(), None), points]);
     }
 }

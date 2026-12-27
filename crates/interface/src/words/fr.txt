@@ -3324,3 +3324,20 @@ Off on servers, because most of them don't allow it.	Désactivé sur les serveur
 Off on servers: {}	Désactivé sur les serveurs : {}
 Joined {}. {} is in use. Off on servers: {}	Vous avez rejoint {}. {} est utilisé. Désactivé sur les serveurs : {}
 Camera {}	Caméra {}
+Size of the chosen item	Taille de l'objet choisi
+Items move	Les objets bougent
+When you pick them up, use them, place them or switch to them.	Quand vous les ramassez, les utilisez, les posez ou les choisissez.
+As in Minecraft	Comme dans Minecraft
+Bouncy	Rebondissant
+How far	Amplitude
+Tilt the way you switch	Pencher dans le sens du changement
+Glide in with each new name	Glisser à chaque nouveau nom
+Move when it grows	Bouger quand elle augmente
+The bar fills smoothly, and a new level jumps up with sparks. Every fifth has more.	La barre se remplit en douceur, et un nouveau niveau surgit avec des étincelles. Un sur cinq en a plus.
+Rare and enchanted items in their color	Objets rares et enchantés dans leur couleur
+Lines at once	Lignes à la fois
+The others wait until one goes.	Les autres attendent qu'une disparaisse.
+Pictures on the right	Images à droite
+Fill the screen	Remplir l'écran
+Smaller	Plus petit
+It is in the folder called deleted files, where Kestrel keeps its data.	C'est dans le dossier deleted files, où Kestrel garde ses données.

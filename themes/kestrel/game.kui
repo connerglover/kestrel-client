@@ -101,6 +101,8 @@ state sure = ""        // The backup that is about to be used or deleted
 state more_backups = false
 state measured = "Simple" // How much the page about speed says
 state shot = ""          // The screenshot that shows large
+state shot_at = 0        // Its place in the list
+state shot_full = false  // Nothing else shows beside it
 state lost_address = ""  // The address that didn't work, while it is corrected
 state lost_open = false  // The details about a lost connection
 state lost_sure = false  // Asking before a backup takes a world's place
@@ -228,6 +230,7 @@ let begun = c_name != "New world" or c_mode != "Survival" or c_type != "default"
 key "escape" {
   if status == "view" and searching { set searching = false }
   else if status == "view" { view_close() }
+  else if shot != "" and shot_full { set shot_full = false }
   else if shot != "" { set shot = "" }
   else if asking != "" { set asking = "" }
   else if app_ask != "" { set app_ask = "" }
@@ -256,9 +259,16 @@ key "escape" {
 // The key that opened a plugin's screen closes it too.
 key "app" { if app_from == "key" { resume() } else { set page = app_from } }
 key "quick" { if status == "quick" { resume() } }
-// Between the places of the main menu. The game sends these only there.
-key "arrowleft" { home_step(-1) }
-key "arrowright" { home_step(1) }
+// Between the places of the main menu. In a large screenshot they go to the next one.
+// The game sends these only in those two.
+key "arrowleft" {
+  if shot == "" { home_step(-1) }
+  else if shot_at > 0 { shot_show(pick(shots.list, shot_at - 1).id)  set shot = pick(shots.list, shot_at - 1).id  set shot_at = shot_at - 1 }
+}
+key "arrowright" {
+  if shot == "" { home_step(1) }
+  else if shot_at + 1 < len(shots.list) { shot_show(pick(shots.list, shot_at + 1).id)  set shot = pick(shots.list, shot_at + 1).id  set shot_at = shot_at + 1 }
+}
 key "ctrl+f" { set seek = true  if familiar and status != "view" { set page = "options" } else if page == "" and status != "view" and status != "quick" { set page = "look" } }
 key "ctrl+k" { set seek = true  if familiar and status != "view" { set page = "options" } else if page == "" and status != "view" and status != "quick" { set page = "look" } }
 
@@ -944,6 +954,7 @@ let here_on = page == "here" and status == "paused" and here and not familiar an
 // A replay runs behind the pause menu, which is only a bar then.
 let playing = status == "paused" and page == "" and replay and replay.on
 let hud_hidden = page == "look" or status == "view" and view and contains(["sign", "book", "credits"], view.kind) or status == "dead" or status == "save_failed" or status == "paused" and not familiar and (page == "" or here_on)
+part ProfileButton() { row { grow: 1  width: 0  radius: 2  label: "Profile, " + profile.name  on click { set dropped = "profile" }  Tall("Profile", dropped == "profile", i_down) } }
 part Pause() {
   if status == "dead" or status == "save_failed" { Ended() }
   else {
@@ -966,13 +977,15 @@ part Pause() {
           if here { row { grow: 1  width: 0  radius: 2  label: here.server ? "Server" : "This world"  on click { set page = page == "here" ? "" : "here" }  Tall(here.server ? "Server" : "This world", here_on, "") } }
           row { grow: 1  width: 0  radius: 2  on click { set page = "look" }  Tall("Settings", false, "") }
         }
-        if here or len(profiles) > 0 {
+        if here {
           row {
             gap: 8
-            if here { row { grow: 1  width: 0  radius: 2  on click { set page = "progress"  progress_check() }  Tall("Progress", false, "") } }
-            if len(profiles) > 0 { row { grow: 1  width: 0  radius: 2  label: "Profile, " + profile.name  on click { set dropped = "profile" }  Tall("Profile", dropped == "profile", i_down) } }
+            row { grow: 1  width: 0  radius: 2  on click { set page = "progress"  progress_check() }  Tall("Progress", false, "") }
+            if shots and (not (tiny or short) or len(profiles) == 0) { row { grow: 1  width: 0  radius: 2  on click { set page = "shots" }  Tall("Screenshots", false, "") } }
+            else if len(profiles) > 0 { ProfileButton() }
           }
         }
+        if len(profiles) > 0 and (not here or shots and not (tiny or short)) { row { ProfileButton() } }
         row { radius: 2  on click { if leave_ask and here and here.server { set asking = "leave" } else { quit() } }  Tall(here and here.server ? "Disconnect" : "Save and quit", false, "") }
       }
     }
@@ -1274,7 +1287,7 @@ part Widget(w, wide, high) {
     if w.id == "shots" {
       Sort(w.name)
       if len(shots.list) == 0 { column { grow: 1  justify: center  text { text: "Press F2 while you play to take one."  size: 13  color: soft  wrap: true } } }
-      else { row { grow: 1  gap: 8  margin: [8, 0, 0, 0]  each s in shots.list { if index < 3 { box { grow: 1  width: 0  label: "Screenshot, " + s.name + ", " + s.day  on click { shot_show(s.id)  set shot = s.id }  fill: faint  image { source: s.picture  absolute: true  left: 0  top: 0  right: 0  bottom: 0  fit: cover }  if hover { box { absolute: true  left: 0  top: 0  right: 0  bottom: 0  border: 2  border_color: soft } } } } } } }
+      else { row { grow: 1  gap: 8  margin: [8, 0, 0, 0]  each s in shots.list { if index < 3 { box { grow: 1  width: 0  label: "Screenshot, " + s.name + ", " + s.day  on click { shot_show(s.id)  set shot = s.id  set shot_at = index }  fill: faint  image { source: s.picture  absolute: true  left: 0  top: 0  right: 0  bottom: 0  fit: cover }  if hover { box { absolute: true  left: 0  top: 0  right: 0  bottom: 0  border: 2  border_color: soft } } } } } } }
     }
     if w.id == "notes" and notes.here != "" { each p in notes.places { if p.id == notes.here {
       Sort("Notes for " + p.name)
@@ -2223,7 +2236,7 @@ part Shots() {
       column {
         width: narrow ? 48.6% : 31.9%  radius: 2  clip: true  shrink: 0  fill: hover ? faint : raised  label: s.name + ", " + s.day
         animate fill 140ms
-        on click { shot_show(s.id)  set shot = s.id }
+        on click { shot_show(s.id)  set shot = s.id  set shot_at = index }
         box { width: 100%  aspect: 1.778  fill: night  image { source: s.picture  absolute: true  left: 0  top: 0  right: 0  bottom: 0  enter 200ms { opacity: 0 } } }
         column { padding: [8, 10, 9, 10]  gap: 1  Theirs(s.name)  text { text: s.day  size: 13  color: soft } }
       }
@@ -2313,23 +2326,35 @@ part Shot(s, at) {
     modal: true  on outside { set shot = "" }
     enter 150ms { opacity: 0 }
     let wide = min(min(width - 56, (height - 120) * 1.778), 1500)
-    column {
-      width: wide + 32  padding: 16  gap: 12  radius: 4  fill: base
+    if shot_full {
       box {
-        width: wide  height: wide / 1.778  radius: 2  clip: true  fill: night
+        absolute: true  left: 0  top: 0  right: 0  bottom: 0  fill: #000000  label: "Smaller"
+        on click { set shot_full = false }
+        enter 150ms { opacity: 0 }
         image { source: s.picture  fit: "contain"  absolute: true  left: 0  top: 0  right: 0  bottom: 0 }
         image { source: shot_large  fit: "contain"  absolute: true  left: 0  top: 0  right: 0  bottom: 0 }
       }
-      row {
-        gap: 8  align: center
-        Words(s.name, s.day, "")
-        row { radius: 2  label: "Newer screenshot"  disabled: at == 0  opacity: at == 0 ? 0.4 : 1  on click { shot_show(before.id)  set shot = before.id }  Icon(i_back) }
-        row { radius: 2  label: "Older screenshot"  disabled: at + 1 == len(shots.list)  opacity: at + 1 == len(shots.list) ? 0.4 : 1  on click { shot_show(after.id)  set shot = after.id }  Icon(i_right) }
-        row { radius: 2  on click { shot_copy(s.id) }  Tool("Copy", i_copy, false) }
-        row { radius: 2  on click { set shot = ""  shot_delete(s.id) }  Tool("Delete", i_trash, true) }
-        row { radius: 2  autofocus: true  on click { set shot = "" }  Small("Close", false) }
+    } else {
+      column {
+        width: wide + 32  padding: 16  gap: 12  radius: 4  fill: base
+        box {
+          width: wide  height: wide / 1.778  radius: 2  clip: true  fill: night  label: "Fill the screen"
+          on click { set shot_full = true }
+          image { source: s.picture  fit: "contain"  absolute: true  left: 0  top: 0  right: 0  bottom: 0 }
+          image { source: shot_large  fit: "contain"  absolute: true  left: 0  top: 0  right: 0  bottom: 0 }
+        }
+        row {
+          gap: 8  align: center
+          Words(s.name, s.day, "")
+          row { radius: 2  label: "Newer screenshot"  disabled: at == 0  opacity: at == 0 ? 0.4 : 1  on click { shot_show(before.id)  set shot = before.id  set shot_at = at - 1 }  Icon(i_back) }
+          row { radius: 2  label: "Older screenshot"  disabled: at + 1 == len(shots.list)  opacity: at + 1 == len(shots.list) ? 0.4 : 1  on click { shot_show(after.id)  set shot = after.id  set shot_at = at + 1 }  Icon(i_right) }
+          row { radius: 2  label: "Show in folder"  on click { shot_folder(s.id) }  Icon(i_folder) }
+          row { radius: 2  on click { shot_copy(s.id) }  Tool("Copy", i_copy, false) }
+          row { radius: 2  on click { set shot = ""  shot_delete(s.id) }  Tool("Delete", i_trash, true) }
+          row { radius: 2  autofocus: true  on click { set shot = "" }  Small("Close", false) }
+        }
+        if message != "" { text { text: message  size: 13  color: soft } }
       }
-      if message != "" { text { text: message  size: 13  color: soft } }
     }
   }
 }

@@ -257,6 +257,7 @@ pub const CONTRACT: Contract = Contract {
         ("shot_show", 1),
         ("shot_copy", 1),
         ("shot_delete", 1),
+        ("shot_folder", 1),
         ("replay_watch", 1),
         ("replay_delete", 1),
         ("replays_folder", 0),
@@ -1289,10 +1290,13 @@ impl Menu {
     }
     /// A pressed key by its lowercase name, such as "escape" or "arrowup".
     pub fn key(&mut self, name: &str, shift: bool, repeat: bool) {
-        // Between the places of the main menu, if the theme wants that.
+        // Between the places of the main menu or large screenshots, if the theme wants that.
+        let places = || {
+            self.facts.get("home").is_some_and(Value::truthy)
+                && self.ui.state("page").text().is_empty()
+        };
         if matches!(name, "arrowleft" | "arrowright")
-            && self.facts.get("home").is_some_and(Value::truthy)
-            && self.ui.state("page").text().is_empty()
+            && (!self.ui.state("shot").text().is_empty() || places())
             && !self.ui.typing()
             && !repeat
             && self.ui.shortcut(name)
@@ -2261,6 +2265,20 @@ mod tests {
         assert_eq!(w.click("Older screenshot"), ["shot_show"]);
         assert_eq!(w.ui.state("shot").text().as_ref(), "b.png");
         assert!(!has(&w, "Older screenshot") && has(&w, "Newer screenshot"));
+        // The arrow keys do the same, and stop at the ends.
+        let key = |w: &mut Walk, name: &str| {
+            w.ui.shortcut(name);
+            w.done()
+        };
+        assert_eq!(key(&mut w, "arrowleft"), ["shot_show"]);
+        assert_eq!(w.ui.state("shot").text().as_ref(), "a.png");
+        assert!(key(&mut w, "arrowleft").is_empty());
+        key(&mut w, "arrowright");
+        w.click("Fill the screen");
+        assert!(has(&w, "Smaller") && !has(&w, "Copy"));
+        key(&mut w, "escape");
+        assert_eq!(w.ui.state("shot").text().as_ref(), "b.png");
+        assert_eq!(w.click("Show in folder"), ["shot_folder"]);
         assert_eq!(w.click("Copy"), ["shot_copy"]);
         assert_eq!(w.click("Delete"), ["shot_delete"]);
         assert_eq!(w.ui.state("shot").text().as_ref(), "");

@@ -312,9 +312,11 @@ fn row(row: &Row, paint: &Paint) -> Value {
             left,
             value,
             unit,
+            tint,
         } => {
             let picture = format!("item {id} {kind} {left}");
             let head = [
+                ("tint", tinted(tint)),
                 ("kind", "item".into()),
                 ("picture", picture.as_str().into()),
                 ("left", f64::from(*left).into()),
@@ -830,6 +832,7 @@ mod tests {
             left: 0.5,
             value: "181".into(),
             unit: String::new(),
+            tint: None,
         };
         let mut shown = Shown {
             plugins: [
@@ -910,7 +913,7 @@ mod tests {
             "armor": {"value": 3, "icons": signs},
             "food": {"value": 3, "hungry": true, "icons": signs},
             "air": {"value": 0.4, "icons": signs},
-            "experience": {"level": 7, "part": 0.6, "fill": 110, "wide": 6},
+            "experience": {"level": 7, "part": 0.6, "fill": 110, "wide": 6, "up": false},
         });
         let gui = Gui {
             unit: 3.,
@@ -999,6 +1002,7 @@ mod tests {
             left: 0.5,
             value: "8.0".into(),
             unit: "s".into(),
+            tint: None,
         }];
         assert_eq!(said(&pearl, true, true), ["8.0 s|"]);
         assert_eq!(said(&pearl, true, false), ["8.0|"]);

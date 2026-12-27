@@ -459,6 +459,14 @@ Not tried: a finished pack from the internet, other players' skins on a server, 
 
 Tried in one's own world on 2026-12-26, with pictures: flying and turning while the player's place and direction stayed the same, the player seen from outside, the hotbar and hearts, camera 2 kept its place after camera 3, a closed glass room that stops the camera with "Nothing" and lets it out with "Glass and doors", moving the player meanwhile, damage ending it, and hanging in the air after the floor was removed. Not tried: a real server, another player's view, breaking and placing blocks meanwhile, riding, and Kestrel's shaders.
 
+## Hotbar and pickups
+
+`Bar.java` hangs each item of the hotbar on two springs, one for its size and one for its tilt, and pushes them when the item in a place, its count or its wear changes, or the player switches. Reduced motion leaves them as in Minecraft. The theme moves the frame, the item's name, the bar and the sparks.
+
+Plugins are sent at most 4,096 bytes with an update, so `host.rs` adds the names and colors of picked up items itself and the plugin only knows numbers. Experience counts what the server says about the total, and joining a world doesn't.
+
+Tried in one's own world on 2026-12-26 with pictures of single moments: the frame swinging past its place, the chosen item larger and tilted, a level with sparks, five new things with three lines at once, the other two after the first ones went, a named and enchanted sword in its color, and pictures on the right. Not tried: how the movement feels at a usual frame rate, since this machine draws about 12 frames a second, and a real server.
+
 ## Starting the game
 
 The launcher's settings have these under Game since 2026-12-25: memory, window size, the strongest graphics card, GameMode and MangoHud where Linux has them, Java options, environment variables and a program to start the game through. They are for this computer, not for a profile. Java options come after Kestrel's own, so they win. An option for another garbage collector replaces Kestrel's.

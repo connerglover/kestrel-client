@@ -630,6 +630,16 @@ fn picked_up_items_add_up_and_worn_tools_are_no_change() {
     assert_eq!(texts(&run(&mut all, "pickups", &game)), ["+1", "+6"]);
     game.always.now = 5000;
     assert!(run(&mut all, "pickups", &game).rows.is_empty());
+    // Experience has a line, and more lines than fit wait for their turn.
+    game.got.points = 7;
+    assert_eq!(texts(&run(&mut all, "pickups", &game)), ["+7"]);
+    for i in 0..8 {
+        game.items.slots[10 + i] = slot(280 + i as i32, 0, 2 + i as i32);
+    }
+    let six = ["+6", "+5", "+4", "+3", "+2", "+7"];
+    assert_eq!(texts(&run(&mut all, "pickups", &game)), six);
+    game.always.now = 9500;
+    assert_eq!(texts(&run(&mut all, "pickups", &game)), ["+9", "+8", "+7"]);
 }
 
 #[test]
@@ -716,6 +726,7 @@ fn play(game: &mut Game, dice: &mut Dice) {
     let gap = dice.pick(&[20, 100, 400, 1500, 6000, 20_000]);
     a.now += gap;
     a.fps = dice.of(300);
+    game.got.points += 1;
     (a.year, a.month, a.day) = (2026, 1 + dice.of(12), 1 + dice.of(28));
     (a.weekday, a.hour, a.minute, a.second) = (dice.of(7), dice.of(24), dice.of(60), dice.of(60));
     (a.memory, a.memory_most) = (dice.of(4096), 4096);
@@ -877,6 +888,11 @@ fn play(game: &mut Game, dice: &mut Dice) {
 /// Next to each is a piece of the code that does.
 const ELSEWHERE: &[(&str, &str, &str, &str)] = &[
     ("chat", "slide", HUD, "chat.opt.slide"),
+    ("experience", "moves", HUD, "p.opt.moves"),
+    ("item_name", "glide", HUD, "named.opt.glide"),
+    ("pickups", "mirror", HUD, "p.opt.mirror"),
+    ("pickups", "name", HOST, "on(\"name\")"),
+    ("pickups", "rare", HOST, "on(\"rare\")"),
     ("debug", "own_back", HUD, "own.own_back"),
     ("debug", "back_color", HUD, "own.back_color"),
     ("debug", "back_strength", HUD, "own.back_strength"),
@@ -1068,6 +1084,7 @@ fn numbers_names_and_units_are_told_apart() {
             word,
             "ms" | "FPS"
                 | "CPS"
+                | "XP"
                 | "s"
                 | "%"
                 | "°"

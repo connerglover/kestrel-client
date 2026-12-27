@@ -36,6 +36,7 @@ pub enum Row {
         left: f32,
         value: String,
         unit: String,
+        tint: Tint,
     },
     Effect {
         id: i32,

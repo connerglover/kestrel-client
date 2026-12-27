@@ -128,7 +128,7 @@ A theme reads every setting of a plugin in `plugins.ID.opt`, such as `plugins.ke
 | Always there | `g.always` | Frames per second, the date and time, and memory use |
 | `keys` | `g.keys` | Movement keys, clicks |
 | `player` | `g.player` | Position, direction, health, food, armor, movement |
-| `items` | `g.items` | What you hold, wear and carry, and your effects. `g.extra` has how many you have of the items the player named, and armor protection |
+| `items` | `g.items` | What you hold, wear and carry, and your effects. `g.extra` has how many you have of the items the player named, armor protection, and `g.got.points` the experience you collected |
 | `world` | `g.world` | Time, weather, light, biome, resource pack |
 | `server` | `g.server` | Address, ping, player count |
 | `fight` | `g.fight` | Your hits, hits on you, and the reach of your last hit |

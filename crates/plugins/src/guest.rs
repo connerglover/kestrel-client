@@ -133,7 +133,9 @@ impl Guest {
             match &**part {
                 "keys" => seen.keys = game.keys,
                 "player" => seen.player = game.player,
-                "items" => (seen.items, seen.extra) = (game.items, game.extra),
+                "items" => {
+                    (seen.items, seen.extra, seen.got) = (game.items, game.extra, game.got);
+                }
                 "world" => (seen.world, seen.land) = (game.world, game.land),
                 "server" => seen.server = game.server,
                 "fight" => seen.fight = game.fight,
@@ -230,6 +232,7 @@ impl Guest {
                         left: left.clamp(0., 1.),
                         value: words(value),
                         unit: parts.get(4).map_or_else(String::new, |n| words(n)),
+                        tint: None,
                     }
                 }
                 ["effect", id, name, value] | ["effect", id, name, value, _] => {

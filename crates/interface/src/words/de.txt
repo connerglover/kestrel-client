@@ -3324,3 +3324,20 @@ Off on servers, because most of them don't allow it.	Aus auf Servern, weil die m
 Off on servers: {}	Aus auf Servern: {}
 Joined {}. {} is in use. Off on servers: {}	{} beigetreten. {} ist in Benutzung. Aus auf Servern: {}
 Camera {}	Kamera {}
+Size of the chosen item	Größe des gewählten Gegenstands
+Items move	Gegenstände bewegen sich
+When you pick them up, use them, place them or switch to them.	Wenn du sie aufhebst, benutzt, setzt oder zu ihnen wechselst.
+As in Minecraft	Wie in Minecraft
+Bouncy	Federnd
+How far	Wie weit
+Tilt the way you switch	In Richtung des Wechsels neigen
+Glide in with each new name	Mit jedem neuen Namen hereingleiten
+Move when it grows	Bewegen, wenn sie wächst
+The bar fills smoothly, and a new level jumps up with sparks. Every fifth has more.	Die Leiste füllt sich sanft, und ein neues Level springt mit Funken hervor. Jedes fünfte hat mehr.
+Rare and enchanted items in their color	Seltene und verzauberte Gegenstände in ihrer Farbe
+Lines at once	Zeilen zugleich
+The others wait until one goes.	Die anderen warten, bis eine verschwindet.
+Pictures on the right	Bilder rechts
+Fill the screen	Bildschirm füllen
+Smaller	Kleiner
+It is in the folder called deleted files, where Kestrel keeps its data.	Liegt im Ordner deleted files, wo Kestrel seine Daten hat.

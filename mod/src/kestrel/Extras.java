@@ -586,6 +586,56 @@ public final class Extras {
         b.putInt(armor(p));
         around(b, client);
         b.put((byte) (client.world.dimension.hasNoSkylight() ? 0 : 1));
+        got(b, p);
+    }
+
+    private static final int GOT = 16;
+    private static final int[][] before = new int[36][3];
+    /** What came into the inventory lately, the newest first. */
+    private static final List<ItemStack> got = new ArrayList<ItemStack>();
+    private static PlayerEntity owner;
+    private static int total;
+    private static int points;
+
+    private static void got(ByteBuffer b, PlayerEntity p) {
+        for (int i = 0; i < before.length; i++) {
+            ItemStack stack = p.inventory.main[i];
+            int[] was = before[i];
+            int id = stack == null ? 0 : Item.getRawId(stack.getItem());
+            int kind = stack == null ? 0 : stack.getDamage();
+            int count = stack == null ? 0 : stack.count;
+            if (id != 0 && (was[0] != id || was[1] != kind || was[2] < count)) {
+                for (int at = got.size() - 1; at >= 0; at--) {
+                    if (got.get(at).getItem() == stack.getItem() && got.get(at).getDamage() == kind) {
+                        got.remove(at);
+                    }
+                }
+                got.add(0, stack);
+                if (got.size() > GOT) {
+                    got.remove(GOT);
+                }
+            }
+            was[0] = id;
+            was[1] = kind;
+            was[2] = count;
+        }
+        // Another world has its own points, and the server names them a moment later.
+        if (owner == p && p.ticksAlive > 40 && p.totalExperience > total) {
+            points += p.totalExperience - total;
+        }
+        owner = p;
+        total = p.totalExperience;
+        b.putInt(points);
+        for (int i = 0; i < GOT; i++) {
+            ItemStack stack = i < got.size() ? got.get(i) : null;
+            b.putInt(stack == null ? 0 : Item.getRawId(stack.getItem())).putInt(stack == null ? 0 : stack.getDamage());
+            int color = 0xFFFFFF;
+            if (stack != null && stack.getRarity() != net.minecraft.util.Rarity.COMMON) {
+                color = client().textRenderer.getColor(stack.getRarity().formatting.toString().charAt(1));
+            }
+            b.putInt(color);
+            Plugins.words(b, stack == null ? "" : stack.getCustomName(), 32);
+        }
     }
 
     private static final int KINDS = 8;

@@ -100,6 +100,7 @@ public final class Plugins {
         rain = place("rain");
         around = place("look_around");
         Free.places();
+        Bar.places();
         sprint = place("sprint");
         sneak = place("sneak");
         Old.swing = place("old_swing");
@@ -661,22 +662,22 @@ public final class Plugins {
     private static void hotbar(MinecraftClient client, PlayerEntity p, int slot, float size) {
         ItemStack stack = p.inventory.main[slot];
         if (stack == null) {
+            Bar.empty(slot);
             return;
         }
         GlStateManager.scale(size, size, 1);
         GlStateManager.enableDepthTest();
-        float left = stack.pickupTick - part;
+        float left = Bar.on() ? 0 : stack.pickupTick - part;
+        GlStateManager.pushMatrix();
+        Bar.move(p, slot);
         if (left > 0) {
-            GlStateManager.pushMatrix();
             float tall = 1 + left / 5;
             GlStateManager.translate(8, 12, 0);
             GlStateManager.scale(1 / tall, (tall + 1) / 2, 1);
             GlStateManager.translate(-8, -12, 0);
         }
         client.getItemRenderer().renderInGuiWithOverrides(stack, 0, 0);
-        if (left > 0) {
-            GlStateManager.popMatrix();
-        }
+        GlStateManager.popMatrix();
         client.getItemRenderer().renderGuiItemOverlay(client.textRenderer, stack, 0, 0);
     }
 

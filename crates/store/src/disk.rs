@@ -354,6 +354,76 @@ pub fn recycle(path: &Path) -> std::result::Result<(), String> {
 }
 /// Other systems have no bin that every desktop shares.
 #[cfg(not(windows))]
-pub fn recycle(_: &Path) -> std::result::Result<(), String> {
-    Err("Delete it in your file manager instead.".into())
+pub fn recycle(path: &Path) -> std::result::Result<(), String> {
+    put_away(path)
+}
+/// Move one of Kestrel's files into its own folder for deleted ones.
+pub fn put_away(path: &Path) -> std::result::Result<(), String> {
+    // Kestrel's data is the folder with the launcher's own settings in it.
+    let root = path
+        .ancestors()
+        .find(|p| p.join("launcher.json").is_file())
+        .ok_or("It isn't one of Kestrel's files.")?;
+    let bin = root.join("deleted files");
+    let name = path.file_name().unwrap_or_default().to_string_lossy();
+    let gone = fs::create_dir_all(&bin)
+        .and_then(|()| fs::rename(path, crate::import::free_name(&bin, &name)));
+    gone.map_err(|e| e.to_string())
+}
+
+/// Open a file or folder with the program that the system has for it.
+pub fn open_path(path: &Path) -> io::Result<()> {
+    let program = if cfg!(windows) {
+        "explorer"
+    } else if cfg!(target_os = "macos") {
+        "open"
+    } else {
+        "xdg-open"
+    };
+    std::process::Command::new(program).arg(path).spawn()?;
+    Ok(())
+}
+
+/// Open the folder that a file is in, with the file selected where that works.
+pub fn show_path(path: &Path) -> io::Result<()> {
+    if !path.exists() {
+        return Err(io::ErrorKind::NotFound.into());
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        // Explorer reads its own line, in which the quotes go around the path.
+        let line = format!("/select,\"{}\"", path.display());
+        let mut explorer = std::process::Command::new("explorer");
+        explorer.raw_arg(line).spawn().map(drop)
+    }
+    #[cfg(target_os = "macos")]
+    return std::process::Command::new("open")
+        .arg("-R")
+        .arg(path)
+        .spawn()
+        .map(drop);
+    #[cfg(not(any(windows, target_os = "macos")))]
+    open_path(path.parent().unwrap_or(path))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn deleted_files_wait_in_kestrels_own_folder() {
+        let dir = tempfile::tempdir().unwrap();
+        let shots = dir.path().join("minecraft/game/screenshots");
+        fs::create_dir_all(&shots).unwrap();
+        let one = shots.join("a.png");
+        fs::write(&one, "1").unwrap();
+        assert!(put_away(&one).is_err() && one.exists());
+        fs::write(dir.path().join("launcher.json"), "{}").unwrap();
+        put_away(&one).unwrap();
+        fs::write(&one, "2").unwrap();
+        put_away(&one).unwrap();
+        let read = |name: &str| fs::read(dir.path().join("deleted files").join(name)).unwrap();
+        assert!(!one.exists() && read("a.png") == b"1" && read("a 2.png") == b"2");
+    }
 }

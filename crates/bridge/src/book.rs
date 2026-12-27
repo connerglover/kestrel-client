@@ -65,6 +65,12 @@ pub enum Then {
     Large(String),
     Nothing,
 }
+/// Where a deleted screenshot or replay is.
+const GONE: &str = if cfg!(windows) {
+    "It is in the Recycle Bin."
+} else {
+    "It is in the folder called deleted files, where Kestrel keeps its data."
+};
 /// Every action that `act` knows.
 const ACTIONS: &[&str] = &[
     "note_write",
@@ -78,6 +84,7 @@ const ACTIONS: &[&str] = &[
     "chat_unhide",
     "shots_more",
     "shot_show",
+    "shot_folder",
     "shot_copy",
     "shot_delete",
     "replay_watch",
@@ -437,6 +444,12 @@ impl Book {
                 Some(path) => Then::Large(path.to_string_lossy().into()),
                 None => Then::Nothing,
             },
+            "shot_folder" => {
+                let path = self.shots.path(&word(0)).ok_or("It is no longer there.")?;
+                kestrel_store::show_path(&path)
+                    .map_err(|e| format!("Could not open the folder. {e}"))?;
+                Then::Nothing
+            }
             "shot_copy" => {
                 let path = self.shots.path(&word(0)).ok_or("It is no longer there.")?;
                 Then::Ask("shot_copy", vec![path.to_string_lossy().into()])
@@ -446,7 +459,7 @@ impl Book {
                 kestrel_store::recycle(&path)
                     .map_err(|e| format!("Could not delete the screenshot. {e}"))?;
                 self.shots.gone(&word(0));
-                Then::Say("It is in the Recycle Bin.".into())
+                Then::Say(GONE.into())
             }
             "replay_watch" => {
                 let path = self.replays.path(&word(0))?;
@@ -459,7 +472,7 @@ impl Book {
                 // The camera's way through it, if it has one.
                 let _ = std::fs::remove_file(format!("{}.way", path.display()));
                 self.replays.gone(&word(0));
-                Then::Say("It is in the Recycle Bin.".into())
+                Then::Say(GONE.into())
             }
             "rules_use" => {
                 self.rules.refresh();

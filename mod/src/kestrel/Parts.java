@@ -148,6 +148,16 @@ public final class Parts {
             xp.addProperty("part", client.player.experienceProgress);
             xp.addProperty("fill", (int) (client.player.experienceProgress * 183));
             xp.addProperty("wide", client.textRenderer.getStringWidth("" + client.player.experienceLevel));
+            int reached = client.player.experienceLevel;
+            if (level >= 0 && reached > level && client.world == risen) {
+                rose = System.nanoTime();
+            }
+            if (client.world != risen) {
+                rose = 0;
+            }
+            risen = client.world;
+            level = reached;
+            xp.addProperty("up", rose != 0 && System.nanoTime() - rose < 900000000L);
             all.add("experience", xp);
         }
         JsonArray pinned = Records.pinned(client);
@@ -360,6 +370,12 @@ public final class Parts {
     private static final int DETAILS = 6;
     static int details;
 
+    private static ItemStack named;
+    private static boolean turned;
+    private static int level = -1;
+    private static long rose;
+    private static Object risen;
+
     private static void titles(JsonObject all, MinecraftClient client, boolean watches) {
         InGameHud hud = client.inGameHud;
         Class<?> in = InGameHud.class;
@@ -378,6 +394,13 @@ public final class Parts {
                 }
                 name.add("lines", list(client, lines.subList(Math.min(1, lines.size()), Math.min(1 + DETAILS, lines.size()))));
             }
+            if (named != held && (named == null || named.getItem() != held.getItem()
+                    || !named.getCustomName().equals(held.getCustomName()))) {
+                turned = !turned;
+            }
+            named = held;
+            // The other way around with each new name, so that a theme can let it come in anew.
+            name.addProperty("turn", turned);
             all.add("item_name", name);
         }
         int left = Reach.<Integer>get(hud, in, "p");
