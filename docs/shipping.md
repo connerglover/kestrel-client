@@ -4,10 +4,10 @@ Nothing has been published. This is how Kestrel becomes something to install, an
 
 ## Release a version
 
-1. Change `version` in `Cargo.toml`, run `cargo check` so that `Cargo.lock` follows, and commit.
-2. `git tag v0.1.0` with that version, and push the tag.
+1. Change `version` in `Cargo.toml`, run `cargo check` so that `Cargo.lock` follows, commit, and push `main`.
+2. Once **Release** is through for `main`, `git tag v0.1.0` with that version, and push the tag. Pushed at the same time it works too, but takes longer: `main` keeps what it compiled, and the tag only compiles what changed since.
 3. [release.yml](../.github/workflows/release.yml) builds everything on GitHub's machines and drafts a release. A version with a `-`, such as `0.1.0-beta.1`, is marked as a test version. The workflow stops if the tag and `Cargo.toml` differ.
-4. Read the draft on GitHub, write what is new, and publish it. Until then only people who can change the repository see it.
+4. The same run then installs and opens the Windows and Mac packages. Wait until it is green. Read the draft on GitHub, write what is new, and publish it. Until then only people who can change the repository see it.
 5. For Windows, send the MSIX of that run (`for-the-microsoft-store`) to the Store.
 
 Start **Release** by hand under Actions to build everything without a release. The packages stay with that run for two weeks.
@@ -24,10 +24,10 @@ Start **Release** by hand under Actions to build everything without a release. T
 | `kestrel-VERSION-SYSTEM.zip` | The updater, on Windows and Linux. On Linux `install.sh` puts it in the applications, and `install.sh --remove` takes it away |
 
 ```
-python -B tools/pack.py build --game FOLDER
+python -B tools/pack.py build
 ```
 
-makes all of them for the system it runs on, in `out/pack`. FOLDER is where Kestrel installed the official game. `cargo run -p kestrel-stock --example get -- FOLDER` gets one from Mojang without starting it. The add-on is built against it, and nothing of it is packed. Add `--target x86_64-pc-windows-gnu` to build for Windows on Linux, with MinGW and without the MSIX.
+makes all of them for the system it runs on, in `out/pack`. The add-on is built against the official game, which comes from Mojang into `out/mod/game`, and nothing of it is packed. Add `--target x86_64-pc-windows-gnu` to build for Windows on Linux, with MinGW and without the MSIX.
 
 Uninstalling leaves profiles, worlds and settings alone. Windows usually deletes what an MSIX wrote, so its manifest asks for that to be off (`unvirtualizedResources`), which the Store has to approve. Packages are refused when they name a folder of the computer that built them, or when the add-on holds the test program or classes of others. `licenses/third-party.txt` has the licenses of every library.
 

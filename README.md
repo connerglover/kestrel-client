@@ -84,12 +84,10 @@ sudo apt install pkg-config libgl-dev libasound2-dev libudev-dev libxkbcommon-de
 ```bash
 rustup target add wasm32-unknown-unknown
 
-# Get the official game from Mojang. The add-on is built against it, and nothing of it is kept.
-cargo run --locked -p kestrel-stock --example get -- out/game
-
-# Build the plugins, the add-on and the launcher
+# Build the plugins, the add-on and the launcher. The add-on is built against the official
+# game, which comes from Mojang, and nothing of it ends up in there.
 python tools/build-client-plugins.py
-python mod/build.py --game out/game --release
+python mod/build.py --release
 cargo run --release --locked -p kestrel-launcher
 ```
 

@@ -1,9 +1,12 @@
 # Packages for every system. A tag such as v0.1.0 also puts them in a draft release, which
 # nobody sees until you publish it. Started by hand, they only stay with the run.
+# A push to main builds them too, and keeps what it compiled. A tag then only has to compile
+# what changed since, so push main first and the tag once this is through.
 # docs/shipping.md has the variables and secrets that signing needs.
 name: Release
 on:
   push:
+    branches: [main]
     tags: ["v*"]
   workflow_dispatch:
     inputs:
@@ -13,13 +16,58 @@ on:
         default: false
 permissions:
   contents: read
+  actions: read
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref_type != 'tag' }}
+defaults:
+  run:
+    shell: bash
+env:
+  GH_TOKEN: ${{ github.token }}
+  # A push to main only tries the build.
+  KEEP: ${{ github.event_name != 'push' || github.ref_type == 'tag' }}
 jobs:
+  # The part inside the game that is the same on every system. The others fetch it once they
+  # have compiled, instead of waiting for it to start. The official game comes from Mojang
+  # for this and isn't kept.
+  addon:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compare the tag with the version in Cargo.toml
+        if: github.ref_type == 'tag'
+        run: grep -qxF "version = \"${GITHUB_REF_NAME#v}\"" Cargo.toml
+      - uses: actions/cache@v4
+        with:
+          path: |
+            out/mod/tools/names.jar
+            out/mod/tools/remapper.jar
+            out/mod/tools/asm.jar
+          key: addon-${{ hashFiles('mod/build.py') }}
+      - run: rustup target add wasm32-unknown-unknown
+      - run: |
+          export JAVA_HOME=$JAVA_HOME_21_X64
+          python3 -B tools/build-client-plugins.py
+          python3 -B mod/build.py --no-library
+      - uses: actions/upload-artifact@v4
+        with:
+          name: addon
+          path: out/mod/addon
+          if-no-files-found: error
+          retention-days: 1
   pack:
     strategy:
       fail-fast: false
       matrix:
-        # The oldest Ubuntu that GitHub has, so that older Linux systems can start it too.
-        os: [ubuntu-22.04, windows-2025, macos-15]
+        include:
+          # The oldest Ubuntu that GitHub has, so that older Linux systems can start it too.
+          - { system: linux, os: ubuntu-22.04 }
+          - { system: windows, os: windows-2025 }
+          - { system: macos, os: macos-15 }
+          # Only compiles for Intel. The other Mac puts both into one app.
+          - { system: macos-intel, os: macos-15 }
+    name: ${{ matrix.system }}
     runs-on: ${{ matrix.os }}
     env:
       KESTREL_UPDATES: https://github.com/${{ github.repository }}/releases/latest/download/updates.json
@@ -30,29 +78,40 @@ jobs:
       KESTREL_STORE_SHOWN: ${{ vars.KESTREL_STORE_SHOWN }}
     steps:
       - uses: actions/checkout@v4
-      - name: Compare the tag with the version in Cargo.toml
-        if: github.ref_type == 'tag'
-        shell: bash
-        run: grep -qxF "version = \"${GITHUB_REF_NAME#v}\"" Cargo.toml
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: 21
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
-      - if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y pkg-config libgl-dev libasound2-dev libudev-dev libxkbcommon-dev libwayland-dev squashfs-tools
-      - if: runner.os == 'Windows'
+      - id: rust
+        run: echo "version=$(rustc -V | tr -d ' ()')" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@v4
+        id: kept
+        with:
+          path: &kept |
+            ~/.cargo/registry
+            target/pack
+            out/tools
+            C:\Program Files (x86)\NSIS
+          key: ${{ matrix.system }}-${{ steps.rust.outputs.version }}-${{ hashFiles('Cargo.lock') }}-${{ github.sha }}
+          restore-keys: |
+            ${{ matrix.system }}-${{ steps.rust.outputs.version }}-${{ hashFiles('Cargo.lock') }}-
+            ${{ matrix.system }}-${{ steps.rust.outputs.version }}-
+      - run: python -B tools/pack.py fresh
+      - if: matrix.system == 'linux'
         run: |
-          choco install nsis -y --no-progress
-          "C:\Program Files (x86)\NSIS" | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
-      - if: runner.os == 'macOS'
+          need="pkg-config libgl-dev libasound2-dev libudev-dev libxkbcommon-dev libwayland-dev squashfs-tools"
+          mkdir -p out/tools/debs
+          sudo dpkg -i out/tools/debs/*.deb && exit
+          sudo apt-get update
+          sudo apt-get install -y --fix-broken -o Dir::Cache::Archives="$PWD/out/tools/debs" -o APT::Keep-Downloaded-Packages=true $need
+          sudo rm -rf out/tools/debs/partial out/tools/debs/lock
+      - if: matrix.system == 'windows'
         run: |
-          rustup target add aarch64-apple-darwin x86_64-apple-darwin
-          python -m pip install dmgbuild==1.6.7
+          [ -e "/c/Program Files (x86)/NSIS/makensis.exe" ] || choco install nsis -y --no-progress
+          echo 'C:\Program Files (x86)\NSIS' >> "$GITHUB_PATH"
+      - if: matrix.system == 'macos'
+        run: python -m pip install dmgbuild==1.6.7
       - name: Get what signs the Mac app
-        if: runner.os == 'macOS' && (github.ref_type == 'tag' || inputs.sign)
+        if: matrix.system == 'macos' && (github.ref_type == 'tag' || inputs.sign)
         env:
           CERTIFICATE: ${{ secrets.MAC_CERTIFICATE }}
           PASSWORD: ${{ secrets.MAC_CERTIFICATE_PASSWORD }}
@@ -77,41 +136,92 @@ jobs:
           if [ -z "$NOTARY_KEY" ]; then echo "::warning::Apple didn't check the Mac app, because MAC_NOTARY_KEY is missing."; exit; fi
           printf %s "$NOTARY_KEY" > "$RUNNER_TEMP/notary.p8"
           { echo "KESTREL_NOTARY_KEY=$RUNNER_TEMP/notary.p8"; echo "KESTREL_NOTARY_ID=$NOTARY_ID"; echo "KESTREL_NOTARY_ISSUER=$NOTARY_ISSUER"; } >> "$GITHUB_ENV"
-      - run: rustup target add wasm32-unknown-unknown
-      # The add-on is built against the official game, which comes from Mojang and isn't kept.
-      - run: cargo run --locked -p kestrel-stock --example get -- out/game
-      - run: python -B tools/pack.py build --game out/game
-      - name: Install, open and remove the MSIX
-        if: runner.os == 'Windows'
-        run: ./tools/msix/try.ps1
-      - name: Open the disk image and the app
-        if: runner.os == 'macOS'
-        run: tools/dmg/try.sh
-      - uses: actions/upload-artifact@v4
-        if: always()
+      - if: matrix.system == 'macos-intel'
+        run: |
+          rustup target add x86_64-apple-darwin
+          python -B tools/pack.py programs --target x86_64-apple-darwin
+      - if: matrix.system == 'macos-intel'
+        uses: actions/upload-artifact@v4
         with:
-          name: tried-${{ runner.os }}
-          path: out/tried
-          if-no-files-found: ignore
-          retention-days: 14
+          name: intel
+          path: out/programs/x86_64-apple-darwin
+          if-no-files-found: error
+          retention-days: 1
+      - if: matrix.system != 'macos-intel'
+        run: python -B tools/pack.py programs ${{ matrix.system == 'macos' && '--target aarch64-apple-darwin' || '' }}
+      - name: Fetch what the other computers made
+        if: matrix.system != 'macos-intel'
+        run: |
+          for part in addon ${{ matrix.system == 'macos' && 'intel' || '' }}; do
+            for try in $(seq 300); do
+              gh run download "$GITHUB_RUN_ID" -n $part -D out/made/$part 2> out/why && break
+              sleep 2
+            done
+            [ -d out/made/$part ] || { cat out/why; exit 1; }
+          done
+      - if: matrix.system != 'macos-intel'
+        run: python -B tools/pack.py build --addon out/made/addon ${{ matrix.system == 'macos' && '--intel out/made/intel' || '' }}
+      - if: inputs.sign && matrix.system == 'macos'
+        run: tools/dmg/try.sh
       # The Store takes this one, and nobody can install it before that, so it stays out of releases.
       - uses: actions/upload-artifact@v4
-        if: runner.os == 'Windows'
+        if: matrix.system == 'windows' && env.KEEP == 'true'
         with:
           name: for-the-microsoft-store
           path: out/pack/*.msix
           if-no-files-found: error
           retention-days: 90
       - uses: actions/upload-artifact@v4
-        if: ${{ !(inputs.sign && runner.os == 'macOS') }}
+        if: matrix.system != 'macos-intel' && env.KEEP == 'true' && !(inputs.sign && matrix.system == 'macos')
         with:
-          name: packages-${{ runner.os }}
+          name: packages-${{ matrix.system }}
           path: |
             out/pack/*.zip
             out/pack/*.exe
             out/pack/*.AppImage
             out/pack/*.dmg
           if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+      # Tags can use what main kept, but not the other way around.
+      - uses: actions/cache/save@v4
+        if: github.ref_type != 'tag' && steps.kept.outputs.cache-hit != 'true'
+        with:
+          path: *kept
+          key: ${{ steps.kept.outputs.cache-primary-key }}
+  # Beside the draft and not before it, so look at these before you publish.
+  try:
+    if: github.event_name != 'push' || github.ref_type == 'tag'
+    needs: pack
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { system: windows, os: windows-2025, from: for-the-microsoft-store }
+          - { system: macos, os: macos-15, from: packages-macos }
+    name: try ${{ matrix.system }}
+    runs-on: ${{ matrix.os }}
+    env:
+      KESTREL_STORE_PUBLISHER: ${{ vars.KESTREL_STORE_PUBLISHER }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        if: ${{ !(inputs.sign && matrix.system == 'macos') }}
+        with:
+          name: ${{ matrix.from }}
+          path: out/pack
+      - if: matrix.system == 'windows'
+        shell: pwsh
+        run: ./tools/msix/try.ps1
+      # A signed one was tried where it was made, since it isn't kept.
+      - if: matrix.system == 'macos' && !inputs.sign
+        run: tools/dmg/try.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tried-${{ matrix.system }}
+          path: out/tried
+          if-no-files-found: ignore
           retention-days: 14
   draft:
     if: github.ref_type == 'tag'

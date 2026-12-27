@@ -1,6 +1,8 @@
 """Pack Kestrel for players, and list versions for the updater.
 
-    python -B tools/pack.py build --game FOLDER [--target TRIPLE]
+    python -B tools/pack.py build [--addon FOLDER] [--intel FOLDER] [--target TRIPLE]
+    python -B tools/pack.py programs [--target TRIPLE]
+    python -B tools/pack.py fresh
     python -B tools/pack.py key FILE
     python -B tools/pack.py list --key FILE --note "What is new" [--test]
 
@@ -9,8 +11,10 @@
   Windows SDK, an MSIX for the Microsoft Store
 - on Linux the one that the updater uses and an AppImage (it needs mksquashfs)
 - on a Mac, where it has to run, a disk image (it needs dmgbuild)
-FOLDER is where Kestrel installed the official game, which only the add-on's build reads.
+The add-on is built too, unless FOLDER has one that `mod/build.py --no-library` made.
 Nothing of Minecraft is packed. docs/shipping.md has what signing needs.
+
+`programs` only compiles, into out/programs. `fresh` is for GitHub's machines, see there.
 
 `key` makes the key that signs the list, and prints what goes into KESTREL_UPDATE_KEY
 when building. Keep the file secret: whoever has it can replace everyone's Kestrel.
@@ -19,7 +23,7 @@ Builds also need KESTREL_UPDATES, the address where updates.json will be.
 `list` adds the packages of this version to out/pack/updates.json and signs it. Put the
 older updates.json there first to keep its versions. Uploading is up to you.
 
-Both need OpenSSL 3.
+`key` and `list` need OpenSSL 3.
 """
 import argparse
 import datetime
@@ -205,10 +209,6 @@ def mac_app(stage, folder):
         }, f)
     for part in (*(inside / "Resources/addon").glob("*.dylib"), app):
         mac_sign(part)
-    if notary():
-        with tempfile.TemporaryDirectory() as place:
-            run("ditto", "-c", "-k", "--keepParent", app, Path(place) / "app.zip")
-            notarize(Path(place) / "app.zip", app)
     return app
 
 
@@ -224,11 +224,6 @@ def notary():
     return [x for pair in found for x in pair] if all(value for _, value in found) else None
 
 
-def notarize(file, staple):
-    run("xcrun", "notarytool", "submit", file, *notary(), "--wait", "--timeout", "30m")
-    run("xcrun", "stapler", "staple", staple)
-
-
 def mac(stage, name):
     place = OUT / "mac"
     shutil.rmtree(place, ignore_errors=True)
@@ -242,7 +237,10 @@ def mac(stage, name):
     if os.environ.get("KESTREL_MAC_SIGN"):
         mac_sign(image)
     if notary():
-        notarize(image, image)
+        # Apple's answer covers the app inside too, so it only has to look once.
+        run("xcrun", "notarytool", "submit", image, *notary(), "--wait", "--timeout", "30m")
+        run("xcrun", "stapler", "staple", image)
+        run("xcrun", "stapler", "staple", app)
     print(image)
     (place / "Kestrel/portable.txt").write_text(PORTABLE)
     # Python's zip would lose what the signature needs.
@@ -256,31 +254,64 @@ def mac(stage, name):
 PORTABLE = "Everything that Kestrel keeps is in the folder data beside this file.\n"
 
 
+def fresh(_):
+    """Cargo goes by the dates of files, and a new checkout has only new ones. Give those that
+    are the same as in the kept build an old date, so that only the changed parts are built."""
+    kept = ROOT / "target/pack/sources.json"
+    before = json.loads(kept.read_text()) if kept.exists() else {}
+    listed = run("git", "ls-files", "-sz", cwd=ROOT, capture_output=True, text=True, encoding="utf-8").stdout
+    now = {name: about for about, name in (line.split("\t") for line in listed.split("\0") if line)}
+    same = [name for name, about in now.items() if before.get(name) == about]
+    for name in same:
+        os.utime(ROOT / name, (10**9, 10**9))
+    kept.parent.mkdir(parents=True, exist_ok=True)
+    kept.write_text(json.dumps(now))
+    print(f"{len(same)} of {len(now)} files are as they were.")
+
+
+def programs(options):
+    """The launcher and the library for the game, compiled together since they share most parts."""
+    target = options.target
+    # Programs would name this computer's folders, and with them its user.
+    os.environ["CARGO_ENCODED_RUSTFLAGS"] = "\x1f".join(
+        f"--remap-path-prefix={path}={name}" for path, name in ((Path.home(), "home"), (ROOT, "kestrel")))
+    # SDL's asserts would name them too. The name of the function takes the place of the file's.
+    for flags in ("CFLAGS", "CXXFLAGS", "OBJCFLAGS"):
+        os.environ[flags] = f"{os.environ.get(flags, '')} -DSDL_ASSERT_FILE=SDL_FUNCTION".strip()
+    os.environ["CARGO_TARGET_DIR"] = str(ROOT / "target/pack")
+    os.environ.setdefault("MACOSX_DEPLOYMENT_TARGET", "11.0")
+    run("cargo", "build", "--locked", "--release", "-p", "kestrel-launcher", "-p", "kestrel-bridge",
+        *(["--target", target] if target else []), cwd=ROOT)
+    made_for = system(target)
+    names = (("kestrel-launcher.exe", "kestrel_bridge.dll") if made_for.startswith("windows") else
+             ("kestrel-launcher", "libkestrel_bridge.dylib" if made_for.startswith("macos") else "libkestrel_bridge.so"))
+    place = ROOT / "out/programs" / (target or made_for)
+    place.mkdir(parents=True, exist_ok=True)
+    return [Path(shutil.copy2(ROOT / "target/pack" / (target or "") / "release" / name, place)) for name in names]
+
+
 def build(options):
     made_for = system(options.target)
     if made_for.startswith("macos") and sys.platform != "darwin":
         sys.exit("Packages for a Mac can only be made on one.")
     # One build for both kinds of Macs. Mojang's Java for the game is only for Intel.
     targets = MAC if made_for.startswith("macos") else (options.target,)
-    # Programs would name this computer's folders, and with them its user.
-    os.environ["CARGO_ENCODED_RUSTFLAGS"] = "\x1f".join(
-        f"--remap-path-prefix={path}={name}" for path, name in ((Path.home(), "home"), (ROOT, "kestrel")))
-    os.environ["CARGO_TARGET_DIR"] = str(ROOT / "target/pack")
-    os.environ.setdefault("MACOSX_DEPLOYMENT_TARGET", "11.0")
-    run(sys.executable, "-B", ROOT / "tools/build-client-plugins.py")
-    exe = "kestrel-launcher" + (".exe" if made_for.startswith("windows") else "")
+    if not options.addon:
+        run(sys.executable, "-B", ROOT / "tools/build-client-plugins.py")
+        run(sys.executable, "-B", ROOT / "mod/build.py", "--no-library")
     launchers, bridges = [], []
     for one in targets:
-        target = ["--target", one] if one else []
-        run(sys.executable, "-B", ROOT / "mod/build.py", "--game", options.game, "--release", *target)
-        run("cargo", "build", "--locked", "--release", "-p", "kestrel-launcher", *target, cwd=ROOT)
-        built = ROOT / "target/pack" / (one or "") / "release"
-        launchers.append(built / exe)
-        bridges.append(built / "libkestrel_bridge.dylib")
+        if options.intel and one == MAC[1]:
+            launcher, bridge = options.intel / "kestrel-launcher", options.intel / "libkestrel_bridge.dylib"
+        else:
+            launcher, bridge = programs(argparse.Namespace(target=one))
+        launchers.append(launcher)
+        bridges.append(bridge)
+    exe = launchers[0].name
     stage = OUT / "stage"
     shutil.rmtree(stage, ignore_errors=True)
     stage.mkdir(parents=True)
-    shutil.copytree(ROOT / "out/mod/addon", stage / "addon")
+    shutil.copytree(options.addon or ROOT / "out/mod/addon", stage / "addon")
     if made_for.startswith("macos"):
         run("lipo", "-create", "-output", stage / exe, *launchers)
         run("lipo", "-create", "-output", stage / "addon/libkestrel_bridge.dylib", *bridges)
@@ -288,6 +319,7 @@ def build(options):
         run("install_name_tool", "-id", "@rpath/libkestrel_bridge.dylib", stage / "addon/libkestrel_bridge.dylib")
     else:
         shutil.copy2(launchers[0], stage)
+        shutil.copy2(bridges[0], stage / "addon")
     notices(targets[0], stage / "licenses")
     if made_for.startswith("linux"):
         shutil.copy2(ROOT / "tools/install.sh", stage)
@@ -364,9 +396,15 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     kinds = parser.add_subparsers(required=True)
     one = kinds.add_parser("build")
-    one.add_argument("--game", type=Path, required=True)
+    one.add_argument("--addon", type=Path)
+    one.add_argument("--intel", type=Path, help="on a Mac, the programs for Intel, made on another one")
     one.add_argument("--target")
     one.set_defaults(run=build)
+    one = kinds.add_parser("programs")
+    one.add_argument("--target")
+    one.set_defaults(run=programs)
+    one = kinds.add_parser("fresh")
+    one.set_defaults(run=fresh)
     one = kinds.add_parser("key")
     one.add_argument("file", type=Path)
     one.set_defaults(run=key)

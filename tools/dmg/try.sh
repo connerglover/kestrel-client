@@ -9,8 +9,8 @@ app="$place/Kestrel.app"
 open "$place"; sleep 6
 screencapture -x out/tried/image.png || true
 codesign --verify --strict --verbose=2 "$app"
-if [ -n "${KESTREL_NOTARY_KEY:-}" ]; then
-  xcrun stapler validate "$image"; xcrun stapler validate "$app"
+if codesign -dvv "$app" 2>&1 | grep -q "^Authority=Developer ID"; then
+  xcrun stapler validate "$image"
   spctl --assess --type execute --verbose=2 "$app"
 fi
 lipo -info "$app/Contents/MacOS/kestrel-launcher" "$app/Contents/Resources/addon/libkestrel_bridge.dylib"
