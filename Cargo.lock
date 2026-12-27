@@ -1696,7 +1696,6 @@ dependencies = [
  "kestrel-render",
  "kestrel-scene",
  "kestrel-store",
- "pollster",
  "serde",
  "serde_json",
  "tempfile",
@@ -1735,8 +1734,6 @@ dependencies = [
 name = "kestrel-scene"
 version = "0.1.0-dev.1"
 dependencies = [
- "bytemuck",
- "png",
  "serde",
  "serde_json",
  "wgpu",
