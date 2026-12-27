@@ -584,7 +584,8 @@ fn a_signed_in_player_plays_until_the_sign_in_ends() {
     assert!(w.desk.library.account().is_some());
     // The next start still knows the player, where that can be kept safely.
     let again = Desk::open(dir.path()).unwrap();
-    assert_eq!(again.library.account().is_some(), cfg!(windows));
+    let kept = cfg!(any(windows, target_os = "macos"));
+    assert_eq!(again.library.account().is_some(), kept);
 
     assert_eq!(w.click("Play"), play);
     let ended = Checked::Ended("Sign in again to play.".into());

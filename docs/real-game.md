@@ -486,6 +486,8 @@ Tried again on 2026-12-27 without Rosetta, on macOS 15 and 26: the arm64 Java st
 
 The owner played on a MacBook Air (M3, 16 GB, macOS 27) on 2026-12-26 and reported 120 frames a second with Competitive, 107 with Classic and 26 with Enhanced. That was still through Rosetta and before the HUD became a picture of its own. 120 is also Minecraft's usual frame rate limit, so Competitive may be faster than that. The preset, window size, render distance and place aren't known, and nothing says yet what holds Enhanced back. Not tried or not reported: full screen, sound, controllers, macOS 26 in the game, native Java on a real Mac and on macOS 27, and Macs with Intel's processor.
 
+Reported by the owner from that Mac on 2026-12-27, flying around in Hypixel's SkyWars lobby, as average, slowest 1% and slowest 0.1% in frames a second: Competitive 120, 53, 43; Classic 120, 49, 32; Enhanced 1 29, 15 and none; Enhanced 3 16, 13 and none. VSync held the first two at 120. With it off, the owner reported Competitive 315, 115, 90 and Classic 299, 107, 93; Enhanced wasn't run again. Which build it was isn't confirmed. The goal is 400 with Competitive and 300 with Classic.
+
 ### How the HUD is drawn
 
 Since 2026-12-26 the HUD is a picture of its own that is clear where nothing is. It is drawn again at most 125 times a second and laid over every frame in between, so in those frames the game's OpenGL and Kestrel's device take turns once less. Blending or glass on the HUD needs what is behind it, so with those it is drawn every frame as before.
@@ -519,7 +521,7 @@ Tried on 2026-12-26 in the real launcher with the test game on Linux: a start, h
 
 `crates/account` opens Microsoft's page in the player's own browser, with PKCE and a new secret each time. The browser comes back to `http://localhost` on this computer. Kestrel never sees the password. The code then becomes a Minecraft session through the servers listed at the top of `crates/account/src/web.rs`.
 
-- `account.bin` in Kestrel's data folder keeps the sign-in, encrypted for the current Windows user. Signing out deletes it. `accounts.bin` beside it has everyone who is signed in. On Linux the desktop's keyring keeps it. On a Mac both files are encrypted with a key that the login Keychain has as "Kestrel sign-in". Until 2026-12-27 a Mac forgot the sign-in whenever the launcher closed.
+- `account.bin` in Kestrel's data folder keeps the sign-in, encrypted for the current Windows user. Signing out deletes it. `accounts.bin` beside it has everyone who is signed in. On Linux the desktop's keyring keeps it. On a Mac both files are encrypted with a key that the login Keychain has as "Kestrel sign-in". Until 2026-12-27 a Mac forgot the sign-in whenever the launcher closed. Tried that day with made-up accounts and the real Keychain of GitHub's Mac: a new start of the launcher still knew the player. Not tried: a real account on the owner's Mac, and the game's Java reading it.
 - A session is renewed before playing when it has under six hours left. Without a connection, single player still works.
 - The game gets the session on its command line, as with Mojang's launcher. Minecraft 1.8.9 writes it to its log, so `crates/stock` adds a rule to the log settings that leaves that line out. Never print or log a session.
 - Kestrel's registration belongs to the owner. Mojang approved it, and the owner has been signing in with it for days, as they said on 2026-12-26. Minecraft answers a registration that isn't approved with 403.
