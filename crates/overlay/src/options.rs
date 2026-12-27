@@ -219,6 +219,7 @@ const MINECRAFT: &[&str] = &[
     "mc_vignette",
     "mc_moves",
     "mc_connected",
+    "mc_leaves",
     "mc_layers",
 ];
 const OWN_LOOKS: usize = 24;
@@ -1418,12 +1419,17 @@ mod tests {
             "graphics": "Fast", "smooth": "Full", "bright": 80, "old_clouds": "Fast",
             "mc_particles": "All", "entity_shadows": true, "mip": 4, "alt_blocks": true,
             "mc_fog": true, "mc_clear_water": false, "mc_sky": true, "mc_weather": true,
-            "mc_vignette": true, "mc_moves": true, "mc_connected": true, "mc_layers": false
+            "mc_vignette": true, "mc_moves": true, "mc_connected": true, "mc_leaves": false,
+            "mc_layers": false
         });
         let game = from_game.as_object().unwrap();
         o.adopt(game);
-        // Nothing changes for somebody who had set up Minecraft their way.
-        assert!(o.take_changed().is_empty());
+        // Nothing changes for somebody who had set up Minecraft their way. Classic has
+        // no switch for the leaves, so it only says that they are Minecraft's.
+        assert_eq!(
+            o.take_changed(),
+            [("mc_leaves".into(), false.into())].into()
+        );
         assert_eq!((o.label().as_str(), o.edited()), ("Classic fast", true));
         assert_eq!(o.look()["bright"], 80.);
         o.preset("fantasy2");
@@ -1447,6 +1453,12 @@ mod tests {
         assert_eq!(o.take_changed()["bright"], 80.);
         o.adopt(game);
         assert!(o.take_changed().is_empty());
+        // Fast leaves have no holes in Classic, whatever Competitive was set to.
+        o.preset("competitive");
+        o.set("mc_leaves", true.into());
+        assert_eq!(o.take_changed()["mc_leaves"], true);
+        o.choose_pack("classic");
+        assert_eq!(o.take_changed()["mc_leaves"], false);
         o.preset("competitive");
         o.reset();
         assert_eq!(o.label(), "Classic fancy");

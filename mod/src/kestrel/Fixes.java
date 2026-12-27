@@ -19,6 +19,7 @@ import java.util.Map;
 import java.util.Queue;
 import java.util.Set;
 import java.util.concurrent.FutureTask;
+import net.minecraft.block.LeavesBlock;
 import net.minecraft.block.RedstoneTorchBlock;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.screen.ChatScreen;
@@ -54,6 +55,13 @@ import paulscode.sound.SoundSystem;
 /** Mistakes of this version of the game that players run into, corrected. None changes what a server gets. */
 public final class Fixes {
     private Fixes() {}
+
+    /** Holes in leaves with fast graphics too, which the game only has with fancy ones. */
+    static boolean leaves;
+
+    public static void leaves(Object block, boolean fancy) {
+        ((LeavesBlock) block).setGraphics(fancy || leaves);
+    }
 
     // Chunks of the player's own worlds
 

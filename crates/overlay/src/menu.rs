@@ -905,11 +905,16 @@ impl Menu {
         let view = self.facts.get("view").filter(|_| status == Status::View);
         let view = view.cloned().unwrap_or_default();
         let way = match &*view.field("kind").text() {
-            "wait" => view.field("way").text().to_string(),
+            "wait" if !view.field("quiet").truthy() => view.field("way").text().to_string(),
             // The portal opens first, if the player came through one.
             "lost" if !self.veiled("portal") => "lost".to_string(),
             _ => String::new(),
         };
+        // Nobody saw the end of this one, because the player was in the game by then.
+        if way.is_empty() && self.glow.as_ref().is_some_and(|g| now - g.drawn > 1.) {
+            self.glow = None;
+            self.fact("light", Value::Null);
+        }
         if !self.ui.theme().uses("light") || way.is_empty() && self.glow.is_none() {
             return;
         }
@@ -933,7 +938,7 @@ impl Menu {
             self.fact("light", Value::Null);
             return;
         }
-        if now - g.drawn < if calm { 0.2 } else { 0.04 } {
+        if now - g.drawn < if calm { 0.2 } else { 0.016 } {
             self.glow = Some(g);
             return;
         }
@@ -947,6 +952,10 @@ impl Menu {
             let to = view.field("at").num().unwrap_or(0.).clamp(0., 1.);
             let near = if over { 12. } else { 4. };
             g.at += (to - g.at).max(0.) * (dt * near).min(1.);
+        } else if g.way == "leave" {
+            // The game was done at once, so the bird still has to get there.
+            g.done.get_or_insert(now);
+            g.at += (1. - g.at) * (dt * 12.).min(1.);
         }
         let done = g.done.map_or(0., |t| now - t);
         let scale = dpi * self.zoom;
@@ -983,11 +992,12 @@ impl Menu {
             let away = ease(done, 0., 0.8);
             let back = g.way == "leave";
             let x = if back { 1. - g.at } else { g.at }.clamp(0.06, 0.94);
-            let was = g.x.unwrap_or(x);
-            let x = if way.is_empty() {
-                was
-            } else {
-                was + (x - was) * (dt * 5.).min(1.)
+            let x = match g.x {
+                Some(was) if way.is_empty() => was,
+                Some(was) => was + (x - was) * (dt * 5.).min(1.),
+                // It flies in from outside.
+                None if !calm => f64::from(u8::from(back)) * 1.3 - 0.15,
+                None => x,
             };
             g.x = Some(x);
             let band = logical(if size[0] as f32 / scale < 900. {
@@ -2476,6 +2486,20 @@ mod tests {
             assert_eq!(all.iter().filter(|p| p.0.starts_with("slot ")).count(), 63);
             let there = |name: &str| w.ui.controls().iter().any(|c| c.0 == name);
             assert_eq!([there("Sort"), there("Take all")], [own; 2]);
+        }
+    }
+
+    #[test]
+    fn a_quick_way_shows_no_words() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut w = Walk::new(dir.path());
+        w.info.status = Status::View;
+        for quiet in [true, false] {
+            let view = serde_json::json!({"kind": "wait", "way": "open", "quiet": quiet, "title": "Summit",
+                "note": "", "at": 0.5, "late": false, "cancel": true, "done": false});
+            w.facts = [("view".to_string(), value(&view))].into();
+            w.wait();
+            assert_eq!(w.ui.controls().iter().any(|c| c.0 == "Cancel"), !quiet);
         }
     }
 

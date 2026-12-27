@@ -105,6 +105,10 @@ Tried on 2026-12-23 with two test games on one computer: joining from the page, 
 
 `Way.java` follows the way into a world, to a server, between places and out again. `Lost.java` finds out why a connection ended. On the way the picture is dark, and the kestrel's lantern lights as much of it as is done. Where nobody knows how much is left, nothing pretends to.
 
+The player's own worlds mostly open and close in less than a second, and then none of that shows. The menu's last picture stays until the land is built and fades into the game. On the way out the camera starts back as soon as the world is saved. Only after 0.9 s do the dark, the lantern and the words come (`PATIENCE` in `Way.java`).
+
+Tried on 2026-12-27 in the test game at 854 x 480, looking at every picture: opening the world on show and another one, and leaving, with Competitive and Enhanced 2, and the slow way with the wait set to 0.06 s. Not tried: a world that really takes long, fullscreen, and a Mac. In a cave the place still jumps a little, because the menu cuts room for its camera.
+
 - When a server says nothing for 3 seconds, the HUD says so.
 - After a lost connection Kestrel asks that server every five seconds whether it answers again, like the server list does. Whether the computer is online is a name lookup of Mojang's session server.
 - A world that can't be read isn't opened. If Kestrel has a backup, it offers that one. The damaged world stays, with "(damaged)" after its name.

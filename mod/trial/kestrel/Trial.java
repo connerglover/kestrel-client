@@ -108,6 +108,23 @@ public final class Trial implements Runnable {
 
     private long work;
 
+    /** Every picture until "film" comes again, as raw colors, with the milliseconds of each. Use a small window. */
+    private java.io.OutputStream film;
+    private java.io.PrintWriter filmed;
+
+    private void film(MinecraftClient client) {
+        ByteBuffer b = BufferUtils.createByteBuffer(client.width * client.height * 4);
+        GL11.glReadPixels(0, 0, client.width, client.height, GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, b);
+        byte[] all = new byte[b.remaining()];
+        b.get(all);
+        try {
+            film.write(all);
+        } catch (java.io.IOException e) {
+            Hooks.say("No film. " + e);
+        }
+        filmed.println(System.nanoTime() / 1000000);
+    }
+
     private void measure(String name) {
         long[] all = Arrays.copyOf(times, count);
         Arrays.sort(all);
@@ -128,6 +145,9 @@ public final class Trial implements Runnable {
         last = now;
         double seconds = (now - since) / 1e9;
         client.options.pauseOnLostFocus = false;
+        if (film != null) {
+            film(client);
+        }
         if (System.getProperty("kestrel.menus") != null) {
             menus(client, seconds);
             return;
@@ -796,6 +816,16 @@ public final class Trial implements Runnable {
                 News.next.addProperty("page", rest);
             } else if (words[0].equals("size")) {
                 special(client, words);
+            } else if (words[0].equals("film")) {
+                if (film != null) {
+                    film.close();
+                    filmed.close();
+                    film = null;
+                } else {
+                    film = new java.io.BufferedOutputStream(
+                            new java.io.FileOutputStream(new File(folder, rest + ".rgba")), 1 << 26);
+                    filmed = new java.io.PrintWriter(new File(folder, rest + ".txt"));
+                }
             } else if (words[0].equals("shot")) {
                 picture(client, rest);
             } else if (words[0].equals("tell")) {

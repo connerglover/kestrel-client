@@ -355,8 +355,9 @@ public final class Hooks {
         }
         shown = now;
         task = title + note;
-        if (Portal.on() && !Way.on()) {
-            // The portal is over it.
+        if (Portal.on() && !Way.on() || Portal.over() || Way.leaving()) {
+            // The portal is over it, or the menu's last picture. And a world that closes
+            // has nothing to show for a moment, so what is on the display stays.
             return true;
         }
         try {
@@ -533,6 +534,9 @@ public final class Hooks {
                 Native.begin().putInt(client.width).putInt(client.height).putFloat(scale);
                 Native.above();
             }
+        }
+        if (Way.holds(client)) {
+            Portal.hold(client);
         }
     }
 

@@ -49,6 +49,10 @@ final class Portal {
     private static int wide;
     private static int high;
     private static boolean kept;
+    /** The menu's last picture, over the world it leads to until that is built. From 1 to 0. */
+    private static double held;
+    /** The world is there, so that picture is over it. */
+    private static boolean over;
 
     private Portal() {}
 
@@ -125,10 +129,34 @@ final class Portal {
         if (flight || closing || client.width < 1 || client.height < 1) {
             return;
         }
+        client.getFramebuffer().bind(false);
+        copy(client);
+        client.getFramebuffer().unbind();
+        held = 0;
+        kept = true;
+        close(0.4);
+    }
+
+    /** Remember the menu's place as it is now, for the world that opens. */
+    static void hold(MinecraftClient client) {
+        copy(client);
+        held = 1;
+        over = false;
+    }
+
+    /** The menu's place is gone. */
+    static void lay() {
+        over = held > 0;
+    }
+
+    static boolean over() {
+        return held > 0 && over;
+    }
+
+    private static void copy(MinecraftClient client) {
         if (old == 0) {
             old = GL11.glGenTextures();
         }
-        client.getFramebuffer().bind(false);
         GlStateManager.bindTexture(old);
         if (wide != client.width || high != client.height) {
             wide = client.width;
@@ -143,13 +171,10 @@ final class Portal {
         }
         GL11.glCopyTexSubImage2D(GL11.GL_TEXTURE_2D, 0, 0, 0, 0, 0, wide, high);
         GlStateManager.bindTexture(0);
-        client.getFramebuffer().unbind();
-        kept = true;
-        close(0.4);
     }
 
     static void drop() {
-        level = 0;
+        level = held = 0;
         closing = flight = kept = false;
         then = null;
     }
@@ -185,6 +210,21 @@ final class Portal {
 
     /** Runs with every picture, below the menu and above everything else. */
     static void draw(MinecraftClient client) {
+        if (over()) {
+            long now = System.nanoTime();
+            if (Way.opening()) {
+                last = now;
+            }
+            held -= Math.min(0.05, (now - last) / 1e9) / 0.4;
+            last = now;
+            if (held > 0) {
+                begin(client);
+                picture(client, held * held * (3 - 2 * held));
+                end();
+            }
+        } else if (!Way.opening()) {
+            held = 0;
+        }
         if (!on()) {
             return;
         }
@@ -211,7 +251,7 @@ final class Portal {
             }
         }
         if (level > 0) {
-            picture(client);
+            tunnel(client);
         }
     }
 
@@ -230,11 +270,8 @@ final class Portal {
         GL11.glColor4d(r * light, g * light, b * light, strength * cover(level, far));
     }
 
-    private static void picture(MinecraftClient client) {
+    private static void begin(MinecraftClient client) {
         client.gameRenderer.setupHudMatrixMode();
-        Window window = new Window(client);
-        double w = window.getScaledWidth();
-        double h = window.getScaledHeight();
         GlStateManager.disableDepthTest();
         GlStateManager.disableAlphaTest();
         GlStateManager.disableLighting();
@@ -243,16 +280,39 @@ final class Portal {
         GlStateManager.enableBlend();
         GlStateManager.blendFuncSeparate(770, 771, 1, 771);
         GlStateManager.shadeModel(GL11.GL_SMOOTH);
+    }
+
+    private static void end() {
+        GlStateManager.blendFuncSeparate(770, 771, 1, 0);
+        GlStateManager.shadeModel(GL11.GL_FLAT);
+        // The game remembers colors that it set itself.
+        GlStateManager.color(0, 0, 0, 0);
+        GlStateManager.color(1, 1, 1, 1);
+        GlStateManager.enableAlphaTest();
+        GlStateManager.enableCull();
+    }
+
+    /** What is in the texture, over the whole window. */
+    private static void picture(MinecraftClient client, double strength) {
+        Window window = new Window(client);
+        GlStateManager.enableTexture();
+        GlStateManager.bindTexture(old);
+        GL11.glColor4d(1, 1, 1, strength);
+        GL11.glBegin(GL11.GL_QUADS);
+        for (int[] c : new int[][] {{0, 0}, {1, 0}, {1, 1}, {0, 1}}) {
+            GL11.glTexCoord2f(c[0], c[1]);
+            GL11.glVertex2d(c[0] * window.getScaledWidth(), (1 - c[1]) * window.getScaledHeight());
+        }
+        GL11.glEnd();
+    }
+
+    private static void tunnel(MinecraftClient client) {
+        Window window = new Window(client);
+        double w = window.getScaledWidth();
+        double h = window.getScaledHeight();
+        begin(client);
         if (kept) {
-            GlStateManager.enableTexture();
-            GlStateManager.bindTexture(old);
-            GL11.glColor4f(1, 1, 1, 1);
-            GL11.glBegin(GL11.GL_QUADS);
-            for (int[] c : new int[][] {{0, 0}, {1, 0}, {1, 1}, {0, 1}}) {
-                GL11.glTexCoord2f(c[0], c[1]);
-                GL11.glVertex2d(c[0] * w, (1 - c[1]) * h);
-            }
-            GL11.glEnd();
+            picture(client, 1);
         }
         GlStateManager.disableTexture();
         GL11.glBegin(GL11.GL_QUADS);
@@ -297,12 +357,6 @@ final class Portal {
             }
             GL11.glEnd();
         }
-        GlStateManager.blendFuncSeparate(770, 771, 1, 0);
-        GlStateManager.shadeModel(GL11.GL_FLAT);
-        // The game remembers colors that it set itself.
-        GlStateManager.color(0, 0, 0, 0);
-        GlStateManager.color(1, 1, 1, 1);
-        GlStateManager.enableAlphaTest();
-        GlStateManager.enableCull();
+        end();
     }
 }

@@ -2,6 +2,7 @@
   "name": "Classic",
   "note": "Minecraft's own look",
   "plain": true,
+  "game": {"mc_leaves": false},
   "pages": [
     {"id": "camera", "label": "Camera", "controls": [
       "fov", "bobbing", "distance", "shoulder", "hand", "hand_fov"

@@ -452,6 +452,8 @@ Competitive	Competitivo
 Conflicting collector combinations	Combinações de coletores em conflito
 Connected textures	Texturas conectadas
 Connected textures: {}	Texturas conectadas: {}
+See-through leaves	Folhas vazadas
+See-through leaves: {}	Folhas vazadas: {}
 Connection	Conexão
 Connection lost	Conexão perdida
 Content-Type: image/png\r\n\r\n	Content-Type: image/png\r\n\r\n
@@ -855,6 +857,7 @@ Getting it	Obtendo
 Getting ready, {}%	Preparando, {}%
 Give it more in the settings, under Game. A smaller resource pack or render distance helps too.	Dê mais a ele nas configurações, em Jogo. Um pacote de recursos menor ou menos distância de renderização também ajuda.
 Glass without edges between its blocks, and whatever your resource packs connect.	Vidro sem bordas entre os blocos e o que seus pacotes de recursos conectarem.
+Leaves have holes to look through, as with fancy graphics. This costs some frames in forests.	As folhas têm furos que deixam ver através delas, como nos gráficos detalhados. Isso custa alguns quadros em florestas.
 Glide in and out	Entrar e sair deslizando
 Glowing ores	Minérios brilhantes
 Glowing surfaces	Superfícies brilhantes

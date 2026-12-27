@@ -69,6 +69,7 @@ final class Requests {
     private static String rules = "";
     /** The name of the world that is opening. */
     static String loading = "";
+    private static Runnable start;
     private static long checked;
     /** The world the player just left. The game saves it on another thread. */
     private static Thread closing;
@@ -139,6 +140,12 @@ final class Requests {
                 Hooks.say("Could not do " + name + ". " + problem);
                 News.say("That didn't work. The game's log says why.");
             }
+        }
+        if (start != null) {
+            Runnable now = start;
+            start = null;
+            now.run();
+            return;
         }
         if (client.world == null) {
             News.PINGER.tick();
@@ -519,6 +526,11 @@ final class Requests {
                 Connect.on = on;
                 client.worldRenderer.reload();
             }
+        } else if (id.equals("mc_leaves")) {
+            if (Fixes.leaves != on) {
+                Fixes.leaves = on;
+                client.worldRenderer.reload();
+            }
         } else if (id.equals("chat_show")) {
             o.chatVisibilityType = PlayerEntity.ChatVisibilityType.getById(place(word, "All", "Commands only", "Hidden"));
             o.onPlayerModelPartChange();
@@ -731,7 +743,13 @@ final class Requests {
                 // While the game puts the world together, its own picture shows.
                 News.next.addProperty("backdrop", News.picture(folder));
                 Way.begin(info == null ? Way.OPEN : Way.MAKE, name, info == null ? News.about("world:" + folder) : "");
-                client.startIntegratedServer(folder, name, info);
+                // This draws pictures of its own, so not in the middle of one.
+                start = new Runnable() {
+                    @Override
+                    public void run() {
+                        client.startIntegratedServer(folder, name, info);
+                    }
+                };
             }
         });
     }

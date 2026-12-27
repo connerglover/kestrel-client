@@ -34,7 +34,9 @@ final class Way {
     private static final long REST = 950;
     /** The words only have to slide away when the portal opens. */
     private static final long SLIDE = 350;
-    /** The player waits no longer than this for land that is still being built. */
+    /** Most worlds open and close in less than this, and a light would only flicker. */
+    private static final long PATIENCE = 900;
+    /** The player waits no longer than this for land that is still being built, and less over a still picture. */
     private static final long LONGEST = 1800;
 
     private static final Pattern SIZE = Pattern.compile("([0-9]+[.,][0-9]+) MB");
@@ -45,6 +47,8 @@ final class Way {
     /** The portal shows this way, so the light stays out. It never changes on the way. */
     private static boolean portal;
     private static long since;
+    /** The place in the menu is all there is to see. Only a way that takes long gets its light. */
+    private static boolean bare;
     /** When the player could play, and when the way ended. */
     private static long entered;
     private static long done;
@@ -59,6 +63,16 @@ final class Way {
 
     static boolean on() {
         return !kind.isEmpty();
+    }
+
+    /** The world opens, and nobody should see it before its land is built. */
+    static boolean opening() {
+        return kind.equals(OPEN) && done == 0;
+    }
+
+    /** What shows now is what the world should appear from. */
+    static boolean holds(MinecraftClient client) {
+        return opening() && bare && client.world == null && !Portal.over();
     }
 
     /** The world was left, and the light goes out. The main menu waits until then. */
@@ -76,6 +90,7 @@ final class Way {
         } else {
             Portal.drop();
         }
+        bare = kind.equals(LEAVE) || kind.equals(OPEN);
         since = System.currentTimeMillis();
         entered = done = 0;
         most = 0;
@@ -98,7 +113,8 @@ final class Way {
             return false;
         }
         if (kind.equals(LEAVE)) {
-            return now - since > 1100 && !Requests.saving();
+            // The menu that was open fades first.
+            return now - since > (bare ? 250 : 1100) && !Requests.saving();
         }
         if (portal) {
             return false;
@@ -114,7 +130,7 @@ final class Way {
             entered = now;
         }
         most = Math.max(most, Stage.unbuilt(client));
-        return screen != null || now - entered > LONGEST || now - entered > 300 && Stage.built(client);
+        return screen != null || now - entered > (bare ? 1000 : LONGEST) || now - entered > 300 && Stage.built(client);
     }
 
     /** The game closes this screen while it draws it, which Kestrel does instead. */
@@ -148,7 +164,7 @@ final class Way {
         if (done == 0 && step(client, now)) {
             done = now;
         }
-        if (done != 0 && (leaving() || now - done > (portal ? SLIDE : REST))) {
+        if (done != 0 && (bare || leaving() || now - done > (portal ? SLIDE : REST))) {
             stop();
         }
         return on();
@@ -156,6 +172,10 @@ final class Way {
 
     /** What the theme hears. */
     static JsonObject tell(MinecraftClient client) {
+        if (bare && done == 0 && client.world == null && System.currentTimeMillis() - since > PATIENCE) {
+            bare = false;
+            since = System.currentTimeMillis();
+        }
         long passed = System.currentTimeMillis() - since;
         Object screen = client.currentScreen;
         float at = -1;
@@ -211,6 +231,7 @@ final class Way {
         JsonObject view = new JsonObject();
         view.addProperty("kind", "wait");
         view.addProperty("way", kind);
+        view.addProperty("quiet", bare);
         view.addProperty("portal", portal);
         view.addProperty("title", name);
         view.addProperty("note", note);

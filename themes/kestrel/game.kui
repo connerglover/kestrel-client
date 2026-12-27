@@ -4257,7 +4257,8 @@ part Credits() {
 
 // ---------- Between places ----------
 
-let way = view and view.kind == "wait" ? view.way : ""
+// A quick way stays quiet: the picture is all there is until it takes long.
+let way = view and view.kind == "wait" and not view.quiet ? view.way : ""
 // The name of where it goes, how far it is and what happens right now.
 part Band(name, note, late, how, cancel) {
   row {
@@ -4279,12 +4280,8 @@ part Band(name, note, late, how, cancel) {
 }
 part Light() { if light and light.picture != "" { image { flow: 0  absolute: true  left: 0  top: 0  width: light.w  height: light.h  source: light.picture  crisp: true } } }
 part Wait() {
-  if view.title != "" {
-    if way == "open" or way == "make" {
-      column { absolute: true  left: 0  right: 0  bottom: 0  fill: night  y: view.done ? 100% : 0  animate y 300ms  Band(view.title, view.note, view.late, way, view.cancel) }
-    } else {
-      column { absolute: true  left: 0  right: 0  bottom: 0  fill: night  y: view.done ? 100% : 0  animate y 300ms  enter 300ms out { y: 100% }  Band(view.title, view.note, view.late, way, view.cancel) }
-    }
+  if view.title != "" and not view.quiet {
+    column { absolute: true  left: 0  right: 0  bottom: 0  fill: night  y: view.done ? 100% : 0  animate y 300ms  enter 300ms out { y: 100% }  Band(view.title, view.note, view.late, way, view.cancel) }
   }
 }
 
@@ -4363,7 +4360,7 @@ part Offered() {
 }
 
 part View() {
-  if view.home { Home()  if not light and not (stage and stage.veil == "portal") { Dim() } }
+  if view.home { Home()  if not light and not view.quiet and not (stage and stage.veil == "portal") { Dim() } }
   Light()
   if boxed { Boxes() }
   if kind == "chat" { Say() }

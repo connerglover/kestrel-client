@@ -223,6 +223,7 @@ final class Stage {
                 Portal.change(client);
             }
             drop(client);
+            Portal.lay();
         } else if (client.world != null && client.player != null && !Replay.on()) {
             left = null;
             try {
@@ -996,6 +997,10 @@ final class Stage {
             now = eyes();
             figure.stand(at.x, at.y, at.z, at.yaw, at.yaw, at.pitch);
             state = "play";
+            // On the shoulder it would fill the picture.
+            double[] beside = from(1.5, 2.5, -0.4, at.yaw);
+            bird.put(beside[0], beside[1], beside[2]);
+            bird.mode(Bird.HOVER);
         }
         // The light goes out first, over what the player saw last.
         if (home && inside && Requests.loading.isEmpty() && !Way.leaving() && !Portal.closing()) {

@@ -13,6 +13,10 @@ Kestrel has five shaders. Players choose one in Settings, Graphics, and then a p
 
 Kestrel's wgpu renderer draws all five. For Competitive and Classic it uses the game's own meshes, light and fog (`crates/bridge/src/plain.rs`). The others share the files in [shaders/kestrel](../shaders/kestrel). What makes each one its own is `art.wgsl`: the sky, fog, clouds, lamp light, water colors and the way the picture is developed.
 
+## See-through leaves
+
+Competitive draws with fast graphics, where leaves are solid. Its switch under Clarity gives them their holes back and is off from the start. `Fixes.leaves` does it when the game sets up its terrain. The other shaders with fancy graphics always have them, and Classic follows its Graphics setting.
+
 ## Connected textures
 
 Glass loses the edges between its blocks with every shader, and resource packs can connect more. `mod/src/kestrel/Connect.java` puts the right pieces into a block's shape before the game builds its terrain, so the renderer needs to know nothing about it. The switch is in each shader's own settings and is on from the start.

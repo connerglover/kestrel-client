@@ -137,6 +137,7 @@ public final class Agent implements ClassFileTransformer {
         {"bew.m()V", "axu.d()Z", "keeps", "(Ljava/lang/Object;)Z", "1"}, // tickMovement: shouldPauseGame
         {"bfk.f(F)V", "bdb.a(Laui;Laui;)Lauh;", "behind", "(Ladm;Laui;Laui;)Lauh;", "1"}, // transformCamera: rayTrace
         {"bfr.a(FI)V", "bdb.X()D", "sky", "(Ljava/lang/Object;)D", "1"}, // renderSky: getHorizonHeight
+        {"bfr.a()V", "ahs.b(Z)V", "leaves", "(Ljava/lang/Object;Z)V", "2"}, // reload: LeavesBlock.setGraphics
         {"avo.a(F)V", "bew.cg()I", "slept", "(Ljava/lang/Object;)I", "2"}, // InGameHud.render: getSleepTimer
         {"bfr.a(FI)V", "bmj.a(Ljy;)V", "bind", "(Ljava/lang/Object;Ljava/lang/Object;)V", "2"}, // renderSky: bindTexture
         {"bdd.a()Ljava/lang/String;", "java/net/IDN.toASCII(Ljava/lang/String;)Ljava/lang/String;", "ascii",
