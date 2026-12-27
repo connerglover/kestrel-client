@@ -168,9 +168,14 @@ mod replay {
     }
     fn open() -> (g::Device, g::Queue) {
         let mut wanted = g::InstanceDescriptor::new_without_display_handle();
-        wanted.backends = g::Backends::VULKAN;
+        let backend = if cfg!(target_os = "macos") {
+            g::Backends::METAL
+        } else {
+            g::Backends::VULKAN
+        };
+        wanted.backends = backend;
         let instance = g::Instance::new(wanted);
-        let all = pollster::block_on(instance.enumerate_adapters(g::Backends::VULKAN));
+        let all = pollster::block_on(instance.enumerate_adapters(backend));
         let card = std::env::var("CARD").unwrap_or("RTX".into());
         for a in &all {
             println!("card {}", a.get_info().name);

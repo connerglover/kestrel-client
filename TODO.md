@@ -131,7 +131,7 @@ Everything not listed here passed. All of it is built. The owner's second look i
 
 Later, once the Rust port is good enough to ship: [make its Minecraft files on the player's computer](docs/prepare.md). Designed, not started.
 
-Left out for now: Expert Mode, a plugin network, building plugins from source, cosmetics, music controls, skew, a timeline, movable editor panels and Kestrel's renderer on macOS.
+Left out for now: Expert Mode, a plugin network, building plugins from source, cosmetics, music controls, skew, a timeline and movable editor panels.
 
 Needed from the owner: a side-by-side session with Lunar for step 4, and sending the package to the Store for step 8.
 
@@ -156,12 +156,12 @@ Needed from the owner: a side-by-side session with Lunar for step 4, and sending
 - [ ] [Launcher](docs/themes.md): review in a real window, macOS runs.
 - [ ] [Shader packs and renderer](docs/shaders.md): other graphics cards, a complete third-party LabPBR pack, creature reflections outside the picture, review.
 - [ ] [Interface editor](docs/themes.md#edit-it-on-screen): use in a real window, review.
-- [ ] [Kestrel in the original game](docs/real-game.md): real servers, opening to the network, complex resource packs, long sessions, macOS and Linux picture sharing, review.
+- [ ] [Kestrel in the original game](docs/real-game.md): real servers, opening to the network, complex resource packs, long sessions, Linux picture sharing, review.
 - [ ] [Quick menu](docs/themes.md#the-quick-menu): review and the owner's opinion.
 - [ ] [Plugin sources](docs/plugins.md#sources): a source published online, review.
 - [ ] Comparison suite and broad hardware checks for the [performance goals](docs/benchmarks.md).
 - [ ] The private Rust port. Its state is in `PORT_TRACKER.md` in its own folder, `../minecraft-1.8.9-rust/rust-port`.
-- [ ] Kestrel in the game on a Mac. Apple's OpenGL can't take pictures from Vulkan, so only the launcher and plain Minecraft work now. Apple's own IOSurface could share them between OpenGL and Metal, which is untried and needs a Mac ([packages](docs/shipping.md#packages)).
+- [ ] Kestrel in the game on a Mac. It draws with Metal since 2026-12-27 and works on GitHub's Mac ([what was tried](docs/real-game.md#on-a-mac)). Still open: a real Mac, and Java and LWJGL for Apple's processors instead of Rosetta.
 - [ ] [Packages](docs/shipping.md#signing): handing the package to the Microsoft Store and its approval, and the first tagged release. The Store's name, Kestrel Client, is reserved, and Discord's app is set up, since 2026-12-26. Apple's certificate and the key for updates are set up since 2026-12-25.
 - [ ] Clean installs on every platform and a full audit before shipping.
 

@@ -6,7 +6,7 @@ The launcher's **Minecraft 1.8.9** build is Mojang's own game with Kestrel added
 
 1. `crates/stock` downloads the game, its libraries, sounds and Java 8 from Mojang into the launcher's `minecraft` folder. Every file has a known SHA-1 and size, and the version list itself is pinned. Matching files from another launcher on the computer are copied instead of downloaded.
 2. The game starts with Kestrel's add-on (`mod/`). As some of the game's classes load, the add-on inserts a few calls into them, listed in `mod/src/kestrel/Agent.java`. The files on disk stay as Mojang made them.
-3. The add-on loads `crates/bridge`, which opens Vulkan on the same graphics card. The game's OpenGL picture and Kestrel's drawing share graphics memory, so nothing is copied through the processor.
+3. The add-on loads `crates/bridge`, which opens Vulkan on the same graphics card, or Metal on a Mac. The game's OpenGL picture and Kestrel's drawing share graphics memory, so nothing is copied through the processor.
 
 If any part fails, Kestrel turns itself off, writes the reason to the log and the plain game carries on.
 
@@ -468,6 +468,16 @@ The first version left every player out while the camera was off, also the one o
 Plugins are sent at most 4,096 bytes with an update, so `host.rs` adds the names and colors of picked up items itself and the plugin only knows numbers. Experience counts what the server says about the total, and joining a world doesn't.
 
 Tried in one's own world on 2026-12-26 with pictures of single moments: the frame swinging past its place, the chosen item larger and tilted, a level with sparks, five new things with three lines at once, the other two after the first ones went, a named and enchanted sword in its color, and pictures on the right. Not tried: how the movement feels at a usual frame rate, since this machine draws about 12 frames a second, and a real server.
+
+## On a Mac
+
+Kestrel draws with Metal, without MoltenVK or ANGLE. `share/metal.rs` makes each shared picture as an IOSurface, which `gl/metal.rs` also gives to the game's OpenGL. Vulkan does the same in the `vulkan.rs` files beside them.
+
+- There are no signals between the two. OpenGL sends its work with `glFlush` before Metal starts. Metal's work is waited for until the system has scheduled it, and OpenGL then gets the surface anew. A small program on macOS 15 and 26 compared 60 pictures each way: leaving out either of the last two steps showed old pictures, and with both every picture was right.
+- Apple's OpenGL stops at version 2.1. Shared pictures are textures that count in pixels there, colors are stored blue first, nothing is drawn without corners, and a frame with only depth has to be told that it has no color.
+- The game's own work on the card can't be timed there, and the card's load and temperature aren't known.
+
+Tried on 2026-12-27 on GitHub's Mac (macOS 15, Apple processor, the game in Rosetta) with pictures: the main menu, Minecraft's own look and Photoreal in one's own world, the empty hand, an enchanted sword, third person and the HUD, without an OpenGL error. That Mac has no OpenGL on its card, so it drew 1 to 5 frames a second, which says nothing about real ones. Not tried: a real Mac, its speed, sharing when OpenGL runs on the card, Retina screens, full screen, sound, controllers, macOS 26 in the game, and Macs with Intel's processor.
 
 ## Starting the game
 

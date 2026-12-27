@@ -14,7 +14,7 @@ use crate::{
     pad::{Pad, Side},
     plain::{Plain, Sight},
     profiles::Profiles,
-    share::{FORMAT, Share},
+    share::{self, FORMAT, Share},
     speed::{From, Speed},
     stats::Seen,
     voice::Voice,
@@ -1003,7 +1003,7 @@ impl Host {
             ("sys_clock", clock),
             (
                 "sys_api",
-                "Vulkan (world and HUD), OpenGL (the rest)".into(),
+                format!("{} (world and HUD), OpenGL (the rest)", share::NAME),
             ),
         ];
         own.extend(self.speed.facts());

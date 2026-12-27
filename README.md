@@ -57,10 +57,10 @@ Once there is a release, get it from [Releases](https://github.com/connerglover/
 | --- | --- | --- |
 | **Windows** 10 and 11 | `windows-x86_64-setup.exe` | For one user, without administrator rights |
 | **Linux** | `linux-x86_64.AppImage` | Allow it to run as a program, then open it |
-| **macOS** 11 and newer | `macos-universal.dmg` | Only the launcher and plain Minecraft. Kestrel can't draw in the game on a Mac yet |
+| **macOS** 11 and newer | `macos-universal.dmg` | Draws with Metal. So far tried only on GitHub's Macs, not on a real one. The game itself runs through Rosetta |
 | **Portable** | `-portable.zip` | Keeps everything in the folder you unpack |
 
-In the game, Kestrel needs a graphics card with a Vulkan driver.
+In the game, Kestrel needs a graphics card with a Vulkan driver, or a Mac with Metal.
 
 ## 🎨 Make it yours
 

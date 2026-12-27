@@ -34,7 +34,12 @@ unsafe extern "system" {
     fn glPopAttrib();
     fn glViewport(x: i32, y: i32, w: i32, h: i32);
     fn glClear(what: u32);
-    fn glDrawArrays(kind: u32, first: i32, count: i32);
+    fn glBegin(kind: u32);
+    fn glReadBuffer(which: u32);
+    fn glVertex2f(x: f32, y: f32);
+    fn glEnd();
+    fn glClearColor(r: f32, g: f32, b: f32, a: f32);
+    fn glClearDepth(depth: f64);
     fn glColorMask(r: u8, g: u8, b: u8, a: u8);
     fn glFrontFace(way: u32);
     fn glDepthMask(write: u8);
@@ -63,30 +68,34 @@ unsafe fn look_up(name: *const c_char) -> *const c_void {
 }
 
 /// Turns the game's depth into blocks, with the first row on top.
-const VERTEX: &CStr = c"#version 130
-out vec2 at;
+const VERTEX: &str = concat!(
+    head!(),
+    "varying vec2 at;
 void main() {
-  vec2 p = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2.0;
+  vec2 p = gl_Vertex.xy;
   at = vec2(p.x, 1.0 - p.y);
   gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);
-}";
-const FRAGMENT: &CStr = c"#version 130
-uniform sampler2D depth;
+}"
+);
+const FRAGMENT: &str = concat!(
+    head!(),
+    "uniform sampler2D depth;
 uniform vec2 shape;
-in vec2 at;
-out vec4 far;
+varying vec2 at;
 void main() {
-  float d = textureLod(depth, at, 0.0).r;
+  float d = texture2D(depth, at).r;
   // Seen from the sun there is no perspective, so depth is already even.
-  far = vec4(shape.y == 0.0 ? d : shape.y / (d * 2.0 - 1.0 + shape.x));
-}";
+  gl_FragColor = vec4(shape.y == 0.0 ? d : shape.y / (d * 2.0 - 1.0 + shape.x));
+}"
+);
 
 /// Draws the hand once more, to know what each of its pixels shows: which way it
 /// faces and where on the sheet of block pictures it is. `game.wgsl` reads this.
-const HAND_VERTEX: &CStr = c"#version 130
-out vec3 place;
-out vec4 tint;
-out vec2 on;
+const HAND_VERTEX: &str = concat!(
+    head!(),
+    "varying vec3 place;
+varying vec4 tint;
+varying vec2 on;
 void main() {
   vec4 v = gl_ModelViewMatrix * gl_Vertex;
   place = v.xyz;
@@ -95,14 +104,16 @@ void main() {
   gl_Position = gl_ProjectionMatrix * v;
   // The first row is on top for Kestrel.
   gl_Position.y = -gl_Position.y;
-}";
-const HAND_FRAGMENT: &CStr = c"#version 130
-uniform sampler2D pic;
+}"
+);
+const HAND_FRAGMENT: &str = concat!(
+    head!(),
+    "uniform sampler2D pic;
 uniform ivec2 sheet;
 uniform int shimmer;
-in vec3 place;
-in vec4 tint;
-in vec2 on;
+varying vec3 place;
+varying vec4 tint;
+varying vec2 on;
 float whole(float v, float most) { return floor(clamp(v, 0.0, 1.0) * most + 0.5); }
 void main() {
   vec4 texel = texture2D(pic, on) * tint;
@@ -139,21 +150,25 @@ void main() {
   gl_FragData[0] = vec4(q.x * 4096.0 + q.y,
                         whole(on.x, 65535.0) * 256.0 + mod(floor(turn * 128.0), 128.0) * 2.0 + mirrored,
                         whole(on.y, 65535.0) * 256.0 + fine, 1.0);
-}";
+}"
+);
 
 /// Lays a picture over the game's, either where blocks are or by its opacity.
-const LAY: &CStr = c"#version 130
-uniform sampler2D color;
-uniform sampler2D depth;
+const LAY: &str = concat!(
+    head!(),
+    "uniform SHARED color;
+uniform SHARED depth;
 uniform int clear;
-in vec2 at;
+uniform vec2 size;
+varying vec2 at;
 void main() {
-  float d = clear == 1 ? 0.0 : textureLod(depth, at, 0.0).r;
-  vec4 c = textureLod(color, at, 0.0);
+  float d = clear == 1 ? 0.0 : look(depth).r;
+  vec4 c = look(color);
   if (d >= 1.0 || (clear == 1 && c.a == 0.0)) discard;
   gl_FragColor = c;
   gl_FragDepth = d;
-}";
+}"
+);
 
 const TEXTURE_2D: u32 = 0x0DE1;
 const TEXTURE_BINDING: u32 = 0x8069;
@@ -179,42 +194,24 @@ const DEPTH_PART: u32 = 0x8D00;
 const TIMESTAMP: u32 = 0x8E28;
 const ANSWER: u32 = 0x8866;
 const ANSWERED: u32 = 0x8867;
-const DEPTH_BUFFER_BIT: u32 = 0x100;
 const SCISSOR_BIT: u32 = 0x0008_0000;
 const EVERYTHING: u32 = 0x000F_FFFF;
 const TRIANGLES: u32 = 4;
 const TEXTURE_0: u32 = 0x84C0;
-const DEDICATED: u32 = 0x9581;
-/// How the other device names what it shares: a handle on Windows, a file elsewhere.
-const OPAQUE: u32 = if cfg!(windows) { 0x9587 } else { 0x9586 };
-const EXTENSIONS: u32 = 0x1F03;
-const DEVICE_COUNT: u32 = 0x9596;
-const DEVICE_UUID: u32 = 0x9597;
-/// How a picture is arranged when it changes hands.
-pub const TO_DRAW: u32 = 0x958E;
-pub const TO_READ: u32 = 0x9591;
-
-/// What the other device hands over.
-#[cfg(windows)]
-pub type Handle = *mut c_void;
-#[cfg(not(windows))]
-pub type Handle = i32;
-#[cfg(windows)]
-const IMPORT_MEMORY: &CStr = c"glImportMemoryWin32HandleEXT";
-#[cfg(not(windows))]
-const IMPORT_MEMORY: &CStr = c"glImportMemoryFdEXT";
-#[cfg(windows)]
-const IMPORT_SIGNAL: &CStr = c"glImportSemaphoreWin32HandleEXT";
-#[cfg(not(windows))]
-const IMPORT_SIGNAL: &CStr = c"glImportSemaphoreFdEXT";
+/// What this system's own device shares with OpenGL.
+#[cfg_attr(target_os = "macos", path = "gl/metal.rs")]
+#[cfg_attr(not(target_os = "macos"), path = "gl/vulkan.rs")]
+mod shared;
+pub use shared::Handle;
+use shared::*;
 
 macro_rules! calls {
-    ($($field:ident $name:tt ($($arg:ty),*) $(-> $out:ty)?;)*) => {
-        pub struct Gl { signals: Option<Signals>, known: Cell<Option<u32>>, meter: RefCell<Option<Meter>>, sun: RefCell<Option<Sun>>, hand: RefCell<Option<Hand>>, layer: Cell<Option<(u32, i32)>>, stamps: RefCell<Option<Stamps>>, $($field: unsafe extern "system" fn($($arg),*) $(-> $out)?,)* }
+    ($($(#[$only:meta])? $field:ident $name:tt ($($arg:ty),*) $(-> $out:ty)?;)*) => {
+        pub struct Gl { signals: Option<Signals>, known: Cell<Option<u32>>, meter: RefCell<Option<Meter>>, sun: RefCell<Option<Sun>>, hand: RefCell<Option<Hand>>, layer: Cell<Option<(u32, [i32; 2])>>, stamps: RefCell<Option<Stamps>>, $($(#[$only])? $field: unsafe extern "system" fn($($arg),*) $(-> $out)?,)* }
         impl Gl {
             /// Needs the game's OpenGL context on this thread.
             pub fn load() -> Result<Self, String> {
-                Ok(Self { signals: Signals::load(), known: None.into(), meter: None.into(), sun: None.into(), hand: None.into(), layer: None.into(), stamps: Stamps::load().into(), $($field: {
+                Ok(Self { signals: Signals::load(), known: None.into(), meter: None.into(), sun: None.into(), hand: None.into(), layer: None.into(), stamps: Stamps::load().into(), $($(#[$only])? $field: {
                     let p = find($name)?;
                     // SAFETY: the types are the ones the extension documents.
                     unsafe { std::mem::transmute::<*const c_void, unsafe extern "system" fn($($arg),*) $(-> $out)?>(p) }
@@ -242,11 +239,17 @@ calls! {
     attach c"glFramebufferTexture2D" (u32, u32, u32, u32, i32);
     check c"glCheckFramebufferStatus" (u32) -> u32;
     blit c"glBlitFramebuffer" (i32, i32, i32, i32, i32, i32, i32, i32, u32, u32);
+    #[cfg(not(target_os = "macos"))]
     unsigned_bytes c"glGetUnsignedBytei_vEXT" (u32, u32, *mut u8);
+    #[cfg(not(target_os = "macos"))]
     create_memory c"glCreateMemoryObjectsEXT" (i32, *mut u32);
+    #[cfg(not(target_os = "macos"))]
     delete_memory c"glDeleteMemoryObjectsEXT" (i32, *const u32);
+    #[cfg(not(target_os = "macos"))]
     memory_setting c"glMemoryObjectParameterivEXT" (u32, u32, *const i32);
+    #[cfg(not(target_os = "macos"))]
     import_memory IMPORT_MEMORY (u32, u64, u32, Handle);
+    #[cfg(not(target_os = "macos"))]
     storage c"glTexStorageMem2DEXT" (u32, i32, u32, i32, i32, u32, u64);
     active c"glActiveTexture" (u32);
     use_program c"glUseProgram" (u32);
@@ -262,50 +265,7 @@ calls! {
     set_whole c"glUniform1i" (i32, i32);
     set_wholes c"glUniform2i" (i32, i32, i32);
     draw_to c"glDrawBuffers" (i32, *const u32);
-    clear_one c"glClearBufferfv" (u32, i32, *const f32);
     mask_one c"glColorMaski" (u32, u8, u8, u8, u8);
-}
-
-/// Signals between both devices. Without them each side waits until the other is done.
-struct Signals {
-    gen_semaphores: unsafe extern "system" fn(i32, *mut u32),
-    import: unsafe extern "system" fn(u32, u32, Handle),
-    signal: Pass,
-    wait: Pass,
-}
-type Pass = unsafe extern "system" fn(u32, u32, *const u32, u32, *const u32, *const u32);
-impl Signals {
-    fn load() -> Option<Self> {
-        // SAFETY: the list ends with a zero, and the types are the ones the
-        // extension documents. Outside Windows a call is found even if no driver
-        // has it, so the list decides there.
-        unsafe {
-            let all = glGetString(EXTENSIONS);
-            let listed = !all.is_null()
-                && CStr::from_ptr(all)
-                    .to_string_lossy()
-                    .contains("GL_EXT_semaphore_fd");
-            if !cfg!(windows) && !listed {
-                return None;
-            }
-            let pass = |name| {
-                let found = find(name).ok()?;
-                Some(std::mem::transmute::<*const c_void, Pass>(found))
-            };
-            Some(Self {
-                gen_semaphores: std::mem::transmute::<
-                    *const c_void,
-                    unsafe extern "system" fn(i32, *mut u32),
-                >(find(c"glGenSemaphoresEXT").ok()?),
-                import: std::mem::transmute::<
-                    *const c_void,
-                    unsafe extern "system" fn(u32, u32, Handle),
-                >(find(IMPORT_SIGNAL).ok()?),
-                signal: pass(c"glSignalSemaphoreEXT")?,
-                wait: pass(c"glWaitSemaphoreEXT")?,
-            })
-        }
-    }
 }
 
 /// Most marks in one frame.
@@ -327,6 +287,10 @@ struct Batch {
 }
 impl Stamps {
     fn load() -> Option<Self> {
+        // A Mac has these calls, but not for the kind of OpenGL that the game uses.
+        if cfg!(target_os = "macos") {
+            return None;
+        }
         type Gen = unsafe extern "system" fn(i32, *mut u32);
         // SAFETY: the types are the ones OpenGL 3.3 documents.
         let mut all = unsafe {
@@ -402,7 +366,7 @@ pub enum Kind {
 }
 /// A picture that lives in memory from the other graphics device.
 pub struct Picture {
-    memory: u32,
+    memory: Memory,
     texture: u32,
     frame: u32,
     size: [i32; 2],
@@ -414,6 +378,20 @@ fn get(name: u32) -> u32 {
     unsafe { glGetIntegerv(name, &mut n) };
     n as u32
 }
+/// Draw one triangle over everything. Apple's OpenGL draws nothing without corners.
+///
+/// # Safety
+/// A program made with `VERTEX` is in use.
+unsafe fn cover() {
+    // SAFETY: three whole corners.
+    unsafe {
+        glBegin(TRIANGLES);
+        for [x, y] in [[0., 0.], [2., 0.], [0., 2.]] {
+            glVertex2f(x, y);
+        }
+        glEnd();
+    }
+}
 fn check(what: &str) -> Result<(), String> {
     // SAFETY: no conditions.
     match unsafe { glGetError() } {
@@ -423,14 +401,14 @@ fn check(what: &str) -> Result<(), String> {
 }
 
 impl Gl {
-    fn program(&self, vertex: &CStr, fragment: &CStr) -> Option<u32> {
+    fn program(&self, vertex: &str, fragment: &str) -> Option<u32> {
         let mut linked = 0;
-        // SAFETY: the texts end with a zero.
+        // SAFETY: the texts come with their length.
         let program = unsafe {
             let program = (self.create_program)();
             for (kind, text) in [(0x8B31, vertex), (0x8B30, fragment)] {
                 let shader = (self.create_shader)(kind);
-                (self.source)(shader, 1, &text.as_ptr(), std::ptr::null());
+                (self.source)(shader, 1, &text.as_ptr().cast(), &(text.len() as i32));
                 (self.compile)(shader);
                 (self.attach_shader)(program, shader);
             }
@@ -475,16 +453,16 @@ impl Gl {
         unsafe {
             (self.bind_frame)(DRAW, hand.frame);
             for (i, p) in (0..).zip(to) {
-                (self.attach)(DRAW, COLOR_0 + i, TEXTURE_2D, p.texture, 0);
+                (self.attach)(DRAW, COLOR_0 + i, SHARED, p.texture, 0);
             }
             (self.attach)(DRAW, DEPTH_PART, TEXTURE_2D, depth.texture, 0);
             (self.draw_to)(2, [COLOR_0, COLOR_0 + 1].as_ptr());
-            glPushAttrib(DEPTH_BUFFER_BIT);
+            glPushAttrib(DEPTH_BIT | COLOR_BIT);
             glDepthMask(1);
-            for i in 0..2 {
-                (self.clear_one)(0x1800, i, [0.; 4].as_ptr());
-            }
-            (self.clear_one)(0x1801, 0, &1.);
+            glColorMask(1, 1, 1, 1);
+            glClearColor(0., 0., 0., 0.);
+            glClearDepth(1.);
+            glClear(DEPTH_BIT | COLOR_BIT);
             glPopAttrib();
             glFrontFace(CLOCKWISE);
             (self.use_program)(hand.program);
@@ -518,6 +496,21 @@ impl Gl {
             (self.bind_frame)(DRAW, game);
             (self.use_program)(0);
             glFrontFace(COUNTER);
+        }
+    }
+    /// Bind this frame, with a depth picture and no color. Old kinds of OpenGL refuse
+    /// it unless they are told that there is none.
+    ///
+    /// # Safety
+    /// Both names are ours, and the caller puts the bindings back.
+    unsafe fn only_depth(&self, frame: u32, texture: u32) {
+        // SAFETY: as the caller promises.
+        unsafe {
+            (self.bind_frame)(READ, frame);
+            (self.bind_frame)(DRAW, frame);
+            (self.attach)(DRAW, DEPTH_PART, TEXTURE_2D, texture, 0);
+            (self.draw_to)(1, &0);
+            glReadBuffer(0);
         }
     }
     fn meter(&self, size: [i32; 2]) -> Result<Meter, String> {
@@ -565,8 +558,7 @@ impl Gl {
                 let none = std::ptr::null();
                 let inside = DEPTH_24 as i32;
                 glTexImage2D(TEXTURE_2D, 0, inside, w, h, 0, DEPTH_FORMAT, UNSIGNED, none);
-                (self.bind_frame)(DRAW, m.frame);
-                (self.attach)(DRAW, DEPTH_PART, TEXTURE_2D, m.texture, 0);
+                self.only_depth(m.frame, m.texture);
             }
             glDisable(SCISSOR);
             (self.bind_frame)(READ, game);
@@ -600,7 +592,7 @@ impl Gl {
             glColorMask(1, 1, 1, 1);
             (self.use_program)(m.program);
             (self.set_two)(m.shape, shape[0], shape[1]);
-            glDrawArrays(TRIANGLES, 0, 3);
+            cover();
             (self.use_program)(0);
         }
     }
@@ -613,7 +605,7 @@ impl Gl {
         done: Option<u32>,
         part: Part,
     ) -> Result<(), String> {
-        let (program, clear) = match self.layer.get() {
+        let (program, [clear, size]) = match self.layer.get() {
             Some(made) => made,
             None => {
                 let program = self
@@ -623,18 +615,15 @@ impl Gl {
                 unsafe {
                     (self.use_program)(program);
                     (self.set_whole)((self.uniform)(program, c"depth".as_ptr()), 1);
-                    let clear = (self.uniform)(program, c"clear".as_ptr());
+                    let names = [c"clear", c"size"];
+                    let made = (program, names.map(|n| (self.uniform)(program, n.as_ptr())));
                     (self.use_program)(0);
-                    self.layer.set(Some((program, clear)));
-                    (program, clear)
+                    self.layer.set(Some(made));
+                    made
                 }
             }
         };
-        let all: Vec<u32> = [Some(color), depth]
-            .iter()
-            .flatten()
-            .map(|p| p.texture)
-            .collect();
+        let all: Vec<&Picture> = [Some(color), depth].into_iter().flatten().collect();
         self.wait(done, &all);
         // SAFETY: every setting is put back.
         unsafe {
@@ -645,7 +634,7 @@ impl Gl {
             }
             for i in (0..all.len()).rev() {
                 (self.active)(TEXTURE_0 + i as u32);
-                glBindTexture(TEXTURE_2D, all[i]);
+                glBindTexture(SHARED, all[i].texture);
             }
             glColorMask(1, 1, 1, 1);
             if depth.is_some() {
@@ -659,7 +648,8 @@ impl Gl {
             }
             (self.use_program)(program);
             (self.set_whole)(clear, i32::from(depth.is_none()));
-            glDrawArrays(TRIANGLES, 0, 3);
+            (self.set_two)(size, color.size[0] as f32, color.size[1] as f32);
+            cover();
             (self.use_program)(0);
             glPopAttrib();
         }
@@ -714,11 +704,11 @@ impl Gl {
         sun.before = Some((self.target(), whole));
         // SAFETY: as above.
         let status = unsafe {
+            if new {
+                self.only_depth(sun.frame, sun.texture);
+            }
             for kind in [READ, DRAW] {
                 (self.bind_frame)(kind, sun.frame);
-            }
-            if new {
-                (self.attach)(DRAW, DEPTH_PART, TEXTURE_2D, sun.texture, 0);
             }
             glViewport(0, 0, size, size);
             glClear(DEPTH_BIT);
@@ -757,37 +747,10 @@ impl Gl {
         }
         Ok(())
     }
-    /// Identity of the graphics cards behind the game's window.
-    pub fn cards(&self) -> Vec<[u8; 16]> {
-        let count = get(DEVICE_COUNT).min(8);
-        (0..count)
-            .map(|i| {
-                let mut id = [0; 16];
-                // SAFETY: the identity is always 16 bytes.
-                unsafe { (self.unsigned_bytes)(DEVICE_UUID, i, id.as_mut_ptr()) };
-                id
-            })
-            .collect()
-    }
     /// Forget errors the game left behind, so they aren't blamed on us.
     pub fn forget_errors(&self) {
         // SAFETY: no conditions. Bounded because a lost context repeats forever.
         let _ = (0..32).any(|_| unsafe { glGetError() } == 0);
-    }
-    /// Whether this driver can take signals from the other device.
-    pub fn signals(&self) -> bool {
-        self.signals.is_some()
-    }
-    pub fn semaphore(&self, handle: Handle) -> Result<u32, String> {
-        let s = self.signals.as_ref().ok_or("No signals to share.")?;
-        let mut name = 0;
-        // SAFETY: the handle was just exported for this.
-        unsafe {
-            (s.gen_semaphores)(1, &mut name);
-            (s.import)(name, OPAQUE, handle);
-        }
-        check("share a signal")?;
-        Ok(name)
     }
     pub fn picture(
         &self,
@@ -802,23 +765,20 @@ impl Gl {
             Kind::Numbers => RGBA32F,
         };
         let size = size.map(|n| n as i32);
-        let (mut memory, mut texture, mut frame) = (0, 0, 0);
-        let (bound, read) = (get(TEXTURE_BINDING), get(READ_BINDING));
+        let (mut texture, mut frame) = (0, 0);
+        let (bound, read) = (get(SHARED_BINDING), get(READ_BINDING));
         // SAFETY: the handle, byte count and size describe one exported picture.
-        let status = unsafe {
-            (self.create_memory)(1, &mut memory);
-            (self.memory_setting)(memory, DEDICATED, &1);
-            (self.import_memory)(memory, bytes, OPAQUE, handle);
+        let (memory, status) = unsafe {
             glGenTextures(1, &mut texture);
-            glBindTexture(TEXTURE_2D, texture);
-            (self.storage)(TEXTURE_2D, 1, inside, size[0], size[1], memory, 0);
-            glBindTexture(TEXTURE_2D, bound);
+            glBindTexture(SHARED, texture);
+            let memory = self.fill(handle, bytes, inside, size);
+            glBindTexture(SHARED, bound);
             (self.gen_frames)(1, &mut frame);
             (self.bind_frame)(READ, frame);
-            (self.attach)(READ, COLOR_0, TEXTURE_2D, texture, 0);
+            (self.attach)(READ, COLOR_0, SHARED, texture, 0);
             let status = (self.check)(READ);
             (self.bind_frame)(READ, read);
-            status
+            (memory, status)
         };
         let picture = Picture {
             memory,
@@ -839,7 +799,7 @@ impl Gl {
         unsafe {
             (self.delete_frames)(1, &p.frame);
             glDeleteTextures(1, &p.texture);
-            (self.delete_memory)(1, &p.memory);
+            self.free(&p.memory);
         }
     }
     /// Copy between the game's current picture and a shared one. OpenGL counts
@@ -928,50 +888,12 @@ impl Gl {
         }
         all
     }
-    /// Signal when everything written to these pictures so far is ready, or wait for it.
-    pub fn hand_over(&self, to: &[&Picture], ready: Option<u32>) {
-        let names: Vec<u32> = to.iter().map(|p| p.texture).collect();
-        let layouts = vec![TO_READ; to.len()];
-        self.mark(None);
-        let (Some(s), Some(ready)) = (&self.signals, ready) else {
-            return self.finish();
-        };
-        // SAFETY: as many layouts as textures.
-        unsafe {
-            (s.signal)(
-                ready,
-                0,
-                std::ptr::null(),
-                names.len() as u32,
-                names.as_ptr(),
-                layouts.as_ptr(),
-            );
-            glFlush();
-        }
-    }
     /// Wait for the finished picture and put it where the game is drawing.
     /// That is work for `part`.
     pub fn take_back(&self, from: &Picture, done: Option<u32>, part: Part) {
-        self.wait(done, &[from.texture]);
+        self.wait(done, &[from]);
         self.mark(Some(part));
         self.copy(from.frame, self.target(), from.size);
-    }
-    /// Until Kestrel's part is done. Without a signal it is by now.
-    fn wait(&self, done: Option<u32>, all: &[u32]) {
-        if let (Some(s), Some(done)) = (&self.signals, done) {
-            let layouts = vec![TO_DRAW; all.len()];
-            // SAFETY: as many layouts as textures.
-            unsafe {
-                (s.wait)(
-                    done,
-                    0,
-                    std::ptr::null(),
-                    all.len() as u32,
-                    all.as_ptr(),
-                    layouts.as_ptr(),
-                );
-            }
-        }
     }
     pub fn finish(&self) {
         // SAFETY: no conditions.

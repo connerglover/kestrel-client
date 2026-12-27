@@ -33,7 +33,7 @@ Uninstalling leaves profiles, worlds and settings alone. Windows usually deletes
 
 The window of the disk image is drawn by the launcher, from [tools/dmg/theme.kui](../tools/dmg/theme.kui).
 
-**On a Mac, only the launcher and plain Minecraft can work.** Kestrel draws with Vulkan and shares its pictures with the game's OpenGL, and Apple's OpenGL has no way to do that. The game would need another way to share them first.
+**On a Mac, Kestrel draws with Metal** and shares its pictures with the game through the system's surfaces ([how, and what was tried](real-game.md#on-a-mac)). Mojang's Java for this version is made for Intel, so on Apple's processors the game runs through Rosetta.
 
 ## Signing
 
