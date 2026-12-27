@@ -41,7 +41,6 @@ The owner asked for this plan on 2026-12-22. New screens start as one clickable 
 - [x] What Pickup Notifications (https://modrinth.com/mod/pickup-notifications) has and Picked up items didn't: names, rarity, experience, waiting lines and the picture's side ([evidence](docs/real-game.md#hotbar-and-pickups)).
 - [x] What Screenshot Gallery (https://modrinth.com/mod/screenshot-gallery) can do and Kestrel's screenshots page couldn't: filling the screen, arrow keys, showing the file in its folder, and deleting on Mac and Linux.
 - [x] Time played beside every world and every server, like World Play Time (https://modrinth.com/mod/world-play-time-reborn).
-- The owner wants no builds on GitHub until they say they are done with this list.
 - [ ] Clicks per second could be turned on without showing, and was missing in Edit HUD. A plugin's place that is missing from a changed HUD now comes back when the game starts. It is the likely cause, but the owner's file wasn't seen, so their look decides.
 
 ### Before stage 7: the look and the HUD (asked for on 2026-12-24)
