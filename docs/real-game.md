@@ -459,6 +459,8 @@ Not tried: a finished pack from the internet, other players' skins on a server, 
 
 Tried in one's own world on 2026-12-26, with pictures: flying and turning while the player's place and direction stayed the same, the player seen from outside, the hotbar and hearts, camera 2 kept its place after camera 3, a closed glass room that stops the camera with "Nothing" and lets it out with "Glass and doors", moving the player meanwhile, damage ending it, and hanging in the air after the floor was removed. Not tried: a real server, another player's view, breaking and placing blocks meanwhile, riding, and Kestrel's shaders.
 
+The first version left every player out while the camera was off, also the one on the main menu. Fixed on 2026-12-26 and seen again on the main menu and in third person in the test game on Windows. The build that tests itself now checks this. Not tried again: another player in a world, and the camera itself.
+
 ## Hotbar and pickups
 
 `Bar.java` hangs each item of the hotbar on two springs, one for its size and one for its tilt, and pushes them when the item in a place, its count or its wear changes, or the player switches. Reduced motion leaves them as in Minecraft. The theme moves the frame, the item's name, the bar and the sparks.

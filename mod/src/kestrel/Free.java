@@ -11,6 +11,7 @@ import net.minecraft.client.option.GameOptions;
 import net.minecraft.client.option.KeyBinding;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.player.ClientPlayerEntity;
+import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.util.hit.BlockHitResult;
 import net.minecraft.util.math.BlockPos;
@@ -345,7 +346,7 @@ public final class Free {
 
     /** The game leaves the own player out where they aren't the camera. */
     public static boolean main(Object who) {
-        return !on() || who != player;
+        return ((PlayerEntity) who).isMainPlayer() && !(on() && who == player);
     }
 
     /** Whoever the game's own hotbar and hearts belong to. */

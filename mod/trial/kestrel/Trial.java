@@ -154,6 +154,11 @@ public final class Trial implements Runnable {
                 break;
             case 1:
                 if (client.player != null && client.currentScreen == null) {
+                    // The game leaves out whoever this says yes to.
+                    if (!Free.main(client.player) || Free.main(new net.minecraft.entity.player.OtherClientPlayerEntity(
+                            client.world, client.getSession().getProfile()))) {
+                        throw new IllegalStateException("Other players aren't drawn");
+                    }
                     next();
                 }
                 break;
