@@ -242,30 +242,55 @@ jobs:
           path: out/tried
           if-no-files-found: ignore
           retention-days: 14
+  # Starts right away and adds each system's packages once they are there.
   draft:
     if: github.ref_type == 'tag'
-    needs: pack
     runs-on: ubuntu-24.04
     permissions:
       contents: write
+      actions: read
     env:
-      GH_TOKEN: ${{ github.token }}
       SIGNING_KEY: ${{ secrets.KESTREL_SIGNING_KEY }}
+      TAG: ${{ github.ref_name }}
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: packages-*
-          merge-multiple: true
-          path: out/pack
-      - name: Sign the list for the updater
-        run: |
-          if [ -z "$SIGNING_KEY" ]; then echo "::warning::Without KESTREL_SIGNING_KEY nobody is offered this version."; exit; fi
-          key=$(mktemp); trap 'rm -f "$key"' EXIT; printf '%s\n' "$SIGNING_KEY" > "$key"
-          case $GITHUB_REF_NAME in *-*) test=--test ;; *) test= ;; esac
-          python3 -B tools/pack.py list --key "$key" --note "See the release on GitHub for what is new." $test
       - name: Draft the release
         run: |
-          (cd out/pack && sha256sum -- * > SHA256SUMS)
-          case $GITHUB_REF_NAME in *-*) test=--prerelease ;; *) test= ;; esac
-          gh release create "$GITHUB_REF_NAME" --verify-tag --draft --generate-notes --title "Kestrel ${GITHUB_REF_NAME#v}" $test out/pack/*
+          case $TAG in *-*) test=--prerelease ;; *) test= ;; esac
+          case $(gh release view "$TAG" --json isDraft -q .isDraft 2> /dev/null) in
+            false) echo "::error::$TAG is published already."; exit 1 ;;
+            true) ;;
+            *) gh release create "$TAG" --verify-tag --draft --generate-notes --title "Kestrel ${TAG#v}" $test
+               echo NEW=1 >> "$GITHUB_ENV" ;;
+          esac
+      - name: Add the packages
+        run: |
+          add() {
+            for try in $(seq 600); do
+              if gh run download "$GITHUB_RUN_ID" -n "packages-$1" -D "out/$1" 2> /dev/null; then
+                gh release upload "$TAG" "out/$1"/* --clobber
+                return
+              fi
+              [ "$(gh run view "$GITHUB_RUN_ID" --json jobs -q 'any(.jobs[]; .conclusion == "failure")')" != true ] || return 1
+              sleep 2
+            done
+            return 1
+          }
+          all=()
+          for system in linux windows macos; do add $system & all+=($!); done
+          for one in "${all[@]}"; do wait "$one"; done
+      - name: Sign the list for the updater
+        run: |
+          mkdir -p out/pack; mv out/{linux,windows,macos}/* out/pack
+          if [ -n "$SIGNING_KEY" ]; then
+            key=$(mktemp); trap 'rm -f "$key"' EXIT; printf '%s\n' "$SIGNING_KEY" > "$key"
+            case $TAG in *-*) test=--test ;; *) test= ;; esac
+            python3 -B tools/pack.py list --key "$key" --note "See the release on GitHub for what is new." $test
+          else
+            echo "::warning::Without KESTREL_SIGNING_KEY nobody is offered this version."
+          fi
+          cd out/pack; sha256sum -- * > SHA256SUMS
+          gh release upload "$TAG" SHA256SUMS $(ls updates.json* 2> /dev/null || true) --clobber
+      # A draft that lacks something must not wait there to be published.
+      - if: (failure() || cancelled()) && env.NEW
+        run: gh release delete "$TAG" --yes
