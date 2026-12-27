@@ -18,8 +18,6 @@ jobs:
       matrix:
         os: [ubuntu-24.04, windows-2025, macos-15]
     runs-on: ${{ matrix.os }}
-    # Nobody has run Kestrel on a Mac yet, so that one only informs.
-    continue-on-error: ${{ matrix.os == 'macos-15' }}
     steps:
       - uses: actions/checkout@v4
       - if: runner.os == 'Linux'

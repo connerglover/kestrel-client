@@ -1,6 +1,6 @@
 # Packages and updates
 
-Nothing has been published. This is how Kestrel becomes something to install, and how it replaces itself.
+The first test version, 0.1.0-dev.1, was published on 2026-12-27. This is how Kestrel becomes something to install, and how it replaces itself.
 
 ## Release a version
 
@@ -74,9 +74,11 @@ The Mac's secrets are only used for tags, and when **Release** is started by han
 
 `python -B tools/pack.py key FILE` makes the key once. Whoever has this file can replace everyone's Kestrel, so keep a copy somewhere safe and offline. If it is lost, players have to get the next version by hand. A build without `KESTREL_UPDATE_KEY` has no updates, and says so.
 
-With both parts of the key on GitHub, the workflow signs the list of versions and puts it in the release. The launcher asks for `releases/latest/download/updates.json`, so it finds a version once you publish it. GitHub leaves test versions out of that address, so nobody is offered those.
+With both parts of the key on GitHub, the workflow signs the list of versions and puts it in the release. Publishing the release starts [offer.yml](../.github/workflows/offer.yml), which copies the list to a release that is always called `updates`. The launcher looks there, and offers test versions only to players who turned them on. Leave that release alone: without it nobody finds a new version. To take a version back, put the `updates.json` and `updates.json.sig` of the version before it there.
 
-Keeping the key on GitHub is easier and less safe: someone who takes over the account could sign too. To keep it off GitHub, leave out the secret, download the draft's packages into `out/pack`, run `python -B tools/pack.py list --key FILE --note "What is new"`, and add `updates.json` and `updates.json.sig` to the draft.
+0.1.0-dev.1 still asks for `releases/latest/download/updates.json`. GitHub leaves test versions out of that address, so its players have to get the next test version by hand. They are offered the first normal version. The new way hasn't run on GitHub yet, which needs the next release.
+
+Keeping the key on GitHub is easier and less safe: someone who takes over the account could sign too. To keep it off GitHub, leave out the secret, download the draft's packages into `out/pack`, run `python -B tools/pack.py list --key FILE --note "What is new"`, and add `updates.json` and `updates.json.sig` to the draft before you publish it. Put the `updates.json` of the release `updates` into `out/pack` first to keep the older versions, and add `--at https://github.com/OWNER/REPOSITORY/releases/download/TAG/`, since the packages aren't beside the list.
 
 The Store updates the MSIX. On a Mac, players get the new disk image themselves.
 

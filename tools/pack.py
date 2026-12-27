@@ -421,7 +421,7 @@ def make_list(options):
         sys.exit(f"There are no packages of {VERSION} in {OUT}.")
     one = {"version": VERSION, "test": options.test, "date": datetime.date.today().isoformat(),
            "notes": options.note, "files": {
-               made_for: {"file": file.name, "sha256": hashlib.sha256(file.read_bytes()).hexdigest()}
+               made_for: {"file": options.at + file.name, "sha256": hashlib.sha256(file.read_bytes()).hexdigest()}
                for made_for, file in files.items()}}
     releases = [one] + [r for r in old if r["version"] != VERSION]
     text = json.dumps({"kestrel": 1, "releases": releases}, indent=2, ensure_ascii=False) + "\n"
@@ -458,6 +458,7 @@ def main():
     one.add_argument("--key", type=Path, required=True)
     one.add_argument("--note", action="append", required=True)
     one.add_argument("--test", action="store_true")
+    one.add_argument("--at", default="", help="address of the packages, if they aren't beside the list")
     one.set_defaults(run=make_list)
     options = parser.parse_args()
     options.run(options)

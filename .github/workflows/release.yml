@@ -66,7 +66,7 @@ jobs:
     name: ${{ matrix.system }}
     runs-on: ${{ matrix.os }}
     env:
-      KESTREL_UPDATES: https://github.com/${{ github.repository }}/releases/latest/download/updates.json
+      KESTREL_UPDATES: https://github.com/${{ github.repository }}/releases/download/updates/updates.json
       KESTREL_UPDATE_KEY: ${{ vars.KESTREL_UPDATE_KEY }}
       KESTREL_DISCORD: ${{ vars.KESTREL_DISCORD }}
       KESTREL_STORE_NAME: ${{ vars.KESTREL_STORE_NAME }}
@@ -302,7 +302,10 @@ jobs:
           if [ -n "$SIGNING_KEY" ]; then
             key=$(mktemp); trap 'rm -f "$key"' EXIT; printf '%s\n' "$SIGNING_KEY" > "$key"
             case $TAG in *-*) test=--test ;; *) test= ;; esac
-            python3 -B tools/pack.py list --key "$key" --note "See the release on GitHub for what is new." $test
+            # Older versions stay in the list, so that a test version doesn't hide the last normal one.
+            if gh release view updates > /dev/null 2>&1; then gh release download updates -p updates.json -D out/pack; fi
+            python3 -B tools/pack.py list --key "$key" --note "See the release on GitHub for what is new." $test \
+              --at "https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/"
           else
             echo "::warning::Without KESTREL_SIGNING_KEY nobody is offered this version."
           fi

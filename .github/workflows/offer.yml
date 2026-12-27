@@ -1,0 +1,23 @@
+# Publishing a release offers it to players. The launcher reads the list of versions from one
+# release with a fixed name, because GitHub's "latest" leaves out test versions.
+name: Offer
+on:
+  release:
+    types: [published]
+permissions:
+  contents: write
+concurrency: offer
+jobs:
+  offer:
+    if: startsWith(github.event.release.tag_name, 'v')
+    runs-on: ubuntu-24.04
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ github.event.release.tag_name }}
+    steps:
+      - run: |
+          gh release download "$TAG" -p 'updates.json*'
+          gh release view updates > /dev/null 2>&1 || gh release create updates --prerelease --latest=false \
+            --target "$GITHUB_SHA" --title "List of versions" --notes "The launcher reads this. There is nothing to download here."
+          gh release upload updates updates.json updates.json.sig --clobber
