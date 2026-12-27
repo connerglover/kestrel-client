@@ -1,12 +1,10 @@
-# Packages for every system. A tag such as v0.1.0 also puts them in a draft release, which
-# nobody sees until you publish it. Started by hand, they only stay with the run.
-# A push to main builds them too, and keeps what it compiled. A tag then only has to compile
-# what changed since, so push main first and the tag once this is through.
+# Packages for every system, only for a tag or when started by hand. A tag such as v0.1.0 puts
+# all of them in a draft release, which nobody sees until you publish it. Started by hand, they
+# only stay with the run, and what it compiled on main is kept. A tag only compiles what changed since.
 # docs/shipping.md has the variables and secrets that signing needs.
 name: Release
 on:
   push:
-    branches: [main]
     tags: ["v*"]
   workflow_dispatch:
     inputs:
@@ -25,8 +23,6 @@ defaults:
     shell: bash
 env:
   GH_TOKEN: ${{ github.token }}
-  # A push to main only tries the build.
-  KEEP: ${{ github.event_name != 'push' || github.ref_type == 'tag' }}
 jobs:
   # The part inside the game that is the same on every system. The others fetch it once they
   # have compiled, instead of waiting for it to start. The official game comes from Mojang
@@ -83,7 +79,7 @@ jobs:
           python-version: "3.13"
       - id: rust
         run: echo "version=$(rustc -V | tr -d ' ()')" >> "$GITHUB_OUTPUT"
-      # The finished parts, if main made them from this very commit. Then there is only packing to do.
+      # The finished parts, if a run by hand made them from this very commit. Then there is only packing to do.
       - uses: actions/cache/restore@v4
         id: ready
         with:
@@ -179,16 +175,16 @@ jobs:
           python -B tools/pack.py build --addon out/made/addon --ready
       - if: inputs.sign && matrix.system == 'macos'
         run: tools/dmg/try.sh
-      # The Store takes this one, and nobody can install it before that, so it stays out of releases.
+      # Only the Store can take this one. Nobody can install it before that.
       - uses: actions/upload-artifact@v4
-        if: matrix.system == 'windows' && env.KEEP == 'true'
+        if: matrix.system == 'windows'
         with:
           name: for-the-microsoft-store
           path: out/pack/*.msix
           if-no-files-found: error
           retention-days: 90
       - uses: actions/upload-artifact@v4
-        if: matrix.system != 'macos-intel' && env.KEEP == 'true' && !(inputs.sign && matrix.system == 'macos')
+        if: matrix.system != 'macos-intel' && !(inputs.sign && matrix.system == 'macos')
         with:
           name: packages-${{ matrix.system }}
           path: |
@@ -210,9 +206,28 @@ jobs:
         with:
           path: *kept
           key: ${{ steps.kept.outputs.cache-primary-key }}
+  # One file for other launchers, with the part for each system out of its package.
+  jar:
+    if: ${{ !inputs.sign }}
+    needs: pack
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: packages-*
+          path: out/pack
+          merge-multiple: true
+      - run: python3 -B tools/pack.py jar
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packages-jar
+          path: out/pack/*.jar
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
   # Beside the draft and not before it, so look at these before you publish.
   try:
-    if: github.event_name != 'push' || github.ref_type == 'tag'
     needs: pack
     strategy:
       fail-fast: false
@@ -269,7 +284,7 @@ jobs:
         run: |
           add() {
             for try in $(seq 600); do
-              if gh run download "$GITHUB_RUN_ID" -n "packages-$1" -D "out/$1" 2> /dev/null; then
+              if gh run download "$GITHUB_RUN_ID" -n "$1" -D "out/$1" 2> /dev/null; then
                 gh release upload "$TAG" "out/$1"/* --clobber
                 return
               fi
@@ -279,11 +294,11 @@ jobs:
             return 1
           }
           all=()
-          for system in linux windows macos; do add $system & all+=($!); done
+          for one in packages-{linux,windows,macos,jar} for-the-microsoft-store; do add $one & all+=($!); done
           for one in "${all[@]}"; do wait "$one"; done
       - name: Sign the list for the updater
         run: |
-          mkdir -p out/pack; mv out/{linux,windows,macos}/* out/pack
+          mkdir -p out/pack; mv out/{packages-*,for-the-microsoft-store}/* out/pack
           if [ -n "$SIGNING_KEY" ]; then
             key=$(mktemp); trap 'rm -f "$key"' EXIT; printf '%s\n' "$SIGNING_KEY" > "$key"
             case $TAG in *-*) test=--test ;; *) test= ;; esac

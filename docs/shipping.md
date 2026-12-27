@@ -5,8 +5,8 @@ Nothing has been published. This is how Kestrel becomes something to install, an
 ## Release a version
 
 1. Change `version` in `Cargo.toml`, run `cargo check` so that `Cargo.lock` follows, commit, and push `main`.
-2. Once **Release** is through for `main`, `git tag v0.1.0` with that version, and push the tag. Pushed at the same time it works too, but takes longer: `main` keeps what it compiled, and the tag only compiles what changed since.
-3. [release.yml](../.github/workflows/release.yml) builds everything on GitHub's machines and drafts a release. A version with a `-`, such as `0.1.0-beta.1`, is marked as a test version. The workflow stops if the tag and `Cargo.toml` differ.
+2. `git tag v0.1.0` with that version, and push the tag. Nothing is packaged before that: a push to `main` only runs the checks. Starting **Release** by hand on `main` first makes the tag faster, since it keeps what it compiled and the tag only compiles what changed since.
+3. [release.yml](../.github/workflows/release.yml) builds everything on GitHub's machines and drafts a release with all of it. A version with a `-`, such as `0.1.0-beta.1`, is marked as a test version. The workflow stops if the tag and `Cargo.toml` differ.
 4. The same run then installs and opens the Windows and Mac packages. Wait until it is green. Read the draft on GitHub, write what is new, and publish it. Until then only people who can change the repository see it.
 5. For Windows, send the MSIX of that run (`for-the-microsoft-store`) to the Store.
 
@@ -17,9 +17,10 @@ Start **Release** by hand under Actions to build everything without a release. T
 | File | For |
 |---|---|
 | `kestrel-VERSION-windows-x86_64-setup.exe` | An installer for one user, without administrator rights. It needs [NSIS](https://nsis.sourceforge.io) to build |
-| `kestrel-VERSION-windows-x86_64.msix` | The Microsoft Store, which signs it. Windows refuses it before that, so it isn't part of releases. It needs the Windows SDK to build |
+| `kestrel-VERSION-windows-x86_64.msix` | The Microsoft Store, which signs it. Windows refuses it before that, so take it out of the draft before you publish. It needs the Windows SDK to build |
 | `kestrel-VERSION-linux-x86_64.AppImage` | One file for most Linux systems from 2022 on. It needs `mksquashfs` to build |
 | `kestrel-VERSION-macos-universal.dmg` | A disk image for Macs with Apple's or Intel's processor. It can only be built on a Mac, with `dmgbuild` 1.6.7 or newer, since older ones lose the picture of the window |
+| `kestrel-VERSION.jar` | [Other launchers](#other-launchers), on every system. `pack.py jar` makes it out of the zips for Windows, Linux and the Mac |
 | `kestrel-VERSION-SYSTEM-portable.zip` | A folder that keeps everything in `data` beside the program, because `portable.txt` is there. That file works beside an AppImage too. A sign-in still belongs to one user of one computer |
 | `kestrel-VERSION-SYSTEM.zip` | The updater, on Windows and Linux. On Linux `install.sh` puts it in the applications, and `install.sh --remove` takes it away |
 
@@ -34,6 +35,17 @@ Uninstalling leaves profiles, worlds and settings alone. Windows usually deletes
 The window of the disk image is drawn by the launcher, from [tools/dmg/theme.kui](../tools/dmg/theme.kui).
 
 **On a Mac, Kestrel draws with Metal** and shares its pictures with the game through the system's surfaces ([how, and what was tried](real-game.md#on-a-mac)). On Apple's processors the launcher gets Java from Azul and LWJGL from GitHub instead of Mojang's, which are made for Intel, so nothing needs Rosetta.
+
+## Other launchers
+
+`kestrel-VERSION.jar` adds Kestrel to Minecraft 1.8.9 in a launcher that isn't Kestrel's. It is a Java agent and not a Forge mod, so it doesn't go into the `mods` folder. It is made for the plain game, without Forge or OptiFine.
+
+- **Prism Launcher:** edit an instance with 1.8.9, open Version, choose Add Agents and pick the jar.
+- **Any other launcher:** add `-javaagent:/full/path/to/kestrel-VERSION.jar` to the Java arguments, in quotes if the path has spaces.
+
+At the first start it unpacks its library and plugins into `kestrel addon` in the game's folder, and a newer version replaces them. Profiles, sign-in, updates and starting into a world belong to Kestrel's launcher, so they are missing there.
+
+Tried on 2026-12-26 on Windows: the game with nothing but this jar as its agent, a second start, and a newer jar in place of an older one. Not tried: Prism itself, Linux and a Mac.
 
 ## Signing
 
@@ -54,7 +66,7 @@ The Store also asks for a privacy policy, which is [PRIVACY.md](../PRIVACY.md). 
 
 The Mac's secrets are only used for tags, and when **Release** is started by hand with `sign` on. That tries Apple's certificate and check without keeping the Mac's packages. The Windows installer has no certificate, so Windows warns about it.
 
-**How long it takes.** Before 2026-12-26 a release took 18 minutes. Now each system's packages go into the draft as soon as they are made. When `main` was through before the tag, that is about half a minute for Linux and one minute for Windows and the Mac, measured that day with v0.1.0-dev.1. The Mac's share is mostly Apple's check. Code that changed since `main` was last built has to be compiled first, and after a new Rust or `Cargo.lock` everything, which takes up to 8 minutes. GitHub sometimes also makes Macs wait.
+**How long it takes.** Before 2026-12-26 a release took 18 minutes. Now each system's packages go into the draft as soon as they are made. When **Release** ran by hand on `main` before the tag, that is about half a minute for Linux and one minute for Windows and the Mac, measured that day with v0.1.0-dev.1. The Mac's share is mostly Apple's check. Code that changed since that run has to be compiled first, and after a new Rust or `Cargo.lock` everything, which takes up to 8 minutes. GitHub sometimes also makes Macs wait.
 
 ## Updates
 

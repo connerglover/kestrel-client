@@ -3,6 +3,7 @@
     python -B tools/pack.py build [--addon FOLDER] [--ready] [--target TRIPLE]
     python -B tools/pack.py programs [--target TRIPLE]
     python -B tools/pack.py fresh
+    python -B tools/pack.py jar
     python -B tools/pack.py key FILE
     python -B tools/pack.py list --key FILE --note "What is new" [--test]
 
@@ -16,6 +17,9 @@ Nothing of Minecraft is packed. docs/shipping.md has what signing needs.
 
 `programs` only compiles, into out/programs, and `build --ready` packs what is there. `fresh` is for GitHub's machines, see there.
 
+`jar` makes the one file for other launchers out of the packages for all systems, which have to
+be in out/pack.
+
 `key` makes the key that signs the list, and prints what goes into KESTREL_UPDATE_KEY
 when building. Keep the file secret: whoever has it can replace everyone's Kestrel.
 Builds also need KESTREL_UPDATES, the address where updates.json will be.
@@ -28,6 +32,7 @@ older updates.json there first to keep its versions. Uploading is up to you.
 import argparse
 import datetime
 import hashlib
+import io
 import json
 import os
 import platform
@@ -362,6 +367,33 @@ def build(options):
     shutil.rmtree(stage)
 
 
+def jar(_):
+    """The add-on for other launchers. `Agent.java` unpacks what its system needs."""
+    name = f"kestrel-{VERSION}"
+    windows, linux, mac = (zipfile.ZipFile(OUT / f"{name}-{one}.zip")
+                           for one in ("windows-x86_64", "linux-x86_64", "macos-universal-portable"))
+    library = "libkestrel_bridge.dylib"
+    files = {n: linux.read(n) for n in linux.namelist()
+             if n.startswith(("addon/plugins/", "addon/libkestrel_bridge")) and not n.endswith("/")}
+    files["addon/kestrel_bridge.dll"] = windows.read("addon/kestrel_bridge.dll")
+    files[f"addon/{library}"] = mac.read(f"Kestrel/Kestrel.app/Contents/Resources/addon/{library}")
+    whole = hashlib.sha256()
+    for path, held in sorted(files.items()):
+        whole.update(f"{path} {len(held)} ".encode() + held)
+    files |= {f"META-INF/{n}": linux.read(n) for n in linux.namelist() if n.startswith("licenses/") and n[-1] != "/"}
+    to = OUT / f"{name}.jar"
+    with zipfile.ZipFile(io.BytesIO(linux.read("addon/kestrel.jar"))) as own:
+        files |= {n: own.read(n) for n in own.namelist()}
+    manifest = "META-INF/MANIFEST.MF"
+    first = files.pop(manifest).rstrip() + f"\nKestrel-Files: {whole.hexdigest()[:16]}\n\n".encode()
+    with zipfile.ZipFile(to, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
+        for path, held in [(manifest, first), *sorted(files.items())]:
+            about = zipfile.ZipInfo(path, (2020, 1, 1, 0, 0, 0))
+            about.compress_type = zipfile.ZIP_DEFLATED
+            z.writestr(about, held)
+    print(f"{to} ({to.stat().st_size / 2**20:.1f} MB)")
+
+
 def key(options):
     if options.file.exists():
         sys.exit(f"{options.file} is there already.")
@@ -417,6 +449,8 @@ def main():
     one.set_defaults(run=programs)
     one = kinds.add_parser("fresh")
     one.set_defaults(run=fresh)
+    one = kinds.add_parser("jar")
+    one.set_defaults(run=jar)
     one = kinds.add_parser("key")
     one.add_argument("file", type=Path)
     one.set_defaults(run=key)

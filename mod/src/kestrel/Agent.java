@@ -1,12 +1,18 @@
 package kestrel;
 
 import java.io.File;
+import java.io.IOException;
+import java.io.InputStream;
 import java.lang.instrument.ClassFileTransformer;
 import java.lang.instrument.Instrumentation;
+import java.nio.file.Files;
 import java.security.ProtectionDomain;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.jar.JarEntry;
+import java.util.jar.JarFile;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.ClassWriter;
@@ -313,9 +319,61 @@ public final class Agent implements ClassFileTransformer {
     static File folder;
 
     public static void premain(String options, Instrumentation game) throws Exception {
-        folder = new File(Agent.class.getProtectionDomain().getCodeSource().getLocation().toURI()).getParentFile();
+        File jar = new File(Agent.class.getProtectionDomain().getCodeSource().getLocation().toURI());
+        folder = jar.getParentFile();
+        try {
+            unpack(jar);
+        } catch (IOException problem) {
+            Hooks.say("Could not unpack Kestrel. " + problem);
+        }
         game.addTransformer(new Agent());
         Life.begin();
+    }
+
+    /** The jar for other launchers brings its library and plugins inside. They go into the game's folder once. */
+    private static void unpack(File jar) throws IOException {
+        String library = System.mapLibraryName("kestrel_bridge");
+        if (new File(folder, library).isFile()) {
+            return;
+        }
+        try (JarFile all = new JarFile(jar)) {
+            String id = all.getManifest().getMainAttributes().getValue("Kestrel-Files");
+            if (id == null) {
+                return;
+            }
+            File home = new File("kestrel addon").getAbsoluteFile();
+            File place = new File(home, id);
+            if (!place.isDirectory()) {
+                File[] old = home.listFiles();
+                // Under another name until all of it is there.
+                File fresh = new File(home, id + "-" + System.nanoTime());
+                for (JarEntry one : Collections.list(all.entries())) {
+                    String name = one.getName();
+                    boolean other = name.contains("kestrel_bridge") && !name.endsWith("/" + library);
+                    if (one.isDirectory() || !name.startsWith("addon/") || other) {
+                        continue;
+                    }
+                    File to = new File(fresh, name.substring("addon/".length()));
+                    Files.createDirectories(to.getParentFile().toPath());
+                    try (InputStream from = all.getInputStream(one)) {
+                        Files.copy(from, to.toPath());
+                    }
+                }
+                if (!fresh.renameTo(place) && !place.isDirectory()) {
+                    throw new IOException("The folder " + place + " can't be made.");
+                }
+                remove(old);
+            }
+            folder = place;
+        }
+    }
+
+    /** Earlier versions. What a running game still uses stays. */
+    private static void remove(File[] all) {
+        for (File one : all == null ? new File[0] : all) {
+            remove(one.listFiles());
+            one.delete();
+        }
     }
 
     @Override

@@ -58,6 +58,7 @@ Once there is a release, get it from [Releases](https://github.com/connerglover/
 | **Windows** 10 and 11 | `windows-x86_64-setup.exe` | For one user, without administrator rights |
 | **Linux** | `linux-x86_64.AppImage` | Allow it to run as a program, then open it |
 | **macOS** 11 and newer | `macos-universal.dmg` | Draws with Metal and runs without Rosetta on Apple silicon. Little tried on real Macs so far |
+| **Other launchers** | `kestrel-VERSION.jar` | A Java agent for plain 1.8.9, for Prism and others ([how](docs/shipping.md#other-launchers)) |
 | **Portable** | `-portable.zip` | Keeps everything in the folder you unpack |
 
 In the game, Kestrel needs a graphics card with a Vulkan driver, or a Mac with Metal.
