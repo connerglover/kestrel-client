@@ -477,7 +477,9 @@ Kestrel draws with Metal, without MoltenVK or ANGLE. `share/metal.rs` makes each
 - Apple's OpenGL stops at version 2.1. Shared pictures are textures that count in pixels there, colors are stored blue first, nothing is drawn without corners, and a frame with only depth has to be told that it has no color.
 - The game's own work on the card can't be timed there, and the card's load and temperature aren't known.
 
-Tried on 2026-12-27 on GitHub's Mac (macOS 15, Apple processor, the game in Rosetta) with pictures: the main menu, Minecraft's own look and Photoreal in one's own world, the empty hand, an enchanted sword, third person and the HUD, without an OpenGL error. That Mac has no OpenGL on its card, so it drew 1 to 5 frames a second, which says nothing about real ones. Not tried: a real Mac, its speed, sharing when OpenGL runs on the card, Retina screens, full screen, sound, controllers, macOS 26 in the game, and Macs with Intel's processor.
+Tried on 2026-12-27 on GitHub's Mac (macOS 15, Apple processor, the game in Rosetta) with pictures: the main menu, Minecraft's own look and Photoreal in one's own world, the empty hand, an enchanted sword, third person and the HUD, without an OpenGL error. That Mac has no OpenGL on its card, so it drew 1 to 5 frames a second, which says nothing about real ones.
+
+The owner played on a MacBook Air (M3, 16 GB, macOS 27) on 2026-12-26 and reported 120 frames a second with Competitive, 107 with Classic and 26 with Enhanced. 120 is also Minecraft's usual frame rate limit, so Competitive may be faster than that. The preset, window size, render distance and place aren't known, and nothing says yet what holds Enhanced back. Not tried or not reported: full screen, sound, controllers, macOS 26 in the game, and Macs with Intel's processor.
 
 ## Starting the game
 
