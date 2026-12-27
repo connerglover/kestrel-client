@@ -83,12 +83,13 @@ jobs:
           python-version: "3.13"
       - id: rust
         run: echo "version=$(rustc -V | tr -d ' ()')" >> "$GITHUB_OUTPUT"
-      # The finished programs, if main compiled this very commit. Then there is only packing to do.
+      # The finished parts, if main made them from this very commit. Then there is only packing to do.
       - uses: actions/cache/restore@v4
         id: ready
         with:
           path: &ready |
             out/programs
+            out/made/addon
             out/tools
             C:\Program Files (x86)\NSIS
           key: programs-${{ matrix.system }}-${{ vars.KESTREL_UPDATE_KEY }}-${{ vars.KESTREL_DISCORD }}-${{ github.sha }}
@@ -161,8 +162,9 @@ jobs:
           if-no-files-found: error
           retention-days: 1
       - name: Fetch what the other computers made
-        if: matrix.system != 'macos-intel'
+        if: matrix.system != 'macos-intel' && steps.ready.outputs.cache-hit != 'true'
         run: |
+          rm -rf out/made
           for part in addon ${{ matrix.system == 'macos' && 'intel' || '' }}; do
             for try in $(seq 300); do
               gh run download "$GITHUB_RUN_ID" -n $part -D out/made/$part 2> out/why && break
