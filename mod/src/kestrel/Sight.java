@@ -132,7 +132,10 @@ public final class Sight {
         double dx = Math.max(0, Math.max(around.minX - x, x - around.maxX));
         double dy = Math.max(0, Math.max(around.minY - y, y - around.maxY));
         double dz = Math.max(0, Math.max(around.minZ - z, z - around.maxZ));
-        if (dx * dx + dy * dy + dz * dz < NEAR * NEAR) {
+        double far = dx * dx + dy * dy + dz * dz;
+        // The game divides by zero for an arrow that hits exactly where it is, so its place is no
+        // number. No line ever gets there.
+        if (!(far >= NEAR * NEAR && far < 1e9)) {
             return true;
         }
         int wide = steps(around.maxX - around.minX);
