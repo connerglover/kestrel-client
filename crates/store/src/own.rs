@@ -355,6 +355,25 @@ fn clear(folder: &Path) -> io::Result<()> {
         done => done,
     }
 }
+/// Finish or undo a replacement of this profile. What the player keeps there, such as an
+/// earlier HUD, moves to the new folder first. If that fails, the old folder stays.
+fn finish(folder: &Path) -> io::Result<()> {
+    let old = folder.with_extension("old");
+    if !old.exists() {
+        return Ok(());
+    }
+    if !folder.exists() {
+        return fs::rename(&old, folder);
+    }
+    for entry in fs::read_dir(&old)? {
+        let entry = entry?;
+        let to = folder.join(entry.file_name());
+        if !FILES.iter().any(|f| entry.file_name() == *f) && !to.exists() {
+            fs::rename(entry.path(), to)?;
+        }
+    }
+    clear(&old)
+}
 /// A name in `folder` that nothing has yet.
 fn free(folder: &Path, name: &str) -> PathBuf {
     let mut path = folder.join(name);
@@ -479,10 +498,15 @@ impl Own {
         for entry in fs::read_dir(self.root.join(FOLDER))? {
             let path = entry?.path();
             match path.extension().and_then(|e| e.to_str()) {
-                Some("old") if !path.with_extension("").exists() => {
-                    fs::rename(&path, path.with_extension(""))?;
+                Some("old") => {
+                    let folder = path.with_extension("");
+                    // A file that is in use can wait, but a profile can't be missing.
+                    let done = finish(&folder);
+                    if !folder.exists() {
+                        done?;
+                    }
                 }
-                Some("old" | "new") => clear(&path)?,
+                Some("new") => clear(&path)?,
                 _ => {}
             }
         }
@@ -651,7 +675,9 @@ impl Own {
         Ok(())
     }
     pub fn remove(&self, id: u64) -> Result<()> {
-        Ok(clear(&self.folder(id))?)
+        let folder = self.folder(id);
+        clear(&folder.with_extension("old"))?;
+        Ok(clear(&folder)?)
     }
     fn files(&self, id: u64) -> Result<BTreeMap<String, Vec<u8>>> {
         let folder = self.folder(id);
@@ -679,7 +705,7 @@ impl Own {
         let folder = self.folder(id);
         let (new, old) = (folder.with_extension("new"), folder.with_extension("old"));
         clear(&new)?;
-        clear(&old)?;
+        finish(&folder)?;
         fs::create_dir_all(&new)?;
         for (name, bytes) in files {
             disk::write_whole(&new.join(name), bytes)?;
@@ -692,17 +718,8 @@ impl Own {
             let _ = fs::rename(&old, &folder);
             return Err(e.into());
         }
-        // Files the player keeps there, such as an earlier HUD, stay.
-        if old.is_dir() {
-            for entry in fs::read_dir(&old)?.flatten() {
-                let name = entry.file_name();
-                let new = files.contains_key(&*name.to_string_lossy());
-                if !new && !FILES.iter().any(|f| name == *f) {
-                    let _ = fs::rename(entry.path(), folder.join(name));
-                }
-            }
-        }
-        let _ = clear(&old);
+        // The profile is in use already. What fails here is tried again next time.
+        let _ = finish(&folder);
         Ok(())
     }
 
@@ -966,6 +983,16 @@ mod tests {
         open(dir.path(), &game);
         assert_eq!(names(&dir.path().join(FOLDER)), ["1", "2"]);
         assert_eq!(fs::read(own.folder(2).join("hud.kui")).unwrap(), b"my hud");
+        // Cut off after the swap, before the player's own files moved over.
+        let old = own.folder(2).with_extension("old");
+        fs::create_dir(&old).unwrap();
+        fs::write(old.join("hud.kui"), "replaced").unwrap();
+        fs::write(old.join("hud.old.kui"), "earlier").unwrap();
+        open(dir.path(), &game);
+        assert_eq!(names(&dir.path().join(FOLDER)), ["1", "2"]);
+        assert_eq!(fs::read(own.folder(2).join("hud.kui")).unwrap(), b"my hud");
+        let earlier = fs::read(own.folder(2).join("hud.old.kui")).unwrap();
+        assert_eq!(earlier, b"earlier");
     }
 
     #[test]

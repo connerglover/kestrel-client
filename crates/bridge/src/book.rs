@@ -52,6 +52,8 @@ pub struct Book {
     news: News,
     told: f64,
     saved: f64,
+    /// What the last save couldn't do.
+    problems: Vec<String>,
     /// Over the game, and until when.
     message: (String, f64),
 }
@@ -141,6 +143,7 @@ impl Book {
             news: News::default(),
             told: 0.,
             saved: 0.,
+            problems: Vec::new(),
             message: Default::default(),
         }
     }
@@ -149,7 +152,7 @@ impl Book {
         format!("{y:04}-{m:02}-{d:02}")
     }
 
-    /// Save what changed, but not with every letter.
+    /// Save what changed, but not with every letter. Returns problems that are new.
     pub fn save(&mut self, now: f64, all: bool) -> Vec<String> {
         if !all && now - self.saved < SAVE {
             return Vec::new();
@@ -160,8 +163,15 @@ impl Book {
             self.stats.save(),
             self.chat.save(),
             self.shots.save(),
+            self.rules.save(),
         ];
-        done.into_iter().filter_map(|d| d.err()).collect()
+        let now: Vec<_> = done.into_iter().filter_map(|d| d.err()).collect();
+        let old = std::mem::replace(&mut self.problems, now.clone());
+        now.into_iter().filter(|p| !old.contains(p)).collect()
+    }
+    /// Whether the last save failed, so that the next one can wait a moment.
+    pub fn failing(&self) -> bool {
+        !self.problems.is_empty()
     }
 
     /// A short message for the plugins that show them.

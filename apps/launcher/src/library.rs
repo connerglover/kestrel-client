@@ -831,7 +831,9 @@ impl Library {
         let before = self.rules.value.clone();
         change(&mut self.rules.value)?;
         self.rules.changed = self.rules.value != before;
-        self.rules.save().inspect_err(|_| self.rules.value = before)
+        self.rules
+            .save()
+            .inspect_err(|_| (self.rules.value, self.rules.changed) = (before, false))
     }
     fn delete_profile(&mut self, id: u64, keep: bool) -> Result<()> {
         self.idle(id)?;

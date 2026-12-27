@@ -404,9 +404,7 @@ impl Options {
     pub fn save(&self) -> Result<()> {
         let error = |e: &dyn std::fmt::Display| format!("Could not save your options. {e}");
         let bytes = serde_json::to_vec_pretty(&self.saved).map_err(|e| error(&e))?;
-        let next = self.path.with_extension("json.new");
-        fs::write(&next, bytes).map_err(|e| error(&e))?;
-        fs::rename(&next, &self.path).map_err(|e| error(&e))
+        kestrel_store::write_whole(&self.path, &bytes).map_err(|e| error(&e))
     }
 
     fn values(&self, shader: bool) -> &Values {

@@ -2856,7 +2856,7 @@ impl Host {
         self.show_accounts(&player);
         self.take_drops(now);
         self.renew(now);
-        self.save_book(!open);
+        self.save_book(!open && !self.book.failing());
         if open {
             self.show_card();
         }

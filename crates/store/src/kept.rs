@@ -76,8 +76,9 @@ impl<T: Serialize + DeserializeOwned + Default + PartialEq> Kept<T> {
             _ => false,
         }
     }
+    /// What couldn't be saved still counts as changed, so the next save tries it again.
     pub fn save(&mut self) -> Result<(), String> {
-        if !std::mem::take(&mut self.changed) {
+        if !self.changed {
             return Ok(());
         }
         let name = self.path.file_name().unwrap_or_default().to_string_lossy();
@@ -86,13 +87,31 @@ impl<T: Serialize + DeserializeOwned + Default + PartialEq> Kept<T> {
             return Err(failed(&"The old file can't be read."));
         }
         let bytes = serde_json::to_vec_pretty(&self.value).map_err(|e| failed(&e))?;
-        crate::write_whole(&self.path, &bytes).map_err(|e| failed(&e))
+        crate::write_whole(&self.path, &bytes).map_err(|e| failed(&e))?;
+        self.changed = false;
+        Ok(())
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_failed_save_is_tried_again() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("notes.json");
+        let (mut kept, _) = Kept::<Vec<String>>::open(&path, "Your notes");
+        kept.value.push("One".into());
+        kept.changed = true;
+        // A folder in its place can't be replaced on any system.
+        fs::create_dir_all(path.join("in the way")).unwrap();
+        assert!(kept.save().is_err() && kept.save().is_err());
+        fs::remove_dir_all(&path).unwrap();
+        kept.save().unwrap();
+        let kept = Kept::<Vec<String>>::open(&path, "Your notes").0;
+        assert_eq!(kept.value, ["One"]);
+    }
 
     #[test]
     fn a_damaged_file_is_set_aside_and_kept() {

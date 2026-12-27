@@ -541,6 +541,9 @@ impl Updates {
     pub fn go_back(&mut self) -> Result<()> {
         let state = State::read(&self.home).filter(|_| before(&self.home).is_some());
         let state = state.ok_or("There is no version to go back to.")?;
+        // The version in use goes there, so one that waits has to be fetched again.
+        self.ready.clear();
+        clear(&self.home.join(own(NEXT)))?;
         turn(&self.home, state.back(), Step::Trying)
     }
     pub fn data(&self, test: bool, skipped: &str) -> Value {
@@ -706,8 +709,13 @@ pub mod tests {
         assert_eq!(before(home).as_deref(), Some("9.0.0"));
         assert!(home.join("addon/gone.txt").exists());
         works(home).unwrap();
+        // Also while another version waits.
+        let done = updates.get(false).unwrap().run();
+        updates.done(done).unwrap();
         updates.go_back().unwrap();
         assert_eq!(text(home), ["new", "new"]);
+        assert_eq!(text(&home.join(BEFORE)), ["old", "old"]);
+        assert!(updates.use_it().is_err());
         assert!(home.join(crate::PORTABLE_DATA).exists());
     }
 
