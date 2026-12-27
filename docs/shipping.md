@@ -62,7 +62,7 @@ Everything here is optional. Without it the packages are still built, and the ru
 | | Secret | `KESTREL_SIGNING_KEY` | The text of the file that it makes |
 | Discord | Variable | `KESTREL_DISCORD` | The number of Kestrel's app on Discord, for the plugin Discord status. Without it each player enters one |
 
-The first submission to the Store, 0.1.0-dev.1, went in on 2026-12-27 and passed the same day, including `runFullTrust` and `unvirtualizedResources`. It is free, only the owner's own group can see it, and it waits for the owner to press **Publish now**. The listing is in English only.
+The first submission to the Store, 0.1.0-dev.1, went in on 2026-12-27 and passed the same day, including `runFullTrust` and `unvirtualizedResources`. It is free, only the owner's own group can see it, and it is in the Store since the same day. Nobody has installed it from there yet. The listing is in English only.
 
 The Store also asks for a privacy policy, which is [PRIVACY.md](../PRIVACY.md). Change it together with the page Privacy in `themes/kestrel/theme.kui`.
 
