@@ -5,6 +5,7 @@
 //! save. Nothing is made up and nothing is asked of a server.
 use crate::block::Block;
 use flate2::read::{GzDecoder, ZlibDecoder};
+use kestrel_store::nbt::Nbt;
 use std::{
     collections::{HashMap, HashSet},
     fs::File,
@@ -215,70 +216,6 @@ fn chunk(table: &Table, sections: &[Option<Vec<u16>>; 16], biomes: &[u8]) -> Chu
     })
 }
 
-/// The part of the game's file format that a chunk needs.
-struct Nbt<'a>(&'a [u8]);
-impl<'a> Nbt<'a> {
-    fn take(&mut self, n: usize) -> Option<&'a [u8]> {
-        let (now, rest) = self.0.split_at_checked(n)?;
-        self.0 = rest;
-        Some(now)
-    }
-    fn number(&mut self, bytes: usize) -> Option<i64> {
-        let some = self.take(bytes)?;
-        let first = i64::from(*some.first()? as i8);
-        Some(some[1..].iter().fold(first, |n, b| n << 8 | i64::from(*b)))
-    }
-    fn size(&mut self) -> Option<usize> {
-        usize::try_from(self.number(4)?).ok()
-    }
-    fn name(&mut self) -> Option<&'a [u8]> {
-        let n = self.number(2)? as u16;
-        self.take(n.into())
-    }
-    /// The next entry of a compound, or nothing at its end.
-    fn next(&mut self) -> Option<Option<(u8, &'a [u8])>> {
-        let kind = *self.take(1)?.first()?;
-        Some(if kind == 0 {
-            None
-        } else {
-            Some((kind, self.name()?))
-        })
-    }
-    fn skip(&mut self, kind: u8, deep: u8) -> Option<()> {
-        if deep > 32 {
-            return None;
-        }
-        match kind {
-            1 => drop(self.take(1)?),
-            2 => drop(self.take(2)?),
-            3 | 5 => drop(self.take(4)?),
-            4 | 6 => drop(self.take(8)?),
-            7 => {
-                let n = self.size()?;
-                self.take(n)?;
-            }
-            8 => drop(self.name()?),
-            9 => {
-                let kind = *self.take(1)?.first()?;
-                for _ in 0..self.number(4)?.max(0) {
-                    self.skip(kind, deep + 1)?;
-                }
-            }
-            10 => {
-                while let Some((kind, _)) = self.next()? {
-                    self.skip(kind, deep + 1)?;
-                }
-            }
-            11 => {
-                let n = self.size()?.checked_mul(4)?;
-                self.take(n)?;
-            }
-            // An empty list may name no kind.
-            _ => return None,
-        }
-        Some(())
-    }
-}
 /// Nothing for a chunk that isn't finished or can't be read.
 fn saved(table: &Table, bytes: &[u8]) -> Option<Chunk> {
     let mut nbt = Nbt(bytes);
@@ -295,7 +232,7 @@ fn saved(table: &Table, bytes: &[u8]) -> Option<Chunk> {
             match (kind, name) {
                 (1, b"TerrainPopulated") => populated = nbt.number(1)? != 0,
                 (7, b"Biomes") => {
-                    let n = nbt.size()?;
+                    let n = nbt.count()?;
                     biomes = nbt.take(n)?;
                 }
                 (9, b"Sections") => {
@@ -319,7 +256,7 @@ fn section(nbt: &mut Nbt<'_>, to: &mut [Option<Vec<u16>>; 16]) -> Option<()> {
         match (kind, name) {
             (1, b"Y") => y = usize::try_from(nbt.number(1)?).ok(),
             (7, b"Blocks" | b"Add" | b"Data") => {
-                let n = nbt.size()?;
+                let n = nbt.count()?;
                 let list = nbt.take(n)?;
                 match name {
                     b"Blocks" => ids = list,

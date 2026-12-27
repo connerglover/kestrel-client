@@ -100,9 +100,7 @@ impl Shared {
 
 fn good_path(name: &str) -> bool {
     let end = name.rsplit_once('.').map(|e| e.1.to_ascii_lowercase());
-    crate::pack::valid_path(name)
-        && name.split('/').count() <= 5
-        && end.is_some_and(|e| KINDS.contains(&&*e))
+    valid_path(name) && name.split('/').count() <= 5 && end.is_some_and(|e| KINDS.contains(&&*e))
 }
 
 /// The files of a theme's folder that can be shared. Others stay behind.
@@ -263,11 +261,60 @@ pub fn read(path: &Path) -> Result<Shared> {
     })
 }
 
+/// Whether every system can have a file with this path.
+pub(crate) fn valid_path(name: &str) -> bool {
+    !name.is_empty()
+        && name.len() <= 512
+        && name.split('/').count() <= 24
+        && name.split('/').all(|part| {
+            let stem = part
+                .split('.')
+                .next()
+                .unwrap_or_default()
+                .trim_end()
+                .to_ascii_uppercase();
+            !part.is_empty()
+                && part.len() <= 160
+                && !part.ends_with(['.', ' '])
+                && !matches!(
+                    stem.as_str(),
+                    "CON" | "AUX" | "PRN" | "NUL" | "CLOCK$" | "CONIN$" | "CONOUT$"
+                )
+                && !matches!(
+                    stem.as_bytes(),
+                    [b'C', b'O', b'M', b'0'..=b'9'] | [b'L', b'P', b'T', b'0'..=b'9']
+                )
+                && part
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b"._- +()".contains(&b))
+        })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::own::{Look, Own};
     use serde_json::json;
+
+    #[test]
+    fn a_name_that_could_leave_its_folder_is_refused() {
+        assert!(valid_path("theme/fonts/A b-1.ttf"));
+        for name in [
+            "a/../outside",
+            "C:/windows",
+            "x:stream",
+            "NUL",
+            "aux.test",
+            "x/./y",
+            "/root",
+            "a//b",
+            "a\\b",
+            "x/COM1.png",
+            "trailing.",
+        ] {
+            assert!(!valid_path(name), "{name}");
+        }
+    }
 
     fn start(root: &Path) -> Own {
         let game = root.join("game");

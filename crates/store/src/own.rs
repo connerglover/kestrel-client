@@ -29,7 +29,7 @@ const HUD: [&str; 4] = ["hud.kui", "game.kui", "from-hud.kui", "from-game.kui"];
 /// A picture beside the profile's own HUD, which shows it.
 pub(crate) fn is_picture(name: &str) -> bool {
     let end = [".png", ".jpg", ".jpeg"].iter().any(|e| name.ends_with(e));
-    end && !name.contains('/') && crate::pack::valid_path(name)
+    end && !name.contains('/') && crate::share::valid_path(name)
 }
 const ABOUT: &str = "backup.json";
 /// Names the profile whose settings are in the game's folder.

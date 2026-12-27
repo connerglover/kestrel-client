@@ -77,21 +77,11 @@ fn check_file(meta: &fs::Metadata) -> Result<()> {
 // The operator selects a stable local directory. Never interpret a pathname
 // received in a package. This is not a sandbox for concurrently swapped trees.
 pub(super) fn selected(path: &Path) -> Result<std::path::PathBuf> {
-    checked_path(path, false)
-}
-
-/// Validate an explicitly selected, existing local directory, including its
-/// final component. The caller must keep the directory tree stable during use.
-pub fn selected_directory(path: &Path) -> Result<std::path::PathBuf> {
-    checked_path(path, true)
-}
-
-fn checked_path(path: &Path, directory: bool) -> Result<std::path::PathBuf> {
     use std::path::Component;
     let invalid =
         || Error::Invalid("Select an existing local directory or a regular file inside one.");
     if path.as_os_str().is_empty()
-        || (!directory && path.file_name().is_none())
+        || path.file_name().is_none()
         || path.components().any(|c| c == Component::ParentDir)
     {
         return Err(invalid());
@@ -138,7 +128,7 @@ fn checked_path(path: &Path, directory: bool) -> Result<std::path::PathBuf> {
     let mut parent = std::path::PathBuf::new();
     for component in absolute.components() {
         parent.push(component);
-        if !matches!(component, Component::Normal(_)) || (!directory && parent == absolute) {
+        if !matches!(component, Component::Normal(_)) || parent == absolute {
             continue;
         }
         let meta = fs::symlink_metadata(&parent)?;
@@ -153,47 +143,7 @@ fn checked_path(path: &Path, directory: bool) -> Result<std::path::PathBuf> {
             }
         }
     }
-    if directory && absolute.parent().is_none() {
-        return Err(invalid());
-    }
     Ok(absolute)
-}
-
-/// Read one explicitly selected file in a trusted, stable local tree. The
-/// caller sets a format-specific byte limit, capped at 32 MiB.
-pub fn read_selected_file(path: &Path, limit: usize) -> Result<Vec<u8>> {
-    read(&selected(path)?, limit.min(32 << 20))
-}
-
-/// Check a selected destination without creating or reserving it. The parent
-/// must exist. Always publish with `write_new_file` to check again at commit.
-pub fn check_new_file(path: &Path) -> Result<()> {
-    match fs::symlink_metadata(selected(path)?) {
-        Ok(_) => Err(Error::Invalid(
-            "Choose a new file. The destination already exists.",
-        )),
-        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
-        Err(e) => Err(e.into()),
-    }
-}
-
-/// Publish a complete new file alongside its temporary file, never replacing
-/// an existing path. The caller supplies an operator-selected destination.
-pub fn write_new_file(path: &Path, bytes: &[u8]) -> Result<()> {
-    if bytes.len() > 32 << 20 {
-        return Err(Error::TooLarge);
-    }
-    let dest = selected(path)?;
-    let mut staged = tempfile::NamedTempFile::new_in(
-        dest.parent()
-            .ok_or(Error::Invalid("Missing destination directory."))?,
-    )?;
-    staged.write_all(bytes)?;
-    staged.as_file().sync_all()?;
-    staged
-        .persist_noclobber(dest)
-        .map_err(|e| Error::Io(e.error))?;
-    Ok(())
 }
 
 /// Replace a file in one step, so a crash can't leave half of it.
@@ -410,6 +360,20 @@ pub fn show_path(path: &Path) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_ordinary_local_paths_can_be_selected() {
+        let dir = tempfile::tempdir().unwrap();
+        assert!(selected(&dir.path().join("profiles.json")).is_ok());
+        for bad in ["../file", "missing/file"] {
+            assert!(selected(&dir.path().join(bad)).is_err(), "{bad}");
+        }
+        #[cfg(windows)]
+        for bad in ["a:b", "nul.pkg", "Lpt1.data", "conout$", "name."] {
+            let result = selected(&dir.path().join(bad));
+            assert!(matches!(result, Err(Error::Invalid(_))), "{bad}");
+        }
+    }
 
     #[test]
     fn deleted_files_wait_in_kestrels_own_folder() {

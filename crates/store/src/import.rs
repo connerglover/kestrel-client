@@ -1,5 +1,6 @@
 //! Brings worlds, packs, screenshots and settings over from another launcher.
 //! It only looks in the place the player picked, and never changes anything there.
+use crate::nbt::Nbt;
 use crate::{Error, Result, disk, minecraft};
 use flate2::read::GzDecoder;
 use std::{
@@ -439,87 +440,23 @@ pub fn world(path: &Path) -> Option<World> {
     Some(world)
 }
 
-/// Steps through Minecraft's own data format without keeping any of it.
-struct Nbt<'a>(&'a [u8]);
-impl<'a> Nbt<'a> {
-    fn take(&mut self, count: usize) -> Option<&'a [u8]> {
-        let (now, rest) = self.0.split_at_checked(count)?;
-        self.0 = rest;
-        Some(now)
-    }
-    fn number(&mut self, size: usize) -> Option<i64> {
-        let bytes = self.take(size)?;
-        let first = i64::from(*bytes.first()? as i8);
-        Some(bytes[1..].iter().fold(first, |n, b| n << 8 | i64::from(*b)))
-    }
-    fn count(&mut self) -> Option<usize> {
-        self.number(4)?.try_into().ok()
-    }
-    fn text(&mut self) -> Option<String> {
-        let size = self.number(2)? as u16;
-        let bytes = self.take(size.into())?;
-        Some(String::from_utf8_lossy(bytes).into_owned())
-    }
-    fn skip(&mut self, kind: u8, depth: usize) -> Option<()> {
-        if depth > 64 {
-            return None;
-        }
-        let size = match kind {
-            1 => 1,
-            2 => 2,
-            3 | 5 => 4,
-            4 | 6 => 8,
-            7 => self.count()?,
-            8 => return self.text().map(drop),
-            9 => {
-                let (kind, count) = (self.take(1)?[0], self.count()?);
-                // A list of nothing has no size, so its count can't be trusted.
-                if kind == 0 {
-                    return Some(());
-                }
-                for _ in 0..count {
-                    self.skip(kind, depth + 1)?;
-                }
-                return Some(());
-            }
-            10 => {
-                while let Some((kind, _)) = self.next()? {
-                    self.skip(kind, depth + 1)?;
-                }
-                return Some(());
-            }
-            11 => self.count()?.checked_mul(4)?,
-            12 => self.count()?.checked_mul(8)?,
-            _ => return None,
-        };
-        self.take(size).map(drop)
-    }
-    /// The kind and name of the next value, or `None` at the end of a group.
-    #[allow(clippy::should_implement_trait)]
-    fn next(&mut self) -> Option<Option<(u8, String)>> {
-        match self.take(1)?[0] {
-            0 => Some(None),
-            kind => Some(Some((kind, self.text()?))),
-        }
-    }
-}
 fn level(bytes: &[u8]) -> Option<World> {
     let mut nbt = Nbt(bytes);
     let (10, _) = nbt.next()?? else { return None };
     while let Some((kind, name)) = nbt.next()? {
-        if (kind, &*name) != (10, "Data") {
+        if (kind, name) != (10, b"Data") {
             nbt.skip(kind, 0)?;
             continue;
         }
         let mut world = World::default();
         while let Some((kind, name)) = nbt.next()? {
-            match (kind, &*name) {
-                (8, "LevelName") => world.name = nbt.text()?,
-                (3, "GameType") => world.mode = nbt.number(4)? as i32,
-                (1, "hardcore") => world.hardcore = nbt.number(1)? != 0,
-                (4, "LastPlayed") => world.played = nbt.number(8)?,
+            match (kind, name) {
+                (8, b"LevelName") => world.name = String::from_utf8_lossy(nbt.text()?).into_owned(),
+                (3, b"GameType") => world.mode = nbt.number(4)? as i32,
+                (1, b"hardcore") => world.hardcore = nbt.number(1)? != 0,
+                (4, b"LastPlayed") => world.played = nbt.number(8)?,
                 // The first version that wrote this came after 1.8.9.
-                (_, "DataVersion") => {
+                (_, b"DataVersion") => {
                     world.newer = true;
                     nbt.skip(kind, 0)?;
                 }

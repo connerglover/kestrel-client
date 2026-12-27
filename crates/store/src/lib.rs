@@ -2,37 +2,22 @@
 //! with the style engine before committing it. No discovery, account or plugin activation.
 //! All mutations are staged until save. Re-open on conflict and review changes before retrying.
 
-mod backup;
-mod catalog;
 mod disk;
-mod exchange;
 pub mod import;
 mod kept;
-mod lockdown;
 pub mod looks;
 pub mod machine;
 mod minecraft;
-mod offline;
+pub mod nbt;
 mod options;
 pub mod own;
-pub mod pack;
-mod preview;
 pub mod rules;
 mod shader;
 pub mod share;
 
-pub use backup::ProfileBackup;
-pub use catalog::CatalogFile;
-pub use disk::{
-    check_new_file, open_path, put_away, read_selected_file, recycle, selected_directory,
-    show_path, write_new_file, write_whole,
-};
-pub use exchange::ProfileParts;
+pub use disk::{open_path, put_away, recycle, show_path, write_whole};
 pub use kept::Kept;
-pub use lockdown::LockdownState;
-pub use offline::{OfflineAccounts, OfflinePlayer};
 pub use options::{OptionsPreview, PersonalOptions, preview_options};
-pub use preview::PreviewFile;
 pub use shader::ShaderSettings;
 
 use serde::{Deserialize, Serialize};
@@ -41,13 +26,6 @@ use std::{
     fmt, io,
     path::{Path, PathBuf},
 };
-
-/// One explicitly chosen file under a trusted local directory. A theme or
-/// plugin must never provide this path. Read once, before starting the renderer.
-pub fn read_local_png(path: &Path) -> Result<Vec<u8>> {
-    let path = disk::local_path(path)?;
-    disk::read(&path, 4 * 1024 * 1024)
-}
 
 const SCHEMA: u32 = 1;
 const PROFILE_LIMIT: usize = 256;

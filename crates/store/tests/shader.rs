@@ -1,6 +1,4 @@
-use kestrel_store::{
-    Error, ProfileBackup, ProfileParts, References, ShaderSettings, SharedProfile, Sources, Store,
-};
+use kestrel_store::{Error, References, ShaderSettings, SharedProfile, Sources, Store};
 use serde_json::json;
 
 fn settings() -> ShaderSettings {
@@ -17,7 +15,7 @@ fn settings() -> ShaderSettings {
 }
 
 #[test]
-fn inherited_choices_follow_the_owner_and_independent_copies_survive_recovery() {
+fn inherited_choices_follow_the_owner_and_independent_copies_survive_reopening() {
     let root = tempfile::tempdir().unwrap();
     let mut store = Store::open(root.path()).unwrap();
     let (child, copy) = store
@@ -57,17 +55,7 @@ fn inherited_choices_follow_the_owner_and_independent_copies_survive_recovery() 
             Ok((child, copy))
         })
         .unwrap();
-    let file = root.path().join("looks.kbackup");
-    ProfileBackup::from_store(root.path(), |_| Ok(()))
-        .unwrap()
-        .write_new(&file)
-        .unwrap();
-    let recovered = tempfile::tempdir().unwrap();
-    ProfileBackup::read(&file, |_| Ok(()))
-        .unwrap()
-        .recover(recovered.path())
-        .unwrap();
-    let restored = Store::open_existing(recovered.path()).unwrap();
+    let restored = Store::open_existing(root.path()).unwrap();
     assert_eq!(restored.selected().id, child);
     assert_eq!(restored.selected().sources.references, Some(1));
     assert_eq!(restored.selected().references.plugins, ["fps"]);
@@ -77,50 +65,6 @@ fn inherited_choices_follow_the_owner_and_independent_copies_survive_recovery() 
     assert_eq!(independent.sources.references, None);
     assert_eq!(independent.references.shader.as_deref(), Some("local"));
     assert_eq!(independent.references.shader_settings, Some(settings()));
-}
-
-#[test]
-fn selective_exchange_never_mixes_a_preset_with_another_pack() {
-    let root = tempfile::tempdir().unwrap();
-    let mut store = Store::open(root.path()).unwrap();
-    store.set_shader(1, Some(("daylight", settings()))).unwrap();
-    let shader = ProfileParts {
-        shader: true,
-        ..Default::default()
-    };
-    let style = ProfileParts {
-        style: true,
-        ..Default::default()
-    };
-    let original = store.share(1).unwrap();
-    let mut incoming = original.clone();
-    incoming.references.shader = Some("local".into());
-    incoming.references.shader_settings.as_mut().unwrap().sha256 = "0".repeat(64);
-    incoming.references.plugins.push("private".into());
-    let bytes = incoming.subset("Public", style).unwrap().encode().unwrap();
-    assert!(
-        !std::str::from_utf8(&bytes)
-            .unwrap()
-            .contains("shader_settings")
-    );
-    let redacted = SharedProfile::preview(&bytes).unwrap();
-    let bytes = incoming.subset("Public", shader).unwrap().encode().unwrap();
-    let selected = SharedProfile::preview(&bytes).unwrap();
-    assert!(selected.references.plugins.is_empty());
-    let preview = |profile: &SharedProfile, parts| {
-        store
-            .preview_copy(1, "Copy", profile, parts, |_| Ok(()))
-            .unwrap()
-            .references
-    };
-    assert_eq!(preview(&selected, shader), selected.references);
-    assert_eq!(preview(&selected, style), original.references);
-    assert_eq!(preview(&redacted, shader), References::default());
-    let mut legacy = redacted;
-    legacy.references.shader = Some("old.pack".into());
-    let legacy = SharedProfile::preview(&legacy.encode().unwrap()).unwrap();
-    assert_eq!(preview(&legacy, shader), legacy.references);
-    assert_eq!(store.share(1).unwrap(), original);
 }
 
 #[test]
