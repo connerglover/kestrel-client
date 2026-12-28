@@ -1,5 +1,5 @@
 //! Controllers. A thread listens to them, and the game asks with every frame what is held.
-use device::{About, Held, Shared};
+use held::{About, Held, Shared};
 use kestrel_overlay::{
     Options,
     pads::{ACTIONS, BUTTONS, Device, WHEEL},
@@ -9,7 +9,9 @@ use std::{
     time::Instant,
 };
 
+#[cfg(feature = "opengl")]
 mod device;
+mod held;
 
 /// Forward, left, back and right come after them.
 const MOVES: u32 = 16;
@@ -253,7 +255,7 @@ impl Pad {
         let now = Instant::now();
         let motors = self.feel(now, &side.felt);
         let held = {
-            let shared = self.shared.get_or_insert_with(device::shared);
+            let shared = self.shared.get_or_insert_with(held::shared);
             let mut shared = shared.lock().ok()?;
             shared.asked = Some(now);
             shared.motion = self.set.motion != Motion::Off;

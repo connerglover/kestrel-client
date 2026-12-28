@@ -3,6 +3,7 @@
 use crate::{
     card::Which,
     gl::{Gl, Kind, Picture},
+    world::Things,
 };
 use kestrel_render::{Clock, Part, clock::Times};
 use std::{cell::RefCell, collections::VecDeque, time::Duration};
@@ -32,16 +33,6 @@ struct Pair {
     flat: Option<[Side; 4]>,
     /// The HUD alone, which stays as it is until something on it changes.
     layer: Option<Side>,
-}
-/// What the game drew itself, before Kestrel adds the world. Each has a color
-/// and a distance.
-pub struct Things {
-    pub world: [wgpu::TextureView; 2],
-    pub hand: [wgpu::TextureView; 2],
-    /// What the hand is made of and its color without light, if the game said.
-    pub parts: Option<[wgpu::TextureView; 2]>,
-    /// Depth as seen from the sun, if the game drew that.
-    pub casts: Option<wgpu::TextureView>,
 }
 pub struct Share {
     gl: Gl,

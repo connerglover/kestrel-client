@@ -88,7 +88,7 @@ const EXAMPLE: &str = include_str!("../../../plugins/extra/counter.rs");
 const FAMILIAR_SETTING: &str = "mc_menus";
 
 pub struct Host {
-    share: Share,
+    pub share: Share,
     options: Options,
     /// The game runs without plugins, so it also draws its own HUD.
     safe: bool,
@@ -445,11 +445,10 @@ fn wanted(ui: &mut Ui, asked: &mut BTreeSet<Rc<str>>) -> Vec<Rc<str>> {
 }
 
 impl Host {
-    pub fn open(block: &mut Block) -> Result<Self, String> {
+    pub fn open(share: Share, block: &mut Block) -> Result<Self, String> {
         let (addon, game) = (block.text()?, block.text()?);
         let (addon, game) = (Path::new(&addon), Path::new(&game));
         let screen = [block.int()?, block.int()?, block.int()?].map(|n| n.clamp(0, 32768) as u32);
-        let share = Share::open()?;
         let far = Far::new(&share.device);
         let launch = launcher().unwrap_or_else(|| Launch {
             home: game.into(),

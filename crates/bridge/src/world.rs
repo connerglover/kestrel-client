@@ -3,7 +3,7 @@ use crate::{
     block::Block,
     far::Far,
     hide::{OPEN, Sections, Walk},
-    share::{FORMAT, Things},
+    share::FORMAT,
     tiles::{Kind, Sprite, Tiles, short},
 };
 use kestrel_overlay::Options;
@@ -23,6 +23,17 @@ const SIZE: [u32; 3] = [256; 3];
 const CORNER: usize = 28;
 /// Size of one corner in the renderer's meshes of blocks and of fluids.
 const STRIDE: [u64; 2] = [40, 32];
+
+/// What the game drew itself, before Kestrel adds the world. Each has a color
+/// and a distance.
+pub struct Things {
+    pub world: [wgpu::TextureView; 2],
+    pub hand: [wgpu::TextureView; 2],
+    /// What the hand is made of and its color without light, if the game said.
+    pub parts: Option<[wgpu::TextureView; 2]>,
+    /// Depth as seen from the sun, if the game drew that.
+    pub casts: Option<wgpu::TextureView>,
+}
 
 struct Part {
     surface: Surface,

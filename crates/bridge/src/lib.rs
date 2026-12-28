@@ -3,6 +3,9 @@
 //!
 //! The add-on and this library share one block of memory. Both sides write and
 //! read plain values in the same order, see [`Block`].
+// Only the official game needs some of what is here.
+#![cfg_attr(not(feature = "opengl"), allow(dead_code, unused_imports))]
+
 mod accounts;
 mod arrange;
 mod block;
@@ -14,6 +17,7 @@ mod discord;
 mod drops;
 mod facts;
 mod far;
+#[cfg(feature = "opengl")]
 mod gl;
 mod hide;
 mod host;
@@ -24,6 +28,7 @@ mod plain;
 mod profiles;
 mod replays;
 mod says;
+#[cfg_attr(not(feature = "opengl"), path = "inside.rs")]
 mod share;
 mod shots;
 mod speed;
@@ -35,8 +40,18 @@ mod voice;
 mod widgets;
 mod world;
 
+#[cfg(not(feature = "opengl"))]
+pub use {
+    block::Block,
+    host::Host,
+    kestrel_plugins::live,
+    share::{Lent, Share},
+    world::Things,
+};
+
+#[cfg(feature = "opengl")]
 mod entry {
-    use crate::{block::Block, host::Host};
+    use crate::{block::Block, host::Host, share::Share};
     use kestrel_render::Part;
     use std::{
         cell::RefCell,
@@ -125,7 +140,7 @@ mod entry {
         size: i32,
     ) -> i32 {
         call(at, size, |block| {
-            let host = Host::open(block)?;
+            let host = Host::open(Share::open()?, block)?;
             let answer = host.wants();
             block.rewind();
             block.put_text(&host.change_names());

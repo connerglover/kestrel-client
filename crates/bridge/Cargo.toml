@@ -8,11 +8,15 @@ license.workspace = true
 crate-type = ["cdylib", "rlib"]
 
 [features]
+default = ["opengl"]
+# Inside the official game, whose pictures come from OpenGL. Without it, a game that draws
+# with wgpu itself hands over its device, see `inside.rs`.
+opengl = ["dep:ash", "dep:sdl3-sys"]
 # Records what the game says about its world, for `tape.rs`. Test builds only.
 record = []
 
 [dependencies]
-sdl3-sys = { version = "0.7.4", features = ["build-from-source-static", "no-sdl-audio", "no-sdl-camera", "no-sdl-dialog", "no-sdl-gpu", "no-sdl-render", "no-sdl-tray", "no-sdl-video", "sdl-unix-console-build"] }
+sdl3-sys = { version = "0.7.4", optional = true, features = ["build-from-source-static", "no-sdl-audio", "no-sdl-camera", "no-sdl-dialog", "no-sdl-gpu", "no-sdl-render", "no-sdl-tray", "no-sdl-video", "sdl-unix-console-build"] }
 flate2 = { version = "1.1.11", default-features = false, features = ["zlib-rs"] }
 kestrel-account = { path = "../account" }
 kestrel-editor = { path = "../editor" }
@@ -42,7 +46,7 @@ image = { version = "0.25", default-features = false, features = ["png"] }
 zbus = { version = "6.8", default-features = false, features = ["default-rt", "proxy"] }
 
 [target.'cfg(not(target_os = "macos"))'.dependencies]
-ash = { version = "0.38", default-features = false }
+ash = { version = "0.38", default-features = false, optional = true }
 wgpu = { version = "=31.0.1", default-features = false, features = ["vulkan"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]

@@ -6,7 +6,7 @@
 
 #[cfg(feature = "record")]
 mod keep {
-    use crate::share::Things;
+    use crate::world::Things;
     use std::{fs::File, io::Write, sync::Mutex, time::Instant};
 
     struct Tape {
@@ -119,8 +119,8 @@ pub use keep::{look, things, write};
 mod replay {
     use crate::{
         block::Block,
-        share::{FORMAT, Things},
-        world::{Look, World},
+        share::FORMAT,
+        world::{Look, Things, World},
     };
     use kestrel_overlay::Options;
     use std::{fs, path::Path, time::Instant};
