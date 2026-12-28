@@ -38,11 +38,6 @@ state world_kind = "All"
 state server_name = ""
 state server_address = ""
 
-// Aim practice
-state p_mode = "bow"
-state p_level = "Normal"
-state p_time = 60
-
 // The world being made
 state c_name = "New world"
 state c_mode = "Survival"
@@ -232,11 +227,8 @@ let flats = [
 ]
 let begun = c_name != "New world" or c_mode != "Survival" or c_type != "default" or c_seed != "" or c_level != "Normal" or c_cheats or c_chest or not c_built
 
-// The time is up, and the menu shows how it went.
-let practised = status == "paused" and practice and practice.result
 key "escape" {
-  if practised { practice_leave() }
-  else if status == "view" and searching { set searching = false }
+  if status == "view" and searching { set searching = false }
   else if status == "view" { view_close() }
   else if shot != "" and shot_full { set shot_full = false }
   else if shot != "" { set shot = "" }
@@ -789,7 +781,6 @@ part Main() {
     row {
       absolute: true  right: tiny ? 12 : 24  top: tiny ? 10 : 16  padding: 4  gap: 2  radius: 4  fill: night
       enter 320ms out { opacity: 0  y: -16 }
-      row { radius: 2  on click { set page = "practice" }  Flat("Practice", i_aim) }
       row { radius: 2  on click { set page = "look" }  Flat("Settings", i_general) }
       row {
         radius: 2  label: "Account and skin, " + world.player  on click { set page = "skin"  skin_page()  account_page() }
@@ -1331,7 +1322,7 @@ part OldMain() {
       width: min(420, width - 40)  gap: short ? 6 : 9
       row { To("Singleplayer", "worlds") }
       row { To("Multiplayer", "servers") }
-      row { gap: 9  if len(profiles) > 0 { To("Profiles", "profile") }  if len(plugins) > 0 { To("Plugins", "plugins") }  To("Practice", "practice") }
+      row { gap: 9  if len(profiles) > 0 { To("Profiles", "profile") }  if len(plugins) > 0 { To("Plugins", "plugins") } }
       if shots { row { gap: 9  To("Screenshots", "shots")  To("Replays", "replays")  To("PvP stats", "stats") } }
       row { gap: 9  margin: [short ? 6 : 14, 0, 0, 0]  To("Options", "options")  row { grow: 1  width: 0  radius: 2  on click { set asking = "exit" }  Slab("Quit game") } }
     }
@@ -2985,96 +2976,6 @@ part Birth() {
     Start("Create world", false)
   }
 }
-// ---------- Aim practice ----------
-let drills = [
-  ["bow", "Bow", "Targets walk, jump and turn at 15 to 40 blocks. Shoot them."],
-  ["tracking", "Tracking", "One target strafes close to you like a player. Keep your crosshair on it."],
-  ["clutch", "Block clutch", "You get knocked off a ledge. Place blocks to save yourself."]
-]
-let p_times = p_mode == "clutch" ? [[0, "Until you fall"]] : [[30, "30 seconds"], [60, "1 minute"], [120, "2 minutes"]]
-part Dummy(x, y, tall, wide, c) {
-  icon { absolute: true  left: x * wide / 240  top: y * wide / 240  view: 32  width: tall * wide / 240  height: tall * wide / 240  color: c  path: "M4 0h8v8h-8zM4 8h8v12h-8zM0 8h4v12h-4zM12 8h4v12h-4zM4 20h4v12h-4zM8 20h4v12h-4z" }
-  icon { absolute: true  left: x * wide / 240  top: y * wide / 240  view: 32  width: tall * wide / 240  height: tall * wide / 240  color: #00000033  path: "M4 8h8v1h-8zM8 20h1v12h-1z" }
-}
-// A small drawing, 240 by 135.
-part Drawn(path, c, wide) { icon { absolute: true  left: 0  top: 0  view: [240, 135]  width: wide  height: wide * 0.5625  color: c  path: path } }
-part Drill(id, wide) {
-  box {
-    width: wide  height: wide * 0.5625  clip: true  shrink: 0  fill: #6d93c9
-    if id == "clutch" {
-      Drawn("M0 50h84v14h-84z", #a9b8c5, wide)
-      Drawn("M0 64h84v8h-84z", #7d8b98, wide)
-      Drawn("M84 92h40v20h-40z", #e8e2d2, wide)
-      Drawn("M103 92h1v20h-1z", #00000033, wide)
-      Dummy(112, 34, 42, wide, #4f7fb8)
-    } else {
-      Drawn("M0 96h240v6h-240z", #5f9e3f, wide)
-      Drawn("M0 102h240v33h-240z", #6e4d34, wide)
-      if id == "bow" { Dummy(60, 56, 40, wide, #c4493a)  Dummy(150, 66, 30, wide, #d9a441)  Dummy(196, 72, 24, wide, #c4493a) }
-      else { Dummy(98, 30, 74, wide, #c4493a) }
-      Drawn("M119 62h2v12h-2zM114 67h12v2h-12z", #ffffff, wide)
-    }
-  }
-}
-part Practice() {
-  let across = page_wide < 560 ? 1 : 3
-  let wide = (page_wide - 36 - 10 * (across - 1)) / across - 0.1
-  column {
-    absolute: true  left: page_left  top: max(12, (height - (across == 1 ? page_high : 430)) / 2)  width: page_wide  max_height: height - 24  radius: 4  padding: 18  fill: base  scroll: true
-    enter 320ms out { y: 12  opacity: 0 }
-    row { gap: 12  align: center  shrink: 0
-      row { radius: 2  label: "Back"  on click { set page = "" }  Icon(i_back) }
-      Title("Practice")
-    }
-    text { text: "A small world of its own. It never joins a server, and your worlds stay as they are."  size: 13  color: soft  wrap: true  margin: [8, 0, 0, 0]  shrink: 0 }
-    row {
-      gap: 10  wrap: true  margin: [14, 0]  shrink: 0
-      each d in drills {
-        let id = pick(d, 0)
-        let on = p_mode == id
-        let best = pick(practice.best, id + " " + p_level + " " + (id == "clutch" ? 0 : p_time == 0 ? 60 : p_time))
-        box {
-          width: wide  radius: 2  clip: true  shrink: 0  fill: on ? chosen : hover ? hovered : faint  label: pick(d, 1)  on click { set p_mode = id  set p_time = id == "clutch" ? 0 : p_time == 0 ? 60 : p_time }
-          column {
-            width: wide
-            if across == 3 { Drill(id, wide) }
-            column {
-              padding: [10, 12, 12, 12]  gap: 4
-              Name(pick(d, 1))
-              // As tall as the longest one, so that what is below lines up.
-              box { min_height: across == 3 ? 56 : 0  text { text: pick(d, 2)  size: 13  color: soft  wrap: true  line: 1.4 } }
-              text { text: best ? "Best: " + best : "Not tried yet"  size: 13  color: best ? good_ink : soft }
-            }
-          }
-          Around(on)
-        }
-      }
-    }
-    row {
-      gap: 12  wrap: true  align: center  shrink: 0
-      row { radius: 2  padding: 2  gap: 2  fill: sunk  shrink: 0  each n in ["Easy", "Normal", "Hard"] { row { radius: 2  label: n  on click { set p_level = n }  Pill(n, p_level == n) } } }
-      row { radius: 2  padding: 2  gap: 2  fill: sunk  shrink: 0  each t in p_times { row { radius: 2  label: pick(t, 1)  on click { set p_time = pick(t, 0) }  Pill(pick(t, 1), p_time == pick(t, 0)) } } }
-      box { grow: 1 }
-      row { radius: 2  autofocus: true  on click { practice_start(p_mode, p_level, p_time) }  Btn("Start", true) }
-    }
-  }
-}
-part Practised(all) {
-  box {
-    absolute: true  left: 0  top: 0  right: 0  bottom: 0  align: center  justify: center  modal: true
-    column {
-      width: min(440, width - 24)  max_height: height - 24  padding: 18  gap: 12  radius: 4  fill: base  scroll: true
-      enter 220ms out { y: 12  opacity: 0 }
-      row { gap: 12  align: center  shrink: 0  Title(all.name)  if all.better { text { text: "New best"  size: 13  color: good_ink } } }
-      row { wrap: true  gap: 8  shrink: 0  each n in all.numbers { Count(n.value, n.name) } }
-      row { gap: 8  shrink: 0
-        row { radius: 2  autofocus: true  on click { practice_again() }  Btn("Again", true) }
-        row { radius: 2  on click { practice_leave() }  Btn("Leave", false) }
-      }
-    }
-  }
-}
-
 part Create() {
   let form = list_wide - 36
   let hard = c_mode == "Hardcore"
@@ -4695,11 +4596,9 @@ screen game {
   if status == "view" { View() }
   if status == "home" { Home()  Light() }
   if status == "view" or on_hud { }
-  else if practised { Practised(practice.result) }
   else if loading { Loading() }
   else if page == "skin" { You() }
   else if page == "create" { Create() }
-  else if page == "practice" and status == "home" { Practice() }
   else if playing { if replay.filming { Filming() } else { Playing() } }
   else if here_on { Pause() }
   else if page == "worlds" or page == "servers" { if not entering and not flying { Places() } }

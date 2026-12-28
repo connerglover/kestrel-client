@@ -153,7 +153,7 @@ The owner wants 0.2.0 to come with the 1.8.9 Rust port and with 26.4.1 and its S
 
 - [x] Marks for deaths, wins and clips in replays, a recap with kills, time and wins in a row, a key for the same game again, and a boss bar without its bar ([evidence](docs/real-game.md#replays)).
 - [ ] The same on Hypixel, in a match of the owner's.
-- [x] Aim practice: a small world of its own with targets for the bow, tracking and block clutches ([evidence](docs/real-game.md#aim-practice)). Open: the owner's look at it.
+- [x] Aim practice was built and taken out again on 2026-12-28: servers already have it. Only look at it again if Kestrel ever hosts a server. It is in git at 04e14af.
 
 ### After the 1.8.9 Rust port is complete
 

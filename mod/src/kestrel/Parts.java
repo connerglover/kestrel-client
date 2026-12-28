@@ -192,10 +192,6 @@ public final class Parts {
         if (covers) {
             overlays(all, client);
         }
-        JsonArray practice = Practice.boxes(client);
-        if (practice != null) {
-            all.add("practice", practice);
-        }
         JsonObject weak = Way.weak(client);
         if (weak != null) {
             all.add("weak", weak);

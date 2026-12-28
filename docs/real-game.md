@@ -164,18 +164,6 @@ A replay doesn't have the recording player's own steps and digging sounds, their
 
 Tried in the test game: 20 to 30 seconds of one's own world with creatures, a death, coming back and the Nether, and a second game on this computer that joined over the network, with both players in the replay. Watching, pausing, jumping both ways, speeds, following by the menu and by a click, letting go by sneaking, and the keys. A test wrote 1.6 MB for 22 seconds, nearly all of it the land at the start. Not tried: a real server, a long match, a network of servers, riding, and a slow disk.
 
-### Aim practice
-
-Practice in the main menu opens a small flat world of its own: `kestrel places/practice`, beside the player's worlds, so no list shows it. It never joins a server, and it gets no replay and no place in the library. There are three levels. After 3 seconds to get ready:
-
-- **Bow:** three targets walk, turn and jump at 15 to 40 blocks for 30 seconds, 1 minute or 2. An arrow counts when it hits or lands.
-- **Tracking:** one target strafes close by. Each frame checks whether the crosshair is on it. Clicks count too.
-- **Block clutch:** a hit knocks the player off a ledge, and they place wool to stay up. It goes on until they fall 12 blocks.
-
-The best of each kind, level and time is in `kestrel-practice.json`. `Practice.java` has all of it.
-
-Tried on 2026-12-28 in the test game, played by a test program: 14 hits with 21 arrows, 100% on target on Normal and Hard with 3 clicks, 9 saves in a row and then a fall, Again, Leave, the main menu afterwards, and the page in a window of 640 by 480. Not tried: a person at the mouse, Easy, 1 and 2 minutes, and the page in the familiar menu.
-
 ### Controls, Graphics and Crosshair
 
 Built 2026-12-25 from the owner's examples, Keybind Atlas and The Division. The owner asked not to be waited for, so there was no preview on this computer, and their look is open.

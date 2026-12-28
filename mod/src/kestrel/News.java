@@ -98,7 +98,6 @@ final class News {
             Stage.forget();
             Skin.start(client);
             Skin.tell();
-            Practice.tell(null);
         }
         here(client);
     }

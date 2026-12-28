@@ -442,7 +442,6 @@ public final class Hooks {
             Requests.entered(client);
         }
         Book.look(client);
-        Practice.frame(client);
         Tape.step(client);
         Replay.due = true;
         boolean opens = Plugins.opens;
