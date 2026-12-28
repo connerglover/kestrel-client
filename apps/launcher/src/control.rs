@@ -244,6 +244,9 @@ impl Control {
     }
     /// Everything before this step is done.
     pub fn reach(&mut self, step: usize) {
+        if self.steps.is_empty() && step < 2 {
+            return;
+        }
         while self.took.len() < step.min(self.steps.len()) {
             self.took.push(self.since.elapsed().as_secs_f64());
             self.since = Instant::now();

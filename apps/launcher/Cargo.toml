@@ -7,6 +7,8 @@ license.workspace = true
 [features]
 # Start Minecraft without an account, for development. Never in a release.
 unsigned = ["kestrel-stock/unsigned"]
+# Give the Rust port the player's sign-in. Only for the owner's own computer.
+port = []
 
 [dependencies]
 kestrel-account = { path = "../../crates/account" }

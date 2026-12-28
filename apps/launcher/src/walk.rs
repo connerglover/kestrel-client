@@ -1858,3 +1858,47 @@ fn the_search_knows_other_names() {
         w.wait();
     }
 }
+
+/// Set KESTREL_PORT to the Rust port's program and KESTREL_FILES to a folder with
+/// Minecraft's files. It opens a real window for a few seconds.
+#[cfg(feature = "port")]
+#[test]
+#[ignore = "needs the private Rust port"]
+fn the_rust_port_starts_with_the_players_account() {
+    let of = |name: &str| std::path::PathBuf::from(std::env::var_os(name).unwrap());
+    let dir = tempfile::tempdir().unwrap();
+    let mut w = Walk::new(dir.path(), "kestrel");
+    w.desk.library.add_build(&of("KESTREL_PORT")).unwrap();
+    w.desk.refresh();
+    let play = kestrel_interface::Command {
+        name: "play".into(),
+        args: [].into(),
+    };
+    let mut asks = Vec::new();
+    let refused = w.desk.act(&play, &mut asks).unwrap_err();
+    assert!(refused.contains("Sign in"), "{refused}");
+    let secret = "not-a-real-session";
+    let someone = serde_json::json!({
+        "name": "Robin_1", "id": "0".repeat(32), "session": secret, "until": 1, "refresh": "r",
+    });
+    let someone = serde_json::from_value(someone).unwrap();
+    w.desk.library.sign_in(someone).unwrap();
+    w.desk.act(&play, &mut asks).unwrap();
+    assert!(matches!(&asks[..], [Ask::Get(_, Some(_))]), "{asks:?}");
+    let own = w.desk.library.port_folder();
+    fs::create_dir_all(&own).unwrap();
+    fs::write(own.join("options.txt"), "soundCategory_master:0.0\n").unwrap();
+    let ready = kestrel_stock::install(&of("KESTREL_FILES"), &|_| ());
+    assert!(w.desk.got(Checked::Same, ready), "{}", w.desk.notice);
+    let run = w.desk.running.as_mut().unwrap();
+    let mut child = run.child.take().unwrap();
+    println!("process {}\n{}", child.id(), run.command);
+    std::thread::sleep(std::time::Duration::from_secs(12));
+    let over = child.try_wait().unwrap();
+    let _ = child.kill();
+    let log = fs::read_to_string(&run.log).unwrap();
+    println!("{log}");
+    assert!(over.is_none(), "It closed with {over:?}");
+    assert!(!log.contains(secret) && !run.command.contains(secret));
+    assert!(!w.desk.library.play_folder().exists());
+}

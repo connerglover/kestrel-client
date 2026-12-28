@@ -177,28 +177,53 @@ pub fn start_official(library: &Library, build: &Build, game: &Game, way: &Way) 
     })?;
     let command = library.saved.start.dress(command)?;
     Last::begin(&library.root, library.profile().0, build.id, way.safe)?;
-    begin(library, build, command, way).inspect_err(|_| {
+    begin(library, build, command, way, None).inspect_err(|_| {
         // It never started, so it can't have crashed.
         let _ = Last::read(&library.root).end(&library.root, &log(library, build.id), None);
     })
 }
 
-pub fn start(library: &Library, way: &Way) -> Result<Running> {
-    let build = library.build().ok_or("Add a game build first.")?;
+/// Start the Rust port with the player's account, after Minecraft's files were checked.
+pub fn start_port(library: &Library, build: &Build, game: &Game, way: &Way) -> Result<Running> {
     check_program(&build.program)?;
+    let address = way.server.and_then(|id| library.server(id));
+    let (mut command, token) = game.port(
+        &build.program,
+        &Launch {
+            folder: &library.port_folder(),
+            addon: None,
+            session: session(library)?,
+            server: address.map(|s| &*s.address),
+            java: Vec::new(),
+            size: library.saved.start.size,
+        },
+    )?;
+    command.args(options(library, build, way)?);
+    let command = library.saved.start.dress(command)?;
+    begin(library, build, command, way, Some(token))
+}
+
+/// The options that the player wrote for a build.
+fn options(library: &Library, build: &Build, way: &Way) -> Result<Vec<String>> {
     // Fill values in after splitting, so a name can never add an option.
     let address = way.server.and_then(|id| library.server(id));
     let address = address.map_or("", |s| &s.address);
-    let args = split(&build.options)?.into_iter().map(|a| {
+    let fill = |a: String| {
         a.replace("{player}", library.player())
             .replace("{profile}", library.profile().1)
             .replace("{server}", address)
-    });
+    };
+    Ok(split(&build.options)?.into_iter().map(fill).collect())
+}
+
+pub fn start(library: &Library, way: &Way) -> Result<Running> {
+    let build = library.build().ok_or("Add a game build first.")?;
+    check_program(&build.program)?;
     let mut command = Command::new(&build.program);
     command
-        .args(args)
+        .args(options(library, build, way)?)
         .current_dir(build.program.parent().unwrap_or(&library.root));
-    begin(library, build, command, way)
+    begin(library, build, command, way, None)
 }
 
 /// Where a build's last game wrote what happened.
@@ -206,8 +231,14 @@ pub fn log(library: &Library, build: u64) -> PathBuf {
     library.root.join("logs").join(format!("build-{build}.log"))
 }
 
-/// Write down the launch details and start the process.
-fn begin(library: &Library, build: &Build, mut command: Command, way: &Way) -> Result<Running> {
+/// Write down the launch details and start the process, which can read `token`.
+fn begin(
+    library: &Library,
+    build: &Build,
+    mut command: Command,
+    way: &Way,
+    token: Option<String>,
+) -> Result<Running> {
     let safe = way.safe;
     let server = match way.server {
         Some(id) => Some(library.server(id).ok_or("That server was removed.")?),
@@ -240,6 +271,9 @@ fn begin(library: &Library, build: &Build, mut command: Command, way: &Way) -> R
         let errors = output.try_clone().map_err(failed)?;
         command.stdin(Stdio::null()).stdout(output).stderr(errors);
     }
+    if token.is_some() {
+        command.stdin(Stdio::piped());
+    }
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -262,9 +296,13 @@ fn begin(library: &Library, build: &Build, mut command: Command, way: &Way) -> R
         std::os::unix::process::CommandExt::process_group(&mut command, 0);
     }
     let (told, memory) = told(&command);
-    let child = command
+    let mut child = command
         .spawn()
         .map_err(|e| format!("Could not start {}. {e}", build.name))?;
+    if let (Some(token), Some(mut input)) = (token, child.stdin.take()) {
+        // A program that never reads would hold up the launcher. If it closed, its code tells.
+        std::thread::spawn(move || drop(writeln!(input, "{token}")));
+    }
     Ok(Running {
         child: Some(child),
         name: build.name.clone(),

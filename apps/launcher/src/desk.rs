@@ -1246,13 +1246,18 @@ impl Desk {
             return false;
         }
         let started = game.and_then(|game| {
-            if self.library.saved.start.tell_windows(&game.java) {
-                self.library.save()?;
-            }
             let list = &self.library.saved.builds;
             let build = list.iter().find(|b| b.id == g.build);
-            let build = build.ok_or("That build was removed.")?;
-            launch::start_official(&self.library, build, &game, &g.way)
+            let build = build.cloned().ok_or("That build was removed.")?;
+            let port = build.port();
+            let program = if port { &build.program } else { &game.java };
+            if self.library.saved.start.tell_windows(program) {
+                self.library.save()?;
+            }
+            if port {
+                return launch::start_port(&self.library, &build, &game, &g.way);
+            }
+            launch::start_official(&self.library, &build, &game, &g.way)
         });
         match started {
             Ok(run) => {
@@ -1602,27 +1607,29 @@ impl Desk {
                     world: world.map(|w| w.text().to_string()),
                     safe: &**name == "play_safe",
                 };
-                let official = self.library.build().filter(|b| b.official).map(|b| b.id);
+                let build = self.library.build();
+                let official = build.is_some_and(|b| b.official);
+                let signed = build.filter(|b| b.signed()).map(|b| b.id);
                 let plugins = match way.safe {
                     true => 0,
                     false => self.library.active_plugins().len(),
                 };
                 let control = |library: &Library, build| {
                     let log = launch::log(library, build);
-                    Control::new(library.profile().1, log, official.map(|_| plugins))
+                    Control::new(library.profile().1, log, official.then_some(plugins))
                 };
-                if let Some(build) = official {
+                if let Some(build) = signed {
                     launch::session(&self.library)?;
                     let mut control = control(&self.library, build);
                     control.note("Checking the sign-in and Minecraft's files");
                     self.control = Some(control);
                 }
-                if let Some(build) = official
+                if let Some(build) = signed
                     && let Some(g) = &mut self.getting
                 {
                     // The check of a start that was stopped is still going.
                     (g.build, g.way, g.stopped) = (build, way, false);
-                } else if let Some(build) = official {
+                } else if let Some(build) = signed {
                     let account = self.library.account().cloned();
                     self.getting = Some(Getting {
                         build,

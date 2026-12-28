@@ -51,6 +51,20 @@ pub struct Build {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub official: bool,
 }
+impl Build {
+    /// The private Rust port, which plays with the player's account. No package knows it.
+    pub fn port(&self) -> bool {
+        let named = self
+            .program
+            .file_stem()
+            .is_some_and(|n| n == "mc189-client");
+        cfg!(feature = "port") && !self.official && named
+    }
+    /// Whether it needs Minecraft's files and someone who is signed in.
+    pub fn signed(&self) -> bool {
+        self.official || self.port()
+    }
+}
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Server {
     pub id: u64,
@@ -608,8 +622,8 @@ impl Library {
             Some(_) => "in",
             None => "out",
         };
-        let official = self.build().is_some_and(|b| b.official);
-        let needed = official && self.account().is_none() && !crate::launch::GUESTS;
+        let signed = self.build().is_some_and(Build::signed);
+        let needed = signed && self.account().is_none() && !crate::launch::GUESTS;
         Value::map([
             ("state", state.into()),
             ("id", self.account().map_or("", Account::id).into()),
@@ -671,6 +685,10 @@ impl Library {
     /// Where the original game keeps worlds and options.
     pub fn play_folder(&self) -> PathBuf {
         self.game_folder().join("game")
+    }
+    /// The Rust port's worlds and options, apart from those of the original game.
+    pub fn port_folder(&self) -> PathBuf {
+        self.game_folder().join("port")
     }
     /// The selected profile's own files.
     pub fn own_folder(&self) -> PathBuf {

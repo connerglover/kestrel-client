@@ -50,10 +50,7 @@ pub struct Launch<'a> {
 
 impl Game {
     pub fn command(&self, launch: &Launch) -> Result<Command> {
-        fs::create_dir_all(launch.folder)
-            .map_err(|e| format!("Could not prepare the game folder. {e}"))?;
-        let mut command = Command::new(&self.java);
-        command.current_dir(launch.folder);
+        let mut command = begin(&self.java, launch)?;
         if let Some(addon) = &launch.addon {
             let mut agent = std::ffi::OsString::from("-javaagent:");
             agent.push(addon);
@@ -79,14 +76,32 @@ impl Game {
             .arg("-Dlog4j2.formatMsgNoLookups=true")
             .arg("-cp")
             .arg(classpath)
-            .arg("net.minecraft.client.main.Main")
+            .arg("net.minecraft.client.main.Main");
+        self.arguments(&mut command, launch, &launch.session.token);
+        Ok(command)
+    }
+    /// The same for the Rust client, which reads the session from its input, since
+    /// everybody can read the arguments of a program. Returns that session too.
+    pub fn port(&self, program: &Path, launch: &Launch) -> Result<(Command, String)> {
+        let mut command = begin(program, launch)?;
+        self.arguments(&mut command, launch, "-");
+        let jar = self
+            .classpath
+            .last()
+            .ok_or("Minecraft's file is missing.")?;
+        command.arg("--clientJar").arg(jar);
+        Ok((command, launch.session.token.clone()))
+    }
+    /// What Minecraft itself reads.
+    fn arguments(&self, command: &mut Command, launch: &Launch, token: &str) {
+        command
             .args(["--version", VERSION, "--gameDir"])
             .arg(launch.folder)
             .arg("--assetsDir")
             .arg(&self.assets)
             .args(["--assetIndex", &self.index, "--userProperties", "{}"]);
         let who = &launch.session;
-        command.args(["--username", &who.name, "--accessToken", &who.token]);
+        command.args(["--username", &who.name, "--accessToken", token]);
         command.args(["--userType", who.kind]);
         if let Some(id) = &who.id {
             command.args(["--uuid", id]);
@@ -100,6 +115,51 @@ impl Game {
             let (host, port) = address.rsplit_once(':').unwrap_or((address, "25565"));
             command.args(["--server", host, "--port", port]);
         }
-        Ok(command)
     }
+}
+fn begin(program: &Path, launch: &Launch) -> Result<Command> {
+    fs::create_dir_all(launch.folder)
+        .map_err(|e| format!("Could not prepare the game folder. {e}"))?;
+    let mut command = Command::new(program);
+    command.current_dir(launch.folder);
+    Ok(command)
+}
+
+#[test]
+fn only_java_gets_the_session_as_an_argument() {
+    let folder = tempfile::tempdir().unwrap();
+    let game = Game {
+        java: "java".into(),
+        classpath: vec!["library.jar".into(), "client.jar".into()],
+        natives: "natives".into(),
+        assets: "assets".into(),
+        index: "1.8".into(),
+        logging: "log.xml".into(),
+    };
+    let launch = Launch {
+        folder: folder.path(),
+        addon: None,
+        session: Session::signed("Player", "0123", "top.secret"),
+        server: Some("example.org"),
+        java: vec!["-Xmx3G".into()],
+        size: [0, 0],
+    };
+    let told = |c: &Command| {
+        c.get_args()
+            .map(|a| a.to_string_lossy().into())
+            .collect::<Vec<String>>()
+    };
+    let java = told(&game.command(&launch).unwrap());
+    assert!(java.join(" ").contains("--accessToken top.secret"));
+    let (port, session) = game.port(Path::new("port.exe"), &launch).unwrap();
+    let port = told(&port);
+    assert_eq!(session, "top.secret");
+    assert!(!port.join(" ").contains("secret"), "{port:?}");
+    // Everything after Java's own options is the same.
+    let from = java.iter().position(|a| a == "--version").unwrap();
+    let hidden = java[from..]
+        .iter()
+        .map(|a| if a == "top.secret" { "-" } else { a });
+    assert_eq!(port[..port.len() - 2], hidden.collect::<Vec<_>>());
+    assert_eq!(port[port.len() - 2..], ["--clientJar", "client.jar"]);
 }
