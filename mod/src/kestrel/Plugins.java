@@ -281,11 +281,16 @@ public final class Plugins {
         Extras.wishes(Native.read());
         Reticle.code = Native.read();
         Extras.marked(Native.read());
+        String moments = Native.read();
         if (!say.isEmpty() && client.player != null) {
             client.player.sendChatMessage(say);
         }
         if (seen) {
             pictures(client, b, false);
+        }
+        if (!moments.isEmpty()) {
+            // This uses the block again, so it comes after everything in it.
+            Tape.mark(moments);
         }
         if (plays) {
             apply(client);

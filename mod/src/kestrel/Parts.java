@@ -433,7 +433,7 @@ public final class Parts {
 
     // ---------- The scoreboard ----------
 
-    private static ScoreboardObjective side(MinecraftClient client) {
+    static ScoreboardObjective side(MinecraftClient client) {
         Scoreboard board = client.world.getScoreboard();
         Team team = board.getPlayerTeam(client.player.getTranslationKey());
         int color = team == null ? -1 : team.getFormatting().getColorIndex();

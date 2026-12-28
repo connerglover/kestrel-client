@@ -129,7 +129,8 @@ final class Requests {
         WAITING.clear();
         for (JsonArray one : all) {
             String name = one.get(0).getAsString();
-            boolean waits = name.startsWith("world_") || name.equals("account") || name.equals("replay_watch");
+            boolean waits = name.startsWith("world_") || name.equals("account") || name.equals("replay_watch")
+                    || name.equals("replay_moment");
             if (waits && (client.world != null || saving())) {
                 WAITING.add(one);
                 continue;

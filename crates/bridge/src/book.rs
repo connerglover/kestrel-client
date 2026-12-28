@@ -48,6 +48,7 @@ pub struct Book {
     today: [i32; 3],
     at: [i32; 3],
     dimension: i32,
+    alive: bool,
     waiting: VecDeque<(i32, String)>,
     news: News,
     told: f64,
@@ -90,6 +91,7 @@ const ACTIONS: &[&str] = &[
     "shot_copy",
     "shot_delete",
     "replay_watch",
+    "replay_moment",
     "replay_delete",
     "rules_use",
     "rule_here",
@@ -139,6 +141,7 @@ impl Book {
             today: [2000, 1, 1],
             at: [0; 3],
             dimension: 0,
+            alive: false,
             waiting: VecDeque::new(),
             news: News::default(),
             told: 0.,
@@ -246,6 +249,11 @@ impl Book {
         let p = &game.player;
         self.at = [p.x, p.y, p.z].map(|n| n.floor() as i32);
         self.dimension = p.dimension;
+        let alive = p.health > 0.;
+        if self.alive && !alive && self.here.is_some() {
+            self.stats.died();
+        }
+        self.alive = alive;
         if let Some(here) = &self.here {
             self.stats.see(seen, self.today, here);
             game.places = self.notes.near(here, self.at, self.dimension);
@@ -303,10 +311,28 @@ impl Book {
         self.here = None;
         self.stats.moved();
     }
+    /// Another world of the same server, where the next match is.
+    pub fn arrived(&mut self) {
+        self.stats.moved();
+    }
+    /// What the scoreboard is called.
+    pub fn plays(&mut self, title: &str) {
+        self.stats.plays(title);
+    }
+    /// Moments that the replay should remember, a line for each.
+    pub fn moments(&mut self) -> String {
+        std::mem::take(&mut self.stats.moments).join("\n")
+    }
     /// What to write in the chat now.
     pub fn say(&mut self, held: &[i32], now: f64) -> Option<String> {
         if self.says.keys(held, now) {
             self.message.1 = now;
+        }
+        if let Some(why) = self.says.notice.take() {
+            self.over(now, why.into());
+        }
+        if std::mem::take(&mut self.says.clip) {
+            self.stats.moments.push("clip");
         }
         let server = self.here.as_ref().map(|h| h.server.as_deref())?;
         self.says.next(now, server)
@@ -330,6 +356,18 @@ impl Book {
         let me = message["me"].as_str().unwrap_or_default();
         let day = self.day();
         let hidden = self.chat.take(message, me, &day, now);
+        if message["by"].as_str().is_some_and(str::is_empty)
+            && let Some(here) = &self.here
+        {
+            let text = message["text"].as_str().unwrap_or_default();
+            if says::starts(text) {
+                self.stats.moved();
+            }
+            if let Some(said) = self.stats.hear(text, me, self.today, here) {
+                self.announce(MATCH, said);
+                self.says.ended(now);
+            }
+        }
         if !hidden && let Some(invite) = self.says.hear(message, now) {
             self.message = (invite, now + says::ANSWER);
         }
@@ -475,12 +513,19 @@ impl Book {
                 let path = self.replays.path(&word(0))?;
                 Then::Ask("replay_watch", vec![path.to_string_lossy().into()])
             }
+            "replay_moment" => {
+                let path = self.replays.path(&word(0))?;
+                let (at, kind) = self.replays.moment(&word(0), &word(1))?;
+                let path = path.to_string_lossy().into();
+                Then::Ask("replay_moment", vec![path, at.into(), kind.into()])
+            }
             "replay_delete" => {
                 let path = self.replays.path(&word(0))?;
                 kestrel_store::recycle(&path)
                     .map_err(|e| format!("Could not delete the replay. {e}"))?;
                 // The camera's way through it, if it has one.
                 let _ = std::fs::remove_file(format!("{}.way", path.display()));
+                let _ = std::fs::remove_file(format!("{}.marks", path.display()));
                 self.replays.gone(&word(0));
                 Then::Say(GONE.into())
             }

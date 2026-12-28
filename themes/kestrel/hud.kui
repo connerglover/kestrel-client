@@ -498,12 +498,12 @@ part Boss(p, s) {
     width: 182 * s  height: 15 * s
     if classic {
       box { absolute: true  left: (91 - floor(b.wide / 2)) * s  top: 0  Old(b.runs, s) }
-      box { absolute: true  left: 0  top: 10 * s  Long(b, 74, accent, s, false) }
+      if p.opt.bar { box { absolute: true  left: 0  top: 10 * s  Long(b, 74, accent, s, false) } }
     } else {
       row { absolute: true  left: 0  bottom: 6 * s  width: 182 * s  justify: center  Runs(b.runs, look, p.set.size) }
-      box { absolute: true  left: 0  top: 10 * s  Long(b, 74, #d86be8, s, false) }
+      if p.opt.bar { box { absolute: true  left: 0  top: 10 * s  Long(b, 74, #d86be8, s, false) } }
     }
-    if p.set.number == 1 { box { absolute: true  left: 185 * s  top: 8.5 * s  Count(ceil(b.part * 100) + "%", s) } }
+    if p.set.number == 1 { box { absolute: true  left: (p.opt.bar ? 185 : 95 + b.wide / 2) * s  top: (p.opt.bar ? 8.5 : 0) * s  Count(ceil(b.part * 100) + "%", s) } }
   }
 }
 // Words of one line in the middle.

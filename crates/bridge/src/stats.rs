@@ -6,10 +6,19 @@ use serde::{Deserialize, Serialize};
 use std::{collections::BTreeMap, path::Path, time::Instant};
 
 const FILE: &str = "stats.json";
+const MATCHES: &str = "matches.json";
+/// Older matches are forgotten. The totals of each day stay.
+const MOST: usize = 500;
+/// How many the menu lists.
+const LISTED: usize = 12;
 /// Hits further apart than this don't belong to one combo.
 const COMBO: f64 = 3.;
 /// Servers say who won more than once. Later results are the same match.
 const AGAIN: f64 = 15.;
+/// A server that offers the next match said how this one went, for good.
+const SURE: f64 = 30. * 60.;
+/// The same death can show in a title, a message and the player's health.
+const DEATH: f64 = 5.;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -17,6 +26,7 @@ struct Count {
     matches: u32,
     won: u32,
     lost: u32,
+    kills: u32,
     hits: u32,
     /// Swings near another player, and those that reached one.
     swings: u32,
@@ -30,6 +40,7 @@ impl Count {
         self.matches += o.matches;
         self.won += o.won;
         self.lost += o.lost;
+        self.kills += o.kills;
         self.hits += o.hits;
         self.swings += o.swings;
         self.struck += o.struck;
@@ -39,6 +50,26 @@ impl Count {
 }
 /// By day and then by where it was.
 type Days = BTreeMap<String, BTreeMap<String, Count>>;
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+struct Match {
+    day: String,
+    place: String,
+    /// What the scoreboard called it, such as Skywars.
+    game: String,
+    won: bool,
+    kills: u32,
+    hits: u32,
+    combo: u32,
+    seconds: u32,
+}
+struct Ended {
+    until: f64,
+    won: bool,
+    /// Only the player is out so far, and their team can still win.
+    open: bool,
+}
 
 /// What the game counted since it started.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -57,7 +88,14 @@ pub struct Stats {
     row: (u32, f64),
     /// Since this match began.
     run: Count,
-    ended: Option<f64>,
+    /// When this match began.
+    began: f64,
+    ended: Option<Ended>,
+    died: f64,
+    game: String,
+    matches: Kept<Vec<Match>>,
+    /// Moments for the replay that is being recorded.
+    pub moments: Vec<&'static str>,
     start: Instant,
 }
 
@@ -102,6 +140,57 @@ fn result(title: &str) -> Option<bool> {
     }
 }
 
+/// Whether a server's message says that the player defeated someone, such as
+/// "Alex was thrown into the void by Robin."
+fn kill(text: &str, me: &str) -> bool {
+    let line = text.trim();
+    let mut words = line.split(|c: char| !(c.is_alphanumeric() || c == '_'));
+    let Some(first) = words.find(|w| !w.is_empty()) else {
+        return false;
+    };
+    // Of parties and guilds, and not of a fight.
+    let social = |w: &str| {
+        let all = [
+            "party", "guild", "invited", "kicked", "promoted", "demoted", "muted", "removed",
+            "banned",
+        ];
+        all.iter().any(|s| w.eq_ignore_ascii_case(s))
+    };
+    if me.is_empty() || first.eq_ignore_ascii_case(me) || words.any(social) || social(first) {
+        return false;
+    }
+    [" by ", " while escaping ", " to escape "]
+        .iter()
+        .any(|with| {
+            let Some((_, end)) = line.rsplit_once(with) else {
+                return false;
+            };
+            let rest = end.strip_prefix(me);
+            rest.is_some_and(|r| {
+                let r = r.trim_end_matches(['.', '!']);
+                r.is_empty() || r.starts_with(" using ") || r.to_uppercase().ends_with("FINAL KILL")
+            })
+        })
+}
+/// Such as Skywars for SKYWARS. Nothing for an address or anything else that is no name.
+fn game(title: &str) -> String {
+    let title = title.trim();
+    let fine = |c: char| c.is_alphabetic() || c == ' ';
+    if title.is_empty() || title.chars().count() > 24 || !title.chars().all(fine) {
+        return String::new();
+    }
+    let word = |w: &str| {
+        let mut all = w.chars();
+        let first = all.next().into_iter().flat_map(char::to_uppercase);
+        first.collect::<String>() + &all.as_str().to_lowercase()
+    };
+    let words: Vec<_> = title.split_whitespace().map(word).collect();
+    words.join(" ")
+}
+fn long(seconds: u32) -> String {
+    format!("{}:{:02}", seconds / 60, seconds % 60)
+}
+
 fn plural(n: u32, one: &str, many: &str) -> String {
     format!("{n} {}", if n == 1 { one } else { many })
 }
@@ -109,25 +198,43 @@ fn plural(n: u32, one: &str, many: &str) -> String {
 impl Stats {
     pub fn open(home: &Path) -> (Self, Option<String>) {
         let (kept, problem) = Kept::open(&home.join(FILE), "Your PvP stats");
+        let (matches, other) = Kept::open(&home.join(MATCHES), "Your matches");
+        let problem = problem.or(other);
         let stats = Self {
             kept,
+            matches,
             last: None,
             row: (0, 0.),
             run: Count::default(),
+            began: 0.,
             ended: None,
+            died: -DEATH,
+            game: String::new(),
+            moments: Vec::new(),
             start: Instant::now(),
         };
         (stats, problem)
     }
     pub fn save(&mut self) -> Result<(), String> {
-        self.kept.save()
+        self.kept.save()?;
+        self.matches.save()
     }
     pub fn clear(&mut self) {
         self.kept.value.clear();
         self.kept.changed = true;
+        self.matches.value.clear();
+        self.matches.changed = true;
     }
-    /// Another world or server. A match there is a new one.
+    fn now(&self) -> f64 {
+        self.start.elapsed().as_secs_f64()
+    }
+    /// What the scoreboard is called.
+    pub fn plays(&mut self, title: &str) {
+        self.game = game(title);
+    }
+    /// Another world or server, or a match that begins. What comes is a new one.
     pub fn moved(&mut self) {
+        self.began = self.now();
         self.run = Count::default();
         self.row = (0, 0.);
         self.ended = None;
@@ -144,7 +251,7 @@ impl Stats {
         day.or_default().entry(place.into()).or_default()
     }
     pub fn see(&mut self, seen: Seen, today: [i32; 3], here: &Here) {
-        let now = self.start.elapsed().as_secs_f64();
+        let now = self.now();
         let Some(last) = self.last.replace(seen) else {
             return;
         };
@@ -173,25 +280,105 @@ impl Stats {
     }
     /// The server showed a title. Answers with the totals when a match is over.
     pub fn title(&mut self, title: &str, today: [i32; 3], here: &Here) -> Option<String> {
-        let won = result(title)?;
-        let now = self.start.elapsed().as_secs_f64();
-        if self.ended.is_some_and(|t| now - t < AGAIN) {
-            return None;
+        if title.to_lowercase().contains("you died") {
+            self.died();
         }
-        self.ended = Some(now);
-        let count = self.count(today, here);
-        count.matches += 1;
-        *(if won { &mut count.won } else { &mut count.lost }) += 1;
-        let run = std::mem::take(&mut self.run);
-        let how = if won { "won" } else { "lost" };
+        self.over(result(title)?, false, today, here)
+    }
+    /// The player died.
+    pub fn died(&mut self) {
+        let now = self.now();
+        if now - self.died > DEATH {
+            self.moments.push("death");
+        }
+        self.died = now;
+    }
+    /// A message that no player wrote.
+    pub fn hear(&mut self, text: &str, me: &str, today: [i32; 3], here: &Here) -> Option<String> {
+        let low = text.to_lowercase();
+        if low.contains("want to play again") {
+            let died = low.contains("you died");
+            if died {
+                self.died();
+            }
+            if died || low.contains("you won") {
+                return self.over(!died, true, today, here);
+            }
+        }
+        if text.lines().any(|line| kill(line, me)) {
+            self.run.kills += 1;
+            self.count(today, here).kills += 1;
+        }
+        None
+    }
+    /// `sure` is a server that offers the next match.
+    fn over(&mut self, won: bool, sure: bool, today: [i32; 3], here: &Here) -> Option<String> {
+        let now = self.now();
+        let until = now + if sure { SURE } else { AGAIN };
+        if let Some(e) = self.ended.as_mut().filter(|e| now < e.until) {
+            e.until = e.until.max(until);
+            if !(won && e.open) {
+                return None;
+            }
+            // The player was out, and then their team won.
+            (e.won, e.open) = (true, false);
+            let count = self.count(today, here);
+            count.lost = count.lost.saturating_sub(1);
+            count.won += 1;
+            if let Some(last) = self.matches.value.last_mut() {
+                last.won = true;
+                self.matches.changed = true;
+                self.moments.push("won");
+            }
+        } else {
+            let open = sure && !won;
+            self.ended = Some(Ended { until, won, open });
+            let count = self.count(today, here);
+            count.matches += 1;
+            *(if won { &mut count.won } else { &mut count.lost }) += 1;
+            let run = std::mem::take(&mut self.run);
+            let [y, m, d] = today;
+            self.matches.value.push(Match {
+                day: format!("{y:04}-{m:02}-{d:02}"),
+                place: here.name.clone(),
+                game: self.game.clone(),
+                won,
+                kills: run.kills,
+                hits: run.hits,
+                combo: run.combo,
+                seconds: (now - self.began) as u32,
+            });
+            let more = self.matches.value.len().saturating_sub(MOST);
+            self.matches.value.drain(..more);
+            self.matches.changed = true;
+            self.moments.push(if won { "won" } else { "lost" });
+        }
+        let m = self.matches.value.last()?;
+        let row = self.row().0;
+        let row = match row {
+            2.. => format!(". {row} wins in a row"),
+            _ => String::new(),
+        };
         Some(format!(
-            "Match {how}. {}, longest combo {}",
-            plural(run.hits, "hit", "hits"),
-            run.combo
+            "Match {} after {}. {}, {}, longest combo {}{row}",
+            if m.won { "won" } else { "lost" },
+            long(m.seconds),
+            plural(m.kills, "kill", "kills"),
+            plural(m.hits, "hit", "hits"),
+            m.combo
         ))
     }
-    pub fn data(&self, today: [i32; 3]) -> Value {
-        let today = day_number(today);
+    /// Wins in a row, now and at best.
+    fn row(&self) -> (u32, u32) {
+        let mut row = (0, 0);
+        for m in &self.matches.value {
+            row.0 = if m.won { row.0 + 1 } else { 0 };
+            row.1 = row.1.max(row.0);
+        }
+        row
+    }
+    pub fn data(&self, date_now: [i32; 3]) -> Value {
+        let today = day_number(date_now);
         let days = self.kept.value.iter();
         let days: Vec<_> = days
             .filter_map(|(d, all)| Some((day_number(date(d)?), all)))
@@ -224,6 +411,7 @@ impl Stats {
             Value::map([
                 ("any", (whole != Count::default()).into()),
                 ("hits", n(whole.hits)),
+                ("kills", n(whole.kills)),
                 (
                     "swings",
                     or_none(whole.swings > 0, format!("{:.0}%", share.min(100.))),
@@ -240,7 +428,27 @@ impl Stats {
                 ("servers", servers.collect()),
             ])
         };
+        let matches = self.matches.value.iter().rev().take(LISTED).map(|m| {
+            let game = if m.game.is_empty() { &m.place } else { &m.game };
+            let day = crate::shots::when(&m.day, date_now);
+            let day = match &*day {
+                "Today" | "Yesterday" => day.to_lowercase(),
+                _ => day,
+            };
+            let how = if m.won { "won" } else { "lost" };
+            Value::map([
+                ("game", game.as_str().into()),
+                ("day", format!("{how} {day}").as_str().into()),
+                ("kills", f64::from(m.kills).into()),
+                ("hits", f64::from(m.hits).into()),
+                ("time", long(m.seconds).as_str().into()),
+            ])
+        });
+        let row = self.row();
         Value::map([
+            ("row", f64::from(row.0).into()),
+            ("best", f64::from(row.1).into()),
+            ("matches", matches.collect()),
             ("any", (!days.is_empty()).into()),
             ("today", span(today)),
             ("week", span(today - weekday(today))),
@@ -297,11 +505,13 @@ mod tests {
         seen.reach += 3.5;
         s.see(seen, today, &here);
         let said = s.title("Victory!", today, &here);
-        assert_eq!(said.unwrap(), "Match won. 4 hits, longest combo 3");
+        let won = "Match won after 0:00. 0 kills, 4 hits, longest combo 3";
+        assert_eq!(said.unwrap(), won);
         assert_eq!(s.title("VICTORY", today, &here), None);
         s.moved();
         let said = s.title("Game over", [2026, 12, 20], &here);
-        assert_eq!(said.unwrap(), "Match lost. 0 hits, longest combo 0");
+        let lost = "Match lost after 0:00. 0 kills, 0 hits, longest combo 0";
+        assert_eq!(said.unwrap(), lost);
         s.save().unwrap();
 
         let (mut s, _) = Stats::open(dir.path());
@@ -316,6 +526,78 @@ mod tests {
         let summit = &data.field("all").field("servers").list()[0].clone();
         assert_eq!(&*summit.field("matches").text(), "2");
         s.clear();
-        assert!(!s.data(today).field("any").truthy());
+        let data = s.data(today);
+        assert!(!data.field("any").truthy() && data.field("matches").list().is_empty());
+    }
+
+    #[test]
+    fn kills_are_told_from_other_messages() {
+        let by_me = [
+            "Alex was killed by Robin.",
+            "Alex was thrown into the void by Robin.",
+            "Alex was shot by Robin using [Bow]",
+            "Alex fell to their death while escaping Robin.",
+            "Alex was knocked into the void by Robin. FINAL KILL!",
+        ];
+        assert!(by_me.iter().all(|t| kill(t, "Robin")));
+        let not = [
+            "Robin was killed by Alex.",
+            "Alex was killed by Robin2.",
+            "Alex was invited to the party by Robin.",
+            "The party was disbanded by Robin",
+            "Alex joined the game",
+            "",
+        ];
+        assert!(not.iter().all(|t| !kill(t, "Robin")));
+        assert!(!kill("Alex was killed by .", ""));
+        assert_eq!(game("SKYWARS"), "Skywars");
+        assert_eq!(game("BED WARS"), "Bed Wars");
+        assert_eq!(game("play.example.net"), "");
+    }
+
+    #[test]
+    fn a_match_on_a_network_counts_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let (mut s, _) = Stats::open(dir.path());
+        let here = Here {
+            key: "server/summit.example".into(),
+            name: "Summit".into(),
+            server: Some("summit.example".into()),
+        };
+        let today = [2026, 12, 27];
+        let hear = |s: &mut Stats, t: &str| s.hear(t, "Robin", today, &here);
+        s.plays("SKYWARS");
+        assert_eq!(hear(&mut s, "Alex was killed by Robin."), None);
+        assert_eq!(
+            s.title("VICTORY!", today, &here).unwrap().get(..9),
+            Some("Match won")
+        );
+        assert_eq!(
+            hear(&mut s, "You won! Want to play again? Click here!"),
+            None
+        );
+        assert_eq!(s.title("GAME OVER!", today, &here), None);
+        s.moved();
+        // Out first, and the end of the match isn't another defeat.
+        assert_eq!(s.title("YOU DIED!", today, &here), None);
+        let said = hear(&mut s, "You died! Want to play again? Click here!");
+        assert!(said.unwrap().starts_with("Match lost"));
+        assert_eq!(s.title("GAME OVER!", today, &here), None);
+        assert_eq!(s.moments, ["won", "death", "lost"]);
+        s.moved();
+        // Out first, but the team won.
+        hear(&mut s, "You died! Want to play again? Click here!");
+        let said = s.title("VICTORY!", today, &here).unwrap();
+        assert!(said.starts_with("Match won"));
+        assert_eq!(s.title("VICTORY!", today, &here), None);
+        s.save().unwrap();
+        let (s, _) = Stats::open(dir.path());
+        let data = s.data(today);
+        assert_eq!(&*data.field("today").field("record").text(), "2 to 1");
+        assert_eq!(&*data.field("today").field("kills").text(), "1");
+        assert_eq!((s.row(), data.field("matches").list().len()), ((1, 1), 3));
+        let first = data.field("matches").list()[2].clone();
+        assert_eq!(&*first.field("game").text(), "Skywars");
+        assert_eq!(&*first.field("day").text(), "won today");
     }
 }

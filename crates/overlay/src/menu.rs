@@ -259,12 +259,16 @@ pub const CONTRACT: Contract = Contract {
         ("shot_delete", 1),
         ("shot_folder", 1),
         ("replay_watch", 1),
+        // The last moment of a kind, such as a death.
+        ("replay_moment", 2),
         ("replay_delete", 1),
         ("replays_folder", 0),
         // For the one that plays: a place from 0 to 1, and seconds from here.
         ("replay_pause", 0),
         ("replay_go", 1),
         ("replay_skip", 1),
+        // One of its moments, by its number.
+        ("replay_to", 1),
         ("replay_speed", 1),
         ("replay_follow", 1),
         // Keep the camera's place now, or forget all of them with false.
@@ -2209,7 +2213,7 @@ mod tests {
         let mut w = Walk::new(dir.path());
         let span = |hits: u32| {
             serde_json::json!({
-                "any": hits > 0, "hits": hits, "swings": "52%", "reach": "2.94", "combo": 7, "record": "3 and 1",
+                "any": hits > 0, "hits": hits, "kills": 5, "swings": "52%", "reach": "2.94", "combo": 7, "record": "3 and 1",
                 "servers": [{"name": "Summit", "matches": 4, "won": 3, "hits": hits}],
             })
         };
@@ -2217,7 +2221,7 @@ mod tests {
             "notes": {"here": "world:Valley", "places": [
                 {"id": "world:Valley", "name": "Valley", "text": "Old", "marks": [{"index": 0, "name": "Home", "at": "1, 64, 2"}]},
                 {"id": "server:summit.example", "name": "Summit", "text": "Ask Robin", "marks": []}]},
-            "stats": {"any": true, "today": span(0), "week": span(40), "all": span(900)},
+            "stats": {"any": true, "row": 2, "best": 6, "matches": [{"game": "Skywars", "day": "won today", "kills": 3, "hits": 14, "time": "6:12"}], "today": span(0), "week": span(40), "all": span(900)},
             "shots": {"list": [
                 {"id": "a.png", "name": "Valley", "day": "Today, 14:02", "picture": ""},
                 {"id": "b.png", "name": "Summit", "day": "Today, 13:10", "picture": ""}], "more": 3},
@@ -2264,6 +2268,7 @@ mod tests {
         assert!(sees(&w, "Nothing counted yet"));
         w.click("All");
         assert!(sees(&w, "900") && sees(&w, "Summit"));
+        assert!(sees(&w, "2 wins in a row, best 6") && sees(&w, "Skywars, won today"));
         w.click("Delete all PvP stats");
         assert_eq!(w.click("Delete"), ["stats_clear"]);
         w.click("Screenshots");
@@ -2300,8 +2305,8 @@ mod tests {
         let mut w = Walk::new(dir.path());
         let mut facts = serde_json::json!({
             "home": true, "shots": {"list": [], "more": 0},
-            "replays": [{"id": "a.replay", "name": "Valley", "day": "Today, 14:02", "note": "2 minutes, 4.0 MB"}],
-            "replay": {"on": true, "name": "Valley", "at": 0.5, "time": "1:00", "whole": "2:00", "paused": false,
+            "replays": [{"id": "a.replay", "name": "Valley", "day": "Today, 14:02", "note": "2 minutes, 4.0 MB", "death": true, "clip": false}],
+            "replay": {"on": true, "clip": false, "moments": [{"id": 0, "kind": "death", "name": "Death at 0:42", "at": 0.35}], "name": "Valley", "at": 0.5, "time": "1:00", "whole": "2:00", "paused": false,
                 "busy": false, "speed": 1, "follow": "Robin_1", "players": ["Robin_1", "WrenFilms"],
                 "views": 2, "along": false, "filming": false, "filmed": 0},
         });
@@ -2318,6 +2323,8 @@ mod tests {
         assert_eq!(w.click("WrenFilms"), ["replay_follow"]);
         w.click("Speed, Normal speed");
         assert_eq!(w.click("Twice"), ["replay_speed"]);
+        w.click("Moments, Moments");
+        assert_eq!(w.click("Death at 0:42"), ["replay_to"]);
         assert_eq!(w.click("Add this view"), ["replay_view"]);
         w.click("Follow, With Robin_1");
         assert_eq!(w.click("The camera path"), ["replay_along"]);
@@ -2328,6 +2335,14 @@ mod tests {
         let has = |w: &Walk, name: &str| w.ui.controls().iter().any(|c| c.0 == name);
         assert!(!has(&w, "Watch Valley, Today, 14:02"));
         tell(&mut w, true);
+        assert_eq!(
+            w.click("Last death in Valley, Today, 14:02"),
+            ["replay_moment"]
+        );
+        assert!(!has(&w, "Last clip in Valley, Today, 14:02"));
+        w.click("Settings");
+        w.click("Journal");
+        w.click("Replays");
         w.click("Delete Valley, Today, 14:02");
         assert_eq!(w.click("Delete Valley"), ["replay_delete"]);
         assert_eq!(w.click("Watch Valley, Today, 14:02"), ["replay_watch"]);

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package kestrel;
 
+import com.google.gson.JsonObject;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 import io.netty.channel.Channel;
@@ -11,9 +12,13 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.RandomAccessFile;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.text.SimpleDateFormat;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Date;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -151,8 +156,62 @@ public final class Tape extends ChannelInboundHandlerAdapter {
         // They are named by date.
         Arrays.sort(all);
         for (int i = 0; i <= all.length - keep; i++) {
-            new File(folder, all[i]).delete();
-            Replay.way(new File(folder, all[i])).delete();
+            File old = new File(folder, all[i]);
+            boolean clip = false;
+            for (Object[] mark : marks(old)) {
+                clip |= mark[1].equals("clip");
+            }
+            if (!clip) {
+                old.delete();
+                Replay.way(old).delete();
+                beside(old).delete();
+            }
+        }
+    }
+
+    /** Where the moments of a replay are kept, a line for each. */
+    private static File beside(File replay) {
+        return new File(replay.getPath() + ".marks");
+    }
+
+    /** The moments of a replay: when, in milliseconds, and what. */
+    static List<Object[]> marks(File replay) {
+        List<Object[]> all = new ArrayList<Object[]>();
+        if (beside(replay).isFile()) {
+            try {
+                for (String line : Files.readAllLines(beside(replay).toPath(), StandardCharsets.UTF_8)) {
+                    String[] words = line.split(" ");
+                    if (words.length == 2) {
+                        all.add(new Object[] {Integer.parseInt(words[0]), words[1]});
+                    }
+                }
+            } catch (IOException problem) {
+                Hooks.say("The moments of a replay can't be read. " + problem);
+            } catch (NumberFormatException problem) {
+                Hooks.say("The moments of a replay can't be read. " + problem);
+            }
+        }
+        return all;
+    }
+
+    /** Remember what happens now, such as a death. Several stand in a line each. */
+    static void mark(String kinds) {
+        Tape tape = now;
+        boolean kept = false;
+        if (tape != null && !tape.over) {
+            try (FileOutputStream out = new FileOutputStream(beside(tape.file), true)) {
+                for (String kind : kinds.split("\n")) {
+                    out.write((tape.time + " " + kind + "\n").getBytes(StandardCharsets.UTF_8));
+                }
+                kept = true;
+            } catch (IOException problem) {
+                Hooks.say("The replay can't remember this moment. " + problem);
+            }
+        }
+        if (("\n" + kinds + "\n").contains("\nclip\n")) {
+            JsonObject news = Book.about("clip");
+            news.addProperty("kept", kept);
+            Native.tell(news.toString());
         }
     }
 
@@ -273,6 +332,7 @@ public final class Tape extends ChannelInboundHandlerAdapter {
         }
         if (time < LEAST) {
             file.delete();
+            beside(file).delete();
         }
     }
 

@@ -2259,6 +2259,10 @@ part Replays() {
         row { radius: 2  autofocus: true  label: "Delete " + r.name  on click { set sure = ""  replay_delete(r.id) }  Tool("Delete", i_trash, true) }
       } else {
         row { radius: 2  label: "Delete " + r.name + ", " + r.day  on click { set sure = r.id }  Square(i_trash) }
+        if home and not narrow {
+          if r.death { row { radius: 2  label: "Last death in " + r.name + ", " + r.day  on click { set page = ""  replay_moment(r.id, "death") }  Small("Last death", false) } }
+          if r.clip { row { radius: 2  label: "Last clip in " + r.name + ", " + r.day  on click { set page = ""  replay_moment(r.id, "clip") }  Small("Last clip", false) } }
+        }
         if home { row { radius: 2  label: "Watch " + r.name + ", " + r.day  on click { set page = ""  replay_watch(r.id) }  Tool("Watch", i_play, false) } }
       }
     }
@@ -2273,6 +2277,7 @@ part Raised(id, wide) {
       absolute: true  right: 0  bottom: 42  width: wide  max_height: height * 0.5  padding: 4  radius: 2  fill: raised  scroll: true
       modal: true  on outside { set dropped = "" }
       if id == "speed" { each s in [[0.25, "A quarter"], [0.5, "Half"], [1, "Normal"], [2, "Twice"], [4, "4 times"], [8, "8 times"]] { row { label: pick(s, 1)  on click { set dropped = ""  replay_speed(pick(s, 0)) }  column { grow: 1  Choice(pick(s, 1), replay.speed == pick(s, 0)) } } } }
+      else if id == "moments" { each m in replay.moments { row { label: m.name  on click { set dropped = ""  replay_to(m.id) }  column { grow: 1  Choice(m.name, false) } } } }
       else {
         row { label: "Nobody"  on click { set dropped = ""  replay_follow("") }  column { grow: 1  Choice("Nobody", replay.follow == "" and not replay.along) } }
         if replay.views > 1 { row { label: "The camera path"  on click { set dropped = ""  replay_along() }  column { grow: 1  Choice("The camera path", replay.along) } } }
@@ -2294,7 +2299,11 @@ part Playing() {
     absolute: true  left: max(12, (width - 820) / 2)  right: max(12, (width - 820) / 2)  bottom: 16  padding: [12, 16, 12, 16]  gap: 8  radius: 4  fill: base
     enter 200ms out { y: 12  opacity: 0 }
     row { gap: 10  align: center  row { grow: 1  width: 0  Theirs(replay.name) }  text { text: replay.busy ? "Going to " + replay.time : replay.time + " of " + replay.whole  size: 13  color: soft } }
-    box { label: "Place in the replay"  value: replay.at  step: 0.02  height: 20  justify: center  radius: 2  on slide { replay_go(at) }  Track(replay.at, hover or pressed or focus) }
+    box {
+      label: "Place in the replay"  value: replay.at  step: 0.02  height: 20  justify: center  radius: 2  on slide { replay_go(at) }
+      Track(replay.at, hover or pressed or focus)
+      each m in replay.moments { box { absolute: true  left: 100% * m.at  top: 50%  width: 4  height: 16  margin: [-8, 0, 0, -2]  fill: m.kind == "death" or m.kind == "lost" ? bad : good } }
+    }
     row {
       gap: 8  align: center  wrap: true
       row { radius: 2  label: "10 seconds back"  on click { replay_skip(-10) }  Icon(i_previous) }
@@ -2302,6 +2311,7 @@ part Playing() {
       row { radius: 2  label: "10 seconds ahead"  on click { replay_skip(10) }  Icon(i_next) }
       box { shrink: 0  Raised("speed", 170)  Drop("speed", "Speed", replay.speed == 1 ? "Normal speed" : replay.speed + " times") }
       box { shrink: 0  Raised("follow", 220)  Drop("follow", "Follow", replay.along ? "The camera path" : replay.follow == "" ? "Free camera" : "With " + replay.follow) }
+      if len(replay.moments) > 0 { box { shrink: 0  Raised("moments", 200)  Drop("moments", "Moments", "Moments") } }
       box { grow: 1 }
       row { radius: 2  on click { set page = "look" }  Small("Settings", false) }
       row { radius: 2  on click { quit() }  Small("Leave", false) }
@@ -2313,7 +2323,7 @@ part Playing() {
       if replay.views > 0 { row { radius: 2  on click { set dropped = ""  replay_view(false) }  Small("Clear", false) } }
       row { radius: 2  on click { replay_view(true) }  Small("Add this view", false) }
       box { grow: 1 }
-      row { radius: 2  on click { replay_film() }  Small(replay.along ? "Save the path as a video" : "Save a video from here", false) }
+      row { radius: 2  on click { replay_film() }  Small(replay.along ? "Save the path as a video" : replay.clip ? "Save this clip as a video" : "Save a video from here", false) }
     }
     if width > 700 { text { text: "While this is hidden: arrow keys jump and change the speed, Enter pauses, K adds a view to the camera path, clicking a player follows them, and sneaking lets go."  size: 13  color: soft  wrap: true } }
   }
@@ -2391,7 +2401,7 @@ part Notes() {
   if len(notes.places) > 0 { text { text: "The compass can show your places. Everything here stays on this computer."  size: 13  color: soft  wrap: true  margin: [12, 0, 0, 0] } }
 }
 part Count(value, name) {
-  column { grow: 1  width: 0  min_width: narrow ? 150 : 112  padding: [12, 12]  gap: 3  radius: 2  fill: sunk  text { text: value  size: 27  font: big  weight: 400  line: 1.1 }  text { text: name  size: 13  color: soft  wrap: true  line: 1.35 } }
+  column { grow: 1  width: 0  min_width: narrow ? 150 : 190  padding: [12, 12]  gap: 3  radius: 2  fill: sunk  text { text: value  size: 27  font: big  weight: 400  line: 1.1 }  text { text: name  size: 13  color: soft  wrap: true  line: 1.35 } }
 }
 part Cells(a, b, c, d, head) {
   row {
@@ -2413,9 +2423,14 @@ part Stats() {
     }
     if not now.any { Empty("", "Nothing counted yet. Play a match and come back.") }
     else {
-      row { wrap: true  gap: 8  margin: [12, 0, 10, 0]  Count(now.hits, "Hits")  Count(now.swings, "Swings that hit")  Count(now.reach, "Usual reach in blocks")  Count(now.combo, "Longest combo")  Count(now.record, "Wins and losses") }
+      row { wrap: true  gap: 8  margin: [12, 0, 10, 0]  Count(now.kills, "Kills")  Count(now.hits, "Hits")  Count(now.swings, "Swings that hit")  Count(now.reach, "Usual reach in blocks")  Count(now.combo, "Longest combo")  Count(now.record, "Wins and losses") }
       Cells("Server", "Matches", "Won", "Hits", true)
       each s in now.servers { Cells(s.name, s.matches, s.won, s.hits, false) }
+    }
+    if len(stats.matches) > 0 {
+      row { gap: 12  align: center  margin: [18, 0, 4, 0]  row { grow: 1  Name("Last matches") }  text { text: stats.row + (stats.row == 1 ? " win" : " wins") + " in a row, best " + stats.best  size: 13  color: soft } }
+      Cells("Game", "Kills", "Hits", "Time", true)
+      each m in stats.matches { Cells(m.game + ", " + m.day, m.kills, m.hits, m.time, false) }
     }
     text { text: "Counted on this computer from what your game sees. Never sent anywhere."  size: 13  color: soft  wrap: true  margin: [12, 0, 0, 0] }
   }

@@ -1135,6 +1135,17 @@ impl Host {
                 let now = self.start.elapsed().as_secs_f64();
                 self.book.title(word("text"), now);
             }
+            "arrived" => self.book.arrived(),
+            "plays" => self.book.plays(word("text")),
+            "clip" => {
+                let said = if all["kept"] == true {
+                    "Clip saved. Find it in the Journal, under Replays."
+                } else {
+                    "Nothing is being recorded here. Turn on Replays before you join."
+                };
+                let now = self.start.elapsed().as_secs_f64();
+                self.book.over(now, said.into());
+            }
             "shot" => {
                 self.book.shot(word("file"));
                 self.show_book();
@@ -2783,6 +2794,7 @@ impl Host {
         let marks = marks.iter().filter(|m| !m.name.str().is_empty());
         let marks = marks.map(|m| format!("{} {} {} {}\n", m.x, m.y, m.z, m.name.str()));
         block.put_text(&marks.collect::<String>());
+        block.put_text(&self.book.moments());
         // The editor draws the HUD later, and these go over it.
         let pictures = if self.clear() || self.arranges(What::Hud) {
             Vec::new()

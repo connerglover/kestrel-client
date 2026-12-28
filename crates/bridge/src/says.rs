@@ -47,6 +47,10 @@ struct Wants {
     quick: Vec<(i32, String)>,
     /// The keys that accept and decline.
     invites: Option<(i32, i32)>,
+    /// Plays the same game again.
+    again: Option<i32>,
+    /// Keeps the last moments of the replay.
+    clip: Option<i32>,
 }
 #[derive(Default)]
 pub struct Says {
@@ -57,6 +61,11 @@ pub struct Says {
     begun: Option<f64>,
     tipped: Option<f64>,
     invite: Option<Invite>,
+    /// The command with which the server offered another match.
+    again: Option<String>,
+    /// A key was pressed that has nothing to do, and why.
+    pub notice: Option<&'static str>,
+    pub clip: bool,
     down: BTreeSet<i32>,
 }
 
@@ -69,6 +78,10 @@ fn clean(text: &str) -> Option<String> {
         .collect();
     let text = text.trim().to_string();
     (!text.is_empty()).then_some(text)
+}
+/// Whether a match begins with this message.
+pub fn starts(text: &str) -> bool {
+    begins(text, BEGINS)
 }
 /// Whether a line of the message begins with one of these, whatever stands around it.
 fn begins(text: &str, with: &[&str]) -> bool {
@@ -102,6 +115,8 @@ impl Says {
                     wants.quick = all.filter(|q| q.0 != 0).collect();
                 }
                 "invites" => wants.invites = Some((key("accept"), key("decline"))),
+                "play_again" => wants.again = Some(key("again")).filter(|k| *k != 0),
+                "replays" => wants.clip = Some(key("clip")).filter(|k| *k != 0),
                 _ => {}
             }
         }
@@ -111,6 +126,7 @@ impl Says {
     pub fn moved(&mut self, now: f64) {
         self.due.clear();
         (self.ended, self.begun, self.invite) = (None, None, None);
+        self.again = None;
         // Not with the first messages after joining.
         self.tipped = Some(now - TIPS + 60.);
     }
@@ -138,6 +154,11 @@ impl Says {
             } else if begins(text, BEGINS) && self.begun.is_none_or(|t| now - t > AGAIN) {
                 self.begun = Some(now);
                 self.say(now + self.wants.wait, self.wants.begin.clone());
+            }
+            let all = message["commands"].as_array().into_iter().flatten();
+            let mut all = all.filter_map(Json::as_str).filter_map(clean);
+            if let Some(play) = all.find(|c| c.starts_with("/play ")) {
+                self.again = Some(play);
             }
         }
         let (yes_key, no_key) = self.wants.invites.filter(|k| k.0 != 0)?;
@@ -196,6 +217,15 @@ impl Says {
                 answered = true;
                 continue;
             }
+            if self.wants.again == Some(key) {
+                match self.again.clone() {
+                    Some(play) => self.say(now, Some(play)),
+                    None => {
+                        self.notice = Some("No game to play again yet. Finish one here first.");
+                    }
+                }
+            }
+            self.clip |= self.wants.clip == Some(key);
             let quick = self.wants.quick.iter().find(|q| q.0 == key);
             let quick = quick.map(|q| q.1.clone());
             self.say(now, quick);
@@ -234,6 +264,8 @@ mod tests {
                 tips: true,
                 quick: vec![(34, "On my way".into())],
                 invites: Some((21, 49)),
+                again: Some(36),
+                clip: Some(66),
             },
             ..Default::default()
         }
@@ -282,6 +314,24 @@ mod tests {
         assert_eq!(s.next(50., None), None);
         let shop = json!({"by": "", "text": "Click here", "commands": ["/shop"]});
         assert!(s.hear(&shop, 60.).is_none());
+    }
+
+    #[test]
+    fn a_key_plays_the_game_again_that_the_server_offered() {
+        let mut s = says();
+        s.keys(&[36, 66], 1.);
+        assert!(s.clip && s.notice.take().is_some());
+        assert_eq!(s.next(1., None), None);
+        // Players can't choose the game.
+        let offer = |by: &str, play: &str| json!({"by": by, "text": "You died! Want to play again? Click here!", "commands": [play]});
+        s.hear(&offer("", "/play solo_insane"), 2.);
+        s.hear(&offer("Alex", "/play murder_classic"), 2.);
+        s.hear(&offer("", "/pay Alex 100"), 2.);
+        assert_eq!(s.next(3., None), None);
+        s.keys(&[], 3.);
+        s.keys(&[36], 4.);
+        assert_eq!(s.next(4., None).as_deref(), Some("/play solo_insane"));
+        assert_eq!((s.next(9., None), s.notice), (None, None));
     }
 
     #[test]

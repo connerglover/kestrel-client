@@ -10,6 +10,7 @@ import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.hud.InGameHud;
 import net.minecraft.client.network.PlayerListEntry;
 import net.minecraft.client.network.ServerInfo;
+import net.minecraft.scoreboard.ScoreboardObjective;
 import net.minecraft.text.ClickEvent;
 import net.minecraft.text.Text;
 import net.minecraft.text.TranslatableText;
@@ -22,6 +23,9 @@ final class Book {
     /** The connection to the world that is open. Each world and server has its own. */
     private static Object joined;
     private static String title = "";
+    /** The world and the name of the scoreboard that the library knows of. */
+    private static Object world;
+    private static String board = "";
 
     private Book() {}
 
@@ -49,6 +53,19 @@ final class Book {
             }
         }
         if (now != null) {
+            if (client.world != world) {
+                // Networks move the player between servers, and each match has a world of its own.
+                world = client.world;
+                Native.tell(about("arrived").toString());
+            }
+            ScoreboardObjective side = Parts.side(client);
+            String name = side == null ? "" : side.getDisplayName();
+            if (!name.equals(board)) {
+                board = name;
+                JsonObject news = about("plays");
+                news.addProperty("text", name.replaceAll("\u00a7.", ""));
+                Native.tell(news.toString());
+            }
             String shown = Reach.get(client.inGameHud, InGameHud.class, "x");
             shown = shown == null ? "" : shown;
             if (!shown.equals(title)) {

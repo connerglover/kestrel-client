@@ -16,6 +16,8 @@ struct One {
     name: String,
     seconds: u32,
     size: u64,
+    /// Moments that the game noted beside it: when in milliseconds, and what.
+    marks: Vec<(u32, String)>,
 }
 pub struct Replays {
     folder: PathBuf,
@@ -34,6 +36,20 @@ fn head(path: &Path) -> Result<(String, u32)> {
     file.read_exact(&mut name)?;
     let time = u32::from_be_bytes([a, b, c, d]);
     Ok((String::from_utf8_lossy(&name).into(), time / 1000))
+}
+/// The kinds of moments with their names for one and for more.
+const KINDS: &[(&str, &str, &str)] = &[
+    ("death", "death", "deaths"),
+    ("won", "win", "wins"),
+    ("clip", "clip", "clips"),
+];
+fn marks(path: &Path) -> Vec<(u32, String)> {
+    let text = fs::read_to_string(format!("{}.marks", path.display())).unwrap_or_default();
+    let mark = |line: &str| {
+        let (at, kind) = line.split_once(' ')?;
+        Some((at.parse().ok()?, kind.to_string()))
+    };
+    text.lines().filter_map(mark).collect()
 }
 fn about(seconds: u32, size: u64) -> String {
     let long = match seconds {
@@ -64,6 +80,7 @@ impl Replays {
                     name,
                     seconds,
                     size: f.metadata().ok()?.len(),
+                    marks: marks(&f.path()),
                 })
             })
             .collect();
@@ -77,6 +94,12 @@ impl Replays {
         let known = known.then(|| self.folder.join(file));
         known.ok_or("It is no longer there.".into())
     }
+    /// The last moment of a kind in one of the player's replays.
+    pub fn moment(&self, file: &str, kind: &str) -> std::result::Result<(u32, String), String> {
+        let one = self.all.iter().find(|r| r.file == file);
+        let last = one.and_then(|r| r.marks.iter().rev().find(|m| m.1 == kind));
+        last.cloned().ok_or("That moment isn't there.".into())
+    }
     pub fn gone(&mut self, file: &str) {
         self.all.retain(|s| s.file != file);
     }
@@ -84,11 +107,22 @@ impl Replays {
         let list = self.all.iter().map(|r| {
             let clock = r.file.get(11..16).unwrap_or_default().replace('.', ":");
             let day = format!("{}, {clock}", when(&r.file, today));
+            let mut note = about(r.seconds, r.size);
+            for (kind, one, more) in KINDS {
+                match r.marks.iter().filter(|m| m.1 == *kind).count() {
+                    0 => {}
+                    1 => note += &format!(", 1 {one}"),
+                    n => note += &format!(", {n} {more}"),
+                }
+            }
+            let has = |kind: &str| r.marks.iter().any(|m| m.1 == kind);
             Value::map([
+                ("death", has("death").into()),
+                ("clip", has("clip").into()),
                 ("id", r.file.as_str().into()),
                 ("name", r.name.as_str().into()),
                 ("day", day.as_str().into()),
-                ("note", about(r.seconds, r.size).as_str().into()),
+                ("note", note.as_str().into()),
             ])
         });
         list.collect()
@@ -108,6 +142,13 @@ mod tests {
         file.extend(b"Valley\0\x05Robin");
         let name = "2026-12-22_14.02.11.replay";
         fs::write(folder.join(name), &file).unwrap();
+        let noted = format!("{name}.marks");
+        // The last line was cut off.
+        fs::write(
+            folder.join(&noted),
+            "9000 death\n50000 clip\n61000 death\n7",
+        )
+        .unwrap();
         // Another program's file, and one that was cut off in its first bytes.
         fs::write(folder.join("a.replay"), "something else entirely").unwrap();
         fs::write(folder.join("b.replay"), &file[..9]).unwrap();
@@ -118,7 +159,9 @@ mod tests {
         let word = |n: &str| list.list()[0].field(n).text().to_string();
         assert_eq!(word("name"), "Valley");
         assert_eq!(word("day"), "Yesterday, 14:02");
-        assert_eq!(word("note"), "2 minutes, 0.0 MB");
+        assert_eq!(word("note"), "2 minutes, 0.0 MB, 2 deaths, 1 clip");
+        assert_eq!(r.moment(name, "death"), Ok((61000, "death".into())));
+        assert!(r.moment(name, "won").is_err() && r.moment("a.replay", "death").is_err());
         assert!(r.path("../secret.replay").is_err() && r.path("a.replay").is_err());
         assert!(r.path(name).is_ok());
     }

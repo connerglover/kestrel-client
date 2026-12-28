@@ -76,6 +76,9 @@ public final class Replay {
     private static final int WARM = 120;
     /** How far away someone can be to follow them with a click. */
     private static final int SIGHT = 128;
+    /** How long before a clip's end and before other moments to start, in milliseconds. */
+    private static final int CLIP = 30000;
+    private static final int LEAD = 10000;
 
     private static File file;
     private static String name = "";
@@ -109,6 +112,10 @@ public final class Replay {
     private static final List<double[]> path = new ArrayList<double[]>();
     /** Whether the camera flies along them. */
     private static boolean along;
+    /** Deaths, wins and clips: when, in milliseconds, and what. */
+    private static List<Object[]> marks = new ArrayList<Object[]>();
+    /** Where the clip ends that the player went to, or -1. */
+    private static double clip = -1;
     private static Film film;
     /** Where the video starts and ends, in milliseconds. */
     private static double from;
@@ -174,6 +181,8 @@ public final class Replay {
         back = null;
         told = false;
         along = false;
+        clip = -1;
+        marks = Tape.marks(file);
         views();
         Deaf connection = new Deaf();
         new EmbeddedChannel(connection);
@@ -360,7 +369,7 @@ public final class Replay {
         }
         boolean flies = along && path.size() > 1;
         from = flies ? path.get(0)[0] : clock >= length ? 0 : clock;
-        to = flies ? path.get(path.size() - 1)[0] : length;
+        to = flies ? path.get(path.size() - 1)[0] : clips() ? clip : length;
         film = new Film(file.getParentFile(), file.getName().replace(Tape.END, ""), client.width, client.height);
         hud = client.options.hudHidden;
         client.options.hudHidden = true;
@@ -371,6 +380,12 @@ public final class Replay {
         if (clock != from) {
             go(client, from);
         }
+    }
+
+    /** Whether the replay is inside the clip that the player went to. */
+    private static boolean clips() {
+        double at = target >= 0 ? target : clock;
+        return clip >= 0 && at < clip && at >= clip - CLIP - 1;
     }
 
     private static void cut(MinecraftClient client, String why) {
@@ -723,9 +738,22 @@ public final class Replay {
         target = to;
     }
 
+    /** Go to shortly before something happened. */
+    private static void before(MinecraftClient client, double when, String kind) {
+        boolean clips = kind.equals("clip");
+        clip = clips ? when : -1;
+        paused = false;
+        go(client, when - (clips ? CLIP : LEAD));
+    }
+
     static void run(MinecraftClient client, String ask, JsonArray args) throws IOException {
         if (ask.equals("replay_watch")) {
             watch(client, new File(args.get(1).getAsString()));
+        } else if (ask.equals("replay_moment")) {
+            watch(client, new File(args.get(1).getAsString()));
+            if (on()) {
+                before(client, args.get(2).getAsDouble(), args.get(3).getAsString());
+            }
         } else if (!on()) {
             return;
         } else if (film != null && !ask.equals("replay_film")) {
@@ -737,6 +765,11 @@ public final class Replay {
             go(client, args.get(1).getAsDouble() * length);
         } else if (ask.equals("replay_skip")) {
             go(client, (target >= 0 ? target : clock) + args.get(1).getAsDouble() * 1000);
+        } else if (ask.equals("replay_to")) {
+            int which = args.get(1).getAsInt();
+            if (which >= 0 && which < marks.size()) {
+                before(client, (Integer) marks.get(which)[0], (String) marks.get(which)[1]);
+            }
         } else if (ask.equals("replay_speed")) {
             speed = Math.max(0.125f, Math.min(8, args.get(1).getAsFloat()));
         } else if (ask.equals("replay_follow")) {
@@ -779,6 +812,19 @@ public final class Replay {
         all.addProperty("views", path.size());
         all.addProperty("along", along);
         all.addProperty("filming", film != null);
+        all.addProperty("clip", clips());
+        JsonArray moments = new JsonArray();
+        for (int i = 0; i < marks.size(); i++) {
+            JsonObject one = new JsonObject();
+            int when = (Integer) marks.get(i)[0];
+            one.addProperty("id", i);
+            one.addProperty("kind", (String) marks.get(i)[1]);
+            one.addProperty("name", (marks.get(i)[1].equals("death") ? "Death" : marks.get(i)[1].equals("won") ? "Win"
+                    : marks.get(i)[1].equals("lost") ? "Defeat" : "Clip") + " at " + time(when));
+            one.addProperty("at", length == 0 ? 0 : Math.min(1, (double) when / length));
+            moments.add(one);
+        }
+        all.add("moments", moments);
         all.addProperty("filmed", film == null || to <= from ? 0 : Math.max(0, Math.min(1, (at - from) / (to - from))));
         String follow = "";
         JsonArray players = new JsonArray();

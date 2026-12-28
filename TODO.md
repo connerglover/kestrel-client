@@ -147,6 +147,14 @@ Needed from the owner: a side-by-side session with Lunar for step 4, and sending
 - [x] Launch control: the steps of a start, the game's log and a way to stop a frozen game. The owner approved the preview on 2026-12-26 ([how](docs/real-game.md#launch-control)).
 - [ ] Launch control on Windows and macOS: hiding once the game is open, and force close.
 
+### Before 0.2.0 (2026-12-27)
+
+The owner wants 0.2.0 to come with the 1.8.9 Rust port and with 26.4.1 and its SkyBlock support. Work on 26.4.1 fits in between. These come first:
+
+- [x] Marks for deaths, wins and clips in replays, a recap with kills, time and wins in a row, a key for the same game again, and a boss bar without its bar ([evidence](docs/real-game.md#replays)).
+- [ ] The same on Hypixel, in a match of the owner's.
+- [ ] Aim practice: a small world of its own with targets for the bow, tracking and block clutches. The preview awaits approval.
+
 ### After the 1.8.9 Rust port is complete
 
 - [ ] The owner plans to fork Horizon for Minecraft 26.4.1, for Hypixel SkyBlock and SMP (2026-12-26). It gets everything Kestrel has and Kestrel's renderer, then mods for 1.9+ PvP, SkyBlock and the like. Look at Horizon's license first.

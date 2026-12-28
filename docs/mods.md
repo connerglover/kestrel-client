@@ -136,6 +136,9 @@ Added after that, the same day:
 | Entity list | Creatures in sight: how many of each kind you see. Nothing behind walls, nothing invisible and no players |
 | WorldEdit selection (WorldEditCUI) | WorldEdit selection. While it is on, it tells servers that it can show one. Boxes are exact, other shapes get the box around them |
 | Discord status | Discord status: that you play, for how long and, if you want, on which server. Off at first. It needs the number of an app that you or Kestrel's publisher made on Discord |
+| Play again | Play again: a key sends the command with which the server offered another match. Off at first |
+| Clips, death replays | Replays: F8 keeps the last 30 seconds, and deaths, wins and defeats are marked in each replay ([how](real-game.md#replays)) |
+| Boss bar without its bar | Boss health, Show the bar: off leaves only the text |
 | Replays (ReplayMod) | Replays, off at first: records each world and server from when you join, and keeps the newest 20. Watch them from the Journal with a free camera or through the eyes of a player, pause, jump and play from an eighth to 8 times the speed. Fly along a camera path and save it as a video (AVI, 60 pictures a second, no sound) |
 | Copy chat as a picture | In the chat's search, Copy as picture: the newest 20 of what was found |
 
