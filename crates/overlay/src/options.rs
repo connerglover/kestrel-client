@@ -777,7 +777,7 @@ impl Options {
     /// Take over the game's own values, as near as each control allows.
     pub fn adopt(&mut self, values: &serde_json::Map<String, serde_json::Value>) {
         for (id, value) in values {
-            // Classic has all of Minecraft's.
+            // Classic has all of Minecraft's, except what only makes sense in another look.
             let classic = self.packs.iter().find(|p| p.id == looks::FIRST.0);
             let classic = classic.filter(|_| MINECRAFT.contains(&&**id));
             let found = match classic {
@@ -792,6 +792,10 @@ impl Options {
                 }),
             };
             let Some((settings, shader, c)) = found else {
+                if MINECRAFT.contains(&&**id) {
+                    self.known.insert(id.clone());
+                    self.held.insert(id.clone(), value.clone());
+                }
                 continue;
             };
             let near = match (value.as_f64(), c.min, c.max, c.step) {
@@ -1424,12 +1428,8 @@ mod tests {
         });
         let game = from_game.as_object().unwrap();
         o.adopt(game);
-        // Nothing changes for somebody who had set up Minecraft their way. Classic has
-        // no switch for the leaves, so it only says that they are Minecraft's.
-        assert_eq!(
-            o.take_changed(),
-            [("mc_leaves".into(), false.into())].into()
-        );
+        // Nothing changes for somebody who had set up Minecraft their way.
+        assert!(o.take_changed().is_empty());
         assert_eq!((o.label().as_str(), o.edited()), ("Classic fast", true));
         assert_eq!(o.look()["bright"], 80.);
         o.preset("fantasy2");
@@ -1455,6 +1455,15 @@ mod tests {
         assert!(o.take_changed().is_empty());
         // Fast leaves have no holes in Classic, whatever Competitive was set to.
         o.preset("competitive");
+        let [_, (_, shader), ..] = o.data();
+        let pages = shader.field("pages").list().to_vec();
+        let mut all = pages
+            .iter()
+            .flat_map(|p| p.field("controls").list().to_vec());
+        assert!(
+            all.any(|c| *c.field("id").text() == *"mc_leaves"),
+            "The menu hides it"
+        );
         o.set("mc_leaves", true.into());
         assert_eq!(o.take_changed()["mc_leaves"], true);
         o.choose_pack("classic");
