@@ -5,6 +5,7 @@
 @group(1) @binding(1) var reach: texture_2d<f32>; // blocks in front of the eye
 @group(1) @binding(2) var front: texture_2d<f32>; // the hand, like `made`
 @group(1) @binding(3) var veiled: texture_2d<f32>; // what smoke hides, in the last number
+@group(1) @binding(4) var built: texture_depth_2d; // blocks, for a game that doesn't know them
 struct Made {
   @location(0) color: vec4f,
   @location(1) normal: vec4f,
@@ -31,6 +32,13 @@ fn made_of(alpha: f32, bright: f32) -> vec3f {
 fn depth_of(z: f32) -> f32 {
   let n = frame.info.z; let f = frame.info.w;
   return clamp(f * (z - n) / (max(z, n) * (f - n)), 0., 0.999999);
+}
+// Whether a block hides something thin this far away. Lines on a block stay.
+fn hidden_by(at: vec2f, far: f32) -> bool {
+  if KNOWS || far > 90000. { return false; }
+  let n = frame.info.z; let f = frame.info.w;
+  let wall = n * f / (f - textureLoad(built, vec2i(at * frame.size.zw * vec2f(textureDimensions(built))), 0) * (f - n));
+  return far > wall * 1.002 + 0.01;
 }
 // Measured from the eye. Small numbers keep neighboring points exact, which
 // their slope depends on.
@@ -81,6 +89,7 @@ fn nearest(a: vec3f, b: vec3f, p: vec3f, flat_: vec3f) -> vec3f {
   if texel.a >= THICK || texel.a == 0. || hand >= SOLID { discard; }
   // Outlines and rain may float in the open, so far ones use the eye's light.
   let far = textureLoad(reach, c, 0).r;
+  if hidden_by(at.xy, far) { discard; }
   let here = light_at(frame.eye.xyz + select(vec3f(0.), spot(c), far < 48.));
   // The picture is already as the screen shows it, where levels look even.
   return vec4f(texel.rgb * even(here), texel.a) * sight(far) * (1. - smoked(at.xy));
@@ -97,6 +106,7 @@ fn smoked(at: vec2f) -> f32 {
   let part = smoked(at.xy);
   if texel.a >= THICK || texel.a == 0. || part == 0. { discard; }
   let far = textureLoad(reach, c, 0).r;
+  if hidden_by(at.xy, far) { discard; }
   let p = frame.eye.xyz + select(vec3f(0.), spot(c), far < 48.);
   let level = light_at(p);
   var light = around(level, vec3f(0., 0.4, 0.)) + frame.lamp_color.rgb * frame.lamp.w * sunlit(p, level.x) * 0.45;

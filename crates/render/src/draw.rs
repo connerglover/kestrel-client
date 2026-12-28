@@ -516,9 +516,19 @@ enum Mix {
     Tint,
 }
 impl Builder<'_> {
+    /// Whether the game knows which of its own things our blocks hide. The game with
+    /// taller worlds draws them before it has our depth.
+    fn knows(&self) -> bool {
+        self.world[1] <= 256
+    }
     fn module(&self, file: &str) -> (g::ShaderModule, Vec<usize>) {
         let [x, y, z] = self.world;
-        let world = format!("const WORLD = vec3i({x}, {y}, {z});\n");
+        // Newer worlds are taller and begin 64 blocks further down.
+        let sea = if y > 256 { 126 } else { 62 };
+        let knows = self.knows();
+        let world = format!(
+            "const WORLD = vec3i({x}, {y}, {z});\nconst SEA = {sea}.;\nconst KNOWS = {knows};\n"
+        );
         // Copies of older packs still have the usual size written in them.
         let source = self.pack.source(file, self.hard);
         let source = source.replace("const WORLD = vec3i(96, 256, 96);", "");
@@ -730,16 +740,19 @@ impl Builder<'_> {
             self.pass(m, entry, reads, Shape::Screen, to, Mix::Put)
         };
         Passes {
-            // The game already knows what hides its own things.
             things: self.pass(
                 &game,
                 "things",
                 "fn",
-                Shape::Cover(g::CompareFunction::Always),
+                Shape::Cover(if self.knows() {
+                    g::CompareFunction::Always
+                } else {
+                    g::CompareFunction::LessEqual
+                }),
                 &made,
                 Mix::Put,
             ),
-            thin: self.pass(&game, "thin", "fnff", Shape::Screen, &[output], Mix::Over),
+            thin: self.pass(&game, "thin", "fnffd", Shape::Screen, &[output], Mix::Over),
             hold: screen(&game, "hold", "fnfnfuaaf", &[LIGHT]),
             palm: has("game.wgsl", "palm").then(|| screen(&game, "palm", "f", &[LIGHT])),
             hold_thin: self.pass(
@@ -812,7 +825,7 @@ impl Builder<'_> {
             veil: (has("particles.wgsl", "veil") && has("game.wgsl", "smoky")).then(|| {
                 [
                     self.pass(&bits, "veil", "adnv", Shape::Bits, &[PLAIN], Mix::Over),
-                    self.pass(&game, "smoky", "fnff", Shape::Screen, &[LIGHT], Mix::Over),
+                    self.pass(&game, "smoky", "fnffd", Shape::Screen, &[LIGHT], Mix::Over),
                 ]
             }),
             carried: has("particles.wgsl", "torchlit").then(|| {
@@ -1975,7 +1988,7 @@ impl Renderer {
                 pass.draw(0..6, 0..*count);
             }
             let to = [(&screen.lit_view, false)];
-            let reads = [color, reach, &self.nothing, &screen.veil];
+            let reads = [color, reach, &self.nothing, &screen.veil, &screen.depth];
             run.fill(&mut pass(encoder, &to, None), smoky, &world, &reads);
         };
         mark(encoder, Part::Water);
@@ -2135,7 +2148,13 @@ impl Renderer {
                 &mut pass(encoder, &to, None),
                 &p.thin,
                 &world,
-                &[color, reach, front.unwrap_or(&self.nothing), veiled.get()],
+                &[
+                    color,
+                    reach,
+                    front.unwrap_or(&self.nothing),
+                    veiled.get(),
+                    &screen.depth,
+                ],
             );
         }
         if let Some(([color, reach], _)) = &self.given.hand {

@@ -38,7 +38,7 @@ fn haze() -> f32 { return array(0.0082 * (1. - 0.3 * dusk()), 0.016, 0.0085)[i32
 fn fogged(d: vec3f, far: f32) -> f32 {
   let depth = pow(far * haze() * opt.fog, 2.);
   if frame.mood.x > 0. { return 1. - exp(-depth); }
-  let thick = 0.0045 * opt.mist * (0.45 + 0.55 * dusk() + 0.5 * (1. - frame.sun.w)) * exp(-clamp(frame.eye.y - 63., -8., 120.) / 11.);
+  let thick = 0.0045 * opt.mist * (0.45 + 0.55 * dusk() + 0.5 * (1. - frame.sun.w)) * exp(-clamp(frame.eye.y - SEA - 1., -8., 120.) / 11.);
   let rise = clamp(far * d.y / 11., -12., 40.);
   let through = select((1. - exp(-rise)) / rise, 1., abs(rise) < 0.001);
   return 1. - exp(-depth - min(thick * far * through, 1.6));

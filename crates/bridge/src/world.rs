@@ -17,7 +17,7 @@ use std::collections::HashMap;
 use wgpu::{self as g, util::DeviceExt};
 
 /// Blocks around the player that light can be traced through.
-const SIZE: [u32; 3] = [256; 3];
+const SIZE: [u32; 3] = [256, if cfg!(feature = "opengl") { 256 } else { 384 }, 256];
 /// One corner of the game's block meshes: position, color, place on the sheet
 /// and light.
 const CORNER: usize = 28;
