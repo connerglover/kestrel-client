@@ -130,7 +130,7 @@ final class Requests {
         for (JsonArray one : all) {
             String name = one.get(0).getAsString();
             boolean waits = name.startsWith("world_") || name.equals("account") || name.equals("replay_watch")
-                    || name.equals("replay_moment");
+                    || name.equals("replay_moment") || name.equals("practice_start");
             if (waits && (client.world != null || saving())) {
                 WAITING.add(one);
                 continue;
@@ -294,6 +294,8 @@ final class Requests {
             Skin.ask(client, name, first);
         } else if (name.startsWith("home_")) {
             Stage.ask(client, name, args);
+        } else if (name.startsWith("practice_")) {
+            Practice.ask(client, name, args);
         } else if (name.equals("progress_check")) {
             Records.check(client);
         } else if (name.equals("here_delete")) {
@@ -753,6 +755,16 @@ final class Requests {
                 };
             }
         });
+    }
+
+    /** Open the world for aim practice, and make it the first time. */
+    static void practice(MinecraftClient client) {
+        LevelInfo info = null;
+        if (client.getCurrentSave().getLevelProperties(Practice.WORLD) == null) {
+            info = new LevelInfo(1, LevelInfo.GameMode.SURVIVAL, false, false, LevelGeneratorType.getTypeFromName("flat"));
+            info.setGeneratorOptions(Practice.LAND);
+        }
+        play(client, Practice.WORLD, "Practice", info);
     }
 
     private static void world(final MinecraftClient client, String name, String first, JsonArray args)

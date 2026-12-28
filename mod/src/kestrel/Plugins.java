@@ -65,7 +65,7 @@ public final class Plugins {
     private static int upDown;
     private static int[] watched = {};
     private static long sampled;
-    private static int attacks;
+    static int attacks;
     private static int uses;
     private static int hits;
     private static int hurts;

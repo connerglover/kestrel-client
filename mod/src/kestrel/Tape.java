@@ -116,7 +116,7 @@ public final class Tape extends ChannelInboundHandlerAdapter {
         }
         MinecraftClient client = MinecraftClient.getInstance();
         boolean own = client.isIntegratedServerRunning();
-        if (!(own ? worlds : servers)) {
+        if (!(own ? worlds : servers) || Practice.here(client)) {
             return;
         }
         try {

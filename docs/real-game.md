@@ -164,6 +164,18 @@ A replay doesn't have the recording player's own steps and digging sounds, their
 
 Tried in the test game: 20 to 30 seconds of one's own world with creatures, a death, coming back and the Nether, and a second game on this computer that joined over the network, with both players in the replay. Watching, pausing, jumping both ways, speeds, following by the menu and by a click, letting go by sneaking, and the keys. A test wrote 1.6 MB for 22 seconds, nearly all of it the land at the start. Not tried: a real server, a long match, a network of servers, riding, and a slow disk.
 
+### Aim practice
+
+Practice in the main menu opens a small flat world of its own: `kestrel places/practice`, beside the player's worlds, so no list shows it. It never joins a server, and it gets no replay and no place in the library. There are three levels. After 3 seconds to get ready:
+
+- **Bow:** three targets walk, turn and jump at 15 to 40 blocks for 30 seconds, 1 minute or 2. An arrow counts when it hits or lands.
+- **Tracking:** one target strafes close by. Each frame checks whether the crosshair is on it. Clicks count too.
+- **Block clutch:** a hit knocks the player off a ledge, and they place wool to stay up. It goes on until they fall 12 blocks.
+
+The best of each kind, level and time is in `kestrel-practice.json`. `Practice.java` has all of it.
+
+Tried on 2026-12-28 in the test game, played by a test program: 14 hits with 21 arrows, 100% on target on Normal and Hard with 3 clicks, 9 saves in a row and then a fall, Again, Leave, the main menu afterwards, and the page in a window of 640 by 480. Not tried: a person at the mouse, Easy, 1 and 2 minutes, and the page in the familiar menu.
+
 ### Controls, Graphics and Crosshair
 
 Built 2026-12-25 from the owner's examples, Keybind Atlas and The Division. The owner asked not to be waited for, so there was no preview on this computer, and their look is open.
@@ -394,6 +406,8 @@ Minecraft saves everything every 45 seconds. That was measured on 2026-12-25 bef
 Left out: HitDelayFix, since it changes combat. Tick Dynamic, Chunk Pregenerator, NetherPortalFix and Born in a Barn change the world's simulation.
 
 Measured on 2026-12-25 on eight cores without a graphics card. A lamp that comes and goes took 0.43 to 0.54 ms instead of 2.6 to 3.4 ms, 200 of them in a row in a new world. Digging ten holes of 7 blocks each and waiting left 17 of 230,400 places with the wrong sky light instead of 95, and none with the wrong lamp light instead of 5. The world as it was made had none of the first and Minecraft's 5 of the second. A made-up pack with 600 pictures of 128 pixels loaded in 1.5 to 1.7 s instead of 6.4 to 6.7 s. Its smaller pictures were compared with Minecraft's: 217,569 pixels the same and 31 one step off. Standing still, the game's main thread made about 8 MB of garbage a second, and uploading animated pictures took 0.06 ms of a tick, so both stayed as they are. Drawing name tags, models and particles in larger pieces needs a real graphics card to measure and isn't done.
+
+A chunk could get lost when the player left a world: the game closed the world's files while its server still wrote to them. Now only the server closes them, after everything is written. The error showed up once in the test game on 2026-12-28 and not in the four times a world was left since.
 
 ## Themes and the editor
 

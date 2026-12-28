@@ -387,6 +387,13 @@ public final class Trial implements Runnable {
                 client.player.pitch = client.player.prevPitch = Float.parseFloat(words[2]);
             } else if (words[0].equals("look")) {
                 Plugins.turn(client.player, Float.parseFloat(words[1]), Float.parseFloat(words[2]));
+            } else if (words[0].equals("chase")) {
+                // Plays aim practice for some seconds: "chase 10 bow", "chase 10 hit" or "chase 10 clutch".
+                chase(client, words[2], seconds);
+                if (seconds < Double.parseDouble(words[1])) {
+                    return;
+                }
+                KeyBinding.setKeyPressed(client.options.useKey.getCode(), false);
             } else if (words[0].equals("view")) {
                 client.options.perspective = Integer.parseInt(words[1]);
             } else if (words[0].equals("inventory")) {
@@ -1307,4 +1314,33 @@ public final class Trial implements Runnable {
     }
 
     private static int turns;
+
+    private static void chase(MinecraftClient client, String how, double seconds) {
+        net.minecraft.entity.player.PlayerEntity me = client.player;
+        double x = 0, y = 0, z = 0, near = 1e9;
+        boolean holds = false;
+        if (how.equals("clutch")) {
+            holds = !me.onGround;
+            x = Math.max(198.01, Math.min(202.99, me.x));
+            z = Math.max(-1.99, Math.min(2.99, me.z));
+            y = 59.5;
+        } else {
+            for (Object each : client.world.loadedEntities) {
+                net.minecraft.entity.Entity one = (net.minecraft.entity.Entity) each;
+                double far = one.distanceTo(me);
+                if (one instanceof net.minecraft.entity.mob.ZombieEntity && far < near) {
+                    near = far;
+                    double time = how.equals("bow") ? far / 2.8 + 4 : 0;
+                    x = one.x + (one.x - one.prevX) * time;
+                    z = one.z + (one.z - one.prevZ) * time;
+                    y = one.y + 1 + (how.equals("bow") ? 0.028 * (far / 2.8) * (far / 2.8) : 0);
+                }
+            }
+            holds = how.equals("bow") && seconds % 1.4 < 1.2;
+        }
+        KeyBinding.setKeyPressed(client.options.useKey.getCode(), holds);
+        double dx = x - me.x, dy = y - me.y - me.getEyeHeight(), dz = z - me.z;
+        me.yaw = me.prevYaw = (float) Math.toDegrees(Math.atan2(-dx, dz));
+        me.pitch = me.prevPitch = (float) -Math.toDegrees(Math.atan2(dy, Math.sqrt(dx * dx + dz * dz)));
+    }
 }

@@ -102,6 +102,7 @@ pub const CONTRACT: Contract = Contract {
         "shots",
         "shot_large",
         "replays",
+        "practice",
         // The one that plays now.
         "replay",
         "chat_log",
@@ -229,6 +230,10 @@ pub const CONTRACT: Contract = Contract {
         ("profile_theme", 1),
         // For what is open while playing.
         ("view_close", 0),
+        // The kind, how hard, and for how many seconds or 0.
+        ("practice_start", 3),
+        ("practice_again", 0),
+        ("practice_leave", 0),
         ("view_press", 1),
         ("view_text", 2),
         ("view_send", 1),
@@ -319,6 +324,7 @@ const FACTS: &[&str] = &[
     "progress",
     "maker",
     "replay",
+    "practice",
 ];
 const MESSAGE_SECONDS: f64 = 9.;
 /// Screenshots of a large screen can take this much.
@@ -2297,6 +2303,55 @@ mod tests {
         assert_eq!(w.click("Copy"), ["shot_copy"]);
         assert_eq!(w.click("Delete"), ["shot_delete"]);
         assert_eq!(w.ui.state("shot").text().as_ref(), "");
+    }
+
+    #[test]
+    fn aim_practice_starts_from_its_page_and_ends_with_the_numbers() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut w = Walk::new(dir.path());
+        w.info.status = Status::Home;
+        let mut facts = serde_json::json!({
+            "home": true, "practice": {"best": {"bow Normal 60": "21 of 28 arrows"}},
+        });
+        let tell = |w: &mut Walk, facts: &serde_json::Value| {
+            let facts = facts.as_object().unwrap().iter();
+            w.facts = facts.map(|(k, v)| (k.clone(), value(v))).collect();
+            w.wait();
+        };
+        let sees = |w: &Walk, what: &str| w.ui.shown_text().iter().any(|t| t.contains(what));
+        tell(&mut w, &facts);
+        w.click("Practice");
+        w.wait();
+        assert!(sees(&w, "Best: 21 of 28 arrows"));
+        w.click("Hard");
+        w.wait();
+        assert!(!sees(&w, "Best:"));
+        w.click("2 minutes");
+        w.click("Block clutch");
+        w.wait();
+        assert!(sees(&w, "Until you fall") && !sees(&w, "2 minutes"));
+        w.click("Start");
+        let started = |w: &Walk| {
+            let part = |name: &str| w.ui.state(name).text().to_string();
+            [part("p_mode"), part("p_level"), part("p_time")]
+        };
+        assert_eq!(started(&w), ["clutch", "Hard", "0"]);
+        w.click("Bow");
+        w.wait();
+        assert_eq!(started(&w), ["bow", "Hard", "60"]);
+        assert_eq!(w.click("Start"), ["practice_start"]);
+
+        // The time is up. Escape leaves instead of going back to nothing.
+        w.info.status = Status::Paused;
+        facts["home"] = false.into();
+        facts["practice"]["result"] = serde_json::json!({
+            "name": "Bow, hard", "better": true, "numbers": [{"value": "23", "name": "Hits"}],
+        });
+        tell(&mut w, &facts);
+        assert!(sees(&w, "Bow, hard") && sees(&w, "New best") && sees(&w, "23"));
+        assert_eq!(w.click("Again"), ["practice_again"]);
+        w.ui.shortcut("escape");
+        assert_eq!(w.done(), ["practice_leave"]);
     }
 
     #[test]

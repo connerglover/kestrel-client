@@ -75,7 +75,7 @@ final class Place {
         PlayerEntity player = client.player;
         ServerInfo server = client.getCurrentServerEntry();
         boolean own = client.isIntegratedServerRunning() && client.getServer() != null;
-        if (player.getHealth() <= 0 || !own && server == null) {
+        if (player.getHealth() <= 0 || !own && server == null || Practice.here(client)) {
             return null;
         }
         Place p = new Place(own ? "world:" + client.getServer().getLevelName() : "server:" + server.address);

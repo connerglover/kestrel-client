@@ -107,6 +107,12 @@ public final class Fixes {
         }
     }
 
+    /**
+     * The game closed the files of a world here while its server still wrote to them, and lost the chunk.
+     * The server closes them itself once everything is written.
+     */
+    public static void closes(Object saves) {}
+
     /** The place of a chunk in the game's table. Its own way puts many into the same one. */
     public static int hash(long place) {
         long mixed = place * 0x9E3779B97F4A7C15L;

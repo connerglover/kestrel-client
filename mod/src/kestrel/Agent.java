@@ -130,6 +130,7 @@ public final class Agent implements ClassFileTransformer {
     private static final String SOUND = "paulscode/sound/libraries/LibraryLWJGLOpenAL";
     /** Calls that go somewhere else: the method they are in, the call, where it goes, its type, and how many there are. */
     private static final String[][] SWAPS = {
+        {"ave.a(Lbdb;Ljava/lang/String;)V", "atr.d()V", "closes", "(Ljava/lang/Object;)V", "1"}, // connect: clearAll
         {"ave.av()V", "java/util/Queue.isEmpty()Z", "none", "(Ljava/util/Queue;)Z", "1"}, // runGameLoop
         {"ave.av()V", "java/util/Queue.poll()Ljava/lang/Object;", "next", "(Ljava/util/Queue;)Ljava/lang/Object;", "1"},
         {"ave.av()V", "bfw.c(II)V", "show", "(Ljava/lang/Object;II)V", "1"}, // Framebuffer.draw

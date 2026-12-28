@@ -912,6 +912,14 @@ screen hud {
 
   }
 
+  // How aim practice goes.
+  if game.practice {
+    row {
+      absolute: true  left: 50%  x: -50%  top: 10 + (plugins.compass.on ? 52 * plugins.compass.look.u : 0)  gap: 6  size: 15  weight: 680
+      each words in game.practice { box { padding: [6, 11]  pixel: look.step  radius: look.corner  fill: look.back  color: look.text  text { text: words } } }
+    }
+  }
+
   // A server that has gone quiet, before the game gives up on it.
   if game.weak {
     let weak = game.weak
