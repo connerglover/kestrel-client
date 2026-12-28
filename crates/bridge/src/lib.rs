@@ -42,6 +42,7 @@ mod world;
 
 #[cfg(not(feature = "opengl"))]
 pub use {
+    arrange::Own,
     block::Block,
     host::Host,
     kestrel_plugins::live,

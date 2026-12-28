@@ -50,12 +50,12 @@ pub struct Share {
 }
 
 const SHADER: &str = "
-@group(0) @binding(0) var from: texture_2d<f32>;
+@group(0) @binding(0) var picture: texture_2d<f32>;
 @vertex fn corner(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f {
   return vec4f(f32(i & 1u) * 4. - 1., f32(i >> 1u) * 4. - 1., 0., 1.);
 }
 @fragment fn show(@builtin(position) at: vec4f) -> @location(0) vec4f {
-  return textureLoad(from, vec2i(at.xy), 0);
+  return textureLoad(picture, vec2i(at.xy), 0);
 }";
 
 impl Lay {
@@ -364,5 +364,13 @@ impl Share {
         draw(&game, &done);
         self.lay(&done, false);
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn the_shader_can_be_read() {
+        wgpu::naga::front::wgsl::parse_str(super::SHADER).unwrap();
     }
 }
