@@ -61,6 +61,7 @@ png = "0.18"
 # the pack browser showed nothing for those. Both are small pure-Rust decoders.
 image-webp = { version = "0.2", default-features = false }
 zune-jpeg = { version = "0.4", default-features = false, features = ["std"] }
+kestrel-seam = { path = "../kestrel-seam" }
 pollster = "0.4"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1.0.151", features = ["raw_value"] }

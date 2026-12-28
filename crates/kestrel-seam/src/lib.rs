@@ -1,0 +1,403 @@
+//! What Horizon and Kestrel know of each other. Horizon describes the game here and asks what
+//! to leave out. Kestrel answers from its own crate, so a change there builds in no time.
+use std::cell::RefCell;
+
+pub use kestrel_sdk::live;
+
+/// The game's commands and picture, while Kestrel draws.
+pub struct Lent<'a> {
+    pub device: &'a wgpu::Device,
+    pub queue: &'a wgpu::Queue,
+    pub encoder: &'a mut wgpu::CommandEncoder,
+    /// What has to be sent before the encoder.
+    pub before: &'a mut Vec<wgpu::CommandBuffer>,
+    pub picture: &'a wgpu::Texture,
+}
+
+/// Which of Kestrel's menus is open. The numbers are Kestrel's own.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Menu {
+    #[default]
+    None = 0,
+    Home = 1,
+    Paused = 2,
+    Dead = 3,
+    /// One of the game's screens that Kestrel only draws.
+    View = 4,
+    Quick = 5,
+}
+
+/// What Kestrel counts for the player's own stats. Plugins never see it.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Counted {
+    pub won: i32,
+    pub swings: i32,
+    pub landed: i32,
+    pub reach: f32,
+    pub mined: i32,
+}
+
+/// The chat's options.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Chat {
+    pub width: f32,
+    pub closed: f32,
+    pub open: f32,
+    pub scale: f32,
+    pub opacity: f32,
+    pub hidden: bool,
+}
+
+/// Letters of one kind.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Run {
+    pub text: String,
+    pub color: Option<u32>,
+    pub bold: bool,
+    pub struck: bool,
+    pub under: bool,
+    pub slanted: bool,
+}
+/// Text and how wide the game's own letters make it.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Words {
+    pub runs: Vec<Run>,
+    pub wide: f32,
+}
+
+/// Some of an item. `name` is the game's own, such as minecraft:stone.
+#[derive(Clone, Debug, Default)]
+pub struct Stack {
+    pub name: String,
+    pub title: String,
+    pub color: u32,
+    pub count: i32,
+    pub damage: i32,
+    /// How much damage it takes in all, and 0 for what doesn't wear out.
+    pub whole: i32,
+}
+#[derive(Clone, Debug, Default)]
+pub struct Effect {
+    /// Without a namespace.
+    pub name: String,
+    pub title: String,
+    /// 1 is the weakest.
+    pub level: i32,
+    /// Below 0 it never ends.
+    pub ticks: i32,
+}
+/// What the player has. Empty places have no name.
+#[derive(Clone, Debug, Default)]
+pub struct Stuff {
+    pub hand: Stack,
+    /// From the helmet down.
+    pub armor: [Stack; 4],
+    pub other: Stack,
+    pub slots: Vec<Stack>,
+    pub effects: Vec<Effect>,
+    /// The block under the crosshair.
+    pub block: Stack,
+}
+
+/// What the HUD shows beyond `live`.
+#[derive(Clone, Debug, Default)]
+pub struct Hud {
+    /// Counts 20 times a second and stops with the game.
+    pub tick: i32,
+    pub spectator: bool,
+    /// Health and hunger show, as they don't in creative mode.
+    pub bars: bool,
+    pub hurt: bool,
+    pub hardcore: bool,
+    /// The eyes are under water.
+    pub under: bool,
+    /// How much health the ridden animal has, and at most.
+    pub mount: Option<[f32; 2]>,
+    /// How far a horse's jump is charged.
+    pub jump: Option<f32>,
+    pub level_wide: f32,
+    /// How much of it is left, up to 1.
+    pub item_name: Option<(Words, f32)>,
+    pub action: Option<(Words, f32)>,
+    pub title: Option<(Words, Words, f32)>,
+    pub bosses: Vec<(Words, f32)>,
+    pub board: Option<(Words, Vec<(Words, Words)>)>,
+    pub players: Vec<(Words, i32)>,
+    pub debug: bool,
+    /// How dark it is while falling asleep.
+    pub sleep: f32,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct World {
+    pub folder: String,
+    pub name: String,
+    /// 0 survival, 1 creative, 2 adventure, 3 spectator.
+    pub mode: i32,
+    pub hardcore: bool,
+    pub cheats: bool,
+    /// Milliseconds since 1970.
+    pub played: i64,
+    pub version: String,
+    pub broken: bool,
+}
+#[derive(Clone, Debug, Default)]
+pub struct Server {
+    pub name: String,
+    pub address: String,
+    /// None before it answered, and then its answer.
+    pub state: Option<Option<Answered>>,
+}
+#[derive(Clone, Debug, Default)]
+pub struct Answered {
+    pub lines: Vec<Words>,
+    pub players: Option<[i64; 2]>,
+    pub ping: i32,
+}
+/// One of the game's own controls. Keys are named as in its options, such as key.keyboard.w.
+#[derive(Clone, Debug, Default)]
+pub struct Key {
+    pub id: String,
+    pub label: String,
+    pub group: String,
+    pub key: String,
+    pub usual: String,
+}
+/// The open world, for the pause menu.
+#[derive(Clone, Debug, Default)]
+pub struct Here {
+    pub name: String,
+    /// Empty in the player's own world.
+    pub address: String,
+    pub mode: i32,
+    pub hardcore: bool,
+    pub difficulty: i32,
+    pub seed: Option<i64>,
+    pub cheats: bool,
+    pub players: i32,
+    pub ping: i32,
+    pub death: Option<Words>,
+    pub score: i32,
+}
+
+/// What menus list. It comes when a menu opens and after a change.
+#[derive(Clone, Debug)]
+pub enum News {
+    /// The options as the game writes them to its file, with the keys.
+    Options(String),
+    Keys(Vec<Key>),
+    /// Each by its code and its own name.
+    Languages(Vec<[String; 2]>),
+    Worlds(Vec<World>),
+    Servers(Vec<Server>),
+    Here(Option<Here>),
+    /// A world or server is opening, or nothing is any more.
+    Loading(String),
+    /// Something went wrong or worked, for the player.
+    Say(String),
+}
+/// What the player asks for in a menu.
+#[derive(Clone, Debug)]
+pub enum Ask {
+    /// All of `News` again.
+    News,
+    /// A line of the options file.
+    Option(String, String),
+    Copy(String),
+    Paste,
+    Play(String),
+    Create(Box<Create>),
+    Join {
+        name: String,
+        address: String,
+    },
+    /// The whole list of servers.
+    Servers(Vec<[String; 2]>),
+    /// Ask the servers how they are.
+    Check,
+    /// One of the game's own screens by name.
+    Screen(&'static str),
+    /// Something to run in the open world, without the slash.
+    Command(String),
+}
+#[derive(Clone, Debug, Default)]
+pub struct Create {
+    pub folder: String,
+    pub name: String,
+    pub seed: Option<i64>,
+    pub creative: bool,
+    pub hardcore: bool,
+    /// 0 peaceful to 3 hard.
+    pub difficulty: usize,
+    /// normal, flat, large_biomes or amplified.
+    pub kind: String,
+    pub structures: bool,
+    pub chest: bool,
+    pub cheats: bool,
+}
+
+/// The game as it is in this frame.
+#[derive(Default)]
+pub struct Now {
+    /// The window, in its own pixels.
+    pub size: [u32; 2],
+    /// The desktop's scale.
+    pub dpi: f32,
+    /// How many pixels one of the game's own is wide.
+    pub gui: f32,
+    /// The HUD shows.
+    pub seen: bool,
+    pub menu: Menu,
+    pub player: String,
+    pub mode: String,
+    pub chat: Chat,
+/// A world is open. What Kestrel knows itself stays empty.
+    pub live: Option<Box<live::Game>>,
+    pub stuff: Stuff,
+    /// None unless it may have changed.
+    pub hud: Option<Hud>,
+    pub counted: Counted,
+    /// The plugins' keys that are down.
+    pub held: Vec<i32>,
+}
+
+/// What the player does in one of Kestrel's menus. Places are in the window's pixels.
+#[derive(Clone, Debug)]
+pub enum Input {
+    Pointer {
+        at: [f32; 2],
+        alt: bool,
+    },
+    /// 0 is the left button.
+    Button {
+        which: i32,
+        down: bool,
+        shift: bool,
+        ctrl: bool,
+    },
+    Wheel {
+        notches: f32,
+        shift: bool,
+        ctrl: bool,
+    },
+    /// A key by the number that LWJGL gave it, with the letter it writes.
+    Key {
+        code: i32,
+        shift: bool,
+        ctrl: bool,
+        repeat: bool,
+        letter: Option<char>,
+    },
+    Text(String),
+}
+
+/// Something that only the game can draw, such as an item.
+#[derive(Clone, Debug, PartialEq)]
+pub enum What {
+    /// How much of it is left.
+    Item(String, f32),
+    /// With a count beside it.
+    Items(String, i32),
+    Effect(String),
+    /// What lies in a place of the hotbar.
+    Place(usize),
+}
+#[derive(Clone, Debug, PartialEq)]
+pub struct Drawn {
+    pub what: What,
+    /// Left, top, width and height in the window's pixels.
+    pub at: [f32; 4],
+    pub clip: [f32; 4],
+    pub turn: f32,
+}
+
+/// What Kestrel wants, as of its last frame.
+#[derive(Default)]
+pub struct Answer {
+    /// Kestrel draws all parts of the HUD, so the game leaves them out.
+    pub all: bool,
+    /// It also draws what lies over the whole window.
+    pub covers: bool,
+    /// It lists the players.
+    pub lists: bool,
+    /// The key of a plugin's own screen went down.
+    pub opens: bool,
+    /// How and where the parts are that the game draws itself, see `Own::NAMES`.
+    pub places: Vec<(i32, [f32; 3])>,
+    /// Keys to look at for plugins.
+    pub watched: Vec<i32>,
+    /// What plugins change in the game, by name.
+    pub changes: Vec<(String, f32)>,
+    /// A message to send.
+    pub say: String,
+    pub on_hud: Vec<Drawn>,
+    pub on_menu: Vec<Drawn>,
+    pub asks: Vec<Ask>,
+    pub resume: bool,
+    pub quit: bool,
+    pub respawn: bool,
+    /// Kestrel's renderer draws the world, or at least its blocks.
+    pub world: bool,
+    pub flat: bool,
+    /// Kestrel draws the game's own screens too.
+    pub views: bool,
+    /// The player wants the game's own menus.
+    pub familiar: bool,
+    /// Nothing of the HUD shows behind the menu.
+    pub clear: bool,
+    pub typing: bool,
+    pub editing: bool,
+    /// Files of the resource pack that Kestrel needs, below assets/minecraft.
+    pub art: Vec<String>,
+}
+impl Answer {
+    pub fn change(&self, name: &str) -> Option<f32> {
+        self.changes.iter().find(|c| c.0 == name).map(|c| c.1)
+    }
+}
+
+pub trait Kestrel {
+    fn now(&mut self, now: Now);
+    /// Below the game's own HUD.
+    fn under(&mut self, lent: Lent<'_>, answer: &mut Answer);
+    /// Above it.
+    fn over(&mut self, lent: Lent<'_>, answer: &mut Answer);
+    fn input(&mut self, input: Input);
+    fn news(&mut self, news: News);
+    /// A file that `Answer::art` asked for, and nothing if there is none of that name.
+    fn art(&mut self, name: &str, file: Option<Vec<u8>>);
+    /// The resource pack changed, so all of its files may have.
+    fn fresh(&mut self);
+}
+
+thread_local! {
+    static KESTREL: RefCell<Option<Box<dyn Kestrel>>> = const { RefCell::new(None) };
+    static ANSWER: RefCell<Answer> = RefCell::new(Answer::default());
+}
+
+/// Before the game starts, on the thread it draws with.
+pub fn install(kestrel: Box<dyn Kestrel>) {
+    KESTREL.set(Some(kestrel));
+}
+/// Nothing happens without Kestrel, such as in tests.
+pub fn with<T>(work: impl FnOnce(&mut dyn Kestrel) -> T) -> Option<T> {
+    KESTREL.with_borrow_mut(|k| k.as_mut().map(|k| work(&mut **k)))
+}
+pub fn on() -> bool {
+    KESTREL.with_borrow(Option::is_some)
+}
+pub fn answer<T>(work: impl FnOnce(&mut Answer) -> T) -> T {
+    ANSWER.with_borrow_mut(work)
+}
+/// For the renderer: draw below the HUD, or above it.
+pub fn draw(lent: Lent<'_>, over: bool) {
+    with(|k| {
+        answer(|a| {
+            if over {
+                k.over(lent, a);
+            } else {
+                k.under(lent, a);
+            }
+        });
+    });
+}

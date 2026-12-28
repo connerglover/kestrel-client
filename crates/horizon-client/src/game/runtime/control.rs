@@ -1191,6 +1191,12 @@ impl Game<'_> {
                     // As a window's key press: the radial menu closes, and the key goes on.
                     self.pad_radial_cancel();
                 }
+                if self.kestrel_covers() {
+                    if arg(2)? != "up" {
+                        self.kestrel_key(key, false, None);
+                    }
+                    return ok();
+                }
                 // The command confirmation takes the keys; none go past it.
                 if self.command_prompt.is_some() {
                     if arg(2)? != "up" {

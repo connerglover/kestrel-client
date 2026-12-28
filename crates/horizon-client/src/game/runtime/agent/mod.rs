@@ -1714,6 +1714,11 @@ impl Game<'_> {
                 self.synth_click(event_loop, x, y, button)?;
                 ok(json!({ "ok": true, "screen": self.screen_label() }))
             }
+            "type" if self.kestrel_covers() => {
+                let text = line.trim_start().strip_prefix("type ").unwrap_or("");
+                kestrel_seam::with(|k| k.input(kestrel_seam::Input::Text(text.into())));
+                ok(json!({ "ok": true }))
+            }
             // Splitscreen's profile page, over a joining player's title screen.
             "type" if self.split_profiles_open() => {
                 let text = line

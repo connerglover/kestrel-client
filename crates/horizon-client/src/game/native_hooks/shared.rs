@@ -2996,7 +2996,7 @@ impl Game<'_> {
         draw: impl FnOnce(&mut Self, &mut HudBatch) -> R,
     ) -> Option<R> {
         self.draw_mod_gui_layers(Some(layer), batch);
-        let mut canceled = false;
+        let mut canceled = self.kestrel_hides(layer);
         self.native_gui_layer_pre(layer, batch, &mut canceled);
         let start = batch.vertices.len();
         let drawn = (!canceled).then(|| draw(self, batch));

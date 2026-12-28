@@ -2536,6 +2536,8 @@ pub struct HudBatch {
     pub(crate) text_blocks: Vec<[u8; 256]>,
     /// Screen's first vertex: the preceding HUD is part of its blurred background.
     pub blur_at: u32,
+    /// The first vertex of what goes over Kestrel's menu, if any does.
+    pub over_menu: Option<u32>,
     /// Player object profiles encountered while painting text this frame.
     pub inline_profiles: Vec<std::sync::Arc<serde_json::Value>>,
     /// The stock HUD's hotbar origin while that layer is drawing and in its post hooks.
@@ -2836,6 +2838,7 @@ impl HudBatch {
             text_blocks: Vec::new(),
             item_pictures: Vec::new(),
             blur_at: 0,
+            over_menu: None,
             inline_profiles: Vec::new(),
             stock_hotbar_origin: None,
             dynamic_commands: Vec::new(),
@@ -2866,6 +2869,7 @@ impl HudBatch {
         self.text_blocks.clear();
         self.item_pictures.clear();
         self.blur_at = 0;
+        self.over_menu = None;
         self.inline_profiles.clear();
         self.stock_hotbar_origin = None;
         self.dynamic_commands.clear();
@@ -2903,6 +2907,7 @@ impl HudBatch {
             range.start < range.end
         });
         self.blur_at = moved(self.blur_at);
+        self.over_menu = self.over_menu.map(moved);
         self.vertices.drain(vertices);
     }
     /// Draw the vertices added since `start` with the inverting blend.

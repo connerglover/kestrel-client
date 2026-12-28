@@ -96,9 +96,9 @@ pub(super) fn pick_mob_within(
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-struct CrosshairEntityHit {
+pub(in crate::game) struct CrosshairEntityHit {
     id: i32,
-    distance: f64,
+    pub(in crate::game) distance: f64,
     pickable: bool,
     suggest_uuid: bool,
 }
@@ -350,7 +350,7 @@ impl Game<'_> {
             .min_by(|a, b| a.1.total_cmp(&b.1))
     }
 
-    fn crosshair_entity_hit(&self) -> Option<CrosshairEntityHit> {
+    pub(in crate::game) fn crosshair_entity_hit(&self) -> Option<CrosshairEntityHit> {
         if let Some(entity) = self.targeting().entity {
             let (_, distance) = self.targeting_entity_hit(entity)?;
             return Some(CrosshairEntityHit {

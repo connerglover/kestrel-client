@@ -1,6 +1,8 @@
 [workspace]
-exclude = ["crates/horizon-telemetry-server", "launcher", "crates/horizon-mod-registry", "third_party/wgpu-hal", "third_party/naga", "third_party/pp-rs", "third_party/libmimalloc-sys", "ios/rust/winit", "tools/fixtures/paper-trace-mod"]
+exclude = ["kestrel", "crates/horizon-telemetry-server", "launcher", "crates/horizon-mod-registry", "third_party/wgpu-hal", "third_party/naga", "third_party/pp-rs", "third_party/libmimalloc-sys", "ios/rust/winit", "tools/fixtures/paper-trace-mod"]
 members = [
+    "crates/kestrel-seam",
+    "crates/kestrel",
     "crates/horizon-guest-stack",
     "crates/horizon-mod-vocab",
     "crates/horizon-game-discovery",

@@ -260,7 +260,10 @@ impl Game<'_> {
             // draws the toast manager on every screen, so a pack download or a
             // resource-reload failure still shows on the title (#4428).
             let drawn = self.draw_title_screen_with_pre_hook(batch);
-            if drawn && let Some(title) = &self.title {
+            if drawn
+                && !self.kestrel_covers()
+                && let Some(title) = &self.title
+            {
                 let mut decorate = |row: horizon_client::multiplayer::SavedServerRow<'_>,
                                     batch: &mut HudBatch| {
                     self.decorate_server_row(row, batch)
@@ -680,10 +683,11 @@ impl Game<'_> {
         }
         // Screen.extractBlurredBackground blurs the world and HUD, while the
         // screen's background, widgets, toasts and debug overlay stay sharp.
+        self.kestrel_pictures(batch, false);
         batch.blur_at = batch.vertices.len() as u32;
         let drawn = !dialog && self.draw_screen_with_pre_hook(batch);
         match screen {
-            _ if !drawn => {}
+            _ if !drawn || self.kestrel_covers() => {}
             Screen::Paused if self.pause_menu => self.draw_pause_menu(batch),
             // PauseScreen(false): only its title, at the top.
             Screen::Paused => {

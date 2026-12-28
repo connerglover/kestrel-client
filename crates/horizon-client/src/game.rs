@@ -9030,6 +9030,7 @@ impl Game<'_> {
         &mut self,
         consume: impl FnOnce(&mut Renderer, &Frame<'_>) -> Result<bool>,
     ) -> Result<bool> {
+        self.kestrel_now();
         self.shader_overlay_frame = false;
         self.reload_overlay_draw = None;
         // Every read of `hud_layer_bounds` in this frame sees the last HUD pass's boxes.
@@ -10336,6 +10337,8 @@ impl Game<'_> {
         }
         self.flush_ime(&mut hud);
         self.native_gui_render_post(&mut hud, self.ui.hide_gui, self.focused);
+        hud.over_menu = Some(hud.vertices.len() as u32);
+        self.kestrel_pictures(&mut hud, true);
         // A mod hiding the reload overlay drew over this frame in
         // `reload_overlay`; its vertices ride on top of the HUD and screen.
         if let Some(mut draw) = self.reload_overlay_draw.take() {
@@ -10741,6 +10744,9 @@ impl Game<'_> {
                 }
                 _ => {}
             }
+            return;
+        }
+        if self.kestrel_event(&event) {
             return;
         }
         // ScreenEvent.KeyPressed.Pre: the open screen hears of the key before

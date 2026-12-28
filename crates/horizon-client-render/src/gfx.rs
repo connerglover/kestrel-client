@@ -2161,6 +2161,8 @@ pub struct Renderer {
     spare_surface: std::sync::Mutex<Option<wgpu::Surface<'static>>>,
     /// The offscreen colour target, sized like `config`.
     offscreen: Option<wgpu::Texture>,
+    /// Commands that go before this frame's, which Kestrel may have to send early.
+    kestrel_before: Vec<wgpu::CommandBuffer>,
     frame_export: Option<frame_export::Readbacks>,
     /// Submissions still on the GPU that no swapchain paces (offscreen, or presented without
     /// VSync to a swapchain long enough for the compositor): at most two frames run ahead.
@@ -6018,6 +6020,7 @@ impl Renderer {
             },
             gpu_timer,
             gpu_times: Vec::new(),
+            kestrel_before: Vec::new(),
             lightmap_pixels: [0; 16 * 16 * 4],
             section_view: None,
             last_wait: std::time::Duration::ZERO,
@@ -14225,6 +14228,10 @@ impl Renderer {
         if let Some(frames) = by_mod {
             (self.frame_gen).keep_world(&mut encoder, &frames.real.texture);
         }
+        if kestrel_seam::on() {
+            let head = self.world_post.take_head();
+            self.kestrel_before.extend(copies.take().into_iter().chain(head));
+        }
         let readback = self.draw_overlay(
             &mut encoder,
             frame,
@@ -14232,6 +14239,7 @@ impl Renderer {
             &mut target_texture,
             &overlay,
         );
+        let kestrel_before = std::mem::take(&mut self.kestrel_before);
         if let Some(frames) = by_mod {
             fg_made = self.generate_by_mod(&mut encoder, frames);
         }
@@ -14326,6 +14334,7 @@ impl Renderer {
         if let Some(backstop) = backstop {
             let (memory, validation) = backstop.errors();
             if frame_targets::frame_lost(memory, validation) {
+                self.queue.submit(kestrel_before);
                 return self.abandon_frame(frame_targets::Abandoned {
                     encoder: None,
                     copies,
@@ -14354,7 +14363,8 @@ impl Renderer {
             self.screenshot_result = self.screenshot_readbacks.poll();
         }
         // What an external upscaler runs ahead of the encoder's rest.
-        let mut head = self.world_post.take_head();
+        let mut head = kestrel_before;
+        head.extend(self.world_post.take_head());
         let (encoder, surface_frame, after) = if !exporting
             && readback.is_none()
             && !self.cube.has_drawn()
@@ -14594,6 +14604,27 @@ impl Renderer {
     }
 }
 impl Renderer {
+    /// Kestrel's turn to draw, below the HUD or `over` it.
+    fn kestrel(
+        &mut self,
+        encoder: &mut wgpu::CommandEncoder,
+        picture: &wgpu::Texture,
+        over: bool,
+    ) {
+        if !kestrel_seam::on() || !picture.usage().contains(wgpu::TextureUsages::COPY_SRC) {
+            return;
+        }
+        // Kestrel may send the encoder.
+        self.uploads.finish(encoder);
+        let lent = kestrel_seam::Lent {
+            device: &self.device,
+            queue: &self.queue,
+            encoder,
+            before: &mut self.kestrel_before,
+            picture,
+        };
+        kestrel_seam::draw(lent, over);
+    }
     /// Draws `range` of the HUD batch, blurring at each [`HudBatch::blur_region`] in it what
     /// was drawn before it.
     ///
@@ -15037,6 +15068,9 @@ impl Renderer {
         if let Some(blur) = &mut self.region_blur {
             blur.begin_regions();
         }
+        if overlay.real {
+            self.kestrel(encoder, surfaces.target_texture, false);
+        }
         self.draw_hud_range(encoder, &surfaces, 0..blur_at, timing.as_mut());
         if let Some(radius) = menu_blur {
             let format = self.output.frame.overlay_format;
@@ -15087,8 +15121,15 @@ impl Renderer {
         {
             blur.release();
         }
-        let rest = blur_at..frame.hud.vertices.len() as u32;
-        self.draw_hud_range(encoder, &surfaces, rest, timing.as_mut());
+        let end = frame.hud.vertices.len() as u32;
+        let menu = frame.hud.over_menu.unwrap_or(end).max(blur_at);
+        self.draw_hud_range(encoder, &surfaces, blur_at..menu, timing.as_mut());
+        if overlay.real {
+            self.kestrel(encoder, surfaces.target_texture, true);
+        }
+        if menu < end {
+            self.draw_hud_range(encoder, &surfaces, menu..end, timing.as_mut());
+        }
         if overlay.real {
             self.own_timing = timing;
         }

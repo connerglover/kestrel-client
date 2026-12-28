@@ -1,0 +1,515 @@
+//! Kestrel inside Horizon. Horizon says what goes on in the game through `kestrel-seam`, and
+//! this passes it to the same library that runs inside the official game.
+mod files;
+mod hud;
+mod menus;
+mod names;
+mod sheets;
+
+use kestrel_bridge::{Block, Host, Lent as Loan, Own, Share};
+use kestrel_seam::{
+    Answer, Ask, Counted, Drawn, Input, Kestrel, Lent, Menu, News, Now, What,
+    live::{Game, Named, Wire},
+};
+use menus::Menus;
+use names::Names;
+use sheets::Sheets;
+use std::{collections::BTreeSet, path::PathBuf};
+
+/// As large as the one that the official game shares with Kestrel.
+const ROOM: usize = 1 << 16;
+const FIRST: &str = "onboardAccessibility:false\ntutorialStep:none\njoinedFirstServer:true\n";
+/// The parts of the HUD that the game can draw itself.
+const PLACES: usize = Own::NAMES.len();
+
+/// Writes values the way `Block` reads them.
+#[derive(Default)]
+struct Out(Vec<u8>);
+impl Out {
+    fn int(&mut self, n: i32) -> &mut Self {
+        self.0.extend(n.to_ne_bytes());
+        self
+    }
+    fn on(&mut self, on: bool) -> &mut Self {
+        self.int(on.into())
+    }
+    fn num(&mut self, n: f32) -> &mut Self {
+        self.0.extend(n.to_ne_bytes());
+        self
+    }
+    fn text(&mut self, text: &str) -> &mut Self {
+        let text = &text[..text.floor_char_boundary(1024)];
+        self.int(text.len() as i32);
+        self.0.extend(text.as_bytes());
+        self
+    }
+    fn wire(&mut self, value: &impl Wire) -> &mut Self {
+        value.put(&mut |bytes| self.0.extend(bytes));
+        self
+    }
+}
+
+struct Inside {
+    /// Where plugins and looks are, and where the game keeps its files.
+    folders: [PathBuf; 2],
+    /// Begins with the first picture, since that brings the graphics card.
+    host: Option<Host>,
+    /// What plugins can change in the game.
+    changes: Vec<String>,
+    /// Kestrel had a problem and stays off.
+    broken: bool,
+    now: Now,
+    /// Which menu was open in the last frame.
+    open: Menu,
+    names: Names,
+    /// What the player's things in this world are called.
+    named: Vec<Named>,
+    /// The items that Kestrel's own counter counts.
+    wishes: String,
+    /// The HUD looks like Minecraft's own, with its colors.
+    classic: bool,
+    bars: hud::Bars,
+    /// The last news about the HUD.
+    told: String,
+    /// How wide the scoreboard is and how many rows it has.
+    board: [f32; 2],
+    menus: Menus,
+    sheets: Sheets,
+    /// Files of the pack that a look asked for by itself.
+    asked: BTreeSet<String>,
+    /// What to pass on with the next answer.
+    files: Vec<String>,
+    asks: Vec<Ask>,
+}
+
+/// Let Kestrel take over the HUD, menus and plugins. `addon` is the folder that a build of
+/// Kestrel puts beside the official game.
+pub fn install(addon: PathBuf, game: PathBuf) {
+    // The game asks about a narrator and teaches how to walk the first time it starts, which
+    // would come before Kestrel's own menu.
+    let options = game.join("options.txt");
+    if !options.exists()
+        && let Err(problem) = std::fs::write(&options, FIRST)
+    {
+        log::warn!("Could not write the first options. {problem}");
+    }
+    kestrel_seam::install(Box::new(Inside {
+        menus: Menus::new(game.clone()),
+        folders: [addon, game],
+        host: None,
+        changes: Vec::new(),
+        broken: false,
+        now: Now::default(),
+        open: Menu::None,
+        names: Names::default(),
+        named: Vec::new(),
+        wishes: String::new(),
+        classic: false,
+        bars: hud::Bars::default(),
+        told: String::new(),
+        board: [0.; 2],
+        sheets: Sheets::default(),
+        asked: BTreeSet::new(),
+        files: Sheets::wants(),
+        asks: Vec::new(),
+    }));
+}
+
+/// `game` without what Kestrel fills in itself, in the order that `Host::hud` reads.
+fn put_game(to: &mut Out, game: &Game, counted: &Counted, named: &[Named]) {
+    let g = game;
+    to.wire(&g.always)
+        .wire(&g.keys)
+        .wire(&g.player)
+        .wire(&g.items);
+    to.wire(&g.world)
+        .wire(&g.server)
+        .wire(&g.fight)
+        .wire(&g.aim);
+    to.int(counted.won).int(counted.swings).int(counted.landed);
+    to.num(counted.reach).int(g.wheel.turned).int(counted.mined);
+    to.wire(&g.act).wire(&g.heard).wire(&g.block).wire(&g.extra);
+    to.wire(&g.around).wire(&g.land).wire(&g.got);
+    for i in 0..16 {
+        to.wire(&named.get(i).copied().unwrap_or_default());
+    }
+}
+
+/// What the game has to draw. Whatever it can't draw yet is left out.
+fn pictures(block: &mut Block<'_>, names: &Names) -> Result<Vec<Drawn>, String> {
+    let count = block.int()?.max(0);
+    let all = (0..count).map(|_| {
+        let [what, id, kind] = [block.int()?, block.int()?, block.int()?];
+        let left = block.num()?;
+        let mut eight = [0.; 8];
+        for n in &mut eight {
+            *n = block.num()?;
+        }
+        let [x, y, w, h, clip @ ..] = eight;
+        let turn = block.num()?;
+        let what = match what {
+            0 => names.item_name(id, kind).map(|n| What::Item(n, left)),
+            1 => names.effect_name(id).map(What::Effect),
+            8 => names
+                .item_name(id, kind)
+                .map(|n| What::Items(n, left as i32)),
+            9 => usize::try_from(id).ok().map(What::Place),
+            _ => None,
+        };
+        Ok(what.map(|what| Drawn {
+            what,
+            at: [x, y, w, h],
+            clip,
+            turn,
+        }))
+    });
+    all.filter_map(Result::transpose).collect()
+}
+
+impl Inside {
+    fn begin(&mut self, lent: &Lent<'_>) -> Result<(), String> {
+        let share = Share::open(lent.device.clone(), lent.queue.clone());
+        let [addon, game] = &self.folders;
+        let mut out = Out::default();
+        out.text(&addon.to_string_lossy());
+        out.text(&game.to_string_lossy());
+        // shortcut: the window stands in for the display, which only sets how large the window
+        // of the profile editor may be.
+        let [w, h] = self.now.size.map(|n| n as i32);
+        out.int(w).int(h).int(60);
+        out.0.resize(ROOM, 0);
+        let host = Host::open(share, &mut Block::new(&mut out.0))?;
+        self.changes = host.change_names().split(',').map(Into::into).collect();
+        self.host = Some(host);
+        log::info!("Kestrel is ready.");
+        Ok(())
+    }
+    fn send(&mut self, news: &[u8]) {
+        let Some(host) = &mut self.host else { return };
+        let mut room = [0; 1024];
+        if let Err(problem) = host.tell(&mut Block::new(&mut room), news) {
+            log::warn!("Kestrel could not read the news. {problem}");
+        }
+    }
+    fn send_file(&mut self, name: &str, file: &[u8]) {
+        let mut news = format!("art {name}\n").into_bytes();
+        news.extend(file);
+        self.send(&news);
+    }
+    /// Everything goes back to how the game does it after a problem.
+    fn checked(
+        &mut self,
+        answer: &mut Answer,
+        work: impl FnOnce(&mut Self, &mut Answer) -> Result<(), String>,
+    ) {
+        if !self.broken
+            && let Err(problem) = work(self, answer)
+        {
+            log::error!("Kestrel is off. {problem}");
+            self.broken = true;
+            self.host = None;
+        }
+        if self.broken {
+            *answer = Answer {
+                familiar: true,
+                ..Answer::default()
+            };
+            return;
+        }
+        answer.art.append(&mut self.files);
+        answer.asks.append(&mut self.asks);
+    }
+    /// Draw with the game's commands and picture.
+    fn draw(
+        &mut self,
+        lent: Lent<'_>,
+        work: impl FnOnce(&mut Host) -> Result<(), String>,
+    ) -> Result<(), String> {
+        if self.host.is_none() {
+            self.begin(&lent)?;
+        }
+        let Some(host) = &mut self.host else {
+            return Ok(());
+        };
+        let new = lent.device.create_command_encoder(&Default::default());
+        host.share.lend(Loan {
+            encoder: std::mem::replace(lent.encoder, new),
+            before: std::mem::take(lent.before),
+            picture: lent.picture.clone(),
+        });
+        let done = work(host);
+        if let Some(back) = host.share.back() {
+            *lent.encoder = back.encoder;
+            *lent.before = back.before;
+        }
+        done
+    }
+
+    fn want(&mut self, files: impl Iterator<Item = String>) {
+        for file in files {
+            // Looks come from anyone, and nobody needs more than this.
+            if self.asked.len() < 200 && self.asked.insert(file.clone()) {
+                self.files.push(file);
+            }
+        }
+    }
+
+    fn hud(&mut self, lent: Lent<'_>, answer: &mut Answer) -> Result<(), String> {
+        let n = &self.now;
+        let mut out = Out::default();
+        let seen = if n.seen { n.size } else { [0; 2] };
+        out.int(seen[0] as i32).int(seen[1] as i32).num(n.dpi);
+        out.num(n.gui);
+        let c = &n.chat;
+        // As large as the options let it be, and six wider with its own margin.
+        out.num((c.width * 280. + 40.).floor() + 6.);
+        out.num((c.closed * 160. + 20.).floor());
+        for n in [c.width, c.closed, c.open, c.scale, c.opacity] {
+            out.num(n);
+        }
+        out.on(c.hidden).num(self.board[0]).num(self.board[1]);
+        out.on(n.live.is_some());
+        if let Some(game) = &n.live {
+            out.int(n.held.len() as i32);
+            n.held.iter().for_each(|k| {
+                out.int(*k);
+            });
+            put_game(&mut out, game, &n.counted, &self.named);
+        }
+        out.0.resize(ROOM, 0);
+        let mut block = Block::new(&mut out.0);
+        let mut flags = 0;
+        self.draw(lent, |host| {
+            flags = host.hud(&mut block)?;
+            Ok(())
+        })?;
+        block.rewind();
+        answer.places.clear();
+        for _ in 0..PLACES {
+            let how = block.int()?;
+            answer
+                .places
+                .push((how, [block.num()?, block.num()?, block.num()?]));
+        }
+        let count = block.int()?.clamp(0, 512);
+        answer.watched = (0..count).map(|_| block.int()).collect::<Result<_, _>>()?;
+        answer.changes.clear();
+        for _ in 0..block.int()? {
+            let (at, value) = (block.int()?, block.num()?);
+            if let Some(name) = self.changes.get(at as usize) {
+                answer.changes.push((name.clone(), value));
+            }
+        }
+        let wanted = block.text()?;
+        self.want(wanted.lines().filter_map(menus::pack_picture));
+        answer.say = block.text()?;
+        self.wishes = block.text()?;
+        // The player's own crosshair, marks in the world and moments of a recording have no
+        // counterpart in this game yet.
+        for _ in 0..3 {
+            block.text()?;
+        }
+        answer.on_hud = pictures(&mut block, &self.names)?;
+        // shortcut: the game lists the players itself, until it tells Kestrel about them.
+        answer.lists = false;
+        self.classic = flags & 4 != 0;
+        answer.all = flags & 2 != 0;
+        answer.opens |= flags & 8 != 0;
+        answer.covers = flags & 16 != 0;
+        Ok(())
+    }
+
+    fn menu(&mut self, lent: Lent<'_>, answer: &mut Answer) -> Result<(), String> {
+        let n = &self.now;
+        let mut out = Out::default();
+        out.int(n.size[0] as i32).int(n.size[1] as i32).num(n.dpi);
+        out.int(n.menu as i32).text(&n.player).text(&n.mode);
+        out.0.resize(ROOM, 0);
+        self.open = n.menu;
+        self.menus.catch_up(&mut self.asks);
+        let news = std::mem::take(&mut self.menus.next);
+        if self.host.is_none() {
+            self.begin(&lent)?;
+        }
+        if !news.is_empty() {
+            self.send(serde_json::Value::from(news).to_string().as_bytes());
+        }
+        let mut block = Block::new(&mut out.0);
+        let mut todo = 0;
+        self.draw(lent, |host| {
+            todo = host.frame(&mut block)?;
+            Ok(())
+        })?;
+        let has = |bit: i32| todo & bit != 0;
+        block.rewind();
+        if has(32) {
+            let asks: Vec<serde_json::Value> =
+                serde_json::from_str(&block.text()?).map_err(|e| e.to_string())?;
+            for ask in &asks {
+                self.menus.ask(ask, answer);
+            }
+            let art = std::mem::take(&mut answer.art);
+            self.want(art.into_iter());
+        }
+        answer.on_menu = if is_open(self.open) {
+            pictures(&mut block, &self.names)?
+        } else {
+            Vec::new()
+        };
+        answer.resume |= has(1);
+        answer.quit |= has(2);
+        answer.respawn |= has(8);
+        answer.world = has(16);
+        answer.typing = has(64);
+        answer.editing = has(128);
+        answer.views = has(256);
+        answer.familiar = has(512);
+        answer.clear = has(1024);
+        answer.flat = has(2048);
+        Ok(())
+    }
+}
+fn is_open(menu: Menu) -> bool {
+    menu != Menu::None
+}
+
+impl Kestrel for Inside {
+    fn now(&mut self, mut now: Now) {
+        self.named = hud::number(&mut now, &mut self.names, &self.wishes);
+        let hud = now.hud.take();
+        if let (Some(hud), Some(game)) = (hud, &now.live) {
+            self.board = hud.board.as_ref().map_or([0.; 2], |(title, rows)| {
+                [hud::board_wide(title, rows)[1] + 4., rows.len() as f32]
+            });
+            if self.host.is_some() {
+                let news = self.bars.game(&now, &hud, game, self.classic).to_string();
+                if news != self.told {
+                    self.send(news.as_bytes());
+                    self.told = news;
+                }
+            }
+        }
+        if now.live.is_none() {
+            self.bars.forget();
+            self.told.clear();
+        }
+        self.now = now;
+    }
+    fn under(&mut self, lent: Lent<'_>, answer: &mut Answer) {
+        // The game's own rule: without a world there is only the HUD in the editor.
+        if self.now.live.is_some() || answer.editing {
+            self.checked(answer, |k, answer| k.hud(lent, answer));
+        } else {
+            answer.on_hud.clear();
+        }
+    }
+    fn over(&mut self, lent: Lent<'_>, answer: &mut Answer) {
+        // Kestrel hears once that its menu closed.
+        if is_open(self.now.menu) || is_open(self.open) || self.host.is_none() {
+            self.checked(answer, |k, answer| k.menu(lent, answer));
+        }
+    }
+    fn input(&mut self, input: Input) {
+        if !self.menus.listening.is_empty() {
+            let code = match input {
+                Input::Key { code, .. } => Some(code),
+                Input::Button {
+                    which, down: true, ..
+                } => Some(which - 100),
+                _ => None,
+            };
+            if let Some(code) = code {
+                self.menus.heard(code, &mut self.asks);
+                return;
+            }
+        }
+        let mut out = Out::default();
+        let dpi = self.now.dpi.max(0.5);
+        match input {
+            Input::Pointer { at, alt } => {
+                out.int(0).num(at[0] / dpi).num(at[1] / dpi).on(alt);
+            }
+            Input::Button {
+                which: 0,
+                down,
+                shift,
+                ctrl,
+            } => {
+                out.int(1).on(down).on(shift).on(ctrl);
+            }
+            Input::Button { which, down, .. } => {
+                out.int(5).int(which).on(down);
+            }
+            Input::Wheel {
+                notches,
+                shift,
+                ctrl,
+            } => {
+                out.int(2).num(notches).on(shift).on(ctrl);
+            }
+            Input::Key {
+                code,
+                shift,
+                ctrl,
+                repeat,
+                letter,
+            } => {
+                out.int(3).int(code).on(shift).on(ctrl).on(repeat);
+                out.int(letter.map_or(0, |l| l as i32));
+            }
+            Input::Text(text) => {
+                out.int(4).text(&text);
+            }
+        }
+        out.0.resize(out.0.len().max(256), 0);
+        if let Some(host) = &mut self.host
+            && let Err(problem) = host.input(&mut Block::new(&mut out.0))
+        {
+            log::warn!("Kestrel could not take the input. {problem}");
+        }
+    }
+    fn news(&mut self, news: News) {
+        self.menus.news(news, &mut self.asks);
+    }
+    fn art(&mut self, name: &str, file: Option<Vec<u8>>) {
+        for (sheet, picture) in self.sheets.take(name, file.as_deref()).unwrap_or_default() {
+            self.send_file(sheet, &picture);
+        }
+        if self.asked.contains(name) {
+            let short = name
+                .trim_start_matches("textures/")
+                .trim_end_matches(".png");
+            self.send_file(&format!("pack {short}"), &file.unwrap_or_default());
+        }
+    }
+    fn fresh(&mut self) {
+        self.sheets.forget();
+        self.files = Sheets::wants();
+        self.files.extend(self.asked.iter().cloned());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use kestrel_seam::live::SETTINGS;
+
+    #[test]
+    fn the_game_is_as_long_as_the_library_reads() {
+        let mut whole = 0;
+        Game::EMPTY.put(&mut |b| whole += b.len());
+        let mut out = Out::default();
+        put_game(&mut out, &Game::EMPTY, &Counted::default(), &[]);
+        let g = Game::EMPTY;
+        let mut own = SETTINGS * 5;
+        g.frames.put(&mut |b| own += b.len());
+        g.card.put(&mut |b| own += b.len());
+        g.places.put(&mut |b| own += b.len());
+        g.news.put(&mut |b| own += b.len());
+        g.pressed.put(&mut |b| own += b.len());
+        let mut names = 0;
+        [Named::EMPTY; 16].put(&mut |b| names += b.len());
+        // Five counters and the wheel, which `whole` has already.
+        assert_eq!(out.0.len(), whole - own + 5 * 4 + names);
+    }
+}
