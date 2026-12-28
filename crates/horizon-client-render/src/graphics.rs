@@ -1488,7 +1488,8 @@ impl Graphics {
     /// Whether near-terrain greedy meshing is active: requires opt-in (`greedy_meshing`),
     /// Smooth Lighting off, and Biome Blend 0.
     pub fn greedy_meshing_effective(&self, smooth_lighting: bool, biome_blend: i32) -> bool {
-        self.greedy_meshing && !smooth_lighting && biome_blend == 0
+        // Kestrel's tiles don't repeat within a side.
+        self.greedy_meshing && !smooth_lighting && biome_blend == 0 && !kestrel_seam::world()
     }
     pub fn serialize(&self) -> String {
         let mut text = format!(

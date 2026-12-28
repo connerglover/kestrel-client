@@ -5,18 +5,8 @@ use super::*;
 use horizon_client::breaking::CrackSprite;
 
 impl Game<'_> {
-    /// The cracks to draw and their stage sprites: our own mining and the other players'
-    /// (`renderBlockDestroyAnimation`: within 32 blocks of the camera, the furthest progress on
-    /// each block).
-    pub(in crate::game) fn cracks(&self, camera: glam::DVec3) -> Vec<([i32; 3], CrackSprite)> {
-        if self.mining.is_none() && self.destroying.is_empty() {
-            return Vec::new();
-        }
-        // Only a renderer drawing the transparency path draws a translucent crack with its set.
-        let transparent = self
-            .renderer
-            .as_ref()
-            .is_some_and(|r| r.translucent_cracks_transparent());
+    /// The blocks being broken near the camera and how far each is, from 0 to 9.
+    pub(super) fn crack_stages(&self, camera: glam::DVec3) -> Vec<([i32; 3], u32)> {
         let mut stages: Vec<([i32; 3], u32)> = Vec::new();
         let mut add = |pos: [i32; 3], stage: u32| match stages.iter_mut().find(|c| c.0 == pos) {
             Some(c) => c.1 = c.1.max(stage),
@@ -33,14 +23,29 @@ impl Game<'_> {
         for (pos, stage, _at) in self.destroying.values() {
             add(*pos, u32::from(*stage));
         }
+        stages.retain(|(pos, _)| {
+            let d = glam::DVec3::new(f64::from(pos[0]), f64::from(pos[1]), f64::from(pos[2]))
+                + 0.5
+                - camera;
+            d.length_squared() <= 1024.0
+        });
         stages
+    }
+    /// The cracks to draw and their stage sprites: our own mining and the other players'
+    /// (`renderBlockDestroyAnimation`: within 32 blocks of the camera, the furthest progress on
+    /// each block).
+    pub(in crate::game) fn cracks(&self, camera: glam::DVec3) -> Vec<([i32; 3], CrackSprite)> {
+        // Kestrel draws them into its own blocks.
+        if self.mining.is_none() && self.destroying.is_empty() || kestrel_seam::world() {
+            return Vec::new();
+        }
+        // Only a renderer drawing the transparency path draws a translucent crack with its set.
+        let transparent = self
+            .renderer
+            .as_ref()
+            .is_some_and(|r| r.translucent_cracks_transparent());
+        self.crack_stages(camera)
             .into_iter()
-            .filter(|(pos, _)| {
-                let d = glam::DVec3::new(f64::from(pos[0]), f64::from(pos[1]), f64::from(pos[2]))
-                    + 0.5
-                    - camera;
-                d.length_squared() <= 1024.0
-            })
             .filter(|(pos, _)| {
                 let state = self.world.block(pos[0], pos[1], pos[2]);
                 self.res.facts().get(state).destroy_overlay

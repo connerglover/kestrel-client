@@ -10080,6 +10080,7 @@ impl Game<'_> {
         let mut skin = std::mem::take(self.skin_frame.get_mut());
         skin.separate_cutouts();
         let outline_radius = self.ask_outline_radius(&glowing, skin.outline_vertices);
+        self.kestrel_eye(camera, sky.sun_angle, alpha as f32);
         let shader_game_time =
             horizon_client::gfx::shader_game_time(self.world.game_time, alpha as f32);
         let frame = Frame {

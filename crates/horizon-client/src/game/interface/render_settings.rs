@@ -190,6 +190,7 @@ impl Game<'_> {
         let greedy_meshing = s
             .horizon
             .greedy_meshing_effective(s.smooth_lighting, s.biome_blend);
+        let simple_from = if kestrel_seam::world() { 0 } else { s.horizon.simple_distant_chunks };
         let prev_greedy = horizon_client_render::mesher::greedy_meshing();
         let reload = (
             s.biome_blend,
@@ -199,7 +200,7 @@ impl Game<'_> {
             s.horizon.opaque_ice,
             leaf_culling,
             greedy_meshing,
-            s.horizon.simple_distant_chunks,
+            simple_from,
         ) != (
             st.biome_blend,
             st.smooth_lighting,
@@ -216,7 +217,7 @@ impl Game<'_> {
         self.streaming.better_grass_mode = self.settings.better_grass_mode();
         self.streaming.opaque_ice = self.settings.horizon.opaque_ice;
         self.streaming.leaf_culling = leaf_culling;
-        self.streaming.distant_detail.from = self.settings.horizon.simple_distant_chunks;
+        self.streaming.distant_detail.from = simple_from;
         if greedy_meshing != prev_greedy {
             horizon_client_render::mesher::set_greedy_meshing(greedy_meshing);
         }

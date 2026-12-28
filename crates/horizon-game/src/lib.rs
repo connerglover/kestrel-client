@@ -61,7 +61,9 @@ pub fn main() {
     let startup = horizon_client::entry::prepare();
     // The folder that a build of Kestrel puts beside the official game: plugins and looks.
     if let Some(addon) = std::env::var_os("KESTREL_ADDON") {
-        kestrel::install(addon.into(), std::env::current_dir().unwrap_or_default());
+        let mut words = std::env::args_os().skip_while(|a| a != "--game-dir" && a != "--gameDir");
+        let here = std::env::current_dir().unwrap_or_default();
+        kestrel::install(addon.into(), here.join(words.nth(1).unwrap_or_default()));
     }
     #[cfg(any(target_os = "linux", target_os = "macos", windows))]
     std::hint::black_box(&horizon_mod_package::holder::CAPABILITY);

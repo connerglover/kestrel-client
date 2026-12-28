@@ -832,6 +832,7 @@ mod census;
 mod clouds;
 pub mod compositor;
 pub(crate) mod core_lightmap;
+mod kestrel;
 pub(crate) mod core_lines;
 pub(crate) mod core_models;
 pub(crate) mod core_sky;
@@ -2163,6 +2164,7 @@ pub struct Renderer {
     offscreen: Option<wgpu::Texture>,
     /// Commands that go before this frame's, which Kestrel may have to send early.
     kestrel_before: Vec<wgpu::CommandBuffer>,
+    kestrel_layers: Option<kestrel::Layers>,
     frame_export: Option<frame_export::Readbacks>,
     /// Submissions still on the GPU that no swapchain paces (offscreen, or presented without
     /// VSync to a swapchain long enough for the compositor): at most two frames run ahead.
@@ -6021,6 +6023,7 @@ impl Renderer {
             gpu_timer,
             gpu_times: Vec::new(),
             kestrel_before: Vec::new(),
+            kestrel_layers: None,
             lightmap_pixels: [0; 16 * 16 * 4],
             section_view: None,
             last_wait: std::time::Duration::ZERO,
@@ -7592,7 +7595,7 @@ impl Renderer {
             && self.core_models.is_none()
             // entity_vertex multiplies alpha by the lightmap. Only the CPU
             // table guarantees that a covered texel stays opaque.
-            && (self.fullbright || self.pack_lightmap.is_none())
+            && (self.fullbright || kestrel_seam::world() || self.pack_lightmap.is_none())
             && !native_render::needs().entity_spans
             && !native_render::world_drawn_hooked()
     }
@@ -7910,9 +7913,9 @@ impl Renderer {
             night_vision,
             flicker,
             boss_darken,
-            self.fullbright,
+            self.fullbright || kestrel_seam::world(),
         );
-        if !self.fullbright {
+        if !key.fullbright {
             if let Some(lightmap) = self.pack_lightmap.as_ref() {
                 if Self::pack_lightmap_needs_draw(
                     self.lightmap_uploaded,
@@ -7974,7 +7977,7 @@ impl Renderer {
         if self.lightmap_uploaded && self.lightmap_from_cpu && self.lightmap_key == Some(key) {
             return;
         }
-        let pixels = if self.fullbright {
+        let pixels = if key.fullbright {
             [255; 16 * 16 * 4]
         } else {
             Self::cpu_lightmap_pixels(
@@ -8756,7 +8759,7 @@ impl Renderer {
         };
         // The section copies staged since the last frame, in a command buffer of their own
         // submitted before the frame's: a frame given up (`abandon_frame`) still submits them.
-        let copies = self.take_section_copies();
+        let mut copies = self.take_section_copies();
         let mut encoder = self
             .device
             .create_command_encoder(&wgpu::CommandEncoderDescriptor {
@@ -8889,12 +8892,16 @@ impl Renderer {
         let pose = frame.bob * frame.spin;
         let view_proj = views.primary().view_proj(pose);
         laps.lap("r_acquire");
+        let own_world =
+            kestrel_seam::world() && !frame.title && !frame.gui_only && self.hdr.is_none();
         // TAA runs where the world post pass does, and where it resolves a native pack's world.
-        let taa = taa_allowed(
-            frame.title,
-            self.pack_post.as_ref().is_some_and(|p| p.1.is_some()),
-            self.executor,
-        );
+        // Kestrel smooths its own world.
+        let taa = !own_world
+            && taa_allowed(
+                frame.title,
+                self.pack_post.as_ref().is_some_and(|p| p.1.is_some()),
+                self.executor,
+            );
         let hdr_lighting = self.shader_pack_kind().is_none();
         if let Some(hdr) = &mut self.hdr {
             hdr.lighting = hdr_lighting && hdr.look;
@@ -8943,7 +8950,11 @@ impl Renderer {
         let sun_angle = frame.sky.sun_angle.to_radians();
         // Celestial bodies rotate around the X axis; angle 0 = noon.
         let sun = Vec3::new(0.0, sun_angle.cos(), -sun_angle.sin());
-        let (fog_color, fog) = fog_uniform(frame);
+        let (fog_color, fog) = if own_world {
+            ([0.0; 4], [1e6, 2e6, 1e6, 2e6])
+        } else {
+            fog_uniform(frame)
+        };
         let sky_visible = sky_open(frame);
         // The window's pixel: a scaled world's is larger, and still far over the raster grid.
         let merged_spread = merged_spread(views.primary().tan_half_fov, self.config.height);
@@ -9141,6 +9152,7 @@ impl Renderer {
                 )
             });
         let msaa_on = self.msaa.wanted()
+            && !own_world
             && !frame.title
             && self.pack_post.as_ref().is_none_or(|p| p.1.is_none())
             && pack_msaa
@@ -10470,7 +10482,8 @@ impl Renderer {
         }
         let scaled = self
             .world_post
-            .prepare(&self.device, world_window, world_always, pack_post);
+            .prepare(&self.device, world_window, world_always, pack_post)
+            .filter(|_| !own_world);
         // A Java shader pack rebuilds the picture from its own buffers, over whatever the world
         // pass drew: see-through text and mods' primitives (every stage in order) draw over its
         // output instead. A pack that draws no geometry and reads no depth keeps the world pass's
@@ -10499,7 +10512,7 @@ impl Renderer {
         // GameRenderer.useImprovedTransparency. A shader pack keeps its own
         // path. Without the room for its targets (#13624) this frame draws translucent things
         // the ordinary way.
-        let mut oit_on = !frame.title && self.improved_transparency_runs();
+        let mut oit_on = !own_world && !frame.title && self.improved_transparency_runs();
         if oit_on {
             let size = self
                 .world_post
@@ -10723,7 +10736,7 @@ impl Renderer {
             frame.entities
         };
         let cloud_ranges = &cloud_range_buf[..cloud_range_count];
-        let clouds_in_view = !cloud_ranges.is_empty();
+        let clouds_in_view = !own_world && !cloud_ranges.is_empty();
         // OIT clouds are gated on a positive `cloud_alpha` on the CPU so the
         // depth-bounds fragment shader needs no `discard` and keeps Early-Z.
         // Faint positive alpha still runs every stage (its transmittance and
@@ -11065,7 +11078,7 @@ impl Renderer {
         // non-default `pack_sky_visibility`; loosening `!pack_post` here must also
         // check all three so the sky and celestial bodies are never drawn twice or
         // when hidden by `shaders.properties`.
-        let defer_sky = should_defer_sky(SkyDeferral {
+        let defer_sky = !own_world && should_defer_sky(SkyDeferral {
             title: frame.title,
             msaa_on,
             sky_visible,
@@ -11574,6 +11587,13 @@ impl Renderer {
             format: Some(target_texture.format().remove_srgb_suffix()),
             ..Default::default()
         });
+        if own_world {
+            let size = [target_texture.width(), target_texture.height()];
+            let format = target_texture.format().remove_srgb_suffix();
+            kestrel::fit(&mut self.kestrel_layers, &self.device, size, format);
+        } else {
+            self.kestrel_layers = None;
+        }
         if let Some(timer) = &mut self.gpu_timer {
             timer.begin(&mut encoder);
         }
@@ -11640,7 +11660,10 @@ impl Renderer {
                 .is_some_and(|p| p.has_weather());
         let (world_view, world_depth) = match &scaled {
             Some((color, depth)) => (color, depth),
-            None => (&view_target, self.depth.as_ref().expect(WINDOW_DEPTH)),
+            None => match &self.kestrel_layers {
+                Some(l) => (&l.views[0][0], &l.views[0][1]),
+                None => (&view_target, self.depth.as_ref().expect(WINDOW_DEPTH)),
+            },
         };
         // GPU culling and mesh occlusion share `cull`'s Hi-Z pyramid.
         let gpu_occluding = gpu_frame && self.gpu_culling.as_ref().is_some_and(|g| g.occluding());
@@ -11693,6 +11716,11 @@ impl Renderer {
             }
         };
         let clear = linear_blend::stored_clear(clear, self.output.frame.linear_light);
+        let clear = if own_world {
+            wgpu::Color::TRANSPARENT
+        } else {
+            clear
+        };
         laps.lap("r_world_pass");
         // One of Horizon's own packs: this frame's inputs; in a timed frame its sky draws in a
         // pass of its own, so that it has a time of its own.
@@ -11803,7 +11831,10 @@ impl Renderer {
         // Taken again: the call above needs all of `self`.
         let (world_view, world_depth) = match &scaled {
             Some((color, depth)) => (color, depth),
-            None => (&view_target, self.depth.as_ref().expect(WINDOW_DEPTH)),
+            None => match &self.kestrel_layers {
+                Some(l) => (&l.views[0][0], &l.views[0][1]),
+                None => (&view_target, self.depth.as_ref().expect(WINDOW_DEPTH)),
+            },
         };
         let oit = self.oit.as_ref().filter(|_| oit_on);
         let cull = self.cull.as_ref().filter(|_| culling && solid_draws > 0);
@@ -11892,7 +11923,9 @@ impl Renderer {
         let scene_depth = world_primitives
             && !pack_draws_terrain
             && self.world_primitives.pipelines.wants_scene_depth();
-        let keep_depth = keep_depth || material.is_some() || msaa_on || scene_depth;
+        let keep_depth =
+            keep_depth || material.is_some() || msaa_on || scene_depth || own_world;
+        let pack_draws_weather = pack_draws_weather || own_world;
         let pack_frame = |pass: &mut wgpu::RenderPass<'_>| {
             if let Some(m) = material {
                 m.bind(pass);
@@ -11966,8 +11999,9 @@ impl Renderer {
             0
         };
         {
-            let draw_sky =
-                !defer_sky && (frame.title || (sky_visible && (frame.skybox || frame.end_sky)));
+            let draw_sky = !own_world
+                && !defer_sky
+                && (frame.title || (sky_visible && (frame.skybox || frame.end_sky)));
             let after_sky = pass_primitives && !pack_draws_sky && !pack_draws_terrain;
             // The ordinary sky has no depth and fs_solid_msaa writes alpha one.
             // Keep the seed for any other sky/terrain writer or AfterSky draws.
@@ -13486,24 +13520,28 @@ impl Renderer {
                     world_primitives::STAGES - 1,
                 );
             }
-            if hand_in_world && HAND_DEPTH_CLEARS_IN_A_PASS {
+            if own_world || hand_in_world && HAND_DEPTH_CLEARS_IN_A_PASS {
                 // The attachment's clear leaves the depth the reset below would write,
                 // without filling every pixel.
                 drop(pass);
+                let layer = (self.kestrel_layers.as_ref()).map(|l| &l.views[1]);
                 let hand = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                     label: Some("First-person hand"),
                     timestamp_writes: self.own_timing.as_mut().and_then(|t| t.writes("Hand")),
                     color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                        view: world_view,
+                        view: layer.map_or(world_view, |l| &l[0]),
                         resolve_target: None,
                         depth_slice: None,
                         ops: wgpu::Operations {
-                            load: wgpu::LoadOp::Load,
+                            load: match layer {
+                                Some(_) => wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                                None => wgpu::LoadOp::Load,
+                            },
                             store: wgpu::StoreOp::Store,
                         },
                     })],
                     depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
-                        view: world_depth,
+                        view: layer.map_or(world_depth, |l| &l[1]),
                         depth_ops: Some(wgpu::Operations {
                             load: wgpu::LoadOp::Clear(0.0),
                             store: match keep_depth {
@@ -13517,7 +13555,9 @@ impl Renderer {
                 });
                 let mut hand =
                     pack_timing::counted(self.own_timing.as_mut(), hand, world_pixels, "hand");
-                self.draw_hand(&mut hand, hand_quads, world_quads + additive_quads);
+                if hand_in_world {
+                    self.draw_hand(&mut hand, hand_quads, world_quads + additive_quads);
+                }
             } else if hand_in_world {
                 pass.stage(self.own_timing.as_mut(), "hand");
                 pass.set_pipeline(&self.depth_reset);
@@ -13525,6 +13565,31 @@ impl Renderer {
                 pass.draw(0..3, 0..1);
                 self.draw_hand(&mut pass, hand_quads, world_quads + additive_quads);
             }
+        }
+        if own_world && let Some(layers) = &self.kestrel_layers {
+            // Kestrel sends the frame so far, so what goes before it has to be ready.
+            self.uploads.finish(&mut encoder);
+            let head = self.world_post.take_head();
+            self.kestrel_before.extend(copies.take().into_iter().chain(head));
+            let depth = |m: &Mat4| [m.z_axis.z, m.w_axis.z];
+            let whole = views.primary().projection;
+            let scene = kestrel_seam::Scene {
+                things: layers.views[0].each_ref(),
+                hand: layers.views[1].each_ref(),
+                lens: [whole.x_axis.x, whole.y_axis.y],
+                view: views.primary().posed_view(pose).to_cols_array(),
+                depth: depth(&whole),
+                hand_lens: [hand_projection.x_axis.x, hand_projection.y_axis.y],
+                hand_depth: depth(&hand_projection),
+            };
+            let lent = kestrel_seam::Lent {
+                device: &self.device,
+                queue: &self.queue,
+                encoder: &mut encoder,
+                before: &mut self.kestrel_before,
+                picture: &target_texture,
+            };
+            kestrel_seam::draw_world(lent, scene);
         }
         // `[entity] hand = "scene"`: draw the first-person hand into the world target with its
         // own projection and dedicated depth (leaving `scene_depth` intact), and mark its pixels

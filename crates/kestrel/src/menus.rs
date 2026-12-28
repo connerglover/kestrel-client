@@ -301,7 +301,11 @@ fn option_ask(id: &str, to: &Value) -> Option<(String, String)> {
                 n.to_string()
             }
         }
-        As::Pick(words) => words.iter().find(|w| Some(w.0) == to.as_str())?.1.into(),
+        // The file quotes some words, and the game takes them without.
+        As::Pick(words) => {
+            let word = words.iter().find(|w| Some(w.0) == to.as_str())?;
+            word.1.trim_matches('"').into()
+        }
     };
     Some(((*theirs).into(), value))
 }
@@ -821,9 +825,10 @@ impl Menus {
             }
             "progress_check" => asks.push(Ask::Screen("advancements")),
             // The game does these itself: sounds of the menu and what the launcher sets.
-            "home_sound" | "home_view" | "home_sounds" | "replays" | "dropped" => {}
+            "home_sound" | "home_view" | "home_choice" | "home_look" | "home_sounds"
+            | "replays" | "dropped" => {}
             other => {
-                log::info!("Kestrel's menu asked for {other}, which isn't there yet.");
+                log::warn!("Kestrel's menu asked for {other}, which isn't there yet.");
                 self.say("That isn't in Kestrel for 26.4.1 yet.");
             }
         }
@@ -978,6 +983,7 @@ mod tests {
             let ours = OPTIONS.iter().find(|o| o.1 == key).unwrap().0;
             let (to, back) = option_ask(ours, &all[ours]).unwrap();
             assert_eq!(to, key);
+            let value = value.trim_matches('"');
             let same = back.parse::<f64>().ok() == value.parse().ok();
             assert!(
                 same && (back == value || value.contains('.')),

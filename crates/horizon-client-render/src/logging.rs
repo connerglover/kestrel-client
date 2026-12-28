@@ -511,7 +511,7 @@ fn tap(thread: &str, level: log::Level, message: &str) {
 }
 
 fn ours(target: &str) -> bool {
-    target.starts_with("horizon")
+    target.starts_with("horizon") || target.starts_with("kestrel")
 }
 
 impl log::Log for Logger {

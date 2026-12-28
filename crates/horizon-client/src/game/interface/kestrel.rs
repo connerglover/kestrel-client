@@ -215,8 +215,9 @@ impl Game<'_> {
         if !seam::on() {
             return false;
         }
+        let covers = self.kestrel_covers();
         seam::answer(|a| match layer {
-            _ if a.clear && self.kestrel_covers() => true,
+            _ if a.clear && covers => true,
             "minecraft:hotbar"
             | "minecraft:player_health"
             | "minecraft:contextual_info_bar"
@@ -281,6 +282,7 @@ impl Game<'_> {
         else {
             return;
         };
+        self.kestrel_blocks();
         let menu = self.kestrel_menu();
         let was = state(|s| std::mem::replace(&mut s.menu, menu));
         if menu != was && menu != Menu::None {

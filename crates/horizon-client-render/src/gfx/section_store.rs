@@ -67,10 +67,25 @@ impl Renderer {
         if let Some(copies) = &mut self.capture_copies {
             copies.section(key, mesh);
         }
-        let facts = MeshFacts::of(mesh);
+        let mut facts = MeshFacts::of(mesh);
+        let own = kestrel_seam::world();
+        if own {
+            // Kestrel draws its blocks. Here it only counts for what hides what.
+            facts.empty = true;
+            let blocks = kestrel_seam::Mesh {
+                solid: bytemuck::cast_slice(&mesh.solid),
+                clear: bytemuck::cast_slice(&mesh.translucent),
+                sides: mesh.visibility,
+            };
+            kestrel_seam::with(|k| k.mesh([key.0, key.1, key.2], blocks));
+        }
         let had_upload_time = self.section_uploaded.contains_key(&key);
         let fading = self.before_mesh(key, &facts);
-        let mut section = self.upload_mesh(mesh, crate::mesher::UV_STEPS as u16);
+        let mut section = if own {
+            None
+        } else {
+            self.upload_mesh(mesh, crate::mesher::UV_STEPS as u16)
+        };
         // `before_mesh` stamped a first mesh's upload time; with no room in the arena nothing
         // was uploaded, so the stamp goes: a later upload fades in from its own time, and
         // `is_section_compiled_and_visible` does not read a fade that never began.
@@ -906,6 +921,7 @@ impl Renderer {
     }
     /// Drops every section, for a level whose chunks hold `layout`.
     pub fn clear_sections(&mut self, layout: crate::chunk::ColumnLayout) {
+        kestrel_seam::with(|k| k.forget(None));
         if let Some(copies) = &mut self.capture_copies {
             *copies = capture::Copies::default();
         }
@@ -1413,6 +1429,9 @@ impl Renderer {
     }
     pub fn remove_columns(&mut self, columns: impl IntoIterator<Item = (i32, i32)>) {
         let columns: Vec<(i32, i32)> = columns.into_iter().collect();
+        if kestrel_seam::world() && !columns.is_empty() {
+            kestrel_seam::with(|k| k.forget(Some(&columns)));
+        }
         if let Some(copies) = &mut self.capture_copies {
             copies.remove_columns(&columns);
         }

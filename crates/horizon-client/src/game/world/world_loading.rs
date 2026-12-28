@@ -1888,8 +1888,9 @@ pub(super) fn make_streaming(
     streaming.cutout_leaves = settings.cutout_leaves;
     streaming.better_grass_mode = settings.better_grass_mode();
     streaming.opaque_ice = settings.horizon.opaque_ice;
-    streaming.distant_detail.from = settings.horizon.simple_distant_chunks;
-    horizon_client_render::mesher::set_distant_merging(settings.horizon.simple_distant_chunks > 0);
+    let simple = if kestrel_seam::world() { 0 } else { settings.horizon.simple_distant_chunks };
+    streaming.distant_detail.from = simple;
+    horizon_client_render::mesher::set_distant_merging(simple > 0);
     horizon_client_render::mesher::set_greedy_meshing(
         settings
             .horizon

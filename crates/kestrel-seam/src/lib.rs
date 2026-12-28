@@ -1,6 +1,6 @@
 //! What Horizon and Kestrel know of each other. Horizon describes the game here and asks what
 //! to leave out. Kestrel answers from its own crate, so a change there builds in no time.
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 
 pub use kestrel_sdk::live;
 
@@ -12,6 +12,68 @@ pub struct Lent<'a> {
     /// What has to be sent before the encoder.
     pub before: &'a mut Vec<wgpu::CommandBuffer>,
     pub picture: &'a wgpu::Texture,
+}
+
+/// The pictures of all blocks, one below the other, and what each kind of block is.
+pub struct Sheet<'a> {
+    /// How many pixels a picture is wide and high.
+    pub edge: u32,
+    /// Red, green, blue and alpha.
+    pub pixels: &'a [u8],
+    /// The name of each picture, which is empty if it has none.
+    pub names: Vec<String>,
+    /// By the number that the game gives a block in one of its states.
+    pub kinds: Vec<Kind>,
+}
+#[derive(Clone, Debug, Default)]
+pub struct Kind {
+    pub name: String,
+    /// Nothing can be seen through it.
+    pub solid: bool,
+    /// How brightly it glows, up to 15.
+    pub light: u8,
+    /// As on a map: red, green and blue.
+    pub color: [u8; 3],
+}
+/// The blocks of a section as the renderer gets them, 24 bytes for every corner.
+pub struct Mesh<'a> {
+    pub solid: &'a [u8],
+    /// Water, ice and the like.
+    pub clear: &'a [u8],
+    /// Which of its sides can be seen from each other through it.
+    pub sides: u64,
+}
+/// How the player sees the world in this frame. Heights count from the world's floor.
+#[derive(Clone, Debug, Default)]
+pub struct Eye {
+    pub at: [f64; 3],
+    /// How far the sun has turned since noon, where 1 is a whole day.
+    pub sun: f32,
+    /// What the eye is in: 1 for water, 2 for lava and 3 for a solid block.
+    pub fluid: i32,
+    pub rain: f32,
+    pub storm: f32,
+    /// -1 in the Nether and 1 in the End.
+    pub place: i32,
+    /// How far a blinded player sees, or 0.
+    pub blind: f32,
+    pub night_sight: f32,
+    /// Blocks being broken, and how far that is from 0 to 9.
+    pub cracks: Vec<([i32; 3], i32)>,
+}
+/// What the game drew of a world that Kestrel draws.
+pub struct Scene<'a> {
+    /// Color and depth of mobs, particles and so on. Near is 1 and nothing is 0.
+    pub things: [&'a wgpu::TextureView; 2],
+    pub hand: [&'a wgpu::TextureView; 2],
+    /// How much the lens magnifies width and height.
+    pub lens: [f32; 2],
+    /// From the eye's place to the way it looks, column by column.
+    pub view: [f32; 16],
+    /// The two numbers of the lens that depth comes from.
+    pub depth: [f32; 2],
+    pub hand_lens: [f32; 2],
+    pub hand_depth: [f32; 2],
 }
 
 /// Which of Kestrel's menus is open. The numbers are Kestrel's own.
@@ -251,7 +313,7 @@ pub struct Now {
     pub player: String,
     pub mode: String,
     pub chat: Chat,
-/// A world is open. What Kestrel knows itself stays empty.
+    /// A world is open. What Kestrel knows itself stays empty.
     pub live: Option<Box<live::Game>>,
     pub stuff: Stuff,
     /// None unless it may have changed.
@@ -368,11 +430,27 @@ pub trait Kestrel {
     fn art(&mut self, name: &str, file: Option<Vec<u8>>);
     /// The resource pack changed, so all of its files may have.
     fn fresh(&mut self);
+
+    fn sheet(&mut self, sheet: Sheet<'_>);
+    /// A new picture for a block that moves.
+    fn moving(&mut self, layer: usize, edge: u32, pixels: &[u8]);
+    /// The section in this place looks like this from now on.
+    fn mesh(&mut self, at: [i32; 3], mesh: Mesh<'_>);
+    /// These columns of sections are gone, or all of them.
+    fn forget(&mut self, columns: Option<&[(i32, i32)]>);
+    /// The section where the blocks begin that light can be traced through.
+    fn grid(&mut self, corner: [i32; 2]);
+    /// Every block of a section, along x, then z, then y. Light has the sky's in its upper half.
+    /// An empty one has only the sky's light.
+    fn cells(&mut self, at: [i32; 3], blocks: Result<(&[u32; 4096], &[u8; 4096]), u8>);
+    fn eye(&mut self, eye: Eye);
+    fn world(&mut self, lent: Lent<'_>, scene: Scene<'_>, answer: &mut Answer);
 }
 
 thread_local! {
     static KESTREL: RefCell<Option<Box<dyn Kestrel>>> = const { RefCell::new(None) };
     static ANSWER: RefCell<Answer> = RefCell::new(Answer::default());
+    static WORLD: Cell<bool> = const { Cell::new(false) };
 }
 
 /// Before the game starts, on the thread it draws with.
@@ -388,6 +466,17 @@ pub fn on() -> bool {
 }
 pub fn answer<T>(work: impl FnOnce(&mut Answer) -> T) -> T {
     ANSWER.with_borrow_mut(work)
+}
+/// Whether Kestrel draws the world. The game follows [`Answer::world`] with this, since all
+/// sections have to be made again then.
+pub fn world() -> bool {
+    WORLD.get()
+}
+pub fn set_world(on: bool) {
+    WORLD.set(on);
+}
+pub fn draw_world(lent: Lent<'_>, scene: Scene<'_>) {
+    with(|k| answer(|a| k.world(lent, scene, a)));
 }
 /// For the renderer: draw below the HUD, or above it.
 pub fn draw(lent: Lent<'_>, over: bool) {

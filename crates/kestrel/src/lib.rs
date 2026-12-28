@@ -1,14 +1,17 @@
 //! Kestrel inside Horizon. Horizon says what goes on in the game through `kestrel-seam`, and
 //! this passes it to the same library that runs inside the official game.
+mod blocks;
 mod files;
 mod hud;
 mod menus;
 mod names;
 mod sheets;
+mod world;
 
 use kestrel_bridge::{Block, Host, Lent as Loan, Own, Share};
 use kestrel_seam::{
-    Answer, Ask, Counted, Drawn, Input, Kestrel, Lent, Menu, News, Now, What,
+    Answer, Ask, Counted, Drawn, Eye, Input, Kestrel, Lent, Menu, Mesh, News, Now, Scene, Sheet,
+    What,
     live::{Game, Named, Wire},
 };
 use menus::Menus;
@@ -18,6 +21,8 @@ use std::{collections::BTreeSet, path::PathBuf};
 
 /// As large as the one that the official game shares with Kestrel.
 const ROOM: usize = 1 << 16;
+/// One of the library's answers: it wants to draw the world.
+const WORLD: i32 = 16;
 const FIRST: &str = "onboardAccessibility:false\ntutorialStep:none\njoinedFirstServer:true\n";
 /// The parts of the HUD that the game can draw itself.
 const PLACES: usize = Own::NAMES.len();
@@ -80,6 +85,10 @@ struct Inside {
     /// What to pass on with the next answer.
     files: Vec<String>,
     asks: Vec<Ask>,
+    /// The blocks' pictures, as the library has them.
+    world: world::Sheets,
+    ruler: Option<world::Ruler>,
+    eye: Eye,
 }
 
 /// Let Kestrel take over the HUD, menus and plugins. `addon` is the folder that a build of
@@ -112,6 +121,9 @@ pub fn install(addon: PathBuf, game: PathBuf) {
         asked: BTreeSet::new(),
         files: Sheets::wants(),
         asks: Vec::new(),
+        world: world::Sheets::default(),
+        ruler: None,
+        eye: Eye::default(),
     }));
 }
 
@@ -208,6 +220,7 @@ impl Inside {
             log::error!("Kestrel is off. {problem}");
             self.broken = true;
             self.host = None;
+            self.world = world::Sheets::default();
         }
         if self.broken {
             *answer = Answer {
@@ -281,6 +294,7 @@ impl Inside {
         let mut flags = 0;
         self.draw(lent, |host| {
             flags = host.hud(&mut block)?;
+            answer.world = host.wants() & WORLD != 0;
             Ok(())
         })?;
         block.rewind();
@@ -359,7 +373,7 @@ impl Inside {
         answer.resume |= has(1);
         answer.quit |= has(2);
         answer.respawn |= has(8);
-        answer.world = has(16);
+        answer.world = has(WORLD);
         answer.typing = has(64);
         answer.editing = has(128);
         answer.views = has(256);
@@ -486,6 +500,31 @@ impl Kestrel for Inside {
         self.sheets.forget();
         self.files = Sheets::wants();
         self.files.extend(self.asked.iter().cloned());
+    }
+
+    fn sheet(&mut self, sheet: Sheet<'_>) {
+        self.world_sheet(sheet);
+    }
+    fn moving(&mut self, layer: usize, edge: u32, pixels: &[u8]) {
+        self.world_moving(layer, edge, pixels);
+    }
+    fn mesh(&mut self, at: [i32; 3], mesh: Mesh<'_>) {
+        self.world_mesh(at, mesh);
+    }
+    fn forget(&mut self, columns: Option<&[(i32, i32)]>) {
+        self.world_forget(columns);
+    }
+    fn grid(&mut self, corner: [i32; 2]) {
+        self.world_grid(corner);
+    }
+    fn cells(&mut self, at: [i32; 3], blocks: Result<(&[u32; 4096], &[u8; 4096]), u8>) {
+        self.world_cells(at, blocks);
+    }
+    fn eye(&mut self, eye: Eye) {
+        self.eye = eye;
+    }
+    fn world(&mut self, lent: Lent<'_>, scene: Scene<'_>, answer: &mut Answer) {
+        self.checked(answer, |k, answer| k.world_draw(lent, &scene, answer));
     }
 }
 
