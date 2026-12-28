@@ -374,7 +374,7 @@ impl Share {
             signals.after(&self.queue)?;
         }
         let mut sent = self.sent.borrow_mut();
-        sent.push_back(self.queue.submit([]));
+        sent.extend(self.queue.submit([]));
         #[cfg(target_os = "macos")]
         {
             let part = self.clock.turn(Part::Card);

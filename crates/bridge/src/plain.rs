@@ -168,6 +168,7 @@ impl Plain {
                 dimension: g::TextureDimension::D2,
                 format: g::TextureFormat::Rgba8Unorm,
                 usage: g::TextureUsages::TEXTURE_BINDING | g::TextureUsages::COPY_DST,
+                texture_binding_view_dimension: None,
                 view_formats: &[],
             })
         };
@@ -429,6 +430,7 @@ impl Plain {
                 dimension: g::TextureDimension::D2,
                 format: DEPTH,
                 usage: g::TextureUsages::RENDER_ATTACHMENT,
+                texture_binding_view_dimension: None,
                 view_formats: &[],
             });
             self.depth = Some((size, texture.create_view(&Default::default())));

@@ -45,6 +45,7 @@ impl Stage {
                 format: self.format,
                 usage: wgpu::TextureUsages::RENDER_ATTACHMENT
                     | wgpu::TextureUsages::TEXTURE_BINDING,
+                texture_binding_view_dimension: None,
                 view_formats: &[],
             });
             self.page = Some((size, texture.create_view(&Default::default())));

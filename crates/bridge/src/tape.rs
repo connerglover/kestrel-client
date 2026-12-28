@@ -284,6 +284,7 @@ mod replay {
                 dimension: g::TextureDimension::D2,
                 format,
                 usage: g::TextureUsages::TEXTURE_BINDING,
+                texture_binding_view_dimension: None,
                 view_formats: &[],
             };
             let bytes = moment.pictures[i];

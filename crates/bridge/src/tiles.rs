@@ -209,6 +209,7 @@ impl Tiles {
                 dimension: g::TextureDimension::D2,
                 format: FORMAT,
                 usage: g::TextureUsages::TEXTURE_BINDING | g::TextureUsages::COPY_DST,
+                texture_binding_view_dimension: None,
                 view_formats: &[],
             })
         };
@@ -307,6 +308,7 @@ impl Tiles {
             dimension: g::TextureDimension::D2,
             format: g::TextureFormat::Rgba32Uint,
             usage: g::TextureUsages::TEXTURE_BINDING | g::TextureUsages::COPY_DST,
+            texture_binding_view_dimension: None,
             view_formats: &[],
         });
         let row = g::TexelCopyBufferLayout {

@@ -297,7 +297,14 @@ impl Tracer {
             let mut list = built().map(|(at, shape)| {
                 let [x, y, z] = [at[0] - origin[0], at[1], at[2] - origin[1]].map(|v| v as f32);
                 let place = [1., 0., 0., x, 0., 1., 0., y, 0., 0., 1., z];
-                g::TlasInstance::new(&shape.blas, place, shape.pages[0], shape.kind as u8)
+                g::TlasInstance::new(
+                    &shape.blas,
+                    place,
+                    shape.pages[0],
+                    shape.kind as u8,
+                    0,
+                    g::AccelerationStructureInstanceFlags::empty(),
+                )
             });
             for i in 0..self.room as usize {
                 // Ask for a place only if it changes from or to something.

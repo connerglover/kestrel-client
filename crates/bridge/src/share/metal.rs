@@ -129,6 +129,7 @@ pub fn picture(
             | wgpu::TextureUsages::RENDER_ATTACHMENT
             | wgpu::TextureUsages::COPY_SRC
             | wgpu::TextureUsages::COPY_DST,
+        texture_binding_view_dimension: None,
         view_formats: &[],
     };
     // SAFETY: both descriptions agree with the surface, which the texture keeps.
@@ -162,7 +163,7 @@ pub fn picture(
             extent,
             None,
         );
-        device.create_texture_from_hal::<Api>(made, &described, first)
+        device.create_texture_from_hal::<Api>(made, &described, first, true)
     };
     Ok((gl.picture(surface, 0, size, what)?, texture))
 }

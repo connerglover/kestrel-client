@@ -17,7 +17,7 @@ mod handles {
     unsafe extern "system" {
         fn CloseHandle(handle: *mut c_void) -> i32;
     }
-    pub const FEATURE: wgpu::Features = wgpu::Features::VULKAN_EXTERNAL_MEMORY_WIN32;
+    pub const SHARES: &std::ffi::CStr = khr::external_memory_win32::NAME;
     pub const SIGNALS: &std::ffi::CStr = khr::external_semaphore_win32::NAME;
     pub const SIGNAL: vk::ExternalSemaphoreHandleTypeFlags =
         vk::ExternalSemaphoreHandleTypeFlags::OPAQUE_WIN32;
@@ -64,7 +64,7 @@ mod handles {
     use super::{khr, vk};
     use crate::gl::Handle;
 
-    pub const FEATURE: wgpu::Features = wgpu::Features::VULKAN_EXTERNAL_MEMORY_FD;
+    pub const SHARES: &std::ffi::CStr = khr::external_memory_fd::NAME;
     pub const SIGNALS: &std::ffi::CStr = khr::external_semaphore_fd::NAME;
     pub const SIGNAL: vk::ExternalSemaphoreHandleTypeFlags =
         vk::ExternalSemaphoreHandleTypeFlags::OPAQUE_FD;
@@ -130,23 +130,20 @@ pub fn open(gl: &Gl) -> Result<(wgpu::Device, wgpu::Queue), String> {
         }
     });
     let adapter = found.ok_or("Kestrel could not find the graphics card the game uses.")?;
-    let features = handles::FEATURE;
-    if !adapter.features().contains(features) {
-        return Err("This graphics driver can't share pictures between programs.".into());
-    }
     let mut wants = kestrel_render::wants(&adapter, true);
-    wants.required_features |= features | (crate::plain::LISTS & adapter.features());
+    wants.required_features |= crate::plain::LISTS & adapter.features();
     let (features, limits) = (wants.required_features, wants.required_limits.clone());
     let hints = wgpu::MemoryHints::default();
     // SAFETY: the extra extension is checked first, and nothing is removed.
     unsafe {
         let open = {
             let raw = adapter.as_hal::<Api>().ok_or(LOST)?;
-            if signals
-                && !raw
-                    .physical_device_capabilities()
-                    .supports_extension(handles::SIGNALS)
-            {
+            let has = raw.physical_device_capabilities();
+            // The library turns this one on itself wherever it is there.
+            if !has.supports_extension(handles::SHARES) {
+                return Err("This graphics driver can't share pictures between programs.".into());
+            }
+            if signals && !has.supports_extension(handles::SIGNALS) {
                 return Err("This graphics driver can't share signals.".into());
             }
             raw.open_with_callback(
@@ -343,6 +340,7 @@ pub fn picture(
                 dimension: wgpu::TextureDimension::D2,
                 format,
                 usage: uses | wgpu::TextureUses::COPY_SRC | wgpu::TextureUses::COPY_DST,
+                texture_binding_view_dimension: None,
                 memory_flags: hal::MemoryFlags::empty(),
                 view_formats: Vec::new(),
             },
@@ -362,9 +360,12 @@ pub fn picture(
                     | wgpu::TextureUsages::RENDER_ATTACHMENT
                     | wgpu::TextureUsages::COPY_SRC
                     | wgpu::TextureUsages::COPY_DST,
+                texture_binding_view_dimension: None,
                 view_formats: &[],
             },
             first,
+            // OpenGL draws in it, so the library mustn't empty it.
+            true,
         );
         Ok((picture, texture))
     }

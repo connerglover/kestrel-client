@@ -247,6 +247,7 @@ impl Renderer {
             dimension: gpu::TextureDimension::D2,
             format: gpu::TextureFormat::R8Unorm,
             usage: gpu::TextureUsages::TEXTURE_BINDING | gpu::TextureUsages::COPY_DST,
+            texture_binding_view_dimension: None,
             view_formats: &[],
         });
         let base = device.create_bind_group(&gpu::BindGroupDescriptor {
@@ -603,6 +604,7 @@ impl Renderer {
                 dimension: gpu::TextureDimension::D2,
                 format: SCENE,
                 usage: gpu::TextureUsages::RENDER_ATTACHMENT | gpu::TextureUsages::TEXTURE_BINDING,
+                texture_binding_view_dimension: None,
                 view_formats: &[],
             })
             .create_view(&Default::default());
@@ -1027,6 +1029,7 @@ fn upload(
             dimension: gpu::TextureDimension::D2,
             format: gpu::TextureFormat::Rgba8Unorm,
             usage: gpu::TextureUsages::TEXTURE_BINDING,
+            texture_binding_view_dimension: None,
             view_formats: &[],
         },
         gpu::util::TextureDataOrder::LayerMajor,

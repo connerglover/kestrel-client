@@ -114,6 +114,7 @@ impl Target {
             dimension: gpu::TextureDimension::D2,
             format,
             usage: gpu::TextureUsages::RENDER_ATTACHMENT | gpu::TextureUsages::COPY_SRC,
+            texture_binding_view_dimension: None,
             view_formats: &[],
         });
         let output = device.create_buffer(&gpu::BufferDescriptor {
@@ -162,7 +163,7 @@ impl Target {
         });
         self.device
             .poll(gpu::PollType::Wait {
-                submission_index: Some(index),
+                submission_index: index,
                 timeout: Some(Duration::from_secs(10)),
             })
             .map_err(|_| Error::Poll)?;

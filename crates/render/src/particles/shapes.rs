@@ -257,6 +257,7 @@ pub(crate) fn clouds(device: &g::Device, queue: &g::Queue) -> g::TextureView {
         dimension: g::TextureDimension::D3,
         format: g::TextureFormat::Rgba8Unorm,
         usage: g::TextureUsages::TEXTURE_BINDING,
+        texture_binding_view_dimension: None,
         view_formats: &[],
     };
     let pixels = heaps();

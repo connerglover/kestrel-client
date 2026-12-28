@@ -55,6 +55,7 @@ impl Compare {
                     dimension: wgpu::TextureDimension::D2,
                     format: now.format(),
                     usage: wgpu::TextureUsages::COPY_SRC | wgpu::TextureUsages::COPY_DST,
+                    texture_binding_view_dimension: None,
                     view_formats: &[],
                 })
             });

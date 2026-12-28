@@ -431,6 +431,7 @@ fn texture(
         dimension,
         format,
         usage: usage | g::TextureUsages::TEXTURE_BINDING,
+        texture_binding_view_dimension: None,
         view_formats: &[],
     })
 }
@@ -2195,6 +2196,7 @@ fn pictures(device: &g::Device, queue: &g::Queue, pack: &Pack) -> Vec<g::Texture
             dimension: g::TextureDimension::D2,
             format: if p.color { COLOR } else { PLAIN },
             usage: g::TextureUsages::TEXTURE_BINDING,
+            texture_binding_view_dimension: None,
             view_formats: &[],
         };
         view(&device.create_texture_with_data(queue, &about, Default::default(), &p.pixels))

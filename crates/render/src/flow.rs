@@ -126,6 +126,7 @@ fn picture(device: &g::Device, size: [u32; 3], levels: u32, deep: bool) -> g::Te
         },
         format: FORMAT,
         usage: g::TextureUsages::TEXTURE_BINDING | g::TextureUsages::STORAGE_BINDING,
+        texture_binding_view_dimension: None,
         view_formats: &[],
     })
 }
