@@ -147,7 +147,7 @@ pub fn look(asked: &mpsc::Receiver<Do>, to: &Weak<Mutex<Now>>, seen: &AtomicBool
     let Ok(bus) = block_on(bus.build()) else {
         return;
     };
-    let mut app = String::new();
+    let mut chosen = Chosen::default();
     let mut names: HashMap<String, String> = HashMap::new();
     let mut art = String::new();
     let mut seek = None;
@@ -162,15 +162,19 @@ pub fn look(asked: &mpsc::Receiver<Do>, to: &Weak<Mutex<Now>>, seen: &AtomicBool
             .collect();
         for ask in &asks {
             if let Do::App(id) = ask {
-                app.clone_from(id);
+                chosen.pick(id);
             }
         }
         let plays = |all: &All| text(all, "PlaybackStatus") == "Playing";
-        if !states.iter().any(|s| s.0 == app) {
-            let first = states.iter().find(|s| plays(&s.1)).or(states.first());
-            app = first.map(|s| s.0.clone()).unwrap_or_default();
+        let apps: Vec<_> = { states.iter() }
+            .map(|(who, all)| (who.clone(), plays(all)))
+            .collect();
+        let any = apps.iter().any(|a| a.1);
+        // A click is meant for the app that was shown.
+        if asks.is_empty() {
+            chosen.follow(&apps, Instant::now());
         }
-        let any = states.iter().any(|s| plays(&s.1));
+        let app = chosen.app.clone();
         let shown = seen.load(Relaxed);
         let mut now = Now {
             app: app.clone(),

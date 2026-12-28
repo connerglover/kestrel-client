@@ -130,6 +130,8 @@ Media player, clock, this session and computer show at first. Edit widgets moves
 
 The media player uses what Windows knows about the apps that play something: the title and picture, the place in the song, and the volume of that app alone. It looks only while the menu shows it. Nothing about it is saved.
 
+Since 2026-12-27 it and Now playing on the HUD follow the app that plays. An app that starts is shown, and four seconds after it stops they go to another one that still plays. Clicking an app's name shows that app until another one starts, or until it has played and stopped. The rule has a test. Tried on Windows with two silent players made for the test next to a real one; the Linux part is not compiled or tried yet.
+
 Tried on 2026-12-23 in the real game at 854 x 480, 1280 x 720 and 1920 x 1080: everything above, a plugin with a button, and a timer that ended while playing. The media player was tried with a small player made for the test. Not tried: Spotify, browsers, shuffle and repeat, and two apps at once. An app that doesn't allow something has that button greyed out. The familiar menus and windows narrower than 620 have no widgets.
 
 On 2026-12-25 four more came: the next achievement, today's PvP, the settings with a star, and the places marked in the notes. The first two and the last were only seen empty or with a new world's first goal.

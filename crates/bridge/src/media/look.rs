@@ -90,7 +90,7 @@ fn fetch(session: &Session) -> Option<Vec<u8>> {
 /// What the thread remembers between two looks.
 #[derive(Default)]
 struct Mind {
-    app: String,
+    chosen: Chosen,
     names: Vec<(String, String)>,
     /// The song whose picture was fetched, how often and what it was.
     song: (String, String, String),
@@ -157,7 +157,7 @@ impl Mind {
                 drop(session.TryChangeAutoRepeatModeAsync(mode)?.join());
             }
             Do::Volume(to) => {
-                for voice in voices(&self.app)? {
+                for voice in voices(&self.chosen.app)? {
                     // SAFETY: no event context is passed.
                     unsafe { voice.SetMasterVolume(to, std::ptr::null())? };
                 }
@@ -219,24 +219,30 @@ pub fn look(asked: &mpsc::Receiver<Do>, to: &Weak<Mutex<Now>>, seen: &AtomicBool
             .collect();
         for ask in &asks {
             if let Do::App(id) = ask {
-                mind.app = id.clone();
+                mind.chosen.pick(id);
             }
         }
-        if !sessions.iter().any(|s| s.0 == mind.app) {
+        let plays = |s: &Session| {
+            let status = s.GetPlaybackInfo().and_then(|p| p.PlaybackStatus());
+            status.is_ok_and(|s| s == Status::Playing)
+        };
+        let mut apps: Vec<_> = { sessions.iter() }
+            .map(|(id, s)| (id.clone(), plays(s)))
+            .collect();
+        let any = apps.iter().any(|a| a.1);
+        // A click is meant for the app that was shown.
+        if asks.is_empty() {
             let first = manager.GetCurrentSession();
             let first = first.and_then(|s| s.SourceAppUserModelId());
-            let first = first.map(|s| s.to_string());
-            let first = first.ok().or_else(|| Some(sessions.first()?.0.clone()));
-            mind.app = first.unwrap_or_default();
+            let first = first.map(|s| s.to_string()).unwrap_or_default();
+            apps.sort_by_key(|a| a.0 != first);
+            mind.chosen.follow(&apps, Instant::now());
         }
-        let session = sessions.iter().find(|s| s.0 == mind.app).map(|s| &s.1);
-        let any = sessions.iter().any(|s| {
-            let status = s.1.GetPlaybackInfo().and_then(|p| p.PlaybackStatus());
-            status.is_ok_and(|s| s == Status::Playing)
-        });
+        let app = mind.chosen.app.clone();
+        let session = sessions.iter().find(|s| s.0 == app).map(|s| &s.1);
         let shown = seen.load(Relaxed);
         let mut now = Now {
-            app: mind.app.clone(),
+            app: app.clone(),
             ..Now::default()
         };
         let mut cover = Some(None);
@@ -257,7 +263,7 @@ pub fn look(asked: &mpsc::Receiver<Do>, to: &Weak<Mutex<Now>>, seen: &AtomicBool
                     now.apps.push((id.clone(), name));
                 }
             }
-            let voices = voices(&mind.app).unwrap_or_default();
+            let voices = voices(&app).unwrap_or_default();
             // SAFETY: only reads a number.
             now.volume = voices
                 .first()

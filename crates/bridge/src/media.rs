@@ -279,6 +279,41 @@ fn belongs(app: &str, own: &str, program: &str) -> bool {
     (!own.is_empty() && own.eq_ignore_ascii_case(app)) || stem(app) == stem(program)
 }
 
+/// Which app is shown: the one that started last, until it stops while another plays.
+#[derive(Default)]
+struct Chosen {
+    app: String,
+    /// The player chose it and it hasn't played since.
+    picked: bool,
+    /// When each app last played.
+    heard: Vec<(String, Instant)>,
+}
+impl Chosen {
+    fn pick(&mut self, id: &str) {
+        self.app = id.into();
+        self.picked = true;
+    }
+    /// Look at all apps and whether they play, the likeliest first.
+    fn follow(&mut self, apps: &[(String, bool)], now: Instant) {
+        self.heard.retain(|h| now - h.1 < SILENCE);
+        let recent = |id: &str| self.heard.iter().any(|h| h.0 == id);
+        let started = { apps.iter() }.find(|a| a.1 && a.0 != self.app && !recent(&a.0));
+        let here = apps.iter().any(|a| a.0 == self.app);
+        let stay = here && (self.picked || recent(&self.app));
+        let plays = apps.iter().find(|a| a.1 && !stay);
+        let next = started.or(plays).or(apps.first().filter(|_| !here));
+        if let Some((id, _)) = next.filter(|n| n.0 != self.app) {
+            self.app.clone_from(id);
+            self.picked = false;
+        }
+        for (id, _) in apps.iter().filter(|a| a.1) {
+            self.heard.retain(|h| h.0 != *id);
+            self.heard.push((id.clone(), now));
+            self.picked &= *id != self.app;
+        }
+    }
+}
+
 /// Pass on what a look found out. `cover` is a new picture, or that there is none now,
 /// and `any` whether any app plays. Returns whether someone still wants to know.
 fn publish(
@@ -363,6 +398,34 @@ mod tests {
         let names = ["308046B0AF4A39CB", "vlc.exe", "A.B_x!Music", ""].map(plain_name);
         assert_eq!(names, ["Firefox", "Vlc", "Music", "App"]);
         assert_eq!([71., 3725., -1.].map(clock), ["1:11", "1:02:05", "0:00"]);
+    }
+
+    #[test]
+    fn the_app_that_plays_is_shown() {
+        let mut chosen = Chosen::default();
+        let start = Instant::now();
+        let mut look = |second: u64, a: bool, b: bool, pick: &str| {
+            if !pick.is_empty() {
+                chosen.pick(pick);
+            }
+            let apps = [("a".to_string(), a), ("b".to_string(), b)];
+            chosen.follow(&apps, start + Duration::from_secs(second));
+            chosen.app.clone()
+        };
+        assert_eq!(look(0, false, false, ""), "a", "Something, if none plays");
+        assert_eq!(look(1, false, true, ""), "b", "The only one that plays");
+        assert_eq!(look(2, true, true, ""), "a", "The one that started last");
+        assert_eq!(look(3, false, true, ""), "a", "Between two songs");
+        assert_eq!(look(4, true, true, ""), "a");
+        assert_eq!(look(5, true, true, "b"), "b", "The player's choice");
+        assert_eq!(look(6, false, true, ""), "b");
+        assert_eq!(look(7, true, true, ""), "b", "The next song isn't a start");
+        assert_eq!(look(8, true, false, ""), "b");
+        assert_eq!(look(12, true, false, ""), "a", "The other one stopped");
+        assert_eq!(look(13, true, false, "b"), "b", "Chosen to go on there");
+        assert_eq!(look(16, true, false, ""), "b");
+        chosen.follow(&[("a".into(), false)], start + Duration::from_secs(17));
+        assert_eq!(chosen.app, "a", "The chosen app closed");
     }
 
     /// Set KESTREL_MEDIA_TEST to the id of an app that plays something. Only
