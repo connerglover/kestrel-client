@@ -1,7 +1,7 @@
 //! Uses the shipped themes the way a person would, without a window.
 use crate::{
     desk::{Ask, Desk},
-    launch::{Checked, Ready},
+    launch::Checked,
     themes,
 };
 use kestrel_interface::{
@@ -1122,7 +1122,7 @@ impl Real {
         let Some(Ask::Get(place, ..)) = asks.first() else {
             panic!("{asks:?}");
         };
-        let ready = kestrel_stock::install(place, &|_| ()).map(Ready::Old);
+        let ready = kestrel_stock::install(place, &|_| ()).map(crate::launch::Ready::Old);
         assert!(desk.got(Checked::Same, ready), "{}", desk.notice);
         let mut child = desk.running.as_mut().unwrap().child.take().unwrap();
         let start = std::time::Instant::now();
@@ -1891,7 +1891,8 @@ fn the_rust_port_starts_with_the_players_account() {
     let own = w.desk.library.port_folder();
     fs::create_dir_all(&own).unwrap();
     fs::write(own.join("options.txt"), "soundCategory_master:0.0\n").unwrap();
-    let ready = kestrel_stock::install(&of("KESTREL_FILES"), &|_| ()).map(Ready::Old);
+    let ready =
+        kestrel_stock::install(&of("KESTREL_FILES"), &|_| ()).map(crate::launch::Ready::Old);
     assert!(w.desk.got(Checked::Same, ready), "{}", w.desk.notice);
     let run = w.desk.running.as_mut().unwrap();
     let mut child = run.child.take().unwrap();
@@ -1999,7 +2000,7 @@ fn the_newer_minecraft_starts_with_the_players_account() {
             println!("{percent}%");
         }
     });
-    let ready = ready.map(Ready::Newer);
+    let ready = ready.map(crate::launch::Ready::Newer);
     assert!(w.desk.got(Checked::Same, ready), "{}", w.desk.notice);
     let run = w.desk.running.as_mut().unwrap();
     let mut child = run.child.take().unwrap();
