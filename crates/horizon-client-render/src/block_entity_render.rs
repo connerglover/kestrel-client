@@ -3398,6 +3398,9 @@ impl BlockEntityRenderer {
     pub fn renders(&self, state: u32) -> bool {
         !matches!(self.kind(state), Kind::None)
     }
+    pub fn is_skull(&self, state: u32) -> bool {
+        matches!(self.kind(state), Kind::Skull { .. })
+    }
     /// `submitCrumblingOverlay` of ChestRenderer.submit, BannerRenderer.submit,
     /// SkullBlockRenderer.submitSkull, ShulkerBoxRenderer.submit,
     /// BellRenderer.submit, LecternRenderer.submit (the book),

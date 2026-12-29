@@ -383,11 +383,12 @@ impl Game<'_> {
                     name,
                 };
             }
-            let folder = self.save.root.file_name().unwrap_or_default();
+            // The inner server has the world. The window's own save is only a stand-in for it.
+            let own = self.integrated.as_ref();
             Place {
-                world: folder.to_string_lossy().into_owned(),
+                world: own.map(|i| i.save_folder.clone()).unwrap_or_default(),
                 address: String::new(),
-                name: self.level.name.clone(),
+                name: own.map(|i| i.world_name.clone()).unwrap_or_default(),
             }
         });
         // Loading another world isn't leaving this one until its first frame.
@@ -476,7 +477,7 @@ impl Game<'_> {
         }
     }
 
-    fn kestrel_plays(&self, now: &mut Now) {
+    fn kestrel_plays(&mut self, now: &mut Now) {
         let Some(p) = &self.player else { return };
         let free = self.screen == Screen::Playing;
         let held = |a: Action| u8::from(free && self.keys.held(a));
@@ -628,7 +629,9 @@ impl Game<'_> {
         // The HUD's facts change with the game's steps, not with its frames.
         let fresh = (self.visual_ticks() as u64, self.debug, self.selected);
         if state(|s| s.told.replace(fresh)) != Some(fresh) {
-            now.hud = Some(self.kestrel_hud());
+            let mut hud = self.kestrel_hud();
+            hud.pinned = self.kestrel_pinned();
+            now.hud = Some(hud);
         }
     }
     fn kestrel_down(&self, code: i32) -> bool {
@@ -641,6 +644,24 @@ impl Game<'_> {
         }
     }
 
+    /// What the chosen item can do, which is all of its lines but its name.
+    fn kestrel_details(&self) -> Vec<Words> {
+        const MOST: usize = 6;
+        let held = self.inventory[self.selected].as_ref();
+        let Some(held) = held.filter(|_| super::kestrel_changes::on("item_details")) else {
+            return Vec::new();
+        };
+        let lines = self.stack_tooltip(held).into_iter().skip(1);
+        let lines = lines.filter(|(text, _)| !text.plain().trim().is_empty());
+        let grey = |(text, _): (Text, u32)| {
+            let mut words = self.kestrel_words(&text);
+            for run in &mut words.runs {
+                run.color = run.color.or(Some(0xaaaaaa));
+            }
+            words
+        };
+        lines.take(MOST).map(grey).collect()
+    }
     fn kestrel_hud(&self) -> Hud {
         let Some(p) = &self.player else {
             return Hud::default();
@@ -661,6 +682,7 @@ impl Game<'_> {
                 [m.health, m.attrs.max_health as f32]
             }),
             jump: (!spectator && self.jumpable_mount()).then_some(self.mount.jump_scale),
+            pinned: Vec::new(),
             level_wide: self
                 .gui
                 .atlas
@@ -670,6 +692,7 @@ impl Game<'_> {
                 let text = name.tip.clone().unwrap_or_else(|| last.styled());
                 (self.kestrel_words(&text), part(name.timer, 10.))
             }),
+            item_lines: self.kestrel_details(),
             action: t
                 .overlay
                 .as_ref()
@@ -779,11 +802,12 @@ impl Game<'_> {
         if !seam::on() || self.pack_reload.is_some() {
             return false;
         }
-        let menu = self.kestrel_menu();
-        let [shift, ctrl] = [self.modifiers.shift_key(), self.modifiers.control_key()];
         if let WindowEvent::CursorMoved { position, .. } = event {
             state(|s| s.pointer = [position.x as f32, position.y as f32]);
         }
+        self.kestrel_sweeps(event);
+        let menu = self.kestrel_menu();
+        let [shift, ctrl] = [self.modifiers.shift_key(), self.modifiers.control_key()];
         if menu == Menu::None {
             if self.screen == Screen::Playing && self.title.is_none() {
                 self.kestrel_plays_event(event);
@@ -983,7 +1007,8 @@ impl Game<'_> {
                 name: if away.is_some() {
                     name
                 } else {
-                    self.level.name.clone()
+                    let own = self.integrated.as_ref();
+                    own.map(|i| i.world_name.clone()).unwrap_or_default()
                 },
                 address: if away.is_some() {
                     address
@@ -1263,7 +1288,7 @@ impl Game<'_> {
 
 pub(super) fn kestrel_run(s: &horizon_client::text::Span) -> Run {
     Run {
-        text: s.text.clone(),
+        text: super::kestrel_things::nameless(&s.text).unwrap_or_else(|| s.text.clone()),
         color: s.style.color.map(|c| c & 0xff_ffff),
         bold: s.style.is_bold(),
         struck: s.style.strikethrough == Some(true),

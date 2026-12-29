@@ -534,7 +534,7 @@ impl Game<'_> {
     /// `handleAnimate`: a player wakes up, or an entity gets the critical
     /// hit (`CRIT`) or magic critical hit (`ENCHANTED_HIT`) emitter.
     pub(super) fn remote_animate_body(&mut self, id: i32, action: u8) {
-        use horizon_client::particles::{ParticleOptions, ParticleType};
+        use horizon_client::particles::ParticleType;
         let Some((target, body)) = self.remote_tracking_body(id) else {
             return;
         };
@@ -551,8 +551,7 @@ impl Game<'_> {
             2 => ParticleType::EnchantedHit,
             _ => return,
         };
-        self.particles
-            .tracking_emitter(ParticleOptions::simple(particle), target, body);
+        self.kestrel_sparks(particle, target, body);
     }
     /// `handleServerData`: the server list entry of the server joined keeps
     /// the icon the server sends (`ServerList.saveSingleServer`). Single

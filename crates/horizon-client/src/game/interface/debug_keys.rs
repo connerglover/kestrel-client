@@ -94,7 +94,7 @@ impl Game<'_> {
     }
 
     /// `DebugScreenEntryList.setOverlayVisible`: rebuild on each visibility transition.
-    fn set_debug_overlay(&mut self, visible: bool) {
+    pub(super) fn set_debug_overlay(&mut self, visible: bool) {
         if self.debug != visible {
             self.debug = visible;
             self.debug_entries.invalidate();
@@ -695,7 +695,7 @@ impl Game<'_> {
     }
     /// The `3d_crosshair` entry.
     pub(super) fn debug_crosshair(&self) -> bool {
-        self.debug_entry("3d_crosshair")
+        self.debug_entry("3d_crosshair") && !super::kestrel_changes::on("debug_plain")
     }
     /// `Permissions.COMMANDS_GAMEMASTER` (`GameModeCommand.PERMISSION_CHECK`).
     pub(super) fn gamemaster(&self) -> bool {
@@ -1108,6 +1108,7 @@ impl Game<'_> {
     ) -> Gizmos {
         self.bounding_box_gizmos(camera, &mut g);
         self.debug_renderer_gizmos(&mut g);
+        super::kestrel_cut::draw(&mut g);
         if self.debug_entry("chunk_borders")
             && let Some(p) = &self.player
         {
@@ -1119,7 +1120,7 @@ impl Game<'_> {
             let min_y = self.world.bottom_y();
             g.chunk_borders(block, min_y, min_y + self.world.layout().height() - 1);
         }
-        if show_entity_hitboxes {
+        if show_entity_hitboxes && !self.kestrel_boxes(alpha, &mut g) {
             let singleplayer_server = self.has_singleplayer_server();
             let show_local_server = show_local_server_entity_hitboxes();
             self.for_each_debug_hitbox(alpha, |_, _, part_of, shape| {

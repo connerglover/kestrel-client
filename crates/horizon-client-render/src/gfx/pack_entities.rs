@@ -216,7 +216,7 @@ pub fn entity_color(overlay: u32) -> [f32; 4] {
         [1.0, 1.0, 1.0, 1.0 - a]
     };
     match overlay {
-        1 | 8 => [r, g, b, 1.0 - a],
+        1 | 8 | crate::overlay::HURT_PLAYER => [r, g, b, 1.0 - a],
         5 => white(15),
         16..32 => white(overlay - crate::overlay::WHITE),
         _ => [0.0; 4],

@@ -230,7 +230,8 @@ impl Game<'_> {
     /// `RenderLivingEvent.Pre`). An entity that isn't living is left out by those passes too
     /// (`native_thing_draw`).
     pub(in crate::game) fn render_canceled(&self, id: u32) -> bool {
-        FRAME.with_borrow(|frame| !frame.canceled.is_empty() && frame.canceled.contains(&id))
+        super::kestrel_things::left_out(id)
+            || FRAME.with_borrow(|frame| !frame.canceled.is_empty() && frame.canceled.contains(&id))
     }
     /// Whether this window's own player was canceled this frame.
     pub(in crate::game) fn own_render_canceled(&self) -> bool {

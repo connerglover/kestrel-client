@@ -22,6 +22,7 @@ impl Game<'_> {
             );
             self.remote_sweep_event(&kind, true);
             self.pvp_attacked(id, distance);
+            self.kestrel_hits(id as u32);
             self.remote_player_attack(index);
         } else {
             self.send(S::Attack(play::Attack { id }));

@@ -296,13 +296,10 @@ impl Game<'_> {
         // own CRIT emitter beside the one the server's Animate brings.
         // magicBoost is 0 on a client, so no ENCHANTED_HIT one.
         if damage * (0.2 + strength * strength * 0.8) > 0.0 && self.critical_attack(strength) {
-            use horizon_client::particles::{ParticleOptions, ParticleType};
+            use horizon_client::particles::ParticleType;
             let m = &self.mobs[mob];
-            self.particles.tracking_emitter(
-                ParticleOptions::simple(ParticleType::Crit),
-                TrackingTarget::Entity(m.id as i32),
-                mob_tracking_body(m),
-            );
+            let (id, body) = (m.id as i32, mob_tracking_body(m));
+            self.kestrel_sparks(ParticleType::Crit, TrackingTarget::Entity(id), body);
         }
         self.apply_remote_attacker_extra_knockback(strength, damage, knockback, sprinting);
     }

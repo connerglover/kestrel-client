@@ -2776,6 +2776,7 @@ dependencies = [
  "horizon-threads",
  "horizon-winit-ios",
  "horizon-world",
+ "kestrel-seam",
  "log",
  "mio",
  "naga",

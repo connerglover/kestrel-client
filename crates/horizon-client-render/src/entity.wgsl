@@ -109,6 +109,7 @@ fn overlay_texel(overlay: u32) -> vec4<f32> {
         let hit = globals.colored_count.y;
         return select(HURT_OVERLAY, unpack4x8unorm(hit), hit != 0u);
     }
+    if overlay == 51u { return unpack4x8unorm(globals.colored_count.w); }
     if overlay == 5u { return vec4(1.0, 1.0, 1.0, WHITE_OVERLAY_ALPHA[15]); }
     if overlay >= 16u && overlay < 32u { return vec4(1.0, 1.0, 1.0, WHITE_OVERLAY_ALPHA[overlay - 16u]); }
     return vec4(1.0);

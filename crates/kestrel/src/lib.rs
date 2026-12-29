@@ -7,6 +7,7 @@ mod hud;
 mod menus;
 mod names;
 mod sheets;
+mod wash;
 mod world;
 
 use kestrel_bridge::{Block, Host, Lent as Loan, Own, Share};
@@ -18,7 +19,7 @@ use kestrel_seam::{
 use menus::Menus;
 use names::Names;
 use sheets::Sheets;
-use std::{collections::BTreeSet, path::PathBuf};
+use std::{collections::BTreeSet, path::PathBuf, time::Instant};
 
 /// As large as the one that the official game shares with Kestrel.
 const ROOM: usize = 1 << 16;
@@ -93,6 +94,10 @@ struct Inside {
     book: book::Book,
     /// Something shows beside the pointer.
     tip: bool,
+    /// The last frame, while motion blurs, and when it was.
+    trail: Option<wash::Wash>,
+    drawn: Instant,
+    colors: Option<wash::Wash>,
 }
 
 /// Let Kestrel take over the HUD, menus and plugins. `addon` is the folder that a build of
@@ -129,6 +134,9 @@ pub fn install(addon: PathBuf, game: PathBuf) {
         ruler: None,
         eye: Eye::default(),
         book: book::Book::default(),
+        trail: None,
+        drawn: Instant::now(),
+        colors: None,
         tip: false,
     }));
 }
@@ -375,11 +383,11 @@ impl Inside {
         self.want(wanted.lines().filter_map(menus::pack_picture));
         answer.say = block.text()?;
         self.wishes = block.text()?;
-        // The player's own crosshair, marks in the world and moments of a recording have no
-        // counterpart in this game yet.
-        for _ in 0..3 {
-            block.text()?;
-        }
+        // The game draws the player's own crosshair in its own way so far.
+        block.text()?;
+        answer.marks = block.text()?.lines().filter_map(mark).collect();
+        // It has no recordings, so their moments mean nothing to it.
+        block.text()?;
         answer.on_hud = pictures(&mut block, &self.names, &self.book)?;
         answer.lists = flags & 1 != 0;
         self.classic = flags & 4 != 0;
@@ -478,7 +486,13 @@ impl Kestrel for Inside {
         }
         self.now = now;
     }
-    fn under(&mut self, lent: Lent<'_>, answer: &mut Answer) {
+    fn under(&mut self, mut lent: Lent<'_>, answer: &mut Answer) {
+        let passed = std::mem::replace(&mut self.drawn, Instant::now()).elapsed();
+        let plays = self.now.live.is_some() && self.now.menu == Menu::None && !self.broken;
+        match answer.change("blur").filter(|n| *n > 0. && plays) {
+            Some(much) => wash::trail(&mut self.trail, &mut lent, much, passed.as_secs_f32()),
+            None => self.trail = None,
+        }
         // The game's own rule: without a world there is only the HUD in the editor.
         if self.now.live.is_some() || answer.editing {
             self.checked(answer, |k, answer| k.hud(lent, answer));
@@ -492,16 +506,31 @@ impl Kestrel for Inside {
             self.checked(answer, |k, answer| k.menu(lent, answer));
         }
     }
-    fn above(&mut self, lent: Lent<'_>, answer: &mut Answer) {
+    fn above(&mut self, mut lent: Lent<'_>, answer: &mut Answer) {
         if self.tip && self.now.menu == Menu::View {
             self.checked(answer, |k, _| {
                 let n = &k.now;
                 let mut out = Out::default();
                 out.int(n.size[0] as i32).int(n.size[1] as i32).num(n.dpi);
+                let lent = Lent {
+                    before: &mut *lent.before,
+                    encoder: &mut *lent.encoder,
+                    ..lent
+                };
                 k.draw(lent, |host| {
                     host.above(&mut Block::new(&mut out.0)).map(|_| ())
                 })
             });
+        }
+        match answer
+            .change("color_eyes")
+            .filter(|n| *n > 0. && !self.broken)
+        {
+            Some(kind) => {
+                let help = answer.change("color_help").unwrap_or(1.);
+                wash::colors(&mut self.colors, &mut lent, kind, help);
+            }
+            None => self.colors = None,
         }
     }
     fn input(&mut self, input: Input) {
@@ -661,8 +690,22 @@ impl Kestrel for Inside {
     }
 }
 
+/// A place the player marked, as "x y z name".
+fn mark(line: &str) -> Option<([f64; 3], String)> {
+    let mut parts = line.splitn(4, ' ');
+    let mut whole = || parts.next()?.parse::<i32>().ok().map(f64::from);
+    let at = [whole()? + 0.5, whole()?, whole()? + 0.5];
+    Some((at, parts.next()?.into()))
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn marked_places_have_a_middle_and_a_name() {
+        let home = ([-2.5, 64., 8.5], "My home".to_string());
+        assert_eq!(super::mark("-3 64 8 My home"), Some(home));
+        assert_eq!(super::mark("-3 64 8"), None);
+    }
     use super::*;
     use kestrel_seam::live::SETTINGS;
 

@@ -1105,6 +1105,13 @@ impl Game<'_> {
         let lights = diffuse_lights(self.dim == Dim::Nether);
         let hdr_on = self.renderer.as_ref().is_some_and(|r| r.hdr_on());
         let mut plain_items = PlainItems::default();
+        let own = super::kestrel_things::drop();
+        let (right, up, _) = self.name_tag_camera_basis();
+        let face = glam::Quat::from_mat3(&glam::Mat3::from_cols(
+            right.as_vec3(),
+            up.as_vec3(),
+            right.cross(up).as_vec3(),
+        ));
         move |ItemEntityDraw {
                   item,
                   at,
@@ -1285,6 +1292,10 @@ impl Game<'_> {
             let pose = glam::Mat4::from_translation(pos.as_vec3())
                 * glam::Mat4::from_translation(glam::Vec3::new(0.0, bob + min_offset_y, 0.0))
                 * glam::Mat4::from_rotation_y(spin);
+            let pose = match own.as_ref().filter(|_| entity) {
+                Some(own) => own.pose(item, pos.as_vec3(), [lo, hi], age, face),
+                None => pose,
+            };
             // `EntityRenderer.getPackedLightCoords`: an item entity is lit from
             // the block its light probe (its eye, 0.2125 up) is in, at 15 block
             // light while it burns. A pickup particle is not an entity and keeps

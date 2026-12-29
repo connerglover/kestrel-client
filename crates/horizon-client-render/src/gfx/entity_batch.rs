@@ -459,8 +459,8 @@ pub(super) fn ordinary_vertices_at_cuts(
     walked
 }
 
-const OVERLAY_MATERIAL: [u8; 51] = {
-    let mut table = [0u8; 51];
+const OVERLAY_MATERIAL: [u8; 52] = {
+    let mut table = [0u8; 52];
     table[11] = 2;
     table[12] = 3;
     table[WATER_MASK_OVERLAY as usize] = 4;

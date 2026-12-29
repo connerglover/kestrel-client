@@ -289,10 +289,12 @@ impl Game<'_> {
             |r| [r.config.width, r.config.height],
         );
         let [vx, vy] = self.view_at.map(f64::from);
-        let centre = winit::dpi::PhysicalPosition::new(
-            vx + f64::from(size[0]) / 2.0,
-            vy + f64::from(size[1]) / 2.0,
-        );
+        if capture && !self.captured {
+            super::kestrel_changes::leave_pointer(self.kestrel_pointer());
+        }
+        let back = super::kestrel_changes::left_pointer().filter(|_| !capture);
+        let [cx, cy] = back.unwrap_or(size.map(|n| n as f32 / 2.));
+        let centre = winit::dpi::PhysicalPosition::new(vx + f64::from(cx), vy + f64::from(cy));
         let warp = |window: &Window| {
             let _ = window.set_cursor_position(centre);
         };
@@ -361,7 +363,7 @@ impl Game<'_> {
             horizon_client::mouse::mouse_position_after_grab_change(capture, was_grabbed, size)
         {
             let metrics = Self::gui_metrics(size, self.settings.gui_scale_inputs());
-            self.cursor = metrics.project(pos.into());
+            self.cursor = metrics.project(back.map_or_else(|| pos.into(), Into::into));
         }
         if !self.internal_grab() {
             self.apply_native_cursor(window);

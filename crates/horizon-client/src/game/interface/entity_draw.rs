@@ -56,7 +56,9 @@ fn family_with_state<'a, T: Joined, S, F: FnMut(&'a T, &mut Vec<Vertex>, &mut S)
                 if join > until {
                     return join;
                 }
-                draw(entity, out, &mut state);
+                if !super::kestrel_things::unseen(join) {
+                    draw(entity, out, &mut state);
+                }
                 if let Some(post) = post {
                     post(out);
                 }

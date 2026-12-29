@@ -98,6 +98,7 @@ impl Game<'_> {
     /// block spawns no terrain particles (`BlockBehaviour.Properties.noTerrainParticles`).
     pub(super) fn destroy_particles(&mut self, pos: [i32; 3], state: BlockStateId) {
         if self.settings.extras.hide_block_particles
+            || super::kestrel_things::hides(super::kestrel_things::DUST)
             || !self.res.facts().get(state).spawn_terrain_particles
         {
             return;
@@ -118,7 +119,9 @@ impl Game<'_> {
     /// guard: one crumb on the face being mined, for a visible render shape
     /// that spawns terrain particles.
     pub(super) fn crack_particle(&mut self, pos: [i32; 3], face: [i32; 3], state: BlockStateId) {
-        if self.settings.extras.hide_block_particles {
+        if self.settings.extras.hide_block_particles
+            || super::kestrel_things::hides(super::kestrel_things::DUST)
+        {
             return;
         }
         let facts = self.res.facts().get(state);

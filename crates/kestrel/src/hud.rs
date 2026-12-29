@@ -148,6 +148,9 @@ impl Bars {
             name["low"] = json!(!hud.bars);
             // The other way around with each new name, so a theme can let it come in anew.
             name["turn"] = json!(self.turned);
+            if !hud.item_lines.is_empty() {
+                name["lines"] = hud.item_lines.iter().map(|l| words(l, classic)).collect();
+            }
             all.insert("item_name".into(), name);
         }
         if let Some((text, left)) = &hud.action {
@@ -182,6 +185,10 @@ impl Bars {
             board["thin"] = json!(thin);
             board["full"] = json!(full);
             all.insert("board".into(), board);
+        }
+        if !hud.pinned.is_empty() {
+            let one = |[name, value]: &[String; 2]| json!({"name": name, "value": value});
+            all.insert("pinned".into(), hud.pinned.iter().map(one).collect());
         }
         if hud.debug {
             let facts = facts(now, game);

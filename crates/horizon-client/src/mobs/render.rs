@@ -974,7 +974,12 @@ pub fn body_color(m: &Mob, alpha: f32) -> u32 {
 /// `forceTransparent`'s body colour: [`body_color`] at `baseColor` 654311423 (alpha 38), times the
 /// tint a mod gave the model.
 pub fn translucent_body_color(m: &Mob, alpha: f32) -> u32 {
-    let color = (vanilla_body_color(m, alpha) & 0x00FF_FFFF) | 0x2600_0000;
+    let shows = if kestrel_seam::shared::MOUNT.get() == m.id {
+        (kestrel_seam::shared::FAINT.num() * 255.) as u32
+    } else {
+        0x26
+    };
+    let color = (vanilla_body_color(m, alpha) & 0x00FF_FFFF) | shows << 24;
     match MODEL_TINT.get() {
         u32::MAX => color,
         tint => multiply_color(color, tint),
@@ -1666,7 +1671,12 @@ pub fn base_transform_at(m: &Mob, alpha: f32, origin: glam::Mat4) -> glam::Mat4 
     // every living entity, after the sleeping offset and before
     // setupRotations, so a pose translation scales with the model but the bed
     // it lies in does not.
-    let age_scale = builtin_age_scale(m);
+    let age_scale = builtin_age_scale(m)
+        * if avatar(m) {
+            1.
+        } else {
+            kestrel_seam::shared::CREATURES.num()
+        };
     let mut base = origin
         * sleep_offset
         * glam::Mat4::from_scale(glam::Vec3::splat(m.model_scale() * age_scale))
@@ -1842,7 +1852,11 @@ fn body_overlay(m: &Mob, alpha: f32) -> u32 {
     } else {
         0.0
     };
-    crate::overlay::living(white, red_overlay(m))
+    let red = red_overlay(m);
+    if red && avatar(m) && kestrel_seam::shared::HURT_PLAYERS.get() != 0 {
+        return crate::overlay::HURT_PLAYER;
+    }
+    crate::overlay::living(white, red)
 }
 /// LivingEntityRenderState.hasRedOverlay: hurt or dying (not a creaking
 /// tearing down).
@@ -2414,7 +2428,10 @@ pub fn cape(
     };
     if textured.is_empty() {
         // RenderTypes.entitySolid with OverlayTexture.NO_OVERLAY.
+        let from = out.len();
         draw(model, base, &poses, uv, 0xFFFF_FFFF, light, 0, out);
+        let moved = (m.position.x - m.previous.x).hypot(m.position.z - m.previous.z) as f32;
+        super::cape_wave::wave(out, from, uv, moved);
         return;
     }
     let mut layer_painters = Vec::new();
@@ -4343,7 +4360,7 @@ pub fn held_item_transform(
         return crossed_arms_matrix(&model, base, &poses);
     }
     let t = hand_base(m, &model, base, &poses, &anchors, left, None)?;
-    Some(posed_hand(m, &s, t, left))
+    Some(super::limbs::held(m, posed_hand(m, &s, t, left), left))
 }
 
 fn posed_hand(m: &Mob, s: &anim::State, mut t: glam::Mat4, left: bool) -> glam::Mat4 {

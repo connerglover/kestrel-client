@@ -180,6 +180,10 @@ pub struct Hud {
     pub level_wide: f32,
     /// How much of it is left, up to 1.
     pub item_name: Option<(Words, f32)>,
+    /// What the item can do, line by line, if a plugin wants that below its name.
+    pub item_lines: Vec<Words>,
+    /// What the world or server counted and a plugin shows: names and values.
+    pub pinned: Vec<[String; 2]>,
     pub action: Option<(Words, f32)>,
     pub title: Option<(Words, Words, f32)>,
     pub bosses: Vec<(Words, f32)>,
@@ -494,6 +498,8 @@ pub struct Answer {
     pub editing: bool,
     /// Files of the resource pack that Kestrel needs, below assets/minecraft.
     pub art: Vec<String>,
+    /// Places the player marked, and their names.
+    pub marks: Vec<([f64; 3], String)>,
 }
 impl Answer {
     pub fn change(&self, name: &str) -> Option<f32> {
@@ -638,4 +644,37 @@ pub fn draw(lent: Lent<'_>, turn: Turn) {
             Turn::Above => k.above(lent, a),
         });
     });
+}
+
+/// Changes that several threads draw with. The game sets them before every frame.
+pub mod shared {
+    use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
+
+    pub struct Number(AtomicU32);
+    impl Number {
+        const fn new(n: u32) -> Self {
+            Self(AtomicU32::new(n))
+        }
+        pub fn get(&self) -> u32 {
+            self.0.load(Relaxed)
+        }
+        pub fn set(&self, n: u32) {
+            self.0.store(n, Relaxed);
+        }
+        pub fn num(&self) -> f32 {
+            f32::from_bits(self.get())
+        }
+        pub fn put(&self, n: f32) {
+            self.set(n.to_bits());
+        }
+    }
+    /// How large creatures are.
+    pub static CREATURES: Number = Number::new(1f32.to_bits());
+    /// How much capes wave. The game's own don't.
+    pub static CAPES: Number = Number::new(0);
+    /// The color of players that were hit, as the shader gets it. 0 is that of all others.
+    pub static HURT_PLAYERS: Number = Number::new(0);
+    /// The creature that the player rides, and how much of it shows.
+    pub static MOUNT: Number = Number::new(u32::MAX);
+    pub static FAINT: Number = Number::new(1f32.to_bits());
 }

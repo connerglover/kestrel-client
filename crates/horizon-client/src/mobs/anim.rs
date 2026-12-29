@@ -1481,6 +1481,7 @@ fn vanilla_setup(
             humanoid_spears(m, &mut h, s.partial);
             humanoid(p, s, &h);
             if player {
+                super::limbs::pose(m, p, s, &h);
                 player_model_visibility(p, m.extra.hidden_model_parts, m.extra.spectator);
             }
             if m.ai.aggressive && !bow {

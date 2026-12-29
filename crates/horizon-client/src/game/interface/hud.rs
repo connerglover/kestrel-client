@@ -332,6 +332,7 @@ impl Game<'_> {
         if show_hud {
             self.draw_spyglass(batch);
             guide_from = batch.vertices.len();
+            self.kestrel_edge(batch, wi, hi);
             // Hud.extractCrosshair / extractItemHotbar / extractPlayerHealth /
             // extractVehicleHealth and the experience bar, laid out by hud_layout.
             // Combat feel Legacy hides the attack indicator unless the player keeps it.
@@ -344,7 +345,8 @@ impl Game<'_> {
             let strength = self.hand_strength.scale(0.0, self.main_hand_attack_speed());
             // The 3D crosshair (F3) takes the 2D one's place.
             // Hud.extractCrosshair: a spectator only sees it over something to open.
-            if self.camera_type.is_first_person()
+            if (self.camera_type.is_first_person()
+                || super::kestrel_changes::on("crosshair_third"))
                 && (!spectator || self.spectator_crosshair())
                 && !self.debug_crosshair()
                 && !self.overlay_holds_view()
@@ -419,9 +421,14 @@ impl Game<'_> {
                                 g.inventory[slot as usize].as_ref()
                             };
                             if let Some(stack) = stack {
+                                let from = batch.vertices.len();
                                 g.draw_hotbar_item(
                                     &mut items, batch, slot, stack, x as f32, y as f32,
                                 );
+                                if slot < 9 {
+                                    let at = [x as f32, y as f32];
+                                    g.kestrel_springs(slot as usize, at, &mut batch.vertices[from..]);
+                                }
                             }
                         }
                     }

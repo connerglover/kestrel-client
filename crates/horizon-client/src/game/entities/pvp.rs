@@ -147,6 +147,7 @@ impl Game<'_> {
         let [a, r, g, b] = argb.to_be_bytes();
         let color = u32::from_le_bytes([r, g, b, a]);
         const OUT: f64 = 0.002;
+        let one_side = super::kestrel_changes::on("outline_face");
         for shape in boxes {
             let corner = |i: usize, high: bool| {
                 let v = if high {
@@ -160,6 +161,10 @@ impl Game<'_> {
             for axis in 0..3 {
                 let (u, v) = ((axis + 1) % 3, (axis + 2) % 3);
                 for high in [false, true] {
+                    // Kestrel may fill only the side that the player looks at.
+                    if one_side && hit.face[axis] != if high { 1 } else { -1 } {
+                        continue;
+                    }
                     for (hu, hv) in [(false, false), (true, false), (true, true), (false, true)] {
                         let mut pos = [0.0; 3];
                         pos[axis] = corner(axis, high);

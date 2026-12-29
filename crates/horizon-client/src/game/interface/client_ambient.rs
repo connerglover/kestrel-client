@@ -273,7 +273,10 @@ impl Game<'_> {
         // are kept per type here, and this resolves them once (it returns at
         // once after).
         self.ensure_item_particle_sprites();
-        if let Some(p) = self.player.as_ref() {
+        // The player's own fill the view in first person.
+        let hidden = self.camera_type.is_first_person()
+            && super::kestrel_things::hides(super::kestrel_things::SWIRLS);
+        if let Some(p) = self.player.as_ref().filter(|_| !hidden) {
             let effects = &self.potions.effects.list;
             let list: Vec<_> = effects
                 .iter()

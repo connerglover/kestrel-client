@@ -537,7 +537,9 @@ impl Game<'_> {
     }
     /// A mod's `MouseScrolling` cancels the step about to turn the hotbar.
     pub(super) fn hotbar_scroll_canceled(&mut self, scroll: [f64; 2], steps: [i32; 2]) -> bool {
-        if super::kestrel_changes::change("zoom_wheel").is_some_and(|n| n > 0.) {
+        if super::kestrel_changes::on("zoom_wheel")
+            || super::kestrel_changes::change("wheel_way") == Some(2.)
+        {
             return true;
         }
         let mut canceled = false;
@@ -573,11 +575,15 @@ impl Game<'_> {
                 );
             }
         } else {
+            let way = super::kestrel_changes::change("wheel_way");
             let next = horizon_client::mouse::ScrollWheelHandler::next_selection(
-                f64::from(wheel),
+                f64::from(if way == Some(1.) { -wheel } else { wheel }),
                 self.selected as i32,
                 9,
             ) as usize;
+            if way == Some(3.) && next.abs_diff(self.selected) == 8 {
+                return;
+            }
             if next != self.selected {
                 self.selected = next;
                 self.legacy_block_suppressed = None;

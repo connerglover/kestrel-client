@@ -832,7 +832,6 @@ mod census;
 mod clouds;
 pub mod compositor;
 pub(crate) mod core_lightmap;
-mod kestrel;
 pub(crate) mod core_lines;
 pub(crate) mod core_models;
 pub(crate) mod core_sky;
@@ -847,6 +846,7 @@ pub mod external;
 mod flat;
 mod frame_export;
 mod frame_gen;
+mod kestrel;
 #[cfg(any(test, feature = "test-support"))]
 mod lightmap_test_support;
 pub use frame_export::{ExportFrame, FRAME_EXPORT_STALL_TIMEOUT};
@@ -9020,7 +9020,8 @@ impl Renderer {
                 frame.look.hurt_texel,
                 // PvP & HUD's glint colour: entity.wgsl's `tinted_glint`, 0 for vanilla's.
                 frame.look.glint,
-                0,
+                // Kestrel's color for players that were hit.
+                kestrel_seam::shared::HURT_PLAYERS.get(),
             ],
             emissive_layers: {
                 let mut layers = [[0; 4]; crate::native_emissive::MAX];
@@ -11078,27 +11079,28 @@ impl Renderer {
         // non-default `pack_sky_visibility`; loosening `!pack_post` here must also
         // check all three so the sky and celestial bodies are never drawn twice or
         // when hidden by `shaders.properties`.
-        let defer_sky = !own_world && should_defer_sky(SkyDeferral {
-            title: frame.title,
-            msaa_on,
-            sky_visible,
-            skybox: frame.skybox,
-            end_sky: frame.end_sky,
-            custom_sky_drawing: self.custom_sky.is_drawing(),
-            mod_celestial: self.mod_celestial.is_some() && frame.skybox && !frame.end_sky,
-            pack_post,
-            external_pack: self.external.is_some(),
-            executor_active: self.executor.is_some(),
-            visbuf_active: self.visbuf.is_some(),
-            world_primitives,
-            gl_backend: self.info.backend == wgpu::Backend::Gl,
-            has_stars: frame.stars.is_some(),
-            core_sky_draws_disc: self.core_sky.as_ref().is_some_and(|c| c.draws_disc()),
-            core_sky_draws_stars: self.core_sky.as_ref().is_some_and(|c| c.draws_stars()),
-            core_sky_draws_sunrise: frame.sky.sunrise_color[3] > 0.001
-                && !frame.celestial_visibility.hide_sunrise
-                && self.core_sky.as_ref().is_some_and(|c| c.draws_sunrise()),
-        });
+        let defer_sky = !own_world
+            && should_defer_sky(SkyDeferral {
+                title: frame.title,
+                msaa_on,
+                sky_visible,
+                skybox: frame.skybox,
+                end_sky: frame.end_sky,
+                custom_sky_drawing: self.custom_sky.is_drawing(),
+                mod_celestial: self.mod_celestial.is_some() && frame.skybox && !frame.end_sky,
+                pack_post,
+                external_pack: self.external.is_some(),
+                executor_active: self.executor.is_some(),
+                visbuf_active: self.visbuf.is_some(),
+                world_primitives,
+                gl_backend: self.info.backend == wgpu::Backend::Gl,
+                has_stars: frame.stars.is_some(),
+                core_sky_draws_disc: self.core_sky.as_ref().is_some_and(|c| c.draws_disc()),
+                core_sky_draws_stars: self.core_sky.as_ref().is_some_and(|c| c.draws_stars()),
+                core_sky_draws_sunrise: frame.sky.sunrise_color[3] > 0.001
+                    && !frame.celestial_visibility.hide_sunrise
+                    && self.core_sky.as_ref().is_some_and(|c| c.draws_sunrise()),
+            });
         let pack_tilt = self
             .external
             .as_ref()
@@ -11923,8 +11925,7 @@ impl Renderer {
         let scene_depth = world_primitives
             && !pack_draws_terrain
             && self.world_primitives.pipelines.wants_scene_depth();
-        let keep_depth =
-            keep_depth || material.is_some() || msaa_on || scene_depth || own_world;
+        let keep_depth = keep_depth || material.is_some() || msaa_on || scene_depth || own_world;
         let pack_draws_weather = pack_draws_weather || own_world;
         let pack_frame = |pass: &mut wgpu::RenderPass<'_>| {
             if let Some(m) = material {
@@ -13570,7 +13571,8 @@ impl Renderer {
             // Kestrel sends the frame so far, so what goes before it has to be ready.
             self.uploads.finish(&mut encoder);
             let head = self.world_post.take_head();
-            self.kestrel_before.extend(copies.take().into_iter().chain(head));
+            self.kestrel_before
+                .extend(copies.take().into_iter().chain(head));
             let depth = |m: &Mat4| [m.z_axis.z, m.w_axis.z];
             let whole = views.primary().projection;
             let scene = kestrel_seam::Scene {
@@ -14295,7 +14297,8 @@ impl Renderer {
         }
         if kestrel_seam::on() {
             let head = self.world_post.take_head();
-            self.kestrel_before.extend(copies.take().into_iter().chain(head));
+            self.kestrel_before
+                .extend(copies.take().into_iter().chain(head));
         }
         let readback = self.draw_overlay(
             &mut encoder,

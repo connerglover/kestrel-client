@@ -666,6 +666,8 @@ impl Menus {
         let away = !h.address.is_empty();
         let mut one = json!({
             "mode": mode(h.mode, h.hardcore), "server": away, "hard": h.hardcore, "name": h.name,
+            // The game shows the player's progress on a screen of its own.
+            "apart": true,
         });
         let more = if away {
             json!({
@@ -897,6 +899,8 @@ impl Menus {
                 }
             }
             name if name.starts_with("profile_") => asks.push(Ask::Profile(ask.to_string())),
+            // The widget only looks. The game's own screen is for a click.
+            "progress_check" if first == "look" => {}
             "progress_check" => asks.push(Ask::Screen("advancements")),
             // The game does these itself: sounds of the menu and what the launcher sets.
             "home_sound" | "home_view" | "home_choice" | "home_look" | "home_sounds"

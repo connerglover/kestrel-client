@@ -38,8 +38,7 @@ pub(super) fn fit(
         });
         texture.create_view(&Default::default())
     };
-    let views =
-        [(); 2].map(|()| [format, wgpu::TextureFormat::Depth32Float].map(&view));
+    let views = [(); 2].map(|()| [format, wgpu::TextureFormat::Depth32Float].map(&view));
     *slot = Some(Layers {
         size,
         format,

@@ -7,6 +7,8 @@
 
 /// The overlay code of white flashes: `WHITE + u`, u in 1..=15.
 pub const WHITE: u32 = 16;
+/// A player that was hit, where Kestrel gives them a color of their own.
+pub const HURT_PLAYER: u32 = 51;
 /// The hurt red (rows 0 to 7) as RGBA bytes: 0xB2FF0000.
 pub const HURT_TEXEL: [u8; 4] = [255, 0, 0, 0xB2];
 

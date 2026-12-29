@@ -1964,7 +1964,8 @@ impl Game<'_> {
             ),
         ];
         for (count, on_surface, model, texture) in layers {
-            let (true, Some(model), Some(rect)) = (count > 0, model, sprites.get(texture)) else {
+            let shown = count > 0 && !super::kestrel_things::hides(super::kestrel_things::STUCK);
+            let (true, Some(model), Some(rect)) = (shown, model, sprites.get(texture)) else {
                 continue;
             };
             horizon_client::mobs::render::stuck_in_body(

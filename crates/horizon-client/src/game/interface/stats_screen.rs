@@ -293,6 +293,43 @@ fn tabs(w: f32) -> (f32, f32) {
 const TAB_H: f32 = 24.0;
 const FOOTER: f32 = 33.0;
 impl Game<'_> {
+    /// The numbers that a plugin keeps on the HUD, with one bit for each. The world or server
+    /// only tells them after being asked.
+    pub(super) fn kestrel_pinned(&mut self) -> Vec<[String; 2]> {
+        let which = super::kestrel_changes::change("stats_shown").unwrap_or(0.) as i32;
+        if which == 0 {
+            return Vec::new();
+        }
+        if super::kestrel_changes::asks_stats() {
+            self.load_stats();
+            if self.remote.is_some() {
+                self.send(horizon_protocol::packets::play::Serverbound::ClientCommand(
+                    horizon_protocol::packets::play::ClientCommand { action: 1 },
+                ));
+            }
+        }
+        let count = |key: &str| self.stats.get("custom", key);
+        let long = |ticks: i32| match ticks / 1200 {
+            n if n < 60 => format!("{n} min"),
+            n => format!("{} h {} min", n / 60, n % 60),
+        };
+        let plain = |key| format(Format::Default, count(key));
+        // Falling isn't travelling.
+        let ways = CUSTOM.iter().filter(|(key, how)| matches!(how, Format::Distance) && *key != "fall_one_cm");
+        let far = ways.fold(0i32, |all, (key, _)| all.saturating_add(count(key)));
+        let all = [
+            ("Played", long(count("play_time"))),
+            ("Deaths", plain("deaths")),
+            ("Mobs killed", plain("mob_kills")),
+            ("Players killed", plain("player_kills")),
+            ("Travelled", format(Format::Distance, far)),
+            ("Alive for", long(count("time_since_death"))),
+            ("Jumps", plain("jump")),
+            ("Damage dealt", format(Format::Tenths, count("damage_dealt"))),
+        ];
+        let shown = all.into_iter().enumerate().filter(|(i, _)| which >> i & 1 != 0);
+        shown.map(|(_, (name, value))| [name.into(), value]).collect()
+    }
     pub(super) fn open_stats(&mut self) {
         self.open_stats_inner(false);
     }

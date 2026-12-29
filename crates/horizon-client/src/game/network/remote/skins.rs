@@ -343,6 +343,12 @@ impl Game<'_> {
             }
             capes.insert(local, OFFLINE.into());
         }
+        // Someone may not want to see what others look like.
+        if crate::game::kestrel_changes::on("hide_skins") {
+            resolved.retain(|(uuid, _)| *uuid == local);
+            slim.retain(|uuid| *uuid == local);
+            capes.retain(|uuid, _| *uuid == local);
+        }
         // PlayerInfo.getSkin: the downloaded skin and its model, else the
         // profile's default skin (DefaultPlayerSkin.get), slim or wide.
         let skin_of = |skins: &HashMap<u128, String>, uuid: u128| match skins.get(&uuid) {
@@ -594,6 +600,11 @@ impl Game<'_> {
     /// non-blocking head skin cache (`skins::face_skin`), returning the UUID's
     /// default skin until the texture is in the atlas.
     pub(super) fn player_face_skin_body(&self, uuid: u128) -> String {
+        if crate::game::kestrel_changes::on("hide_skins")
+            && self.remote.as_ref().is_none_or(|r| r.profile != uuid)
+        {
+            return horizon_client::tab_list::default_skin(uuid).to_owned();
+        }
         if let Some(r) = self.remote.as_ref()
             && r.tab_players.contains_key(&uuid)
         {

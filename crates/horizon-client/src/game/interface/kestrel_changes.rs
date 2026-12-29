@@ -4,22 +4,23 @@ use super::{Game, Screen, control::ControlCamera};
 use horizon_client::{
     actions::Action,
     camera::{FovPlayer, UseItem},
-    hud::{self, HudAtlas, HudBatch},
+    hud::{self, HudAtlas, HudBatch, HudVertex},
+    particles::{ParticleOptions, ParticleType, TrackingBody, TrackingTarget},
     sprint::Keys,
 };
 use horizon_core::geometry::Vec3;
 use horizon_hooks::look::Look;
 use kestrel_seam as seam;
 use mod_api::CameraType;
-use std::cell::RefCell;
+use std::{cell::RefCell, time::Instant};
 
 pub(in crate::game) fn change(name: &str) -> Option<f32> {
     seam::answer(|a| a.change(name))
 }
-fn on(name: &str) -> bool {
+pub(super) fn on(name: &str) -> bool {
     change(name).is_some_and(|n| n > 0.)
 }
-fn has(name: &str, bit: i32) -> bool {
+pub(super) fn has(name: &str, bit: i32) -> bool {
     change(name).is_some_and(|n| n as i32 & bit != 0)
 }
 
@@ -54,6 +55,15 @@ struct State {
     last: f64,
     rang: i32,
     cross: Option<(Cross, Vec<Bar>)>,
+    springs: [Spring; 9],
+    /// The player is in a world, and for how many frames plugins may still have to answer.
+    here: bool,
+    fresh: u8,
+    debug: bool,
+    asked: Option<Instant>,
+    /// Where the pointer was as the last screen closed, and when.
+    left: Option<([f32; 2], Instant)>,
+    chosen: usize,
 }
 thread_local! {
     static STATE: RefCell<State> = RefCell::default();
@@ -64,6 +74,24 @@ fn state<T>(work: impl FnOnce(&mut State) -> T) -> T {
 
 fn argb(color: f32, strength: f32) -> u32 {
     ((strength.clamp(0., 1.) * 255.) as u32) << 24 | color as u32 & 0xff_ffff
+}
+/// Whether it is time to ask for the player's statistics again.
+pub(super) fn asks_stats() -> bool {
+    state(|s| {
+        let now = s.asked.is_none_or(|at| at.elapsed().as_secs() >= 30);
+        if now {
+            s.asked = Some(Instant::now());
+        }
+        now
+    })
+}
+pub(super) fn leave_pointer(at: [f32; 2]) {
+    state(|s| s.left = Some((at, Instant::now())));
+}
+/// Where the pointer goes back to if one screen follows another.
+pub(super) fn left_pointer() -> Option<[f32; 2]> {
+    let left = state(|s| s.left).filter(|_| on("keep_cursor"));
+    left.filter(|l| l.1.elapsed().as_secs_f32() < 1.).map(|l| l.0)
 }
 /// How much each cause widens the view, as `Extras.widen` does it.
 fn widen(p: &FovPlayer, usual: f32, by: [f32; 4], effect: f32, sprints: bool) -> f32 {
@@ -123,7 +151,6 @@ impl Game<'_> {
             }
         });
     }
-    // shortcut: `outline_face` fills the whole block too, until the outline knows its sides.
     pub(in crate::game) fn kestrel_fill(&self) -> Option<u32> {
         let strength = change("outline_fill").filter(|s| *s > 0.)?;
         Some(argb(change("outline_color")?, strength))
@@ -206,6 +233,10 @@ impl Game<'_> {
             self.apply_camera_type(around.before);
         }
         self.kestrel_flies(plays, passed);
+        self.kestrel_leaves_out();
+        self.kestrel_limbs();
+        self.kestrel_cuts();
+        self.kestrel_facts();
 
         let ring = change("ring").unwrap_or(0.).round() as i32;
         if ring != state(|s| std::mem::replace(&mut s.rang, ring)) {
@@ -219,6 +250,29 @@ impl Game<'_> {
             };
             self.audio.play_ui(sound, 1., 1.);
         }
+    }
+
+    /// F3 opens by itself in a new world, and its charts with it.
+    fn kestrel_facts(&mut self) {
+        let here = self.title.is_none() && self.player.is_some();
+        let opens = state(|s| {
+            if here && !std::mem::replace(&mut s.here, here) {
+                (s.fresh, s.asked) = (60, None);
+            }
+            s.here = here;
+            let opens = s.fresh > 0 && on("debug_open");
+            s.fresh = if opens { 0 } else { s.fresh.saturating_sub(1) };
+            opens
+        });
+        if opens {
+            self.set_debug_overlay(true);
+        }
+        let shows = self.debug;
+        if shows && !state(|s| std::mem::replace(&mut s.debug, shows)) {
+            self.debug_charts.fps |= has("debug_graphs", 1);
+            self.debug_charts.profiler.shown |= has("debug_graphs", 2);
+        }
+        state(|s| s.debug = shows);
     }
 
     // shortcut: the nine cameras that can be left standing aren't here, until someone asks for them.
@@ -246,7 +300,16 @@ impl Game<'_> {
             return;
         }
         if may && pressed[0] {
-            let Some((at, yaw, pitch)) = self.camera_view(1.) else {
+            // Where the game's own camera would be, from the eyes, behind or in front.
+            let before = self.camera_type;
+            self.camera_type = match change("free_view").unwrap_or(0.).round() as i32 {
+                0 => CameraType::FirstPerson,
+                1 => CameraType::ThirdPersonBack,
+                _ => CameraType::ThirdPersonFront,
+            };
+            let from = self.camera_view(1.);
+            self.camera_type = before;
+            let Some((at, yaw, pitch)) = from else {
                 return;
             };
             let free = Free {
@@ -313,6 +376,80 @@ impl Game<'_> {
             self.control_camera = camera;
         }
     }
+    /// Sparks around something that was hit, as many times as the player wants.
+    pub(in crate::game) fn kestrel_sparks(
+        &mut self,
+        kind: ParticleType,
+        target: TrackingTarget,
+        body: TrackingBody,
+    ) {
+        for _ in 0..change("particles").unwrap_or(1.).round() as i32 {
+            let kind = ParticleOptions::simple(kind);
+            self.particles.tracking_emitter(kind, target, body);
+        }
+    }
+    /// The player hits a creature. Some want the sparks of a strong hit every time.
+    pub(in crate::game) fn kestrel_hits(&mut self, id: u32) {
+        if !seam::on() {
+            return;
+        }
+        let Some(m) = self.mobs.iter().find(|m| m.id == id && m.alive()) else {
+            return;
+        };
+        let body = super::render_tick::mob_tracking_body(m);
+        for (bit, kind) in [(1, ParticleType::Crit), (2, ParticleType::EnchantedHit)] {
+            if has("always_hits", bit) {
+                self.kestrel_sparks(kind, TrackingTarget::Entity(id as i32), body);
+            }
+        }
+    }
+    /// Red corners.
+    pub(in crate::game) fn kestrel_edge(&self, batch: &mut HudBatch, w: i32, h: i32) {
+        if let Some(red) = change("edge_red").filter(|n| *n > 0.) {
+            let draw = horizon_client::hud_overlays::vignette(w, h, 0., red);
+            horizon_client::hud_layout::paint(batch, &self.gui.atlas, &[draw]);
+        }
+    }
+    /// Moves an item of the hotbar that was just drawn, as `Bar.java` does it.
+    pub(in crate::game) fn kestrel_springs(&self, slot: usize, at: [f32; 2], all: &mut [HudVertex]) {
+        let large = f64::from(change("hotbar_chosen").unwrap_or(1.)) - 1.;
+        let moves = change("hotbar_moves").unwrap_or(0.);
+        let to = if slot == self.selected { large } else { 0. };
+        let (larger, tilt) = if moves > 0. {
+            let stack = self.inventory[slot].as_ref();
+            let held = stack.map(|s| (s.item.clone(), s.count, s.damage));
+            let strong = f64::from(change("hotbar_much").unwrap_or(1.));
+            let tilts = change("hotbar_tilt").is_none_or(|n| n > 0.);
+            state(|s| {
+                let now = Instant::now();
+                if s.chosen != self.selected {
+                    let new = &mut s.springs[self.selected];
+                    if tilts {
+                        // From the last place to the first is one step on, as with the wheel.
+                        let way = self.selected as i32 - s.chosen as i32;
+                        let way = if way.abs() > 4 { -way } else { way };
+                        new.turning += f64::from(way.signum()) * 260. * strong;
+                    }
+                    new.growing += 3.5 * strong;
+                    s.chosen = self.selected;
+                }
+                s.springs[slot].step(held, now, to, strong, moves > 1.)
+            })
+        } else {
+            (to, 0.)
+        };
+        if larger == 0. && tilt == 0. {
+            return;
+        }
+        // It grows upwards, as if it stood on the bar.
+        let foot = [at[0] + 8., at[1] + 12.];
+        let (sin, cos) = (tilt as f32).to_radians().sin_cos();
+        for v in all {
+            let [x, y] = [0, 1].map(|i| (v.pos[i] - foot[i]) * (1. + larger as f32));
+            v.pos = [foot[0] + x * cos - y * sin, foot[1] + x * sin + y * cos];
+        }
+    }
+
     /// Clicks do nothing while the player only watches.
     pub(in crate::game) fn kestrel_untouched(&self) -> bool {
         self.kestrel_idle() && !has("free_set", TOUCH)
@@ -353,6 +490,58 @@ impl Game<'_> {
             }
         });
         true
+    }
+}
+
+/// How an item of the hotbar grows and tilts.
+#[derive(Default)]
+struct Spring {
+    size: f64,
+    growing: f64,
+    tilt: f64,
+    turning: f64,
+    /// What was there when it was last drawn: its name, how many and how worn.
+    held: Option<(std::sync::Arc<str>, u32, u32)>,
+    seen: Option<Instant>,
+}
+impl Spring {
+    fn step(
+        &mut self,
+        held: Option<(std::sync::Arc<str>, u32, u32)>,
+        now: Instant,
+        to: f64,
+        strong: f64,
+        bouncy: bool,
+    ) -> (f64, f64) {
+        let passed = self.seen.map(|s| (now - s).as_secs_f64()).filter(|p| *p < 1.);
+        let last = std::mem::replace(&mut self.held, held);
+        self.seen = Some(now);
+        let Some(mut left) = passed else {
+            // It wasn't on the screen, so there is nothing to follow.
+            (self.size, self.growing, self.tilt, self.turning) = (to, 0., 0., 0.);
+            return (to, 0.);
+        };
+        self.growing += strong
+            * match (&last, &self.held) {
+                (Some(a), Some(b)) if a.0 != b.0 => 7.,
+                (None, Some(_)) => 7.,
+                (Some(a), Some(b)) if a.1 != b.1 => if b.1 > a.1 { 6. } else { -5. },
+                (Some(a), Some(b)) if a.2 < b.2 => -3.,
+                _ => 0.,
+            };
+        // Bouncy ones swing past their place a few times, and smooth ones don't.
+        let (stiff, brake) = (420., if bouncy { 13. } else { 41. });
+        while left > 0. {
+            let step = left.min(0.004);
+            self.growing += (-stiff * (self.size - to) - brake * self.growing) * step;
+            self.size += self.growing * step;
+            self.turning += (-stiff * self.tilt - brake * self.turning) * step;
+            self.tilt += self.turning * step;
+            left -= 0.004;
+        }
+        self.size = self.size.clamp(-0.6, 1.);
+        self.tilt = self.tilt.clamp(-45., 45.);
+        (self.size, self.tilt)
     }
 }
 
@@ -625,6 +814,22 @@ mod tests {
             assert_eq!(area(|b| b.at[1] < 0), area(|b| b.at[1] >= 0));
         }
         assert!(Cross { shape: 6, ..PLUS }.bars().is_empty());
+    }
+
+    #[test]
+    fn an_item_that_arrives_jumps_and_settles() {
+        let mut spring = Spring::default();
+        let sword = || Some(("minecraft:stone_sword".into(), 1, 0));
+        let start = Instant::now();
+        let at = |ms| start + std::time::Duration::from_millis(ms);
+        assert_eq!(spring.step(None, at(0), 0., 1., true), (0., 0.));
+        assert!(spring.step(sword(), at(20), 0., 1., true).0 > 0.05);
+        let most = (1..60).map(|i| spring.step(sword(), at(20 + i * 16), 0., 1., true).0);
+        assert!(most.fold(1., f64::min) < 0., "It swings back too far.");
+        for i in 60..200 {
+            spring.step(sword(), at(20 + i * 16), 0., 1., true);
+        }
+        assert!(spring.size.abs() < 1e-3);
     }
 
     #[test]

@@ -71,7 +71,7 @@ impl Game<'_> {
         } = *view;
             // LevelRenderer: the entity the view looks out of is not drawn
             // in first person.
-            if self.hides_as_camera(mob.id) {
+            if self.hides_as_camera(mob.id) || super::super::kestrel_things::left_out(mob.id) {
                 return None;
             }
             let is_player = &*mob.kind.id == "minecraft:player";
@@ -110,10 +110,13 @@ impl Game<'_> {
             // block stay (`render::layers` leaves out the layers that check
             // `isInvisible`), and a sulfur cube keeps its contained block
             // (`SulfurCubeInnerLayer.submit`).
-            let invisible = mob.is_invisible();
+            // Kestrel shows as much as the player wants of what they ride.
+            let faint = kestrel_seam::shared::MOUNT.get() == mob.id;
+            let invisible = mob.is_invisible() || faint;
             // Entity.isInvisibleTo(viewer): a spectator sees it anyway, the
             // body forced translucent (`LivingEntityRenderer.submit`).
-            let seen_invisible = invisible
+            let seen_invisible = faint
+                || invisible
                 && !horizon_client::scoreboard::invisible_to(
                     self.mob_team_of(mob),
                     viewer,

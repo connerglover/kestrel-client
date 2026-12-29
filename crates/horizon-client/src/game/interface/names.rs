@@ -27,7 +27,7 @@ pub(super) const NAME_TAG_UNIT: f32 = 0.025;
 /// team/score changes and native name hooks without keeping entity IDs alive.
 #[derive(Default)]
 pub(super) struct NameTagLayouts {
-    epoch: (u64, u64, bool),
+    epoch: (u64, u64, bool, u32),
     next: usize,
     lines: Vec<Option<NameTagLine>>,
     batch: Option<HudBatch>,
@@ -48,6 +48,7 @@ impl NameTagLayouts {
             atlas.revision,
             atlas.font.epoch(),
             horizon_client::lang::bidirectional(),
+            super::kestrel_things::name_back(),
         );
         if self.epoch != epoch {
             self.lines.clear();
@@ -98,7 +99,11 @@ impl NameTagLayouts {
             text,
             y,
             alpha << 24 | 0xFF_FFFF,
-            if background { 0x3F00_0000 } else { 0 },
+            if background {
+                super::kestrel_things::name_back()
+            } else {
+                0
+            },
         );
         if slot < MAX_LINES {
             if self.lines.len() <= slot {
@@ -673,12 +678,13 @@ impl Game<'_> {
         out: &mut Vec<Vertex>,
         see_through: &mut Vec<Vertex>,
     ) {
-        let tags = self.collect_name_tags(
+        let mut tags = self.collect_name_tags(
             camera,
             alpha,
             !mod_api::__private::mods().is_empty(),
             self.view_frustum.as_ref(),
         );
+        self.kestrel_tags(&mut tags, camera, alpha);
         if tags.is_empty() {
             if !self.name_tag_layouts.lines.is_empty() {
                 self.name_tag_layouts.begin_frame(&self.gui.atlas);
@@ -698,6 +704,7 @@ impl Game<'_> {
                 },
             )
         });
+        let unit = super::kestrel_things::name_unit();
         for tag in tags {
             let o = tag.at - camera;
             let faded = faded_name_tag_alpha(tag.faded_alpha);
@@ -713,7 +720,7 @@ impl Game<'_> {
                     true,
                     0,
                     light,
-                    NAME_TAG_UNIT,
+                    unit,
                     out,
                     tag.marks,
                     Some(&mut layouts),
@@ -732,7 +739,7 @@ impl Game<'_> {
                 false,
                 0,
                 light,
-                NAME_TAG_UNIT,
+                unit,
                 out,
                 tag.marks,
                 Some(&mut layouts),
@@ -747,7 +754,7 @@ impl Game<'_> {
                 true,
                 2,
                 0,
-                NAME_TAG_UNIT,
+                unit,
                 see_through,
                 tag.marks,
                 Some(&mut layouts),
@@ -805,7 +812,7 @@ impl Game<'_> {
 
     /// Camera basis `(right, up, away)` for camera-facing world text billboards, honoring
     /// posed rotation, third-person front view, and camera roll.
-    fn name_tag_camera_basis(&self) -> (glam::DVec3, glam::DVec3, glam::Vec3) {
+    pub(super) fn name_tag_camera_basis(&self) -> (glam::DVec3, glam::DVec3, glam::Vec3) {
         // The camera's facing (Camera.rotation()), turned round in third-person
         // front view, so the text reads the right way from where it is seen.
         let (view_yaw, view_pitch) = match self.posed_rotation {
@@ -906,8 +913,6 @@ impl Game<'_> {
         } else {
             text_layer
         };
-        // Options.getBackgroundOpacity(0.25) black, as ARGB.color.
-        const BACKGROUND: u32 = 0x3F00_0000;
         let (right, up, away) = self.name_tag_camera_basis();
         batch.patches.clear();
         let last = lines.len().saturating_sub(1);
@@ -933,7 +938,12 @@ impl Game<'_> {
                     text,
                     y0,
                     text_alpha << 24 | 0xFF_FFFF,
-                    if background { BACKGROUND } else { 0 },
+                    // Options.getBackgroundOpacity(0.25) black, as ARGB.color.
+                    if background {
+                        super::kestrel_things::name_back()
+                    } else {
+                        0
+                    },
                 ),
             };
             if let Some(mark) = marks.mark.filter(|_| n == last) {
@@ -976,7 +986,21 @@ impl Game<'_> {
                     glam::Vec3::ZERO
                 };
                 // The corners from the bottom left, as the world draws quads.
-                for v in [quad[5], quad[2], quad[1], quad[0]] {
+                let mut corners = [quad[5], quad[2], quad[1], quad[0]];
+                if kestrel_seam::world() && corners[0].color >> 24 == 0xff {
+                    // Kestrel's renderer lights what is solid. This little less makes it glow,
+                    // see `made_of` in its game.wgsl, so letters stay white.
+                    corners.iter_mut().for_each(|v| v.color -= 5 << 24);
+                }
+                if i * 6 >= behind && super::kestrel_things::name_shadow() {
+                    // A quarter of the brightness, one pixel right and below, as in the HUD.
+                    out.extend(corners.map(|mut v| {
+                        v.color = v.color & 0xff00_0000 | v.color >> 2 & 0x3f_3f3f;
+                        let at = at(v.pos[0] + 1., v.pos[1] + 1.) + away / 2.;
+                        v.world_text_vertex(at.to_array(), text_layer, light)
+                    }));
+                }
+                for v in corners {
                     out.push(v.world_text_vertex(
                         (at(v.pos[0], v.pos[1]) + shift).to_array(),
                         text_layer,
@@ -1119,14 +1143,14 @@ fn see_through_name_tag_light(light: u8, exact_light: bool) -> u8 {
 
 /// A name tag: where it hangs, its lines (text, lift), the packed light at
 /// the entity, whether it is discrete, and optional mod-supplied overrides.
-struct NameTag {
-    at: glam::DVec3,
-    lines: Vec<(Text, f64)>,
-    light: u8,
-    discrete: bool,
-    marks: Marks,
-    faded_alpha: Option<u8>,
-    exact_light: bool,
+pub(super) struct NameTag {
+    pub at: glam::DVec3,
+    pub lines: Vec<(Text, f64)>,
+    pub light: u8,
+    pub discrete: bool,
+    pub marks: Marks,
+    pub faded_alpha: Option<u8>,
+    pub exact_light: bool,
 }
 
 /// What a hook draws by a player's name (`horizon_hooks::players::NameDecoration`): a mark
