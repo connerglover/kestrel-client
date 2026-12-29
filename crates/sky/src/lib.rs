@@ -261,14 +261,13 @@ impl Sky {
         (self.out.shown.still, self.out.shown.clone) = (false, false);
         self.out.shown.paints.clear();
         self.out.lines.clear();
-        let menu = self.seen.menu.take();
         self.each(world, |f, c| {
             f.tick(c);
-            if let Some(menu) = &menu {
+            let seen = c.seen;
+            if let Some(menu) = &seen.menu {
                 f.menu(c, menu);
             }
         });
-        self.seen.menu = menu;
         let mut rows = BTreeMap::new();
         let open = self.open.clone();
         self.each(world, |f, c| {

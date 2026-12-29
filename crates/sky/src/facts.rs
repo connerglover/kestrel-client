@@ -337,20 +337,21 @@ impl Facts {
     pub fn uses(&self, id: &str) -> &[String] {
         self.uses.get(id).map_or(&[], Vec::as_slice)
     }
-    pub fn island(&self, name: &str) -> Option<&Island> {
-        let word = name
-            .to_uppercase()
-            .replace([' ', '-'], "_")
-            .replace('\'', "");
+    /// What the collections call an island.
+    pub fn key(&self, name: &str) -> Option<String> {
+        let word = name.to_uppercase().replace([' ', '-'], "_").replace('\'', "");
         let word = match &*word {
+            "" => return None,
             "SPIDERS_DEN" => "SPIDER_DEN",
             "JERRYS_WORKSHOP" => "WINTER",
             "GOLD_MINE" => "GOLD_MINES",
-            "BACKWATER_BAYOU" => "BACKWATER_BAYOU",
             "MINESHAFT" => "GLACITE_TUNNELS",
             other => other,
         };
-        self.islands.get(word)
+        Some(word.into())
+    }
+    pub fn island(&self, name: &str) -> Option<&Island> {
+        self.islands.get(&self.key(name)?)
     }
     pub fn islands(&self) -> impl Iterator<Item = (&String, &Island)> {
         self.islands.iter()

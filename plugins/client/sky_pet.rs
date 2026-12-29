@@ -6,7 +6,11 @@ const PART: usize = 0;
 
 kestrel_sdk::plugin!(
     r##"{"id": "sky_pet", "name": "SkyBlock pet", "note": "Your pet, its level and how far it is to the next.", "words": "hypixel skyblock sb autopet companion", "versions": ["26.4.1"], "group": "SkyBlock", "unit": "%", "reads": ["sky"], "settings": [
-    {"id": "part", "label": "Next level", "kind": "toggle", "default": true}
+    {"id": "part", "label": "Next level", "kind": "toggle", "default": true},
+    {"id": "full", "label": "Say when it has its last level", "kind": "toggle", "default": true},
+    {"id": "wrong", "label": "Say when it doesn't fit", "kind": "toggle", "default": false},
+    {"id": "candy", "label": "Candy it was given", "kind": "toggle", "default": true},
+    {"id": "cost", "label": "What it still needs", "kind": "toggle", "default": true}
 ]}"##,
     () = (),
     |_, g, out| {

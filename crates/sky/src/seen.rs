@@ -56,6 +56,10 @@ pub struct Being {
     /// What it wears from the head down, and holds. Heads come with their picture.
     pub gear: Vec<Arc<Thing>>,
     pub unseen: bool,
+    /// Where it looks in degrees, or how often the thing in a frame is turned, from 0 to 7.
+    pub turn: f32,
+    /// The color in the middle of a map in a frame, by the game's number for it.
+    pub ink: u8,
 }
 impl Being {
     pub fn middle(&self) -> Place {

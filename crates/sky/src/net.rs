@@ -71,6 +71,8 @@ const PRICED: &[&str] = &[
     "sky_items",
     "sky_foraging",
     "sky_guard",
+    "sky_bosses",
+    "sky_pet",
 ];
 
 enum New {

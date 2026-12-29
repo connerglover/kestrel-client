@@ -142,6 +142,27 @@ impl Mines {
         c.out.shown.paints.insert("sky_mines", all);
     }
 }
+/// What it costs to bring something in the heart of the mountain or the forest to its last level.
+pub fn perk(c: &Ctx, t: &Thing, tree: &str, unit: &str, out: &mut Vec<Line>) {
+    let level = t.lore.first().and_then(|l| text::pair(l.trim().strip_prefix("Level ")?));
+    let Some([have, most]) = level.map(|l| l.map(|n| n as i32)) else {
+        return;
+    };
+    let perks = c.facts.table(&format!("neu/{tree}layout"))[tree]["perks"].as_object();
+    let Some(perk) = perks.and_then(|p| p.values().find(|p| p["name"] == *t.name)) else {
+        return;
+    };
+    let cost = |n: i32| crate::value::lisp(perk["cost"].as_str().unwrap_or(""), n.into());
+    // The formulas know the level someone has, and the first one was paid in another way.
+    let sum: f64 = (have.max(1)..most).filter_map(cost).sum();
+    if sum > 0. {
+        out.push(Line {
+            label: "To the highest level".into(),
+            value: format!("{} {unit}", long(sum)),
+            color: PURPLE,
+        });
+    }
+}
 impl Feature for Mines {
     fn id(&self) -> &'static str {
         "sky_mines"
@@ -323,27 +344,8 @@ impl Feature for Mines {
         }
     }
     fn tip(&mut self, c: &mut Ctx, t: &Thing, out: &mut Vec<Line>) {
-        let tree = c.seen.menu.as_ref().is_some_and(|m| m.title.starts_with("Heart of the"));
-        let Some(l) = t.lore.first().filter(|_| tree && c.on("tree")) else {
-            return;
-        };
-        let Some(level) = l.trim().strip_prefix("Level ").and_then(text::pair) else {
-            return;
-        };
-        let table = c.facts.table("neu/hotmlayout");
-        let perks = table["hotm"]["perks"].as_object();
-        let Some(perk) = perks.and_then(|p| p.values().find(|p| p["name"] == *t.name)) else {
-            return;
-        };
-        let cost = |n: f64| crate::value::lisp(perk["cost"].as_str().unwrap_or(""), n);
-        let [have, most] = level.map(|n| n as i32);
-        let sum: f64 = (have + 1..most).map(|n| cost(f64::from(n)).unwrap_or(0.)).sum();
-        if sum > 0. {
-            out.push(Line {
-                label: "To the highest level".into(),
-                value: format!("{} powder", long(sum)),
-                color: PURPLE,
-            });
+        if c.on("tree") && c.seen.menu.as_ref().is_some_and(|m| m.title == "Heart of the Mountain") {
+            perk(c, t, "hotm", "powder", out);
         }
     }
     fn rows(&mut self, c: &mut Ctx, out: &mut Vec<Row>) {

@@ -106,6 +106,8 @@ pub struct Shown {
     pub still: bool,
     /// The left button counts as the middle one in the server's menus.
     pub clone: bool,
+    /// The plugin whose screen should open, because the player pressed a key for it.
+    pub open: Option<&'static str>,
 }
 /// Something in a picture. Colors have how strong they are in the highest byte.
 #[derive(Clone, Debug, PartialEq)]
@@ -226,6 +228,10 @@ impl Ctx<'_> {
     pub fn run(&mut self, command: impl Into<String>) {
         self.out.shown.commands.push(command.into());
     }
+    /// Open this plugin's own screen.
+    pub fn open(&mut self) {
+        self.out.shown.open = Some(self.id);
+    }
     pub fn copy(&mut self, text: impl Into<String>) {
         self.out.shown.copy = Some(text.into());
     }
@@ -299,11 +305,7 @@ impl Ctx<'_> {
     }
     /// A place in what is kept, with room for names in it.
     pub fn room(&mut self, name: &str) -> &mut serde_json::Map<String, Value> {
-        let all = self.kept();
-        if !all.is_object() {
-            *all = Value::Object(Default::default());
-        }
-        let one = &mut all[name];
+        let one = self.kept_map().entry(name).or_insert(Value::Null);
         if !one.is_object() {
             *one = Value::Object(Default::default());
         }
@@ -315,6 +317,14 @@ impl Ctx<'_> {
     /// What this plugin keeps for the player's SkyBlock profile.
     pub fn kept(&mut self) -> &mut Value {
         self.keep.of(self.id)
+    }
+    /// The same, with room for names in it.
+    pub fn kept_map(&mut self) -> &mut serde_json::Map<String, Value> {
+        let all = self.kept();
+        if !all.is_object() {
+            *all = Value::Object(Default::default());
+        }
+        all.as_object_mut().expect("It was just made one.")
     }
     pub fn tally(&mut self) -> &mut Tally {
         self.keep.tally(self.id)

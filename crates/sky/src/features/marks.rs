@@ -143,7 +143,7 @@ impl Feature for Marks {
     }
 }
 fn mark(c: &mut Ctx, at: usize, thing: &Thing, menu: &str) {
-    if let Some((setting, text, color)) = label(thing, menu).filter(|l| c.on(l.0)) {
+    if let Some((_, text, color)) = label(thing, menu).filter(|l| c.on(l.0)) {
         let slot = c.slot(at);
         (slot.text, slot.color) = (text, color);
     }
