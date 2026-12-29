@@ -72,7 +72,7 @@ impl Thing {
             }
             _ => None,
         }
-        .unwrap_or_else(|| id.into())
+        .unwrap_or_else(|| id.replace(':', "-"))
     }
     /// Every single item that isn't stacked has its own.
     pub fn uuid(&self) -> &str {

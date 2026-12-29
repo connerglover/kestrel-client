@@ -8,10 +8,8 @@ pub struct Chocolate {
     stray: bool,
     used: Option<Cell>,
 }
-/// Meals in the order of the day, and at which hour of SkyBlock's day their eggs come.
-const MEALS: [(&str, f64); 6] =
-    [("Brunch", 7.), ("Breakfast", 7.), ("Déjeuner", 14.), ("Lunch", 14.), ("Supper", 21.), ("Dinner", 21.)];
-/// The rabbits that work there, and how much chocolate a level of each makes.
+const MEALS: [&str; 6] = ["Breakfast", "Brunch", "Lunch", "Déjeuner", "Dinner", "Supper"];
+/// The slot of the first of seven rabbits. A level of each makes one more chocolate than the one before.
 const FIRST: usize = 28;
 
 fn cost(t: &Thing) -> Option<f64> {
@@ -175,7 +173,7 @@ impl Feature for Chocolate {
         }
         if c.on("meals") && spring(c) {
             let open = c.room("open").clone();
-            for (meal, _) in MEALS {
+            for meal in MEALS {
                 if open.get(meal) == Some(&Value::Bool(true)) {
                     tinted(out, WARN_ROW, meal, "Not found yet");
                 }

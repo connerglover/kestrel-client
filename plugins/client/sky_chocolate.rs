@@ -7,7 +7,7 @@ kestrel_sdk::plugin!(
     {"id": "eggs", "label": "Mark eggs", "kind": "toggle", "default": true},
     {"id": "range", "label": "How far you see marks", "kind": "slider", "default": 60.0, "min": 10.0, "max": 300.0, "step": 10.0, "unit": "blocks", "needs": ["eggs"]},
     {"id": "came", "label": "Say when a meal's egg is there", "kind": "toggle", "default": true},
-    {"id": "meals", "label": "When the next egg comes", "kind": "toggle", "default": true},
+    {"id": "meals", "label": "Eggs you haven't found yet", "kind": "toggle", "default": true},
     {"id": "missing", "label": "Rabbits you don't have yet", "kind": "toggle", "default": true},
     {"id": "stray", "label": "Say stray rabbits", "kind": "toggle", "default": true},
     {"id": "best", "label": "Mark the best upgrade", "kind": "toggle", "default": true},

@@ -1,10 +1,12 @@
 //! One file for each plugin, or for a few small ones that belong together.
 mod ability;
+mod auctions;
 mod bazaar;
 mod bosses;
 mod chat;
 mod chocolate;
 mod coins;
+mod crafts;
 mod diana;
 mod dungeon;
 mod fights;
@@ -14,6 +16,7 @@ mod games;
 mod garden;
 mod guard;
 mod hud;
+mod items;
 mod kuudra;
 mod loot;
 mod map;
@@ -82,5 +85,8 @@ pub fn all() -> Vec<Box<dyn crate::Feature>> {
         Box::new(party::Party::default()),
         Box::new(pet::Pet),
         Box::new(party::Scams),
+        Box::new(items::Items::default()),
+        Box::new(crafts::Crafts::default()),
+        Box::new(auctions::Auctions::default()),
     ]
 }
