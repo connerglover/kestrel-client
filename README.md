@@ -115,4 +115,6 @@ Bug reports and ideas are welcome in [Issues](https://github.com/connerglover/ke
 
 Kestrel is under the [GPL 3.0](LICENSES/GPL-3.0-only.txt). What plugins are built with is under [MIT](LICENSES/MIT.txt) or [Apache 2.0](LICENSES/Apache-2.0.txt), and the documentation under [CC BY-SA 4.0](LICENSES/CC-BY-SA-4.0.txt). The packages come with the licenses of everything in them.
 
+Minecraft 26.4.1 in Kestrel, which is still in the making, is built on [Horizon](https://github.com/horizon-rust/horizon) by the Horizon project, under the [LGPL 3.0](https://github.com/horizon-rust/horizon/blob/main/LICENSE). The Horizon project has no part in Kestrel.
+
 Kestrel is not an official Minecraft product. It is not approved by or associated with Mojang or Microsoft.

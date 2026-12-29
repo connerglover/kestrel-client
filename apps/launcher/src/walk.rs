@@ -1916,6 +1916,14 @@ fn the_newer_minecraft_is_one_of_the_versions() {
     w.desk.library.add_build(&program).unwrap();
     w.desk.library.sign_in(robin()).unwrap();
     w.desk.refresh();
+    // Home changes the version for good.
+    w.wait();
+    w.click("Minecraft 26.4.1. Choose another version");
+    w.click("Use Minecraft 1.8.9");
+    assert_eq!(w.desk.library.client(), "java");
+    w.click("Minecraft 1.8.9. Choose another version");
+    w.click("Use Minecraft 26.4.1");
+    assert_eq!(w.desk.library.client(), "newer");
     let build = w.desk.library.build().unwrap().clone();
     assert_eq!(build.name, "Minecraft 26.4.1");
     let play = |name: &str, args: &[&str]| kestrel_interface::Command {

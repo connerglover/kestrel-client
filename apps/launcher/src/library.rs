@@ -391,6 +391,9 @@ impl Library {
             preview: Value::Null,
         };
         library.add_official();
+        if let Ok(addon) = crate::launch::addon() {
+            library.add_newer(&addon.with_file_name("../26.4.1"));
+        }
         library.keep_backups();
         kestrel_store::import::tidy(&library.play_folder());
         let problems = library.find_plugins();
@@ -606,6 +609,31 @@ impl Library {
             official: true,
         });
         self.saved.build.get_or_insert(id);
+    }
+    /// Minecraft 26.4.1, where it came with the launcher. One that the player added stays.
+    fn add_newer(&mut self, folder: &Path) {
+        let program = folder.join(format!("kestrel-26.4.1{}", std::env::consts::EXE_SUFFIX));
+        let Ok(program) = std::path::absolute(program) else {
+            return;
+        };
+        if !program.is_file() {
+            return;
+        }
+        if let Some(b) = self.saved.builds.iter_mut().find(|b| b.newer()) {
+            if !b.program.is_file() {
+                b.program = program;
+            }
+            return;
+        }
+        let id = self.id();
+        self.saved.builds.push(Build {
+            id,
+            name: "Minecraft 26.4.1".into(),
+            program,
+            options: String::new(),
+            terminal: false,
+            official: false,
+        });
     }
     /// The name to play with.
     pub fn player(&self) -> &str {
@@ -2074,6 +2102,27 @@ pub fn plugin(root: &Path, folder: &str, id: &str, name: &str) -> PathBuf {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_newer_minecraft_beside_the_launcher_is_in_the_list() {
+        let dir = tempfile::tempdir().unwrap();
+        let (mut lib, _) = Library::open(dir.path()).unwrap();
+        let all = lib.saved.builds.len();
+        let beside = dir.path().join("26.4.1");
+        lib.add_newer(&beside);
+        assert_eq!(lib.saved.builds.len(), all);
+        fs::create_dir(&beside).unwrap();
+        let program = beside.join(format!("kestrel-26.4.1{}", std::env::consts::EXE_SUFFIX));
+        fs::write(&program, "").unwrap();
+        lib.add_newer(&beside);
+        lib.add_newer(&beside);
+        assert_eq!(lib.saved.builds.len(), all + 1);
+        // It isn't chosen by itself, and one whose program is gone is found again.
+        assert_eq!(lib.client(), "java");
+        lib.saved.builds[all].program = dir.path().join("gone/kestrel-26.4.1.exe");
+        lib.add_newer(&beside);
+        assert_eq!(lib.saved.builds[all].program, program);
+    }
 
     #[test]
     fn added_plugins_have_to_work_and_can_go_again() {

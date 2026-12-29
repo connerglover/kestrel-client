@@ -364,6 +364,7 @@ part Home() {
       enter 240ms { opacity: 0 }
       if damaged { Damaged() }
       if crash { Crashed() }
+      if newer { VersionButton() }
       row { gap: 10  wrap: account.needed  align: end  PlayButton()  ProfileButton() }
       if pop == "ways" {
         column {
@@ -371,8 +372,15 @@ part Home() {
           on outside { set pop = "" }
           row { radius: 2  label: "Start without plugins"  on click { set pop = ""  play_safe() }  Entry("Without plugins", "For this game only. Your choices stay as they are.", false) }
           if client == "java" { row { radius: 2  label: "Start with the Rust client"  on click { set pop = ""  play_with("rust") }  Entry("With the Rust client", "Still in the making. Parts of the game are missing.", false) } }
-          if newer and client != "newer" { row { radius: 2  label: "Start Minecraft 26.4.1"  on click { set pop = ""  play_with("newer") }  Entry("With Minecraft 26.4.1", "The newest version, with its own worlds. Still in the making.", false) } }
-          if client != "java" { row { radius: 2  label: "Start with the Java client"  on click { set pop = ""  play_with("java") }  Entry("With Minecraft 1.8.9", "The original game with Kestrel in it.", false) } }
+          if client == "rust" { row { radius: 2  label: "Start with the Java client"  on click { set pop = ""  play_with("java") }  Entry("With Minecraft 1.8.9", "The original game with Kestrel in it.", false) } }
+        }
+      }
+      if pop == "versions" {
+        column {
+          absolute: true  left: 0  bottom: 78  width: min(340, room)  padding: 8  radius: 4  fill: night  modal: true
+          on outside { set pop = "" }
+          row { radius: 2  label: "Use Minecraft 1.8.9"  on click { set pop = ""  client_use("java") }  Entry("Minecraft 1.8.9", client == "newer" ? "The version for PvP servers." : "In use", client != "newer") }
+          row { radius: 2  label: "Use Minecraft 26.4.1"  on click { set pop = ""  client_use("newer") }  Entry("Minecraft 26.4.1", client == "newer" ? "In use. Built on Horizon." : "The newest version, with its own worlds. Built on Horizon.", client == "newer") }
         }
       }
       if pop == "profiles" {
@@ -427,6 +435,17 @@ part Big(name, shape, size, over, down) {
     else { box { absolute: true  left: 0  right: 0  bottom: 0  height: 6  fill: worn } }
     if shape != "" { Glyph(shape, name == "" ? 16 : 32) }
     if name != "" { text { text: name  font: px  size: size  weight: 400  line: 1 } }
+  }
+}
+// Which Minecraft Play starts.
+part VersionButton() {
+  let version = client == "newer" ? "Minecraft 26.4.1" : "Minecraft 1.8.9"
+  row {
+    label: version + ". Choose another version"  disabled: running or download.on
+    height: 44  padding: [0, 16]  gap: 14  radius: 4  align: center  fill: hover ? faint : base
+    on click { set pop = "versions" }
+    text { text: version  font: big  size: 27  weight: 400  line: 1.05 }
+    Glyph(i_up, 16)
   }
 }
 part ProfileButton() {
@@ -1917,6 +1936,7 @@ part AboutPage() {
   Fact("Fair play", "Nothing in Kestrel plays for you or shows what the game hides. Where a server forbids something, Kestrel turns it off there when it knows.")
   Fact("Easy first, deep later", "Everything works as it comes. When you want more, you can change every screen, color, widget and shader.")
   Heading("What it is made of")
+  Fact("Minecraft 26.4.1", "Built on Horizon, a Minecraft client in Rust by the Horizon project, under the LGPL 3 license. Kestrel adds its own renderer, HUD, menus and plugins. The Horizon project has no part in Kestrel. Theirs is at playhorizon.dev.")
   Fact("Version " + update.version, "Kestrel is not made by Mojang or Microsoft, and they have not approved it. The folder licenses beside the program names everyone whose work is in it.")
 }
 

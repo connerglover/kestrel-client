@@ -21,6 +21,7 @@ Horizon's mod loader, its Mods pages, cosmetics, friends and online services are
 ## How the owner wants it (2026-12-29)
 
 - 26.4.1 is a version you pick in Kestrel's launcher, not a separate program. Horizon gets full credit there and in the licenses.
+- Home has the version above Play since 2026-12-29, and the choice stays. The launcher finds the build by itself in the folder `26.4.1` beside it. Cards with pictures are a preview that awaits the owner's word.
 - The work stays on the branch `minecraft-26.4.1` until it is complete.
 - Then in this order: bugs, PvP plugins, SkyBlock plugins.
 - A plugin says which versions it is for (`versions` in [plugins](plugins.md#description)). One that is obsolete in 26.4.1 isn't there. So far these are only for 1.8.9: Item cooldowns, since 26.4.1 has and shows its own, and Replays, which has no recorder there.
