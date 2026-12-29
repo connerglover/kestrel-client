@@ -14,7 +14,7 @@ let soft = look.words
 let accent = look.text
 
 // Plugins with a place of their own below. Others go to the end of the list.
-let known = ["fps", "cps", "ping", "coordinates", "direction", "clock", "speed", "reach", "combo", "food", "day", "memory", "address", "pack", "stopwatch", "keystrokes", "armor", "supplies", "effects", "sprint", "sneak", "graphics_card", "frame_graph", "compass", "inventory", "notifications", "playtime", "statistics", "now_playing", "own_text", "picture", "subtitles", "block_info", "item_counter", "pickups", "strokes", "warnings", "waypoints", "map", "creatures", "hotbar", "health", "hunger", "experience", "item_name", "boss_bar", "titles", "debug", "scoreboard", "tablist", "chat"]
+let known = ["fps", "cps", "ping", "coordinates", "direction", "clock", "speed", "reach", "combo", "food", "day", "memory", "address", "pack", "stopwatch", "keystrokes", "armor", "supplies", "effects", "sprint", "sneak", "graphics_card", "frame_graph", "compass", "inventory", "notifications", "playtime", "statistics", "now_playing", "own_text", "picture", "subtitles", "block_info", "item_counter", "pickups", "strokes", "warnings", "waypoints", "map", "creatures", "hotbar", "health", "hunger", "experience", "item_name", "boss_bar", "titles", "debug", "scoreboard", "tablist", "chat", "sky_hud"]
 
 // Names and numbers are `big`, and the words beside them aren't. `z` makes both larger.
 part T(words, k, big, c, z) {
@@ -730,6 +730,90 @@ part OldPlayers(numbers, s) {
   }
 }
 
+// ---------- Hypixel SkyBlock ----------
+// Signs of 8 by 8 pixels, one shape for each color.
+let sky_coin = [["M2 0h4v1H2ZM1 1h6v1H1ZM0 2h2v1H0ZM4 2h3v1H4ZM0 3h1v1H0ZM2 3h5v1H2ZM0 4h1v1H0ZM2 4h5v1H2ZM0 5h6v1H0ZM1 6h4v1H1Z", #f0c35a], ["M2 2h2v1H2ZM1 3h1v1H1ZM1 4h1v1H1Z", #f2e6cf], ["M7 2h1v1H7ZM7 3h1v1H7ZM7 4h1v1H7ZM6 5h2v1H6ZM5 6h2v1H5ZM2 7h4v1H2Z", #a8752a]]
+let sky_pin = [["M2 0h4v1H2ZM1 1h6v1H1ZM0 2h2v1H0ZM6 2h2v1H6ZM0 3h2v1H0ZM6 3h2v1H6ZM1 4h6v1H1ZM2 5h4v1H2ZM3 6h2v1H3ZM3 7h2v1H3Z", #7fd0d8], ["M2 2h4v1H2ZM2 3h4v1H2Z", #f2e6cf]]
+let sky_shield = [["M0 0h8v1H0ZM0 1h1v1H0ZM2 1h4v1H2ZM7 1h1v1H7ZM0 2h1v1H0ZM2 2h4v1H2ZM7 2h1v1H7ZM0 3h1v1H0ZM2 3h4v1H2ZM7 3h1v1H7ZM0 4h1v1H0ZM2 4h4v1H2ZM7 4h1v1H7ZM1 5h5v1H1ZM1 6h4v1H1ZM2 7h2v1H2Z", #8fcf6a], ["M1 1h1v1H1ZM1 2h1v1H1ZM1 3h1v1H1ZM1 4h1v1H1Z", #f2e6cf], ["M6 1h1v1H6ZM6 2h1v1H6ZM6 3h1v1H6ZM6 4h1v1H6ZM6 5h1v1H6ZM5 6h1v1H5ZM4 7h1v1H4Z", #4d6b86]]
+let sky_sun = [["M0 0h1v1H0ZM3 0h2v1H3ZM7 0h1v1H7ZM2 1h4v1H2ZM1 2h2v1H1ZM5 2h2v1H5ZM0 3h2v1H0ZM6 3h2v1H6ZM0 4h2v1H0ZM6 4h2v1H6ZM1 5h2v1H1ZM5 5h2v1H5ZM2 6h4v1H2ZM0 7h1v1H0ZM3 7h2v1H3ZM7 7h1v1H7Z", #f0c35a], ["M3 2h2v1H3ZM2 3h4v1H2ZM2 4h4v1H2ZM3 5h2v1H3Z", #f2e6cf]]
+let sky_moon = [["M2 0h3v1H2ZM1 1h3v1H1ZM0 2h3v1H0ZM0 3h3v1H0ZM0 4h4v1H0ZM7 4h1v1H7ZM1 5h6v1H1ZM2 6h4v1H2Z", #f2e6cf]]
+let sky_full = [["M2 0h4v1H2ZM1 1h1v1H1ZM6 1h1v1H6Z", #f2e6cf], ["M0 2h8v1H0ZM0 3h1v1H0ZM7 3h1v1H7ZM0 4h3v1H0ZM5 4h3v1H5ZM0 5h3v1H0ZM5 5h3v1H5ZM0 6h8v1H0ZM1 7h6v1H1Z", #a8752a], ["M1 3h6v1H1Z", #f0c35a], ["M3 4h2v1H3ZM3 5h2v1H3Z", #8fcf6a]]
+let sky_cookie = [["M2 0h4v1H2ZM1 1h2v1H1ZM4 1h3v1H4ZM0 2h6v1H0ZM7 2h1v1H7ZM0 3h1v1H0ZM2 3h6v1H2ZM0 4h4v1H0ZM5 4h3v1H5ZM0 5h2v1H0ZM3 5h5v1H3ZM1 6h4v1H1ZM6 6h1v1H6ZM2 7h4v1H2Z", #8a5a34], ["M3 1h1v1H3ZM6 2h1v1H6ZM1 3h1v1H1ZM4 4h1v1H4ZM2 5h1v1H2ZM5 6h1v1H5Z", #5f3c22]]
+let sky_potion = [["M2 0h3v1H2Z", #5f3c22], ["M2 1h3v1H2ZM2 2h1v1H2ZM4 2h1v1H4ZM1 3h1v1H1ZM5 3h1v1H5ZM0 4h1v1H0ZM6 4h1v1H6ZM0 5h1v1H0ZM6 5h1v1H6ZM0 6h1v1H0ZM6 6h1v1H6ZM1 7h5v1H1Z", #f2e6cf], ["M2 4h3v1H2ZM1 5h5v1H1ZM1 6h5v1H1Z", #c08ae8]]
+let sky_air = [["M2 0h4v1H2ZM1 1h1v1H1ZM6 1h1v1H6ZM0 2h1v1H0ZM7 2h1v1H7ZM0 3h1v1H0ZM7 3h1v1H7ZM0 4h1v1H0ZM7 4h1v1H7ZM0 5h1v1H0ZM7 5h1v1H7ZM1 6h1v1H1ZM6 6h1v1H6ZM2 7h4v1H2Z", #7fd0d8], ["M2 2h2v1H2ZM2 3h1v1H2Z", #f2e6cf]]
+part Sky8(all, u) { box { width: 8 * u  height: 8 * u  shrink: 0  each l in all { icon { absolute: true  left: 0  top: 0  width: 8 * u  height: 8 * u  path: pick(l, 0)  view: 8  color: pick(l, 1) } } } }
+// A name, how much there is, and a bar. `more` is the kind of row that goes on top of it.
+part SkyBar(p, kind, more, name, c) {
+  let k = p.look
+  let u = k.u
+  each m in p.rows {
+    if m.mark == kind {
+      column {
+        gap: 3 * u
+        row { height: k.size  gap: 5 * u  align: center  T(name, k, false, k.words, 1)  box { grow: 1 }  each e in p.rows { if e.mark == more { T(e.name, k, true, k.warn, 1) } }  T(m.name, k, true, kind != "health" or m.at > 0.5 ? k.text : m.at > 0.25 ? k.warn : k.bad, 1) }
+        box {
+          width: 100%  height: 5 * u  fill: #0b0b0bd9
+          box { absolute: true  left: 0  top: 0  height: 100%  width: 100% * m.at  fill: c  animate width 160ms  box { absolute: true  left: 0  bottom: 0  width: 100%  height: u  fill: #0000003d } }
+          each e in p.rows { if e.mark == more and e.at > 0 { box { absolute: true  right: 0  top: 0  height: 100%  width: 100% * e.at  fill: #e3b13f } } }
+        }
+      }
+    }
+  }
+}
+part SkyBars(p) {
+  let k = p.look
+  let u = k.u
+  column { min_width: 170 * u  padding: 6 * u  gap: 5 * u  pixel: k.step * u  radius: k.corner * u  fill: k.back  border: k.line * u  border_color: k.line_color  SkyBar(p, "health", "extra", "Health", #d9604c)  SkyBar(p, "mana", "overflow", "Mana", #5a8fdd) }
+}
+part SkySkill(p) {
+  let k = p.look
+  let u = k.u
+  each m in p.rows {
+    if m.mark == "skill" {
+      column {
+        width: 170 * u  padding: 6 * u  gap: 3 * u  pixel: k.step * u  radius: k.corner * u  fill: k.back  border: k.line * u  border_color: k.line_color
+        row { height: k.size  gap: 5 * u  align: center  each e in p.rows { if e.mark == "gain" { T(e.name, k, true, k.text, 1) } }  T(m.name, k, false, k.words, 1)  box { grow: 1 }  T(floor(m.at * 100) + "%", k, true, k.text, 1) }
+        box { width: 100%  height: 5 * u  fill: #0b0b0bd9  box { absolute: true  left: 0  top: 0  height: 100%  width: 100% * m.at  fill: #8fcf6a  animate width 160ms } }
+      }
+    }
+  }
+}
+part SkyChip(sign, words, c, k) { row { min_height: 20 * k.u  padding: [0, 6 * k.u]  gap: 5 * k.u  align: center  pixel: k.step * k.u  radius: k.corner * k.u  fill: k.back  border: k.line * k.u  border_color: k.line_color  Sky8(sign, 1.25 * k.u)  T(words, k, true, c, 1) } }
+part SkyWarnings(p) {
+  let k = p.look
+  column {
+    gap: 2 * k.u  align: end
+    // The hearts' neighbor is gone too, and nobody should drown.
+    if game.air { SkyChip(sky_air, ceil(game.air.value * 15) + " s", k.text, k) }
+    each m in p.rows {
+      if m.mark == "full" { SkyChip(sky_full, m.name, k.bad, k) }
+      if m.mark == "cookie" { SkyChip(sky_cookie, m.name, k.warn, k) }
+      if m.mark == "potion" { SkyChip(sky_potion, m.name, k.warn, k) }
+    }
+  }
+}
+part SkyStrip(p) {
+  let k = p.look
+  let u = k.u
+  let s = p.set
+  row {
+    width: 100%  height: k.tall * u  padding: [0, 9 * u]  gap: 18 * u  align: center  fill: k.back
+    if s.Coins { row { gap: 5 * u  align: center  Sky8(sky_coin, 1.5 * u)  T(s.Coins, k, true, k.warn, 1) } }
+    if s.Bits { row { gap: 4 * u  align: center  T(s.Bits, k, true, k.text, 1)  T("Bits", k, false, k.words, 1) } }
+    if s.Place { row { gap: 5 * u  align: center  Sky8(sky_pin, 1.5 * u)  T(s.Place, k, true, k.text, 1) } }
+    if s.Defense { row { gap: 5 * u  align: center  Sky8(sky_shield, 1.5 * u)  T(s.Defense, k, true, k.good, 1)  T("Defense", k, false, k.words, 1) } }
+    box { grow: 1 }
+    if game.experience and game.experience.level > 0 { row { gap: 4 * u  align: center  T(game.experience.level, k, true, k.good, 1)  T("Levels", k, false, k.words, 1) } }
+    if s.Time { row { gap: 5 * u  align: center  T(s.Date, k, false, k.words, 1)  T(s.Time, k, true, k.text, 1)  each m in p.rows { if m.mark == "sun" { Sky8(sky_sun, 1.5 * u) } else if m.mark == "moon" { Sky8(sky_moon, 1.5 * u) } } } }
+  }
+}
+// What Hypixel wrote at the side that isn't anywhere else.
+part SkyRest(p) {
+  let k = p.look
+  let u = k.u
+  column { padding: [5 * u, (k.side + 3) * u]  gap: 2 * u  pixel: k.step * u  radius: k.corner * u  fill: k.back  border: k.line * u  border_color: k.line_color  each r in game.sky.lines { Runs(r.runs, k, 0.85) } }
+}
+
 // ---------- For a controller ----------
 let ring = ["M95.7 10.2A150 150 0 0 1 204.3 10.2L170.0 93.4A60 60 0 0 0 130.0 93.4z", "M210.4 12.7A150 150 0 0 1 287.3 89.6L204.1 124.1A60 60 0 0 0 175.9 95.9z", "M289.8 95.7A150 150 0 0 1 289.8 204.3L206.6 170.0A60 60 0 0 0 206.6 130.0z", "M287.3 210.4A150 150 0 0 1 210.4 287.3L175.9 204.1A60 60 0 0 0 204.1 175.9z", "M204.3 289.8A150 150 0 0 1 95.7 289.8L130.0 206.6A60 60 0 0 0 170.0 206.6z", "M89.6 287.3A150 150 0 0 1 12.7 210.4L95.9 175.9A60 60 0 0 0 124.1 204.1z", "M10.2 204.3A150 150 0 0 1 10.2 95.7L93.4 130.0A60 60 0 0 0 93.4 170.0z", "M12.7 89.6A150 150 0 0 1 89.6 12.7L124.1 95.9A60 60 0 0 0 95.9 124.1z"]
 let ring_at = [[0, -0.355], [0.251, -0.251], [0.355, 0], [0.251, 0.251], [0, 0.355], [-0.251, 0.251], [-0.355, 0], [-0.251, -0.251]]  // The middle of each part, from the ring's
@@ -775,6 +859,13 @@ screen hud {
   if pad.guide { box { label: "Button guide"  absolute: true  left: 0  top: 0  right: 0  bottom: 0  PadGuide() } }
   if pad.wheel { PadWheel() }
 
+  // In SkyBlock most of Minecraft's parts make room for others.
+  let block = plugins.sky_hud
+  let sky = block.on and game.sky
+  let low = sky ? block.look.tall * block.look.u : 0
+  let corner = sky and block.opt.corner
+  let hot = corner ? 28 * gui.unit : 0
+
   // What the game has in its HUD. Its own pixels start at the top left, and the
   // last ones can lie half outside of the window, so its look follows that.
   if gui and game {
@@ -783,16 +874,17 @@ screen hud {
     let aside = classic ? gui.right : 0
     let below = classic ? gui.down : 0
     let on = plugins.hotbar
-    if on.on and (game.hotbar or game.watch) { box { label: "Hotbar"  absolute: true  left: 50%  x: -91 * u  bottom: classic ? 0 : 2 * u  box { x: aside  y: below  Hotbar(on, u * on.set.size) } } }
-    if on.on and game.watch { box { label: "Menu of spectators"  absolute: true  left: 50%  x: -50%  bottom: 26 * u  box { y: below  Words(game.watch.words, u * on.set.size, true) } } }
+    if corner and on.on and (game.hotbar or game.watch) { box { label: "SkyBlock hotbar"  absolute: true  right: 8  bottom: low + 3 * u  Hotbar(on, u * on.set.size) } }
+    else if on.on and (game.hotbar or game.watch) { box { label: "Hotbar"  absolute: true  left: 50%  x: -91 * u  bottom: low + (classic ? 0 : 2 * u)  box { x: aside  y: below  Hotbar(on, u * on.set.size) } } }
+    if on.on and game.watch { box { label: "Menu of spectators"  absolute: true  left: 50%  x: -50%  bottom: low + 26 * u  box { y: below  Words(game.watch.words, u * on.set.size, true) } } }
     let life = plugins.health
-    if life.on and game.health { box { label: "Health and armor"  absolute: true  left: 50%  x: -91 * u  bottom: classic ? 30 * u : 32 * u  box { x: aside  y: below  Health(life, u * life.set.size) } } }
+    if life.on and game.health and not sky { box { label: "Health and armor"  absolute: true  left: 50%  x: -91 * u  bottom: classic ? 30 * u : 32 * u  box { x: aside  y: below  Health(life, u * life.set.size) } } }
     let food = plugins.hunger
-    if food.on and (game.food or game.mount or game.air) { box { label: "Food and air"  absolute: true  left: 50%  x: 10 * u  bottom: classic ? 30 * u : 32 * u  box { x: aside  y: below  Hunger(food, u * food.set.size) } } }
+    if food.on and (game.food or game.mount or game.air) and not sky { box { label: "Food and air"  absolute: true  left: 50%  x: 10 * u  bottom: classic ? 30 * u : 32 * u  box { x: aside  y: below  Hunger(food, u * food.set.size) } } }
     let level = plugins.experience
-    if level.on and (game.experience or game.jump) { box { label: "Experience"  absolute: true  left: 50%  x: -91 * u  bottom: classic ? 24 * u : 26 * u  box { x: aside  y: below  Experience(level, u * level.set.size) } } }
+    if level.on and (game.experience or game.jump) and not sky { box { label: "Experience"  absolute: true  left: 50%  x: -91 * u  bottom: classic ? 24 * u : 26 * u  box { x: aside  y: below  Experience(level, u * level.set.size) } } }
     let named = plugins.item_name
-    if named.on and game.item_name { box { label: "Item name"  absolute: true  left: 50%  x: -50%  bottom: (game.item_name.low ? 37 : 51) * u  column { y: below  align: center  opacity: game.item_name.left
+    if named.on and game.item_name { box { label: "Item name"  absolute: true  left: 50%  x: -50%  bottom: sky ? low + 62 * u : (game.item_name.low ? 37 : 51) * u  column { y: below  align: center  opacity: game.item_name.left
       if named.opt.glide {
         if game.item_name.turn { box { enter 200ms out { y: 7 * u  opacity: 0  scale: 0.85 }  Words(game.item_name, u * named.set.size, true) } }
         else { box { enter 200ms out { y: 7 * u  opacity: 0  scale: 0.85 }  Words(game.item_name, u * named.set.size, true) } }
@@ -800,14 +892,15 @@ screen hud {
       if game.item_name.lines and len(game.item_name.lines) { column { align: center  padding: classic ? 0 : [2 * u, 6 * u]  pixel: look.step * look.u  radius: look.corner * look.u  fill: classic ? #00000000 : look.back  each l in game.item_name.lines { if classic { Old(l.runs, u * named.set.size) } else { Runs(l.runs, look, named.set.size * 0.85) } } } }
     } } }
     let large = plugins.titles
-    if large.on and game.action { box { label: "Message above the hotbar"  absolute: true  left: 50%  x: -50%  bottom: 64 * u  box { y: below  Words(game.action, u * large.set.size, false) } } }
+    if sky and game.sky.rest != "" and large.on { box { label: "SkyBlock message"  absolute: true  right: 8  bottom: low + (corner ? 28 * u : 5 * u)  row { min_height: block.look.tall * block.look.u  padding: [0, 9 * block.look.u]  align: center  pixel: block.look.step * block.look.u  radius: block.look.corner * block.look.u  fill: block.look.back  opacity: game.action ? game.action.left : 0  T(game.sky.rest, block.look, true, block.look.text, 1) } } }
+    if large.on and game.action and not sky { box { label: "Message above the hotbar"  absolute: true  left: 50%  x: -50%  bottom: 64 * u  box { y: below  Words(game.action, u * large.set.size, false) } } }
     if large.on and game.title { box { label: "Titles"  absolute: true  left: 50%  x: -50%  top: 50%  y: -40 * u  box { y: classic ? floor(gui.h / 2) * u - height / 2 : -11 * u * large.set.size  Title(game.title, u * large.set.size) } } }
     let boss = plugins.boss_bar
     if boss.on and game.boss { box { label: "Boss health"  absolute: true  left: 50%  x: -91 * u  top: plugins.compass.on ? 8 + 52 * plugins.compass.look.u : (classic ? 2 : 6) * u  box { x: aside  Boss(boss, u * boss.set.size) } } }
     let side = plugins.scoreboard
-    if side.on and side.set.hide == 0 and game.board { box { label: "Scoreboard"  absolute: true  right: u  top: (floor(gui.h / 2) + floor(len(game.board.rows) * 3) - len(game.board.rows) * 9 - 10) * u  Board(side, u * side.set.size) } }
+    if side.on and side.set.hide == 0 and game.board and not sky { box { label: "Scoreboard"  absolute: true  right: u  top: (floor(gui.h / 2) + floor(len(game.board.rows) * 3) - len(game.board.rows) * 9 - 10) * u  Board(side, u * side.set.size) } }
     // Above the hearts where long lines would cover them.
-    if plugins.chat.on and messages.width { box { label: "Chat"  absolute: true  left: classic ? 2 * u : 12  bottom: max((not classic and 12 + messages.width * 0.87 > width / 2 - 95 * u ? 54 : 28) * u, pad.guide ? 168 : 0)  width: classic ? (messages.wide + 4) * u * messages.scale : min(messages.width * 0.87, width - 24)  height: classic ? (messages.peek ? messages.tall : messages.rows) * 9 * u * messages.scale : messages.peek ? messages.open : messages.closed  y: below  Chat() } }
+    if plugins.chat.on and messages.width { box { label: "Chat"  absolute: true  left: classic ? 2 * u : 12  bottom: max(low + (not sky and not classic and 12 + messages.width * 0.87 > width / 2 - 95 * u ? 54 : sky ? 32 : 28) * u, pad.guide ? 168 : 0)  width: classic ? (messages.wide + 4) * u * messages.scale : min(messages.width * 0.87, width - 24)  height: classic ? (messages.peek ? messages.tall : messages.rows) * 9 * u * messages.scale : messages.peek ? messages.open : messages.closed  y: below  Chat() } }
     let facts = plugins.debug
     if facts.on and game.debug {
       if game.debug.frames { box { label: "Debug screen, frames"  absolute: true  left: 2 * u  bottom: 2 * u  Frames(game.debug.frames, u) } }
@@ -820,7 +913,15 @@ screen hud {
     }
   }
 
+  if sky { box { label: "SkyBlock strip"  absolute: true  left: 0  right: 0  bottom: 0  SkyStrip(block) } }
   if not game.debug {
+  // The bars, and the warnings below them.
+  let bars = sky ? 8 + 33 * block.look.u + 2 * block.look.size : 0
+  if sky {
+    box { label: "SkyBlock bars"  absolute: true  right: 8  top: 8  SkyBars(block) }
+    box { label: "SkyBlock warnings"  absolute: true  right: 8  top: bars + 4 * block.look.u  SkyWarnings(block) }
+    box { label: "SkyBlock skill"  absolute: true  left: 50%  x: -50%  bottom: low + 6 * block.look.u  SkySkill(block) }
+  }
   // Readouts, one below the other until you move them.
   let y0 = 8 + (speed ? 14 + 100 + 22 * len(speed.rows) + (speed.recording ? 22 : 0) + (speed.lowered != "" ? 24 : 0) : 0)
   if plugins.fps.on { box { label: "Frames per second"  absolute: true  left: 8  top: y0  Plate(plugins.fps, true) } }
@@ -879,15 +980,19 @@ screen hud {
   // Plugins that this theme doesn't know yet.
   column {
     label: "Other plugins"  absolute: true  left: 8  top: y18 + (plugins.keystrokes.on ? 118 * plugins.keystrokes.look.u : plugins.strokes.on ? 68 * plugins.strokes.look.u : 0)  gap: 2 * look.u  align: start
+    if sky and plugins.pickups.on { Plate(plugins.pickups, false) }
     each id in shown { if not contains(known, id) { Plate(pick(plugins, id), false) } }
+    if sky and block.opt.rest and len(game.sky.lines) { SkyRest(block) }
   }
 
-  if plugins.effects.on { box { label: "Effects"  absolute: true  right: 8  top: 8  Plate(plugins.effects, false) } }
+  // Room for three warnings, so that nothing below them jumps.
+  let above = sky ? bars + 70 * block.look.u : 8
+  if plugins.effects.on { box { label: "Effects"  absolute: true  right: 8  top: above  Plate(plugins.effects, false) } }
   if plugins.compass.on { box { label: "Compass"  absolute: true  left: 50%  x: -50%  top: 8  Compass(plugins.compass) } }
   let effects = plugins.effects.on ? plugins.effects.look.high + (19 * len(plugins.effects.rows) - 15) * plugins.effects.look.u : 0
   let plays = plugins.now_playing.on and media and (media.playing or plugins.now_playing.opt.paused)
-  if plays { box { label: "Now playing"  absolute: true  right: 8  top: 8 + effects  Playing(plugins.now_playing) } }
-  let played = 8 + effects + (plays ? 42 * plugins.now_playing.look.u : 0)
+  if plays { box { label: "Now playing"  absolute: true  right: 8  top: above + effects  Playing(plugins.now_playing) } }
+  let played = above + effects + (plays ? 42 * plugins.now_playing.look.u : 0)
   let mapped = plugins.map.on ? plugins.map.opt.wide * plugins.map.look.u : 0
   if plugins.map.on {
     let k = plugins.map.look
@@ -895,20 +1000,20 @@ screen hud {
   }
   if plugins.notifications.on { box { label: "Notifications"  absolute: true  right: 8  top: played + (plugins.map.on ? mapped + 7 * plugins.map.look.u : 0)  Told(plugins.notifications) } }
   let worn = max(plugins.armor.on ? plugins.armor.look.high + (plugins.armor.opt.across ? 4 : 19 * len(plugins.armor.rows) - 13) * plugins.armor.look.u : 0, plugins.supplies.on ? plugins.supplies.look.high + (19 * len(plugins.supplies.rows) - 13) * plugins.supplies.look.u : 0)
-  if plugins.inventory.on { box { label: "Inventory"  absolute: true  right: 8  bottom: 8 + worn  Bag(plugins.inventory) } }
-  if plugins.armor.on { box { label: "Armor"  absolute: true  right: 8  bottom: 8  Plate(plugins.armor, plugins.armor.opt.across) } }
-  if plugins.supplies.on { box { label: "Supplies"  absolute: true  right: plugins.armor.on and not plugins.armor.opt.across ? 8 + (plugins.armor.opt.wear == "Left of all" ? 100 : 84) * plugins.armor.look.u : 8  bottom: plugins.armor.on and plugins.armor.opt.across ? 8 + plugins.armor.look.high : 8  Plate(plugins.supplies, false) } }
+  if plugins.inventory.on { box { label: "Inventory"  absolute: true  right: 8  bottom: 8 + low + hot + worn  Bag(plugins.inventory) } }
+  if plugins.armor.on { box { label: "Armor"  absolute: true  right: 8  bottom: 8 + low + hot  Plate(plugins.armor, plugins.armor.opt.across) } }
+  if plugins.supplies.on { box { label: "Supplies"  absolute: true  right: plugins.armor.on and not plugins.armor.opt.across ? 8 + (plugins.armor.opt.wear == "Left of all" ? 100 : 84) * plugins.armor.look.u : 8  bottom: low + hot + (plugins.armor.on and plugins.armor.opt.across ? 8 + plugins.armor.look.high : 8)  Plate(plugins.supplies, false) } }
   let packed = (plugins.armor.on and not plugins.armor.opt.across ? (plugins.armor.opt.wear == "Left of all" ? 100 : 84) * plugins.armor.look.u : 0) + (plugins.supplies.on ? 56 * plugins.supplies.look.u : 0)
-  if plugins.item_counter.on { box { label: "Item counter"  absolute: true  right: 8 + packed  bottom: plugins.armor.on and plugins.armor.opt.across ? 8 + plugins.armor.look.high : 8  Plate(plugins.item_counter, false) } }
-  if plugins.pickups.on { box { label: "Picked up items"  absolute: true  left: 50%  x: 96 * gui.unit  bottom: 8  Plate(plugins.pickups, false) } }
+  if plugins.item_counter.on { box { label: "Item counter"  absolute: true  right: 8 + packed  bottom: low + hot + (plugins.armor.on and plugins.armor.opt.across ? 8 + plugins.armor.look.high : 8)  Plate(plugins.item_counter, false) } }
+  if plugins.pickups.on and not sky { box { label: "Picked up items"  absolute: true  left: 50%  x: 96 * gui.unit  bottom: 8  Plate(plugins.pickups, false) } }
   if plugins.strokes.on { box { label: "Mouse strokes"  absolute: true  left: 8 + (plugins.keystrokes.on ? 88 * plugins.keystrokes.look.u : 0)  top: y18 + 4  Strokes(plugins.strokes) } }
   if plugins.block_info.on { box { label: "Block indicator"  absolute: true  left: 50%  x: -50%  top: 8 + (plugins.compass.on ? 52 * plugins.compass.look.u : 0) + (plugins.boss_bar.on and game.boss ? 24 * gui.unit : 0)  Facing(plugins.block_info) } }
-  if plugins.warnings.on { box { label: "Warnings"  absolute: true  left: 50%  x: -50%  bottom: 84 * gui.unit  Plate(plugins.warnings, true) } }
+  if plugins.warnings.on { box { label: "Warnings"  absolute: true  left: 50%  x: -50%  bottom: low + 84 * gui.unit  Plate(plugins.warnings, true) } }
   if plugins.picture.on { box { label: "Your picture"  absolute: true  right: 8  top: 40%  image { source: "own picture"  width: plugins.picture.opt.wide  height: plugins.picture.opt.wide  fit: contain  crisp: plugins.picture.opt.sharp  opacity: plugins.picture.opt.strength / 100 } } }
-  if plugins.subtitles.on { box { label: "Subtitles"  absolute: true  right: 8  bottom: 8 + worn + (plugins.inventory.on ? 96 * plugins.inventory.look.u : 0)  Plate(plugins.subtitles, false) } }
-  if plugins.creatures.on { box { label: "Creatures in sight"  absolute: true  left: 8  bottom: 8 + (plugins.sprint.on ? plugins.sprint.look.high : 0) + (plugins.sneak.on ? plugins.sneak.look.high : 0)  Plate(plugins.creatures, false) } }
-  if plugins.sprint.on { box { label: "Sprint"  absolute: true  left: 8  bottom: 8  Plate(plugins.sprint, true) } }
-  if plugins.sneak.on { box { label: "Sneak"  absolute: true  left: 8  bottom: plugins.sprint.on ? 8 + plugins.sprint.look.high : 8  Plate(plugins.sneak, true) } }
+  if plugins.subtitles.on { box { label: "Subtitles"  absolute: true  right: 8  bottom: 8 + low + hot + worn + (plugins.inventory.on ? 96 * plugins.inventory.look.u : 0)  Plate(plugins.subtitles, false) } }
+  if plugins.creatures.on { box { label: "Creatures in sight"  absolute: true  left: 8  bottom: 8 + low + (plugins.sprint.on ? plugins.sprint.look.high : 0) + (plugins.sneak.on ? plugins.sneak.look.high : 0)  Plate(plugins.creatures, false) } }
+  if plugins.sprint.on { box { label: "Sprint"  absolute: true  left: 8  bottom: 8 + low  Plate(plugins.sprint, true) } }
+  if plugins.sneak.on { box { label: "Sneak"  absolute: true  left: 8  bottom: low + (plugins.sprint.on ? 8 + plugins.sprint.look.high : 8)  Plate(plugins.sneak, true) } }
 
   }
 

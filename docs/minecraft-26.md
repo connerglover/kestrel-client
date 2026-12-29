@@ -51,6 +51,8 @@ All on 2026-12-28 on Windows with an RTX 5070 Ti, off-screen, with commands that
 
 - On 2026-12-29, the first SkyBlock plugins, with pictures, on a made-up scoreboard, line above the hotbar and drop message in a world of your own: health, defense and mana, coins, place, skill, slayer, drops, abilities and drill fuel. They disappear with the scoreboard, and Settings finds them. This found one fault: the message was thrown away because of the order of its parts.
 
+- On 2026-12-29, the SkyBlock HUD in place of hearts, scoreboard and the line above the hotbar, on the same made-up scoreboard: bars with absorption, the strip, a skill, a full inventory, and lines of the scoreboard that Kestrel doesn't know. The usual HUD came back with the end of SkyBlock. This found one fault: what an ability cost never showed.
+
 ### Speed
 
 1600 by 900, 24 chunks, the same place in a meadow, release build unless noted.

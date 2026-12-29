@@ -125,6 +125,8 @@ pub struct Host {
     colors: Vec<(String, String, serde_json::Value)>,
     /// What the HUD shows, until the plugins say something new.
     shown: Shown,
+    /// What the game said last about its own HUD.
+    told: serde_json::Value,
     start: Instant,
     /// Whether the menu was open in the last frame.
     open: bool,
@@ -541,6 +543,7 @@ impl Host {
             opening: None,
             colors: Vec::new(),
             shown: Shown::default(),
+            told: serde_json::Value::Null,
             start: Instant::now(),
             open: false,
             looks,
@@ -1001,6 +1004,19 @@ impl Host {
         Ok(0)
     }
 
+    /// What the game said last, with what SkyBlock's own layout can't leave out.
+    fn show_game(&mut self) {
+        let on = |id: &str| self.shown.plugins.contains_key(id);
+        let (dungeon, slayer) = (on("sky_dungeon"), on("sky_slayer"));
+        let mut game = menu::value(&self.told);
+        if let Value::Map(all) = &mut game
+            && let Some(sky) = self.book.sky.leave(&self.told, dungeon, slayer)
+        {
+            Rc::make_mut(all).insert("sky".into(), menu::value(&sky));
+        }
+        self.shown.game = game;
+    }
+
     /// The lines of the F3 screen, with what only Kestrel knows about itself.
     fn arrange_facts(&self, game: &mut serde_json::Value) {
         let Some(about) = self.plugins.all().find(|a| a.id == "debug") else {
@@ -1055,7 +1071,8 @@ impl Host {
             let mut all: serde_json::Value =
                 serde_json::from_str(news).map_err(|e| e.to_string())?;
             self.arrange_facts(&mut all["game"]);
-            self.shown.game = menu::value(&all["game"]);
+            self.told = all["game"].take();
+            self.show_game();
             return Ok(0);
         }
         // The add-on saves the game's options before it passes these on.
@@ -1150,7 +1167,10 @@ impl Host {
                 self.book.title(word("text"), now);
             }
             "arrived" => self.book.arrived(),
-            "skyblock" => self.book.sky.see(all),
+            "skyblock" => {
+                self.book.sky.see(all);
+                self.show_game();
+            }
             "plays" => self.book.plays(word("text")),
             "clip" => {
                 let said = if all["kept"] == true {

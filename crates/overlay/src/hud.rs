@@ -974,6 +974,117 @@ mod tests {
     }
 
     #[test]
+    fn skyblock_has_its_own_layout_and_only_there() {
+        let (theme, _) = load(None, "hud.kui", SCREEN, CONTRACT).unwrap();
+        let theme = Rc::new(theme);
+        let row = |label: &str, value: &str| Row::Text {
+            label: label.into(),
+            value: value.into(),
+            unit: String::new(),
+            tint: None,
+        };
+        let mark = |at: f32, kind: &str, name: &str| Row::Mark {
+            at,
+            kind: kind.into(),
+            name: name.into(),
+        };
+        let words = |t: &str| serde_json::json!({"runs": [{"text": t, "color": "#ffffff"}], "wide": 60, "left": 1});
+        let mut board = words("SKYBLOCK");
+        board["rows"] = serde_json::json!([{"runs": words("Whole line")["runs"], "points": "1"}]);
+        (board["full"], board["thin"]) = (80.into(), 60.into());
+        let mut game = serde_json::json!({
+            "hotbar": {"slot": 3}, "board": board, "action": words("Whole message"),
+            "air": {"value": 0.4, "icons": []},
+            "experience": {"level": 7, "part": 0.6, "fill": 110, "wide": 6, "up": false},
+        });
+        for sky in [false, true] {
+            if sky {
+                game["sky"] = serde_json::json!({"rest": "3/7 Secrets", "lines": [{"runs": words("Talk to Jerry")["runs"]}]});
+            }
+            let shown = Shown {
+                game: crate::menu::value(&game),
+                plugins: [
+                    ("hotbar", vec![row("size", "1"), row("keys", "0")]),
+                    ("titles", vec![row("size", "1")]),
+                    (
+                        "scoreboard",
+                        vec![row("size", "1"), row("number", "1"), row("hide", "0")],
+                    ),
+                    (
+                        "sky_hud",
+                        vec![
+                            mark(0.9, "health", "957 / 957"),
+                            mark(0.1, "extra", "+60"),
+                            mark(0.5, "mana", "281 / 562"),
+                            row("Coins", "22,463,677"),
+                            row("Place", "Village"),
+                            row("Defense", "660"),
+                            row("Date", "Autumn 21st"),
+                            row("Time", "6:10pm"),
+                            mark(0., "sun", ""),
+                            mark(0.3, "skill", "Farming"),
+                            mark(0., "gain", "+12.5"),
+                            mark(0., "full", "Inventory full"),
+                        ],
+                    ),
+                ]
+                .map(|(k, v)| (k.to_string(), v))
+                .into(),
+                options: [(
+                    "sky_hud".into(),
+                    Value::map([("corner", true.into()), ("rest", true.into())]),
+                )]
+                .into(),
+                ..Default::default()
+            };
+            let gui = Gui {
+                unit: 3.,
+                screen: [427., 240.],
+                window: [1280., 720.],
+                ..Gui::default()
+            };
+            let mut ui = Ui::new(
+                theme.clone(),
+                SCREEN,
+                data(&shown, &gui),
+                &Default::default(),
+            );
+            ui.update(0., [1280., 720.]);
+            assert_eq!(ui.take_problem(), None);
+            let text = ui.shown_text().join("|");
+            for part in [
+                "957 / 957",
+                "+60",
+                "281 / 562",
+                "22,463,677",
+                "Village",
+                "660",
+                "6:10pm",
+                "Farming",
+                "+12.5",
+                "30%",
+                "Inventory full",
+                "6 s",
+                "3/7 Secrets",
+                "Talk to Jerry",
+            ] {
+                assert_eq!(text.contains(part), sky, "{part}: {text}");
+            }
+            for part in ["Whole line", "Whole message"] {
+                assert_eq!(text.contains(part), !sky, "{part}: {text}");
+            }
+            let first = ui
+                .pieces()
+                .iter()
+                .find(|p| p.0.starts_with("hot "))
+                .unwrap()
+                .1
+                .x;
+            assert_eq!(first > 640., sky, "{first}");
+        }
+    }
+
+    #[test]
     fn names_and_units_hide_without_mixing_up_the_rows() {
         let row = |label: &str, value: &str, unit: &str| Row::Text {
             label: label.into(),

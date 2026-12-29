@@ -33,7 +33,7 @@
 
 ## ✨ Features
 
-- **106 plugins**, from keystrokes, CPS and armor status to zoom, waypoints, old animations and a crosshair you draw yourself
+- **107 plugins**, from keystrokes, CPS and armor status to zoom, waypoints, old animations and a crosshair you draw yourself
 - **Five shaders** in one renderer, from Competitive, with nothing in the way, to Photoreal
 - **Everything can be restyled**: the launcher, the menus and the HUD, with an editor that works on the running game
 - **Profiles** with their own settings, look and plugins, which can switch by themselves for a world or server

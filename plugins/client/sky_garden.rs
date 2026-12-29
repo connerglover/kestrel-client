@@ -9,7 +9,7 @@ const CONTEST: usize = 3;
 const AWAY: usize = 4;
 
 kestrel_sdk::plugin!(
-    r##"{"id": "sky_garden", "name": "Garden", "note": "Pests, visitors and the next farming contest.", "words": "hypixel skyblock sb pest vacuum visitor jacob farming crops copper", "versions": ["26.4.1"], "group": "SkyBlock", "colors": "Yellow and red mean that something waits for you.", "reads": ["sky"], "settings": [
+    r##"{"id": "sky_garden", "name": "Garden", "note": "Pests, visitors and the next farming contest.", "words": "hypixel skyblock sb pest vacuum visitor jacob farming crops copper", "versions": ["26.4.1"], "group": "SkyBlock", "on": true, "colors": "Yellow and red mean that something waits for you.", "reads": ["sky"], "settings": [
     {"id": "pests", "label": "Pests", "kind": "toggle", "default": true},
     {"id": "wait", "label": "Time until pests can come", "kind": "toggle", "default": true},
     {"id": "visitors", "label": "Visitors", "kind": "toggle", "default": true},

@@ -989,6 +989,8 @@ const ELSEWHERE: &[(&str, &str, &str, &str)] = &[
     ("debug", "hlp_", FACTS, "strip_suffix"),
     ("debug", "sys_", FACTS, "strip_suffix"),
     ("debug", "aim_", FACTS, "strip_suffix"),
+    ("sky_hud", "corner", HUD, "block.opt.corner"),
+    ("sky_hud", "rest", HUD, "block.opt.rest"),
     ("hotbar", "slide", HUD, "p.opt.slide"),
     ("hunger", "rich", HUD, "p.opt.rich"),
     ("tablist", "lines", HUD, "tablist.opt.lines"),
@@ -1207,7 +1209,7 @@ fn skyblock_plugins_say_what_counts() {
         .filter(|id| id.starts_with("sky_"))
         .cloned()
         .collect();
-    assert_eq!(ids.len(), 13);
+    assert_eq!(ids.len(), 14);
     // Outside of SkyBlock none of them shows, whatever else is there.
     skyblock(&mut game.sky, &mut Dice(7));
     game.sky.on = 0;

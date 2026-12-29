@@ -10,7 +10,7 @@ const PUZZLES: usize = 4;
 const DEATHS: usize = 5;
 
 kestrel_sdk::plugin!(
-    r##"{"id": "sky_dungeon", "name": "Dungeon", "note": "Score, time and secrets of your dungeon run.", "words": "hypixel skyblock sb catacombs f7 m7 master mode s+ rooms crypts puzzles", "versions": ["26.4.1"], "group": "SkyBlock", "colors": "Green is enough for an S, and red is bad for the score.", "unit": "%", "reads": ["sky"], "settings": [
+    r##"{"id": "sky_dungeon", "name": "Dungeon", "note": "Score, time and secrets of your dungeon run.", "words": "hypixel skyblock sb catacombs f7 m7 master mode s+ rooms crypts puzzles", "versions": ["26.4.1"], "group": "SkyBlock", "on": true, "colors": "Green is enough for an S, and red is bad for the score.", "unit": "%", "reads": ["sky"], "settings": [
     {"id": "time", "label": "Time", "kind": "toggle", "default": true},
     {"id": "cleared", "label": "Cleared", "kind": "toggle", "default": true},
     {"id": "secrets", "label": "Secrets", "kind": "toggle", "default": true},

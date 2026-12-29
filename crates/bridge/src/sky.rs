@@ -38,6 +38,8 @@ pub struct Reader {
     pub sky: Sky,
     /// The ability that was above the hotbar last.
     used: String,
+    /// What else stands there, beyond health, defense, mana and a skill.
+    rest: String,
 }
 
 /// Without the pictures that Hypixel hides in its lines to tell them apart.
@@ -360,7 +362,7 @@ impl Reader {
     /// Above the hotbar, with several spaces between its parts.
     fn bar(&mut self, text: &str) {
         let s = &mut self.sky;
-        let mut used = "";
+        let (mut used, mut rest) = ("", Vec::new());
         for one in text.split("  ").map(str::trim).filter(|t| !t.is_empty()) {
             if one.contains('❤') {
                 if let Some([now, most]) = pair(one) {
@@ -376,11 +378,14 @@ impl Reader {
                 s.overflow = if more.contains('ʬ') { whole(more) } else { 0 };
             } else if one.contains('ф') {
                 s.rift = seconds(one).unwrap_or(0);
+                rest.push(one);
             } else if one.contains("Drill Fuel") {
                 let [now, most] = pair(one).unwrap_or_default();
                 (s.fuel, s.fuel_most) = (now as i32, most as i32);
+                rest.push(one);
             } else if let Some((mana, name)) = one.split_once(" Mana (") {
                 used = one;
+                rest.push(one);
                 if self.used != one {
                     s.ability = Text::new(name.trim_end_matches(')'));
                     s.ability_mana = whole(mana);
@@ -399,9 +404,48 @@ impl Reader {
                 }
                 (s.skill, s.skill_gain, s.skill_part) = new;
                 (s.skill_have, s.skill_need) = (have, need);
+            } else {
+                rest.push(one);
             }
         }
         self.used = used.into();
+        self.rest = rest.join("   ");
+    }
+
+    /// What the scoreboard and the line above the hotbar say beyond what the SkyBlock HUD
+    /// shows, since that hides both. `dungeon` and `slayer` tell whether those plugins show.
+    pub fn leave(&self, game: &Json, dungeon: bool, slayer: bool) -> Option<Json> {
+        if self.sky.on == 0 {
+            return None;
+        }
+        let mut quest = 0;
+        let mut kept = |row: &&Json| {
+            let runs = row["runs"].as_array().into_iter().flatten();
+            let line: String = runs.filter_map(|r| r["text"].as_str()).collect();
+            let line = clean(&line);
+            let line = line.trim();
+            quest = if line == "Slayer Quest" {
+                3
+            } else {
+                i32::max(quest - 1, 0)
+            };
+            let name = line.split_once(": ").map_or("", |l| l.0);
+            let first = line.split(' ').next().unwrap_or_default();
+            let known = line.is_empty()
+                || slayer && quest > 0
+                || line.starts_with(['⏣', 'ф'])
+                || line.ends_with("hypixel.net")
+                // The day in the real world and the number of the server.
+                || first.split('/').count() == 3
+                || first.contains(':') && (first.ends_with("am") || first.ends_with("pm"))
+                || SEASONS.iter().any(|n| line.contains(n))
+                || ["Purse", "Piggy", "Bits"].contains(&name)
+                || dungeon && ["Cleared", "Time Elapsed"].contains(&name);
+            !known
+        };
+        let rows = game["board"]["rows"].as_array().into_iter().flatten();
+        let lines: Vec<_> = rows.filter(&mut kept).cloned().collect();
+        Some(serde_json::json!({"rest": self.rest, "lines": lines}))
     }
 
     /// A message that no player wrote.
@@ -566,5 +610,43 @@ mod tests {
         all.hear("  NICE! SLAYER BOSS SLAIN!");
         all.hear("I got a DROP! yes");
         assert_eq!((all.sky.slain, all.sky.drop.count), (1, 2));
+    }
+
+    #[test]
+    fn nothing_that_the_hud_hides_gets_lost() {
+        let mut all = Reader::default();
+        all.see(&json!({"title": "SKYBLOCK", "over":
+            "934/1086❤     159❈ Defense     3/7 Secrets     548/562✎ Mana"}));
+        let row = |t: &str| json!({"runs": [{"text": t, "color": "#ffffff"}]});
+        let rows: Vec<_> = [
+            "12/29/26 m12A",
+            " Late Winter 26th",
+            " 9:50pm",
+            " ⏣ Village",
+            " ",
+            "Purse: 12",
+            "Bits: 3",
+            "Objective",
+            "Talk to Jerry",
+            "Slayer Quest",
+            "Revenant Horror IV",
+            "Slay the boss!",
+            "Time Elapsed: 05m",
+            "www.hypixel.net",
+        ]
+        .map(row)
+        .into();
+        let said = |dungeon, slayer| {
+            let game = json!({"board": {"rows": rows}});
+            let sky = all.leave(&game, dungeon, slayer).unwrap();
+            assert_eq!(sky["rest"], "3/7 Secrets");
+            let lines = sky["lines"].as_array().unwrap().clone();
+            let text = |l: &Json| l["runs"][0]["text"].as_str().unwrap().to_string();
+            lines.iter().map(text).collect::<Vec<_>>()
+        };
+        assert_eq!(said(true, true), ["Objective", "Talk to Jerry"]);
+        assert_eq!(said(false, false).len(), 6);
+        // Elsewhere there is no such layout.
+        assert_eq!(Reader::default().leave(&json!({}), true, true), None);
     }
 }
