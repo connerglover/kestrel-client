@@ -167,6 +167,7 @@ impl Yard {
             let mesh = |surface| Mesh {
                 surface,
                 vertices: &self.mesh,
+                base: 0,
                 indices: None,
                 count: self.count,
                 offset: [0.; 3],
@@ -658,7 +659,14 @@ fn hardware_rays_find_the_same_world() {
     let (left, right) = seen(&mut yard, &mut tracer);
     assert!(left > right * 0.8, "{left} {right}");
     let id = tracer
-        .add([0; 3], &vertices, 40, &list, false, crate::Reached::Solid)
+        .add(
+            [0; 3],
+            (&vertices, 0),
+            40,
+            &list,
+            false,
+            crate::Reached::Solid,
+        )
         .unwrap();
     let (solid, right) = seen(&mut yard, &mut tracer);
     assert!(right > 40. && solid < right * 0.75, "{solid} {right}");
@@ -667,7 +675,7 @@ fn hardware_rays_find_the_same_world() {
     let list = vec![quad.clear(); count];
     let kind = crate::Reached::Clear;
     let id = tracer
-        .add([0; 3], &vertices, 40, &list, true, kind)
+        .add([0; 3], (&vertices, 0), 40, &list, true, kind)
         .unwrap();
     let (left, right) = seen(&mut yard, &mut tracer);
     assert!(

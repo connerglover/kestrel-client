@@ -78,6 +78,8 @@ struct Shape {
     blas: g::Blas,
     size: g::BlasTriangleGeometrySizeDescriptor,
     vertices: g::Buffer,
+    /// Its first corner in there.
+    base: u32,
     stride: u64,
     pages: [u32; 2],
     built: bool,
@@ -181,11 +183,12 @@ impl Tracer {
 
     /// Add a mesh that draws every four corners as the triangles 0 1 2 and
     /// 0 2 3. Positions come first in each vertex, `corner` is where it starts
-    /// in the world. The buffer needs `BLAS_INPUT`. None if there is no room.
+    /// in the world, `base` its first vertex in the buffer, which needs
+    /// `BLAS_INPUT`. None if there is no room.
     pub fn add(
         &mut self,
         corner: [i32; 3],
-        vertices: &g::Buffer,
+        (vertices, base): (&g::Buffer, u32),
         stride: u64,
         list: &[Quad],
         holes: bool,
@@ -225,6 +228,7 @@ impl Tracer {
             blas,
             size,
             vertices: vertices.clone(),
+            base,
             stride,
             pages: [first, pages],
             built: false,
@@ -278,7 +282,7 @@ impl Tracer {
                         g::BlasTriangleGeometry {
                             size: &s.size,
                             vertex_buffer: &s.vertices,
-                            first_vertex: 0,
+                            first_vertex: s.base,
                             vertex_stride: s.stride,
                             index_buffer: Some(indices),
                             first_index: Some(0),

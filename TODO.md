@@ -161,7 +161,7 @@ The owner wants 0.2.0 to come with the 1.8.9 Rust port and with 26.4.1 and its S
   - [x] Kestrel's renderer, HUD, menus, settings and plugins run in it, Horizon's mod loader is out, and the launcher downloads, prepares and starts it ([how and what was tried](docs/minecraft-26.md)).
   - [ ] Try a real sign-in and an online server, sounds, the Nether and the End, Mac and Linux.
   - [ ] The [known limits](docs/minecraft-26.md#known-limits), beginning with bugs. What plugins change is done since 2026-12-29.
-  - [ ] Fewer draws in Kestrel's three looks: one buffer for all sections.
+  - [x] Fewer draws in Kestrel's three looks: all sections share a few buffers (2026-12-29, also in 1.8.9).
   - [ ] Pick the version in the launcher, with cards on the home page and credit to Horizon. The preview from 2026-12-29 waits for the owner.
   - [x] Plugins say which versions of Minecraft they are for.
   - [x] Seven plugins for 1.9+ PvP (2026-12-29). Totems of others weren't tried, since that needs a second player.

@@ -86,6 +86,8 @@ pub const LIGHTS: usize = 24;
 pub struct Mesh<'a> {
     pub surface: Surface,
     pub vertices: &'a g::Buffer,
+    /// Its first corner in there.
+    pub base: u32,
     pub indices: Option<&'a g::Buffer>,
     pub count: u32,
     pub offset: [f32; 3],
@@ -1625,6 +1627,7 @@ impl Renderer {
         let pieces = pieces.as_ref().map(|vertices| Mesh {
             surface: Surface::Model,
             vertices,
+            base: 0,
             indices: None,
             count: shapes.solid.len() as u32,
             offset: [0.; 3],
@@ -1637,6 +1640,9 @@ impl Renderer {
             meshes.extend(casters);
             meshes.extend(pieces);
         }
+        let (seen, others) = meshes.split_at_mut(shown);
+        gather(seen);
+        gather(others);
         let torch = self.torch.filter(|_| self.value("particles") > 0.5);
         let torch = torch.map(|[at, up]| {
             let size = up.iter().map(|n| n * n).sum::<f32>().sqrt().max(1e-3);
@@ -1781,9 +1787,21 @@ impl Renderer {
                 contents: bytemuck::cast_slice(&offsets),
                 usage: g::BufferUsages::VERTEX,
             });
+        let lists = g::Features::INDIRECT_FIRST_INSTANCE;
+        let list = self.device.features().contains(lists).then(|| {
+            let draws = (0..).zip(&meshes);
+            let draws: Vec<_> = draws.map(|(i, m)| [m.count, 1, 0, m.base, i]).collect();
+            self.device
+                .create_buffer_init(&g::util::BufferInitDescriptor {
+                    label: Some("draws"),
+                    contents: bytemuck::cast_slice(&draws),
+                    usage: g::BufferUsages::INDIRECT,
+                })
+        });
         let run = Run {
             r: self,
             offsets: &offsets,
+            list: list.filter(|l| l.size() > 0),
             ran: RefCell::new(vec![false; self.pack.steps.len()]),
         };
         let p = &self.passes;
@@ -2182,6 +2200,7 @@ impl Renderer {
         let run = Run {
             r: self,
             offsets: &self.frame,
+            list: None,
             ran: RefCell::new(vec![true; self.pack.steps.len()]),
         };
         if let Some(clock) = &self.clock {
@@ -2332,9 +2351,28 @@ fn read_depth_pass<'a>(
     begin(encoder, to, Some(depth))
 }
 
+/// Whether the card can draw both without a change in between.
+fn together(a: &Mesh<'_>, b: &Mesh<'_>) -> bool {
+    a.surface == b.surface && a.vertices == b.vertices && a.indices == b.indices
+}
+/// Put meshes next to each other that go together. Where one is seen through
+/// another, their order stays.
+fn gather(meshes: &mut [Mesh<'_>]) {
+    let clear = |s| matches!(s, Surface::Water | Surface::Ice | Surface::Flames);
+    meshes.sort_by(|a, b| {
+        let kind = (a.surface as u8).cmp(&(b.surface as u8));
+        kind.then_with(|| match clear(a.surface) {
+            true => std::cmp::Ordering::Equal,
+            false => a.vertices.cmp(b.vertices),
+        })
+    });
+}
 struct Run<'a> {
     r: &'a Renderer,
     offsets: &'a g::Buffer,
+    /// How the card reads each draw, in the order of the offsets: corners, copies,
+    /// first corner, base and place. None if it can't.
+    list: Option<g::Buffer>,
     /// Which of the pack's own passes are done in this frame.
     ran: RefCell<Vec<bool>>,
 }
@@ -2509,17 +2547,28 @@ impl Run<'_> {
         all.extend(reads);
         self.start(pass, pipeline, world, &all);
         pass.set_vertex_buffer(1, self.offsets.slice(..));
-        for (i, mesh) in (first..).zip(meshes) {
-            if mesh.surface != kind || mesh.count == 0 {
+        let mut next = first;
+        for some in meshes.chunk_by(together) {
+            let from = next;
+            next += some.len() as u32;
+            if some[0].surface != kind {
                 continue;
             }
-            self.count(mesh.count / 3);
-            pass.set_vertex_buffer(0, mesh.vertices.slice(..));
-            if let Some(indices) = mesh.indices {
+            some.iter().for_each(|m| self.count(m.count / 3));
+            pass.set_vertex_buffer(0, some[0].vertices.slice(..));
+            if let Some(indices) = some[0].indices {
                 pass.set_index_buffer(indices.slice(..), g::IndexFormat::Uint32);
-                pass.draw_indexed(0..mesh.count, 0, i..i + 1);
-            } else {
-                pass.draw(0..mesh.count, i..i + 1);
+                if let Some(list) = self.list.as_ref().filter(|_| some.len() > 1) {
+                    pass.multi_draw_indexed_indirect(list, u64::from(from) * 20, next - from);
+                    continue;
+                }
+            }
+            for (i, m) in (from..).zip(some) {
+                if m.indices.is_some() {
+                    pass.draw_indexed(0..m.count, m.base as i32, i..i + 1);
+                } else {
+                    pass.draw(m.base..m.base + m.count, i..i + 1);
+                }
             }
         }
     }

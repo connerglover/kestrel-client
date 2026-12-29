@@ -3,6 +3,7 @@ use crate::{
     block::Block,
     far::Far,
     hide::{OPEN, Sections, Walk},
+    pages::{Pages, Slot},
     share::FORMAT,
     tiles::{Kind, Sprite, Tiles, short},
 };
@@ -35,10 +36,13 @@ pub struct Things {
     pub casts: Option<wgpu::TextureView>,
 }
 
+/// Which of the two kinds of corners it has.
+fn fluid(surface: Surface) -> usize {
+    matches!(surface, Surface::Lava | Surface::Water).into()
+}
 struct Part {
     surface: Surface,
-    vertices: g::Buffer,
-    quads: u32,
+    slot: Slot,
     /// What rays need to know, on cards that trace them.
     list: Vec<Quad>,
     holes: bool,
@@ -47,12 +51,13 @@ struct Part {
     wicks: Vec<[[f32; 3]; 2]>,
 }
 impl Part {
-    fn mesh<'a>(&'a self, corners: &'a g::Buffer, offset: [f32; 3]) -> Mesh<'a> {
+    fn mesh<'a>(&self, room: (&'a [Pages; 2], &'a g::Buffer), offset: [f32; 3]) -> Mesh<'a> {
         Mesh {
             surface: self.surface,
-            vertices: &self.vertices,
-            indices: Some(corners),
-            count: self.quads * 6,
+            vertices: room.0[fluid(self.surface)].buffer(self.slot.page),
+            base: self.slot.start * 4,
+            indices: Some(room.1),
+            count: self.slot.quads * 6,
             offset,
         }
     }
@@ -66,6 +71,8 @@ pub struct World {
     sections: Sections<[Vec<Part>; 4]>,
     /// Blocks on their way, such as those a piston pushes, for one frame.
     moving: Vec<([i32; 3], Vec<Part>)>,
+    /// The corners of all meshes, of blocks and of fluids.
+    pages: [Pages; 2],
     /// Two triangles for every four corners, shared by all meshes.
     corners: g::Buffer,
     most: u32,
@@ -785,8 +792,9 @@ fn traceable(device: &g::Device) -> g::BufferUsages {
         g::BufferUsages::empty()
     }
 }
-fn forget(tracer: &mut Option<Tracer>, parts: &mut Vec<Part>) {
+fn forget(tracer: &mut Option<Tracer>, pages: &mut [Pages; 2], parts: &mut Vec<Part>) {
     for part in parts.drain(..) {
+        pages[fluid(part.surface)].drop(part.slot);
         if let (Some(tracer), Some(id)) = (tracer.as_mut(), part.shape) {
             tracer.remove(id);
         }
@@ -827,15 +835,14 @@ pub fn count(n: i32) -> Result<u32, String> {
     u32::try_from(n).map_err(|_| "A size was negative.".into())
 }
 
-fn shape(tracer: &mut Option<Tracer>, at: [i32; 3], part: &mut Part) {
+fn shape(tracer: &mut Option<Tracer>, pages: &[Pages; 2], at: [i32; 3], part: &mut Part) {
     // Rays hit the game's own shape of a fire.
     if let Some(tracer) = tracer.as_mut().filter(|_| part.surface != Surface::Flames) {
-        // Corners of blocks and of lava take the same room.
-        let corner = at.map(|n| n * 16);
+        let (kind, corner) = (fluid(part.surface), at.map(|n| n * 16));
         part.shape = tracer.add(
             corner,
-            &part.vertices,
-            STRIDE[usize::from(part.surface == Surface::Lava)],
+            (pages[kind].buffer(part.slot.page), part.slot.start * 4),
+            STRIDE[kind],
             &part.list,
             part.holes,
             match part.surface {
@@ -893,6 +900,7 @@ impl World {
         renderer.time(clock.clone());
         let most = Far::QUADS;
         Ok(Self {
+            pages: STRIDE.map(|s| Pages::new(device, queue, s * 4, traceable(device))),
             corners: corners(device, most),
             device: device.clone(),
             queue: queue.clone(),
@@ -937,12 +945,12 @@ impl World {
                 self.tracer = Tracer::new(&self.device, &self.queue);
             }
             for (_, mut parts) in self.moving.drain(..) {
-                forget(&mut None, &mut parts);
+                forget(&mut None, &mut self.pages, &mut parts);
             }
             for (at, parts) in &mut self.sections {
                 for part in parts.iter_mut().flatten() {
                     part.shape = None;
-                    shape(&mut self.tracer, *at, part);
+                    shape(&mut self.tracer, &self.pages, *at, part);
                 }
             }
         }
@@ -1009,7 +1017,7 @@ impl World {
                 4 => {
                     let at = [block.int()?, block.int()?, block.int()?];
                     for mut parts in self.sections.remove(&at).into_iter().flatten() {
-                        forget(&mut self.tracer, &mut parts);
+                        forget(&mut self.tracer, &mut self.pages, &mut parts);
                     }
                     self.sides.remove(&at);
                 }
@@ -1019,7 +1027,7 @@ impl World {
                     if let Some(parts) = self.sections.get_mut(&at) {
                         for (i, part) in parts.iter_mut().enumerate() {
                             if used >> i & 1 == 0 {
-                                forget(&mut self.tracer, part);
+                                forget(&mut self.tracer, &mut self.pages, part);
                             }
                         }
                         // Every frame goes through all sections, and most of a tall world is air.
@@ -1031,7 +1039,7 @@ impl World {
                 6 => {
                     self.sides.clear();
                     for mut parts in self.sections.drain().flat_map(|s| s.1) {
-                        forget(&mut self.tracer, &mut parts);
+                        forget(&mut self.tracer, &mut self.pages, &mut parts);
                     }
                 }
                 7 => {
@@ -1052,7 +1060,7 @@ impl World {
                 }
                 9 => {
                     for (_, mut parts) in self.moving.drain(..) {
-                        forget(&mut self.tracer, &mut parts);
+                        forget(&mut self.tracer, &mut self.pages, &mut parts);
                     }
                 }
                 // Older recordings don't have this one.
@@ -1071,33 +1079,27 @@ impl World {
     pub fn mesh(&mut self, at: [i32; 3], layer: usize, data: &[u8]) {
         let (moves, layer) = (layer > 3, layer % 4);
         let made = convert(&self.tiles, layer, data, self.renderer.traces());
-        let traceable = traceable(&self.device);
         let mut parts: Vec<_> = made
             .into_iter()
-            .map(|m| Part {
-                surface: m.surface,
-                vertices: self
-                    .device
-                    .create_buffer_init(&g::util::BufferInitDescriptor {
-                        label: Some("section"),
-                        contents: &m.bytes,
-                        usage: g::BufferUsages::VERTEX | traceable,
-                    }),
-                quads: m.quads,
-                list: m.list,
-                wicks: m.wicks,
-                // The first kind of mesh is whole blocks.
-                holes: layer > 0,
-                shape: None,
+            .filter_map(|m| {
+                Some(Part {
+                    surface: m.surface,
+                    slot: self.pages[fluid(m.surface)].put(&m.bytes)?,
+                    list: m.list,
+                    wicks: m.wicks,
+                    // The first kind of mesh is whole blocks.
+                    holes: layer > 0,
+                    shape: None,
+                })
             })
             .collect();
-        let largest = parts.iter().map(|p| p.quads).max().unwrap_or(0);
+        let largest = parts.iter().map(|p| p.slot.quads).max().unwrap_or(0);
         if largest > self.most {
             self.most = largest.next_power_of_two();
             self.corners = corners(&self.device, self.most);
         }
         for part in &mut parts {
-            shape(&mut self.tracer, at, part);
+            shape(&mut self.tracer, &self.pages, at, part);
         }
         if moves {
             self.moving.push((at, parts));
@@ -1110,7 +1112,7 @@ impl World {
         }
         let section = self.sections.entry(at).or_default();
         if let Some(place) = section.get_mut(layer) {
-            forget(&mut self.tracer, place);
+            forget(&mut self.tracer, &mut self.pages, place);
             *place = parts;
         }
     }
@@ -1240,6 +1242,7 @@ impl World {
                 Some(Mesh {
                     surface,
                     vertices: &mesh.buffer,
+                    base: 0,
                     indices: Some(edges),
                     count: mesh.quads * 6,
                     offset,
@@ -1254,7 +1257,7 @@ impl World {
         };
         let mut shown: Vec<(f32, [f32; 3], &Part)> = Vec::new();
         let mut casters: Vec<Mesh<'_>> = Vec::new();
-        let corners = &self.corners;
+        let room = (&self.pages, &self.corners);
         let shades =
             |p: &&Part| matches!(p.surface, Surface::Block | Surface::Ice | Surface::Glass);
         // Flames burn near the player even where they can't be seen, since their
@@ -1277,7 +1280,7 @@ impl World {
                 }
             }
             if from_sun.is_some() && sun.reached(*at) {
-                casters.extend(all().filter(shades).map(|p| p.mesh(corners, corner)));
+                casters.extend(all().filter(shades).map(|p| p.mesh(room, corner)));
             }
             if eyes.reached(*at) {
                 shown.extend(all().map(|p| (far(&corner), corner, p)));
@@ -1291,7 +1294,7 @@ impl World {
             let corner = corner(at);
             let (low, high) = around(corner);
             if from_sun.is_some_and(|m| casts(&m, low, high)) {
-                casters.extend(parts.iter().filter(shades).map(|p| p.mesh(corners, corner)));
+                casters.extend(parts.iter().filter(shades).map(|p| p.mesh(room, corner)));
             }
             if seen(&camera.to_clip, low, high) {
                 shown.extend(parts.iter().map(|p| (far(&corner), corner, p)));
@@ -1329,7 +1332,7 @@ impl World {
         });
         let meshes: Vec<_> = shown
             .iter()
-            .map(|(_, offset, part)| part.mesh(corners, *offset))
+            .map(|(_, offset, part)| part.mesh(room, *offset))
             .collect();
         // Clear surfaces come farthest first, and nothing is farther.
         beyond.extend(meshes);

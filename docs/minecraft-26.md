@@ -60,7 +60,7 @@ All on 2026-12-28 on Windows with an RTX 5070 Ti, off-screen, with commands that
 |Classic (quick build)|1129|
 |Enhanced|139|
 
-Enhanced ran at 72 in the quick build before empty parts of the world were left out and the check for what is in the picture got shorter. The graphics card needs about 1.4 ms of 7.2 ms. The rest is the processor: half of it hands 3,565 separate draws to the driver, which one shared buffer for all sections would shorten.
+Enhanced ran at 72 in the quick build before empty parts of the world were left out and the check for what is in the picture got shorter. Shadows of creatures then cost some of that again. On 2026-12-29 all sections moved into a few shared buffers, so the driver gets a few lists instead of thousands of draws: in another place, over the stage of smooth stone, the quick build went from 88 to about 140.
 
 ## Not tried
 

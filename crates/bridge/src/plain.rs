@@ -6,6 +6,7 @@ use crate::{
     block::Block,
     far::{self, Far},
     hide::Sections,
+    pages::{Pages, Slot},
     share::FORMAT,
     world::{corners, count, seen},
 };
@@ -18,44 +19,11 @@ use wgpu as g;
 // shortcut: 28 bytes as the game has them, pack them if memory traffic shows up.
 const CORNER: u64 = 28;
 const QUAD: u64 = CORNER * 4;
-/// Quads in one buffer. A section of the world never has more.
-const PAGE: u32 = 1 << 18;
 const FRAME: u64 = 192;
 /// How the card reads one draw: corners, copies, first corner, base and place.
 const DRAW: u64 = 20;
 /// Lets a list of draws say which place each one is at.
 pub const LISTS: g::Features = g::Features::INDIRECT_FIRST_INSTANCE;
-
-/// Room for meshes, with the free parts of it in order.
-struct Page {
-    buffer: g::Buffer,
-    free: Vec<Range<u32>>,
-}
-fn take(free: &mut Vec<Range<u32>>, size: u32) -> Option<u32> {
-    let i = free.iter().position(|r| r.end - r.start >= size)?;
-    let start = free[i].start;
-    free[i].start += size;
-    if free[i].is_empty() {
-        free.remove(i);
-    }
-    Some(start)
-}
-fn give(free: &mut Vec<Range<u32>>, back: Range<u32>) {
-    let i = free.partition_point(|r| r.start < back.start);
-    free.insert(i, back);
-    if i + 1 < free.len() && free[i].end == free[i + 1].start {
-        free[i].end = free.remove(i + 1).end;
-    }
-    if i > 0 && free[i - 1].end == free[i].start {
-        free[i - 1].end = free.remove(i).end;
-    }
-}
-#[derive(Clone, Copy)]
-struct Slot {
-    page: usize,
-    start: u32,
-    quads: u32,
-}
 
 pub struct Plain {
     device: g::Device,
@@ -70,7 +38,7 @@ pub struct Plain {
     pipes: [g::RenderPipeline; 4],
     /// Ground and water beyond the game's own.
     beyond: [g::RenderPipeline; 2],
-    pages: Vec<Page>,
+    pages: Pages,
     corners: g::Buffer,
     most: u32,
     sections: Sections<[Option<Slot>; 4]>,
@@ -280,7 +248,7 @@ impl Plain {
             beyond: ["land", "lake"].map(|name| pipe(device, &module, [&layout, &shape], name)),
             shape,
             pipes,
-            pages: Vec::new(),
+            pages: Pages::new(device, queue, QUAD, g::BufferUsages::empty()),
             sections: Sections::default(),
             order: Vec::new(),
             stale: true,
@@ -296,7 +264,7 @@ impl Plain {
 
     fn drop(&mut self, slot: Option<Slot>) {
         if let Some(s) = slot {
-            give(&mut self.pages[s.page].free, s.start..s.start + s.quads);
+            self.pages.drop(s);
             self.stale = true;
         }
     }
@@ -325,11 +293,7 @@ impl Plain {
                     self.sections.clear();
                     self.order.clear();
                     self.stale = true;
-                    for page in &mut self.pages {
-                        page.free = std::iter::once(0..PAGE).collect();
-                    }
-                    // Far less may be needed from here on.
-                    self.pages.truncate(1);
+                    self.pages.clear();
                 }
                 11 => {
                     let at = [count(block.int()?)?, count(block.int()?)?];
@@ -362,37 +326,16 @@ impl Plain {
     }
 
     pub fn mesh(&mut self, at: [i32; 3], layer: usize, data: &[u8]) {
-        let quads = (data.len() as u64 / QUAD) as u32;
         let old = self.sections.get_mut(&at).and_then(|s| s[layer].take());
         self.drop(old);
-        if quads == 0 || quads > PAGE {
+        let Some(slot) = self.pages.put(data) else {
             return;
-        }
-        if quads > self.most {
-            self.most = quads.next_power_of_two();
+        };
+        if slot.quads > self.most {
+            self.most = slot.quads.next_power_of_two();
             self.corners = corners(&self.device, self.most);
         }
-        let mut found = (0..)
-            .zip(&mut self.pages)
-            .find_map(|(i, p)| Some((i, take(&mut p.free, quads)?)));
-        if found.is_none() {
-            self.pages.push(Page {
-                buffer: self.device.create_buffer(&g::BufferDescriptor {
-                    label: Some("page"),
-                    size: u64::from(PAGE) * QUAD,
-                    usage: g::BufferUsages::VERTEX | g::BufferUsages::COPY_DST,
-                    mapped_at_creation: false,
-                }),
-                free: std::iter::once(quads..PAGE).collect(),
-            });
-            found = Some((self.pages.len() - 1, 0));
-        }
-        let Some((page, start)) = found else { return };
-        // Frames that still use the old mesh were sent before this is written.
-        let bytes = &data[..(u64::from(quads) * QUAD) as usize];
-        self.queue
-            .write_buffer(&self.pages[page].buffer, u64::from(start) * QUAD, bytes);
-        self.sections.entry(at).or_default()[layer] = Some(Slot { page, start, quads });
+        self.sections.entry(at).or_default()[layer] = Some(slot);
         self.stale = true;
     }
 
@@ -581,7 +524,7 @@ impl Plain {
         for layer in layers {
             pass.set_pipeline(&self.pipes[layer]);
             for (page, run) in &self.runs[layer] {
-                pass.set_vertex_buffer(0, self.pages[*page].buffer.slice(..));
+                pass.set_vertex_buffer(0, self.pages.buffer(*page).slice(..));
                 let draws = &self.draws[run.start as usize..run.end as usize];
                 if let Some(list) = &self.list {
                     let from = u64::from(run.start) * DRAW;
@@ -610,7 +553,7 @@ impl Plain {
             runs.clear();
             if layer < 3 {
                 // Nearest first saves work, within what one page holds.
-                let mut pages = vec![Vec::new(); self.pages.len()];
+                let mut pages = vec![Vec::new(); self.pages.count()];
                 all.for_each(|(i, slot)| pages[slot.page].push(draw(i, slot)));
                 for (page, draws) in pages.iter().enumerate().filter(|p| !p.1.is_empty()) {
                     let from = self.draws.len() as u32;
@@ -801,25 +744,4 @@ fn pipe(
         multiview_mask: None,
         cache: None,
     })
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn room_is_used_again() {
-        let mut free: Vec<_> = std::iter::once(0..100).collect();
-        let [a, b, c] = [30, 30, 40].map(|n| take(&mut free, n));
-        assert_eq!([a, b, c], [Some(0), Some(30), Some(60)]);
-        assert!(free.is_empty() && take(&mut free, 1).is_none());
-        give(&mut free, 60..100);
-        give(&mut free, 0..30);
-        assert_eq!(free, [0..30, 60..100]);
-        assert_eq!(take(&mut free, 35), Some(60));
-        give(&mut free, 60..95);
-        give(&mut free, 30..60);
-        assert_eq!(free.len(), 1, "Neighbors become one again");
-        assert_eq!(free[0], 0..100);
-    }
 }

@@ -24,6 +24,7 @@ mod host;
 mod media;
 mod notes;
 mod pad;
+mod pages;
 mod plain;
 mod profiles;
 mod replays;
