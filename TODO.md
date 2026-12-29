@@ -167,6 +167,7 @@ The owner wants 0.2.0 to come with the 1.8.9 Rust port and with 26.4.1 and its S
   - [x] Seven plugins for 1.9+ PvP (2026-12-29). Totems of others weren't tried, since that needs a second player.
   - [x] First 13 plugins for SkyBlock: stats, coins, place, pet, skill, commissions, slayer, dungeon, garden, timers, drops, abilities and drill fuel.
   - [ ] Try them on the real Hypixel. The owner has to do that, with their account.
+  - [ ] A SkyBlock layout like Apec, which the owner asked for on 2026-12-29: bars at the top right, a strip along the bottom, the hotbar in the corner, warnings, and no hearts, scoreboard or line above the hotbar. A preview was shown and waits for approval.
   - [ ] More plugins for SkyBlock: item prices, waypoints, dungeon map and puzzles, chat filters, profit and what the Rift needs. Nothing that plays for the player.
 - [x] wgpu 31 in the client (2026-12-28). Open: the private port still has wgpu 30, and the build on Mac and Linux wasn't run since.
 

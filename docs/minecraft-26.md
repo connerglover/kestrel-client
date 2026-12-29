@@ -62,7 +62,9 @@ All on 2026-12-28 on Windows with an RTX 5070 Ti, off-screen, with commands that
 |Classic (quick build)|1129|
 |Enhanced|139|
 
-Enhanced ran at 72 in the quick build before empty parts of the world were left out and the check for what is in the picture got shorter. Shadows of creatures then cost some of that again. On 2026-12-29 all sections moved into a few shared buffers, so the driver gets a few lists instead of thousands of draws: in another place, over the stage of smooth stone, the quick build went from 88 to about 140.
+Enhanced ran at 72 in the quick build before empty parts of the world were left out and the check for what is in the picture got shorter. Shadows of creatures then cost some of that again. On 2026-12-29 all sections moved into a few shared buffers, so the driver gets a few lists instead of thousands of draws: in another place, over the stage of smooth stone, the quick build went from 88 to about 140. The release build showed 169 there in Enhanced, 839 in Competitive and 978 in Classic (one reading each).
+
+The same change reached 1.8.9: over the same six seconds in a new world, 1280 by 720 and 12 chunks, Enhanced takes 4.0 ms for a frame instead of 14.9.
 
 ## Not tried
 
