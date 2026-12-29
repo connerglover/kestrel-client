@@ -3000,12 +3000,18 @@ dependencies = [
 name = "horizon-game"
 version = "0.1.0"
 dependencies = [
+ "horizon-antidupe",
+ "horizon-chat-filter",
+ "horizon-chunk-native",
  "horizon-client",
  "horizon-core",
+ "horizon-engine-slots",
  "horizon-gamecontroller",
  "horizon-guest-stack",
- "horizon-mod-host",
+ "horizon-mod-api",
  "horizon-mod-package",
+ "horizon-pack-formats",
+ "horizon-pregen-runner",
  "horizon-protocol",
  "horizon-theme",
  "horizon-world",
