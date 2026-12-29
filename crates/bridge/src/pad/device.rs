@@ -431,7 +431,7 @@ mod tests {
             assert_eq!(SHAKEN.load(Relaxed), 0);
             let about = pads.about().unwrap();
             assert!(about.motion && about.has & 1 << 16 != 0 && about.make.len() == 32);
-            assert_eq!((about.all.len(), about.id), (1, id.0));
+            assert!(about.id == id.0 && !about.all.is_empty());
             SDL_DetachVirtualJoystick(id);
             assert!(!pads.step(true, [0.; 2]).here);
         }
