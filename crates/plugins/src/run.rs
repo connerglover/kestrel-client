@@ -631,11 +631,17 @@ mod tests {
         // What older plugins know has to fit into their smaller room.
         let mut new = 0;
         game.duel.put(&mut |b| new += b.len());
+        game.sky.put(&mut |b| new += b.len());
         assert!(bytes.len() - new <= crate::live::SHORT);
         assert_eq!(Game::take(&mut &bytes[..]), game);
         // A plugin made for a newer Kestrel sees zeros at the end.
         assert_eq!(Game::take(&mut &bytes[..100]).fight.reach, 0.);
         assert_eq!(Text::<4>::new("abcé").str(), "abc");
+        let short = [0., -1234., 9999., 12345., 1234567., 9.876e9];
+        let short = short.map(|n| crate::live::Short(n).to_string());
+        assert_eq!(short, ["0", "-1,234", "9,999", "12.3k", "1.23M", "9.88B"]);
+        let spans = [7, 312, 7500, 183600].map(|s| crate::live::Span(s).to_string());
+        assert_eq!(spans, ["0:07", "5:12", "2h 5m", "2d 3h"]);
         let shown = [(1.05, 1), (-0.04, 1), (12.345, 2), (7., 0)];
         let shown = shown.map(|(n, d)| crate::live::Fixed(n, d).to_string());
         assert_eq!(shown, ["1.1", "0.0", "12.35", "7"]);

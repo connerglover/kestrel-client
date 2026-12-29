@@ -1696,7 +1696,7 @@ part Quick() {
 // ---------- Plugins ----------
 // One plugin with its own settings below it.
 part Row(p, place) {
-  let more = len(p.settings) > 0 or (p.group == "HUD" or p.group == "Movement")
+  let more = len(p.settings) > 0 or p.hud
   let open = plugin == p.id and more
   row {
     min_height: 50  gap: 10  padding: [6, 0]  align: center  opacity: away ? 0 : 1
@@ -1720,7 +1720,7 @@ part Inside(p) {
   if p.sees != "" { text { text: p.sees  size: 13  color: soft  wrap: true  margin: [8, 0, 4, 0]  opacity: away ? 0 : 1 } }
   each c in p.settings { if not c.idle and not contains(c.id, ".look_size") { if c.under != "" { Heading(c.under) }  Control(c, "") } }
   if p.id == "graphics_card" and card and not card.heat { text { text: "Heat isn't available on this card's driver, so it is left out."  size: 13  color: warn_ink  wrap: true  margin: [8, 0]  opacity: away ? 0 : 1 } }
-  if (p.group == "HUD" or p.group == "Movement") {
+  if p.hud {
     let its = pick(hud.plugins, p.id)
     each c in p.settings { if contains(c.id, ".look_size") {
       Fold("place " + p.id, "Scale and position", c.text)

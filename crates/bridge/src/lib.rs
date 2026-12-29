@@ -32,6 +32,7 @@ mod says;
 #[cfg_attr(not(feature = "opengl"), path = "inside.rs")]
 mod share;
 mod shots;
+mod sky;
 mod speed;
 mod stats;
 #[cfg(any(test, feature = "record"))]

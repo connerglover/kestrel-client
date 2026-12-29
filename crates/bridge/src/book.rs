@@ -6,6 +6,7 @@ use crate::{
     replays::Replays,
     says::{self, Says},
     shots::Shots,
+    sky,
     stats::{Seen, Stats},
 };
 use kestrel_interface::Value;
@@ -41,6 +42,7 @@ pub struct Book {
     chat: Chat,
     pub says: Says,
     pub shots: Shots,
+    pub sky: sky::Reader,
     replays: Replays,
     rules: Kept<Rules>,
     pub here: Option<Here>,
@@ -134,6 +136,7 @@ impl Book {
             chat,
             says: Says::default(),
             shots,
+            sky: Default::default(),
             replays: Replays::open(game),
             rules,
             obey: true,
@@ -281,6 +284,7 @@ impl Book {
             };
         }
         game.news = self.news;
+        game.sky = self.sky.sky;
     }
 
     pub fn today(&mut self, date: &str) {
@@ -310,6 +314,7 @@ impl Book {
     }
     pub fn left(&mut self) {
         self.here = None;
+        self.sky = Default::default();
         self.stats.moved();
     }
     /// Another world of the same server, where the next match is.
@@ -361,6 +366,7 @@ impl Book {
             && let Some(here) = &self.here
         {
             let text = message["text"].as_str().unwrap_or_default();
+            self.sky.hear(text);
             if says::starts(text) {
                 self.stats.moved();
             }

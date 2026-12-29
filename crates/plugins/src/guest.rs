@@ -59,7 +59,7 @@ pub struct Guest {
 
 /// How much of the game fits into a plugin.
 fn room(about: &About) -> usize {
-    if about.reads.iter().any(|r| r == LONG) {
+    if about.reads.iter().any(|r| LONG.contains(&&**r)) {
         ROOM
     } else {
         SHORT
@@ -158,6 +158,7 @@ impl Guest {
                 "block" => seen.block = game.block,
                 "creatures" => seen.around = game.around,
                 "duel" => seen.duel = game.duel,
+                "sky" => seen.sky = game.sky,
                 _ => {}
             }
         }

@@ -1749,7 +1749,7 @@ mod tests {
         w.info.status = Status::Quick;
         let facts = serde_json::json!({
             "favorite_ids": [], "favorites": [], "recent": [],
-            "plugins": [{"id": "list", "name": "To do", "author": "oakley", "group": "HUD", "on": true, "opens": true,
+            "plugins": [{"id": "list", "name": "To do", "author": "oakley", "group": "HUD", "hud": true, "on": true, "opens": true,
                 "settings": [], "sees": "", "screen": {"icon": "check", "width": 480, "height": 470, "key": "U"}}],
             "app_data": {"stopped": "", "parts": {
                 "top": [{"kind": "field", "items": [{"hint": "What needs doing", "name": "Add"}]}],
@@ -2719,7 +2719,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let mut w = Walk::new(dir.path());
         let facts = serde_json::json!({
-            "plugins": [{"id": "crosshair", "name": "Crosshair", "note": "", "group": "HUD", "first": true, "on": true, "settings": [
+            "plugins": [{"id": "crosshair", "name": "Crosshair", "note": "", "group": "HUD", "hud": true, "first": true, "on": true, "settings": [
                 {"id": "plugin.crosshair.drawing", "label": "Drawing", "kind": "drawing", "text": "v", "choices": ["v"], "picture": "", "pictures": [""], "pen": 1.0, "pens": [1.0]}]}],
         });
         let facts = facts.as_object().unwrap().iter();
@@ -2751,7 +2751,7 @@ mod tests {
         let mut w = Walk::new(dir.path());
         let facts = serde_json::json!({
             "fonts": [{"name": "Georgia"}, {"name": "Verdana"}],
-            "plugins": [{"id": "fps", "name": "Frames", "note": "", "group": "HUD", "first": true, "on": true, "settings": [
+            "plugins": [{"id": "fps", "name": "Frames", "note": "", "group": "HUD", "hud": true, "first": true, "on": true, "settings": [
                 {"id": "plugin.fps.look_size", "label": "Scale", "kind": "slider", "text": "1x", "at": 0.2, "step": 0.1}]}],
         });
         let facts = facts.as_object().unwrap().iter();

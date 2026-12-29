@@ -63,8 +63,13 @@ impl<const N: usize> Wire for Text<N> {
     fn put(&self, to: &mut dyn FnMut(&[u8])) {
         to(&self.0);
     }
+    // Every plugin does this in every update, so not byte by byte.
     fn take(from: &mut &[u8]) -> Self {
-        Self(Wire::take(from))
+        let mut bytes = [0; N];
+        let (first, rest) = from.split_at(from.len().min(N));
+        bytes[..first.len()].copy_from_slice(first);
+        *from = rest;
+        Self(bytes)
     }
 }
 
@@ -319,6 +324,67 @@ groups! {
         rockets: Slot,
         waits: [Wait; 8],
     }
+    Task {
+        name: Text<32>,
+        /// How much of it is done, up to 1.
+        part: f32,
+    }
+    Timer {
+        name: Text<32>,
+        /// In seconds.
+        left: i32,
+    }
+    Drop {
+        /// Goes up with each one.
+        count: i32,
+        /// It is one of the luckiest, or a pet.
+        rare: u8,
+        /// The magic find that it came with.
+        find: i32,
+        name: Text<48>,
+    }
+    /// `sky`: what Hypixel SkyBlock shows as text. Whatever it doesn't show right now is 0
+    /// or empty. Times are in seconds, and parts go up to 1.
+    Sky {
+        /// The player is in SkyBlock. Everything else stays 0 otherwise.
+        on: u8,
+        island: Text<28>, area: Text<28>, date: Text<24>, time: Text<8>,
+        health: i32, health_most: i32, defense: i32,
+        mana: i32, mana_most: i32, overflow: i32,
+        purse: f64,
+        bits: i32, copper: i32, motes: i32,
+        level: i32, level_part: f32,
+        pet: Text<28>, pet_level: i32, pet_part: f32,
+        /// The last skill that got experience, how much, and how often any did.
+        skill: Text<16>, skill_gain: f32, skills: i32,
+        /// Towards its next level. Only the part is known when Hypixel shows it that way.
+        skill_part: f32, skill_have: f64, skill_need: f64,
+        /// The last ability, what it cost, and how many there were.
+        ability: Text<28>, ability_mana: i32, abilities: i32,
+        fuel: i32, fuel_most: i32,
+        rift: i32,
+        /// Commissions.
+        tasks: [Task; 6],
+        /// Mithril, gemstone and glacite.
+        powders: [i32; 3],
+        /// The state is 1 while it takes more kills, 2 while the boss is there and 3 after it.
+        slayer: Text<24>, slayer_tier: i32, slayer_state: i32,
+        slayer_have: i32, slayer_need: i32,
+        /// Bosses since the player joined.
+        slain: i32,
+        /// Such as F7. Empty outside of dungeons.
+        floor: Text<8>, passed: i32, score: i32,
+        cleared: f32, secrets: f32,
+        crypts: i32, deaths: i32, puzzles: i32, puzzles_done: i32,
+        pests: i32, pest_wait: i32, visitors: i32, next_visitor: i32,
+        /// The crops of the farming contest that runs or comes next.
+        contest: Text<40>, contest_left: i32, contest_on: u8,
+        event: Timer, event_on: u8,
+        forges: [Timer; 7],
+        /// How long the booster cookie and the god potion last.
+        cookie: i32, potion: i32,
+        drop: Drop,
+    }
     Game {
         settings: [f32; SETTINGS],
         /// Whether each key that belongs to a setting is held.
@@ -345,6 +411,7 @@ groups! {
         land: Land,
         got: Got,
         duel: Duel,
+        sky: Sky,
     }
 }
 
@@ -446,8 +513,74 @@ impl fmt::Display for Clock {
     }
 }
 
-/// What a plugin's description has to ask for to get `ROOM` bytes.
-pub const LONG: &str = "duel";
+/// A large number in few letters, such as 9,999, 12.3k and 1.23M.
+pub struct Short(pub f64);
+impl fmt::Display for Short {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let size = if self.0 < 0. { -self.0 } else { self.0 };
+        if size >= 9999.5 {
+            let steps = [(1e9, 2, "B"), (1e6, 2, "M"), (1e3, 1, "k")];
+            let (by, digits, unit) = steps.into_iter().find(|s| size >= s.0).unwrap_or(steps[2]);
+            return write!(f, "{}{unit}", Fixed(self.0 / by, digits));
+        }
+        let whole = (size + 0.5) as i32;
+        if self.0 < 0. && whole > 0 {
+            f.write_str("-")?;
+        }
+        if whole < 1000 {
+            return write!(f, "{whole}");
+        }
+        write!(f, "{},{:03}", whole / 1000, whole % 1000)
+    }
+}
+/// Seconds as 5:12, 2h 5m or 2d 3h.
+pub struct Span(pub i32);
+impl fmt::Display for Span {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let s = self.0.max(0);
+        match s {
+            0..3600 => Clock(s).fmt(f),
+            3600..86400 => write!(f, "{}h {}m", s / 3600, s / 60 % 60),
+            _ => write!(f, "{}d {}h", s / 86400, s / 3600 % 24),
+        }
+    }
+}
+/// How much something grew while the player was there, and in an hour.
+pub struct Earned {
+    pub sum: f64,
+    last: Option<f64>,
+    since: i32,
+}
+impl Earned {
+    #[allow(clippy::new_without_default)]
+    pub const fn new() -> Self {
+        Self {
+            sum: 0.,
+            last: None,
+            since: 0,
+        }
+    }
+    /// What there is now. `now` is in milliseconds.
+    pub fn see(&mut self, value: f64, now: i32) {
+        match self.last {
+            Some(last) => self.sum += value - last,
+            None => self.since = now,
+        }
+        self.last = Some(value);
+    }
+    /// Go on from the next value, such as after another skill.
+    pub fn skip(&mut self) {
+        self.last = None;
+    }
+    /// None until there is enough to tell.
+    pub fn hourly(&self, now: i32) -> Option<f64> {
+        let passed = now - self.since;
+        (passed > 60_000).then(|| self.sum * 3_600_000. / f64::from(passed))
+    }
+}
+
+/// What a plugin's description has to ask for one of to get `ROOM` bytes.
+pub const LONG: [&str; 2] = ["duel", "sky"];
 /// Plugins that don't may be older, and were built with room for this many.
 pub const SHORT: usize = 4096;
 pub const ROOM: usize = 2 * SHORT;

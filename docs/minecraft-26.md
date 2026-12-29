@@ -49,6 +49,8 @@ All on 2026-12-28 on Windows with an RTX 5070 Ti, off-screen, with commands that
 
 - On 2026-12-29, the first known limits and the PvP plugins, with pictures: shadows of creatures, chests and dropped items, light from a held torch, a burning zombie and a blaze, Sort and Take all, choosing in a bundle with the wheel, what is wrong with a command, a crosshair drawn by hand, a free camera with nine places that stops at real shapes, moving items by dragging in a chest, hidden settings, wait of a pearl and a wind charge, shield up and down, a used totem, a falling mace and gliding with a rocket. This found one fault: the charge read the server's clock and stayed near 0.
 
+- On 2026-12-29, the first SkyBlock plugins, with pictures, on a made-up scoreboard, line above the hotbar and drop message in a world of your own: health, defense and mana, coins, place, skill, slayer, drops, abilities and drill fuel. They disappear with the scoreboard, and Settings finds them. This found one fault: the message was thrown away because of the order of its parts.
+
 ### Speed
 
 1600 by 900, 24 chunks, the same place in a meadow, release build unless noted.
@@ -65,6 +67,8 @@ Enhanced ran at 72 in the quick build before empty parts of the world were left 
 ## Not tried
 
 Speed page: the time of the card with Horizon's part in it. Totems that others used up. Plugins: capes (no player had one), sparks and swirls, a selection from a real WorldEdit, skins of others, the free camera's second view, springs of the hotbar in motion.
+
+SkyBlock plugins on the real Hypixel. What they read from the list of players (pet, commissions, forge, garden, dungeon, events, cookie and potion) is only tested with text written after its format, not in the game.
 
 Real sign-in, an online server, sounds, resource packs changed while playing, the Nether and the End with Kestrel's renderer, caves, long sessions, Mac and Linux.
 

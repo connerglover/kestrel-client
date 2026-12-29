@@ -165,7 +165,9 @@ The owner wants 0.2.0 to come with the 1.8.9 Rust port and with 26.4.1 and its S
   - [ ] Pick the version in the launcher, with cards on the home page and credit to Horizon. The preview from 2026-12-29 waits for the owner.
   - [x] Plugins say which versions of Minecraft they are for.
   - [x] Seven plugins for 1.9+ PvP (2026-12-29). Totems of others weren't tried, since that needs a second player.
-  - [ ] Plugins for SkyBlock.
+  - [x] First 13 plugins for SkyBlock: stats, coins, place, pet, skill, commissions, slayer, dungeon, garden, timers, drops, abilities and drill fuel.
+  - [ ] Try them on the real Hypixel. The owner has to do that, with their account.
+  - [ ] More plugins for SkyBlock: item prices, waypoints, dungeon map and puzzles, chat filters, profit and what the Rift needs. Nothing that plays for the player.
 - [x] wgpu 31 in the client (2026-12-28). Open: the private port still has wgpu 30, and the build on Mac and Linux wasn't run since.
 
 ## Still open

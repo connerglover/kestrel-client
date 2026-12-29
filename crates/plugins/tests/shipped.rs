@@ -1,7 +1,7 @@
 //! Runs the built client plugins. Build them first with tools/build-client-plugins.py.
 use kestrel_plugins::{
     Guest, Row, Shown, folder,
-    live::{BAD, Effect, Game, Item, Kind, News, Place, Slot, Sound, Text, WARN},
+    live::{BAD, Effect, Game, Item, Kind, News, Place, Sky, Slot, Sound, Text, WARN},
 };
 use std::{collections::BTreeMap, path::Path, time::Instant};
 
@@ -907,6 +907,54 @@ fn play(game: &mut Game, dice: &mut Dice) {
         (one.id, one.whole) = (5001 + i as i32, 5.);
         one.left = dice.of(2) as f32 * dice.part() * 5.;
     }
+    skyblock(&mut game.sky, dice);
+}
+fn skyblock(s: &mut Sky, dice: &mut Dice) {
+    s.on = 1;
+    s.island = Text::new(dice.pick(&["Garden", "Garden", "Hub"]));
+    s.area = Text::new("Village");
+    (s.date, s.time) = (Text::new("Late Winter 26th"), Text::new("9:50pm"));
+    (s.health, s.health_most, s.defense) = (1 + dice.of(1000), 1000, 1 + dice.of(500));
+    (s.mana, s.mana_most, s.overflow) = (dice.of(500), 500, dice.of(2) * 200);
+    s.purse = 1e6 + s.purse % 1e6 + f64::from(dice.of(5000));
+    (s.bits, s.copper, s.motes) = (1 + dice.of(5000), dice.of(100), dice.of(100));
+    (s.level, s.level_part) = (123, dice.part());
+    (s.pet, s.pet_level, s.pet_part) = (Text::new("Yeti"), 87, dice.pick(&[1., 0.5]));
+    s.skill = Text::new("Mining");
+    if dice.of(4) > 0 {
+        s.skills += 1;
+        (s.skill_have, s.skill_need) = (s.skill_have + 50., 1e6);
+        (s.skill_gain, s.skill_part) = (50., dice.part());
+    }
+    if dice.yes() {
+        s.abilities += 1;
+        (s.ability, s.ability_mana) = (Text::new("Instant Transmission"), 20);
+    }
+    (s.fuel, s.fuel_most, s.rift) = (dice.of(3000), 3000, dice.of(400));
+    s.tasks[0].name = Text::new("Titanium Miner");
+    s.tasks[0].part = dice.pick(&[0.3, 1.]);
+    s.powders[0] += dice.of(500);
+    (s.slayer, s.slayer_tier) = (Text::new("Revenant Horror"), 4);
+    s.slayer_state = s.slayer_state % 3 + 1;
+    (s.slayer_have, s.slayer_need) = (dice.of(2400), 2400);
+    s.slain += i32::from(s.slayer_state == 3);
+    (s.floor, s.passed, s.score) = (Text::new("F7"), dice.of(900), dice.of(320));
+    (s.cleared, s.secrets) = (dice.part(), dice.part());
+    (s.crypts, s.deaths) = (dice.of(8), dice.of(3));
+    (s.puzzles, s.puzzles_done) = (3, dice.of(4));
+    (s.pests, s.pest_wait) = (dice.of(6), dice.of(200));
+    (s.visitors, s.next_visitor) = (dice.of(6), dice.of(300));
+    (s.contest, s.contest_left) = (Text::new("Wheat, Cactus"), 1 + dice.of(1200));
+    s.contest_on = dice.of(2) as u8;
+    (s.event.name, s.event.left) = (Text::new("Spooky Festival"), 1 + dice.of(9000));
+    s.event_on = dice.of(2) as u8;
+    (s.forges[0].name, s.forges[0].left) = (Text::new("Drill Motor"), dice.of(2) * 500);
+    (s.cookie, s.potion) = (dice.of(7200), dice.of(7200));
+    if dice.of(3) == 0 {
+        s.drop.count += 1;
+        (s.drop.name, s.drop.find) = (Text::new("Revenant Viscera"), dice.of(300));
+        s.drop.rare = dice.of(2) as u8;
+    }
 }
 
 /// Settings that the plugin itself doesn't use, because the theme or Kestrel reads them.
@@ -1150,6 +1198,53 @@ fn plugins_for_newer_fights_say_what_counts() {
     assert!(run(&mut all, "mace", &game).rows.is_empty());
 }
 
+#[test]
+fn skyblock_plugins_say_what_counts() {
+    let Some(mut all) = all() else { return };
+    let mut game = Game::default();
+    let ids: Vec<_> = all
+        .keys()
+        .filter(|id| id.starts_with("sky_"))
+        .cloned()
+        .collect();
+    assert_eq!(ids.len(), 13);
+    // Outside of SkyBlock none of them shows, whatever else is there.
+    skyblock(&mut game.sky, &mut Dice(7));
+    game.sky.on = 0;
+    for id in &ids {
+        assert!(run(&mut all, id, &game).rows.is_empty(), "{id}");
+    }
+    let mut game = Game::default();
+    game.sky.on = 1;
+    game.sky.purse = 1_234_567.;
+    assert_eq!(texts(&run(&mut all, "sky_coins", &game)), ["1.23M"]);
+    game.sky.purse += 60_000.;
+    game.always.now = 120_000;
+    let coins = run(&mut all, "sky_coins", &game);
+    assert_eq!(texts(&coins), ["1.29M", "60.0k", "1.80M"]);
+
+    let s = &mut game.sky;
+    (s.slayer, s.slayer_state) = (Text::new("Sven Packmaster"), 1);
+    (s.slayer_have, s.slayer_need, s.slayer_tier) = (4, 10, 4);
+    let slayer = |all: &mut _, game: &Game| run(all, "sky_slayer", game);
+    assert_eq!(texts(&slayer(&mut all, &game)), ["6 left", "IV"]);
+    game.sky.slayer_state = 2;
+    slayer(&mut all, &game);
+    game.always.now += 12_300;
+    assert_eq!(texts(&slayer(&mut all, &game)), ["Boss", "IV", "12.3"]);
+    (game.sky.slayer_state, game.sky.slain) = (3, 1);
+    assert_eq!(
+        texts(&slayer(&mut all, &game)),
+        ["Slain", "IV", "12.3", "1"]
+    );
+
+    (game.sky.floor, game.sky.score) = (Text::new("F7"), 301);
+    let shown = run(&mut all, "sky_dungeon", &game);
+    assert_eq!(texts(&shown)[0], "301 S+");
+    game.sky.forges[0].name = Text::new("Drill Motor");
+    assert_eq!(texts(&run(&mut all, "sky_timers", &game)), ["Ready"]);
+}
+
 /// Every number is written the same way: a name, the number and its unit, each by itself.
 #[test]
 fn numbers_names_and_units_are_told_apart() {
@@ -1169,6 +1264,7 @@ fn numbers_names_and_units_are_told_apart() {
                 | "MB"
                 | "blocks"
                 | "block"
+                | "mana"
                 | "blocks/s"
                 | "Blocks/s"
         )

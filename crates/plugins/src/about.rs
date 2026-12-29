@@ -35,6 +35,10 @@ pub const READS: &[(&str, &str)] = &[
     ("block", "the block in front of you"),
     ("creatures", "which kinds of creatures you see"),
     ("duel", "your attack charge, shield, totems and item waits"),
+    (
+        "sky",
+        "what Hypixel SkyBlock shows about you, such as coins, mana and tasks",
+    ),
 ];
 /// Everything a plugin can change, and the lowest and highest value.
 /// Nothing here moves, aims or acts for the player beyond holding the sprint
@@ -399,7 +403,7 @@ pub const GAMES: [&str; 2] = ["1.8.9", "26.4.1"];
 pub const PAUSE: &str = "Pause menu";
 /// Sizes there: small, two beside each other, and two by two.
 pub const SIZES: [&str; 3] = ["small", "wide", "large"];
-const LOOKING: [&str; 2] = ["HUD", "Movement"];
+const LOOKING: [&str; 3] = ["HUD", "Movement", "SkyBlock"];
 pub(crate) fn look() -> Vec<Setting> {
     serde_json::from_str(LOOK).unwrap_or_default()
 }
@@ -696,7 +700,7 @@ impl About {
         self.settings.iter().try_for_each(Setting::check)
     }
     fn dress(&mut self) {
-        if !LOOKING.contains(&&*self.group) {
+        if !self.hud() {
             return;
         }
         let mut all = look();
@@ -729,8 +733,12 @@ impl About {
     /// for what others see, what some servers forbid and what only Kestrel itself does.
     pub fn wakes(&self) -> bool {
         let asks = |c: &String| ["speaks", "look_around", "free_camera"].contains(&&**c);
-        let shows = LOOKING.contains(&&*self.group) || self.group == "Game HUD";
+        let shows = self.hud() || self.group == "Game HUD";
         (shows || !self.changes.is_empty()) && !self.changes.iter().any(asks)
+    }
+    /// Whether its lines show on the HUD, with settings for how they look.
+    pub fn hud(&self) -> bool {
+        LOOKING.contains(&&*self.group)
     }
     /// Whether it has a widget in the pause menu.
     pub fn pauses(&self) -> bool {
@@ -739,7 +747,7 @@ impl About {
     /// What it adds to the game, such as "Lines on the HUD and a screen of its own".
     pub fn brings(&self) -> String {
         let mut all = Vec::new();
-        if LOOKING.contains(&&*self.group) {
+        if self.hud() {
             all.push("lines on the HUD");
         }
         if self.pauses() {

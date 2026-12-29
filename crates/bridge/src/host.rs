@@ -1150,6 +1150,7 @@ impl Host {
                 self.book.title(word("text"), now);
             }
             "arrived" => self.book.arrived(),
+            "skyblock" => self.book.sky.see(all),
             "plays" => self.book.plays(word("text")),
             "clip" => {
                 let said = if all["kept"] == true {
@@ -2708,9 +2709,7 @@ impl Host {
                 }
                 for id in quiet.into_iter().filter(|_| some) {
                     let mut plugins = self.plugins.all();
-                    if let Some(p) =
-                        plugins.find(|p| p.id == id && matches!(&*p.group, "HUD" | "Movement"))
-                    {
+                    if let Some(p) = plugins.find(|p| p.id == id && p.hud()) {
                         let (label, value) = (String::new(), p.name.clone());
                         let row = Row::Text {
                             label,

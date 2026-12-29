@@ -114,7 +114,7 @@ A setting has an `id`, `label`, `kind`, `default` and an optional `note`. `under
 | `text` | A default, which can be empty. Up to 100 letters | Only for Kestrel's own plugins, since `g` holds numbers |
 | `key` | A [key number](../crates/plugins/src/panel.rs), or 0 for none | `g.held(n)` |
 
-A plugin only says what it shows. Its letters, colors, corners and border come from the theme of the HUD that the player chose, or from a look of its own that they gave it. Every plugin in the groups HUD and Movement also gets the same settings: a scale, whether the name shows and, with `unit`, whether the unit shows. Kestrel adds them, so the plugin does nothing for it. `"look": ["size"]` keeps only some of `size` `word`, for a plugin whose number has no name.
+A plugin only says what it shows. Its letters, colors, corners and border come from the theme of the HUD that the player chose, or from a look of its own that they gave it. Every plugin in the groups HUD, Movement and SkyBlock also gets the same settings: a scale, whether the name shows and, with `unit`, whether the unit shows. Kestrel adds them, so the plugin does nothing for it. `"look": ["size"]` keeps only some of `size` `word`, for a plugin whose number has no name.
 
 Every number on the HUD is a name, a number and a unit, such as Ping, 42 and ms, or Frame rate, 240 and FPS. Send the three apart with `out.measure`. A unit is never the name, and never part of the number.
 
@@ -142,6 +142,7 @@ A theme reads every setting of a plugin in `plugins.ID.opt`, such as `plugins.ke
 | `block` | `g.block` | The block you look at, whether your tool can harvest it and how far it is broken |
 | `creatures` | `g.around` | How many of each kind of creature you see. No players |
 | `duel` | `g.duel` | What fights go by since Minecraft 1.9: attack charge, shield, totems, how far you fell and which items have to wait. All 0 in 1.8.9 |
+| `sky` | `g.sky` | What Hypixel SkyBlock shows about you: health and mana, coins, pet, skill, commissions, slayer, dungeon, garden, timers and drops. Kestrel reads the text and passes on only the values. `on` is 0 anywhere else |
 | `news` | `g.news` | The last short message from Kestrel, such as the totals after a match |
 
 It never learns who other players are or where they are. `aim` is a yes or no about the player under your crosshair, within your own reach and not invisible.

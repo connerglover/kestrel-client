@@ -249,6 +249,7 @@ fn plugin(
         ("note", about.note.as_str().into()),
         ("words", about.words.as_str().into()),
         ("group", about.group.as_str().into()),
+        ("hud", about.hud().into()),
         ("on", choices.on(about).into()),
         (
             "stopped",
