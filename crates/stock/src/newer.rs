@@ -211,7 +211,10 @@ impl Newer {
 
 /// Whether a program is that build, by its name.
 pub fn is_newer(program: &Path) -> bool {
-    program.file_stem().is_some_and(|n| n == "kestrel-26.4.1")
+    // Not the stem: without ".exe", as on Mac and Linux, that would be "kestrel-26.4".
+    program
+        .file_name()
+        .is_some_and(|n| n == "kestrel-26.4.1" || n == "kestrel-26.4.1.exe")
 }
 
 #[cfg(test)]
@@ -224,6 +227,7 @@ mod tests {
         let folder = tempfile::tempdir().unwrap();
         let program = folder.path().join("kestrel-26.4.1.exe");
         assert!(is_newer(&program) && !is_newer(Path::new("mc189-client.exe")));
+        assert!(is_newer(Path::new("26.4.1/kestrel-26.4.1")));
         let game = Newer {
             resources: "ready".into(),
         };
