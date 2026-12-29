@@ -693,7 +693,7 @@ impl SoundInstance {
             Some(s) => s.volume.sample(&mut self.random),
             None => 1.0,
         };
-        volume * sample
+        kestrel_seam::loud(&self.identifier, volume * sample)
     }
     /// `AbstractSoundInstance.getPitch`.
     pub fn get_pitch(&mut self) -> f32 {

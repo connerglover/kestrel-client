@@ -199,7 +199,8 @@ impl Game<'_> {
     /// while that model shows in third person. Vanilla never names the camera
     /// entity (`LivingEntityRenderer.shouldShowName`).
     fn own_name_tag(&self) -> Option<(&Mob, String)> {
-        if !horizon_hooks::engine::own_name_tag()
+        let wanted = super::kestrel_changes::change("own_name").is_some_and(|n| n > 0.);
+        if !(wanted || horizon_hooks::engine::own_name_tag())
             || self.camera_type.is_first_person()
             || self.sleeping.is_some()
             || self.spectator()

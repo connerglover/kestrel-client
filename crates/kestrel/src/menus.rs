@@ -478,6 +478,8 @@ impl Menus {
             }
             News::Loading(name) => self.tell("loading", name),
             News::Say(text) => self.say(text),
+            // These aren't about a menu.
+            News::Players(_) | News::Place(_) | News::Arrived => {}
         }
     }
 
@@ -639,7 +641,13 @@ impl Menus {
         }
         if let Some(death) = &h.death {
             let cause: String = death.runs.iter().map(|r| &*r.text).collect();
-            one["death"] = json!({"cause": cause, "score": h.score, "at": "", "things": ""});
+            let at = h.at.map(|n| n.to_string()).join(", ");
+            let things = match h.keeps {
+                Some(true) => "kept",
+                Some(false) => "there",
+                None => "",
+            };
+            one["death"] = json!({"cause": cause, "score": h.score, "at": at, "things": things});
         }
         one
     }
@@ -672,7 +680,8 @@ impl Menus {
         match &*word(0) {
             "option" => match option_ask(&first, &ask[2]) {
                 Some((key, value)) => asks.push(Ask::Option(key, value)),
-                None => self.say("This version of the game doesn't have that option yet."),
+                // Presets also set options that only the other game has.
+                None => log::debug!("Kestrel's option {first} has no place in this game."),
             },
             "exit" => answer.quit = true,
             "copy" => {
@@ -823,6 +832,7 @@ impl Menus {
                     answer.quit = true;
                 }
             }
+            name if name.starts_with("profile_") => asks.push(Ask::Profile(ask.to_string())),
             "progress_check" => asks.push(Ask::Screen("advancements")),
             // The game does these itself: sounds of the menu and what the launcher sets.
             "home_sound" | "home_view" | "home_choice" | "home_look" | "home_sounds"

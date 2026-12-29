@@ -1,6 +1,7 @@
 //! Kestrel inside Horizon. Horizon says what goes on in the game through `kestrel-seam`, and
 //! this passes it to the same library that runs inside the official game.
 mod blocks;
+mod book;
 mod files;
 mod hud;
 mod menus;
@@ -10,8 +11,8 @@ mod world;
 
 use kestrel_bridge::{Block, Host, Lent as Loan, Own, Share};
 use kestrel_seam::{
-    Answer, Ask, Counted, Drawn, Eye, Input, Kestrel, Lent, Menu, Mesh, News, Now, Scene, Sheet,
-    What,
+    Answer, Ask, Counted, Drawn, Eye, Input, Kestrel, Lent, Menu, Mesh, News, Now, Said, Scene,
+    Sheet, What,
     live::{Game, Named, Wire},
 };
 use menus::Menus;
@@ -89,6 +90,7 @@ struct Inside {
     world: world::Sheets,
     ruler: Option<world::Ruler>,
     eye: Eye,
+    book: book::Book,
 }
 
 /// Let Kestrel take over the HUD, menus and plugins. `addon` is the folder that a build of
@@ -124,6 +126,7 @@ pub fn install(addon: PathBuf, game: PathBuf) {
         world: world::Sheets::default(),
         ruler: None,
         eye: Eye::default(),
+        book: book::Book::default(),
     }));
 }
 
@@ -148,7 +151,11 @@ fn put_game(to: &mut Out, game: &Game, counted: &Counted, named: &[Named]) {
 }
 
 /// What the game has to draw. Whatever it can't draw yet is left out.
-fn pictures(block: &mut Block<'_>, names: &Names) -> Result<Vec<Drawn>, String> {
+fn pictures(
+    block: &mut Block<'_>,
+    names: &Names,
+    heads: &book::Book,
+) -> Result<Vec<Drawn>, String> {
     let count = block.int()?.max(0);
     let all = (0..count).map(|_| {
         let [what, id, kind] = [block.int()?, block.int()?, block.int()?];
@@ -166,6 +173,7 @@ fn pictures(block: &mut Block<'_>, names: &Names) -> Result<Vec<Drawn>, String> 
                 .item_name(id, kind)
                 .map(|n| What::Items(n, left as i32)),
             9 => usize::try_from(id).ok().map(What::Place),
+            4 => heads.head(id).map(What::Head),
             _ => None,
         };
         Ok(what.map(|what| Drawn {
@@ -202,6 +210,28 @@ impl Inside {
         if let Err(problem) = host.tell(&mut Block::new(&mut room), news) {
             log::warn!("Kestrel could not read the news. {problem}");
         }
+    }
+    /// Something for the player's book. Answers with what the library wants, and its words.
+    fn note(&mut self, news: &serde_json::Value) -> (i32, String) {
+        let Some(host) = &mut self.host else {
+            return Default::default();
+        };
+        let mut room = [0; 1024];
+        let mut block = Block::new(&mut room);
+        let news = news.to_string();
+        let done = host
+            .tell(&mut block, news.as_bytes())
+            .unwrap_or_else(|problem| {
+                log::warn!("Kestrel could not read the news. {problem}");
+                0
+            });
+        block.rewind();
+        let words = if done == book::USE {
+            block.text()
+        } else {
+            Ok(String::new())
+        };
+        (done, words.unwrap_or_default())
     }
     fn send_file(&mut self, name: &str, file: &[u8]) {
         let mut news = format!("art {name}\n").into_bytes();
@@ -240,6 +270,10 @@ impl Inside {
     ) -> Result<(), String> {
         if self.host.is_none() {
             self.begin(&lent)?;
+            // A world can be open before the first picture.
+            for news in self.book.again() {
+                self.note(&news);
+            }
         }
         let Some(host) = &mut self.host else {
             return Ok(());
@@ -277,7 +311,12 @@ impl Inside {
         // As large as the options let it be, and six wider with its own margin.
         out.num((c.width * 280. + 40.).floor() + 6.);
         out.num((c.closed * 160. + 20.).floor());
-        for n in [c.width, c.closed, c.open, c.scale, c.opacity] {
+        let sizes = [
+            c.width * 280. + 40.,
+            c.closed * 160. + 20.,
+            c.open * 160. + 20.,
+        ];
+        for n in sizes.into_iter().chain([c.scale, c.opacity * 0.9 + 0.1]) {
             out.num(n);
         }
         out.on(c.hidden).num(self.board[0]).num(self.board[1]);
@@ -323,9 +362,8 @@ impl Inside {
         for _ in 0..3 {
             block.text()?;
         }
-        answer.on_hud = pictures(&mut block, &self.names)?;
-        // shortcut: the game lists the players itself, until it tells Kestrel about them.
-        answer.lists = false;
+        answer.on_hud = pictures(&mut block, &self.names, &self.book)?;
+        answer.lists = flags & 1 != 0;
         self.classic = flags & 4 != 0;
         answer.all = flags & 2 != 0;
         answer.opens |= flags & 8 != 0;
@@ -366,7 +404,7 @@ impl Inside {
             self.want(art.into_iter());
         }
         answer.on_menu = if is_open(self.open) {
-            pictures(&mut block, &self.names)?
+            pictures(&mut block, &self.names, &self.book)?
         } else {
             Vec::new()
         };
@@ -391,6 +429,13 @@ impl Kestrel for Inside {
     fn now(&mut self, mut now: Now) {
         self.named = hud::number(&mut now, &mut self.names, &self.wishes);
         let hud = now.hud.take();
+        for news in hud
+            .iter()
+            .flat_map(|h| self.book.hud(h))
+            .collect::<Vec<_>>()
+        {
+            self.note(&news);
+        }
         if let (Some(hud), Some(game)) = (hud, &now.live) {
             self.board = hud.board.as_ref().map_or([0.; 2], |(title, rows)| {
                 [hud::board_wide(title, rows)[1] + 4., rows.len() as f32]
@@ -483,7 +528,48 @@ impl Kestrel for Inside {
         }
     }
     fn news(&mut self, news: News) {
+        match &news {
+            News::Players(list) => {
+                let list = self.book.list(list.as_ref(), self.classic);
+                self.send(list.to_string().as_bytes());
+            }
+            News::Place(place) => {
+                let news = self.book.place(place.as_ref());
+                let (done, id) = self.note(&news);
+                if done == book::USE {
+                    // The options change between two frames.
+                    self.asks.push(Ask::Profile(
+                        serde_json::json!(["profile_use", id]).to_string(),
+                    ));
+                }
+            }
+            News::Arrived => {
+                self.note(&book::about("arrived"));
+            }
+            _ => {}
+        }
         self.menus.news(news, &mut self.asks);
+    }
+    fn said(&mut self, said: Said) -> bool {
+        let news = self.book.said(&said, &self.now.player, self.classic);
+        news.is_some_and(|news| self.note(&news).0 == book::HIDE)
+    }
+    fn profile(&mut self, ask: &str) -> bool {
+        let Some(host) = &mut self.host else {
+            return false;
+        };
+        let ask: serde_json::Value = serde_json::from_str(ask).unwrap_or_default();
+        let news = serde_json::json!({ "profile_do": ask }).to_string();
+        let mut room = [0; 1024];
+        let done = host.tell(&mut Block::new(&mut room), news.as_bytes());
+        if let Ok(1) = done
+            && ask[0] == "profile_use"
+        {
+            let mut news = book::about("switched");
+            news["id"] = ask[1].as_str().and_then(|n| n.parse::<f64>().ok()).into();
+            self.note(&news);
+        }
+        done == Ok(1)
     }
     fn art(&mut self, name: &str, file: Option<Vec<u8>>) {
         for (sheet, picture) in self.sheets.take(name, file.as_deref()).unwrap_or_default() {

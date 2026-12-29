@@ -9,8 +9,8 @@ use horizon_client::{
     title,
 };
 use kestrel_seam::{
-    self as seam, Answered, Ask, Counted, Effect, Here, Hud, Input, Key, Menu, News, Now, Run, Server,
-    Stack, Stuff, What, Words, World,
+    self as seam, Answered, Ask, Counted, Effect, Here, Hud, Input, Key, Listed, Menu, News, Now,
+    Place, Players, Run, Said, Server, Stack, Stuff, What, Words, World,
     live::{self, Wire as _},
 };
 use std::{
@@ -18,7 +18,7 @@ use std::{
     collections::HashMap,
     path::PathBuf,
     sync::mpsc::{Receiver, Sender, channel},
-    time::Duration,
+    time::{Duration, Instant},
 };
 use winit::{
     event::{ElementState, MouseButton, MouseScrollDelta, WindowEvent},
@@ -47,9 +47,13 @@ struct State {
     /// The server that the player joined, by name and address.
     server: [String; 2],
     loading: bool,
+    place: Option<Place>,
+    players: Option<Players>,
     pings: HashMap<String, Option<Answered>>,
     answers: Option<(Sender<Pinged>, Receiver<Pinged>)>,
     pointer: [f32; 2],
+    /// Whom the player hit last, and when.
+    struck: Option<(i32, Instant)>,
 }
 thread_local! {
     static STATE: RefCell<State> = RefCell::default();
@@ -230,24 +234,160 @@ impl Game<'_> {
             | "minecraft:spectator_tooltip"
             | "minecraft:effects" => a.all,
             "minecraft:sleep_overlay" => a.covers,
-            "minecraft:tab_list" => a.lists,
+            // Kestrel's own shows the messages while the chat is closed.
+            "minecraft:chat" => {
+                let own = a.places.get(2).is_some_and(|p| p.0 == 2);
+                own && self.screen != Screen::Chat
+            }
+            "debug" => a.all,
             _ => false,
         })
     }
 
     fn kestrel_words(&self, text: &Text) -> Words {
         let text = text.resolve_legacy();
-        let run = |s: &horizon_client::text::Span| Run {
-            text: s.text.clone(),
-            color: s.style.color.map(|c| c & 0xff_ffff),
-            bold: s.style.is_bold(),
-            struck: s.style.strikethrough == Some(true),
-            under: s.style.underlined == Some(true),
-            slanted: s.style.is_italic(),
-        };
         Words {
             wide: self.gui.atlas.font.width_text(&text),
-            runs: text.spans.iter().map(run).collect(),
+            runs: text.spans.iter().map(kestrel_run).collect(),
+        }
+    }
+    /// A message came. True if the player hides messages like it.
+    pub(in crate::game) fn kestrel_said(&self, text: &Text) -> bool {
+        use horizon_client::text::ClickEvent;
+        if !seam::on() {
+            return false;
+        }
+        let text = text.resolve_legacy();
+        let mut said = Said::default();
+        for span in &text.spans {
+            let mut run = kestrel_run(span);
+            match &span.style.click {
+                Some(ClickEvent::OpenUrl(_)) => run.under = true,
+                Some(ClickEvent::RunCommand(c)) if said.commands.len() < 16 => {
+                    said.commands
+                        .push(format!("/{}", c.trim_start_matches('/')));
+                }
+                _ => {}
+            }
+            said.runs.push(run);
+        }
+        let own = self.options.player_name();
+        let plain = text.plain();
+        if let Some(names) = self.remote.as_ref().map(|r| r.kestrel_names()) {
+            let by = kestrel_writer(&plain, names.iter().map(|n| &*n.1));
+            if let Some((id, name)) = names.iter().find(|n| Some(&*n.1) == by) {
+                (said.by, said.face) = (name.clone(), Some(*id));
+            }
+        } else if let Some(name) = kestrel_writer(&plain, [&*own].into_iter()) {
+            said.by = name.into();
+        }
+        seam::with(|k| k.said(said)) == Some(true)
+    }
+    /// The list of players shows, or not any more. True if Kestrel draws it.
+    pub(in crate::game) fn kestrel_players(
+        &self,
+        list: Option<(&[horizon_client::tab_list::TabPlayer], bool)>,
+    ) -> bool {
+        use horizon_client::{scoreboard as sb, tab_list};
+        if !seam::on() {
+            return false;
+        }
+        let lists = seam::answer(|a| a.lists);
+        let now = list.filter(|_| lists).map(|(players, heads)| {
+            let board = &self.score.board;
+            let objective = board.display_objective(sb::SLOT_LIST);
+            let me = self.options.player_name();
+            let one = |p: &tab_list::TabPlayer| {
+                let away = p.game_mode == 3;
+                let points = objective.filter(|_| !away).and_then(|o| {
+                    let score = board.score(&p.name, &o.name)?;
+                    Some(Text::literal(score.value.to_string()))
+                });
+                Listed {
+                    id: p.uuid,
+                    name: self.kestrel_words(&tab_list::name_for_display(p, board)),
+                    ping: p.latency,
+                    away,
+                    own: p.name == me,
+                    score: points.map(|p| self.kestrel_words(&p)).unwrap_or_default(),
+                }
+            };
+            let lines = |text: &Option<Text>| {
+                let all = text.as_ref().map(|t| kestrel_lines(&t.resolve_legacy()));
+                all.unwrap_or_default()
+            };
+            Players {
+                all: tab_list::ordered_players(players, board)
+                    .into_iter()
+                    .map(one)
+                    .collect(),
+                hearts: objective.map(|o| o.render_type == sb::RenderType::Hearts),
+                heads,
+                above: lines(&self.tab_list.header),
+                below: lines(&self.tab_list.footer),
+            }
+        });
+        if state(|s| s.players != now) {
+            state(|s| s.players.clone_from(&now));
+            tell(News::Players(now));
+        }
+        lists
+    }
+    /// Someone died. A plugin may have a sound for those the player just hit.
+    pub(in crate::game) fn kestrel_died(&mut self, id: i32) {
+        let own = |s: &mut State| {
+            let own = s
+                .struck
+                .is_some_and(|(who, when)| who == id && when.elapsed().as_secs() < 5);
+            own.then(|| s.struck = None)
+        };
+        let Some(which) =
+            super::kestrel_changes::change("kill_sound").filter(|_| state(own).is_some())
+        else {
+            return;
+        };
+        let sound = match which.round() as i32 {
+            0 => "minecraft:entity.experience_orb.pickup",
+            1 => "minecraft:entity.player.levelup",
+            2 => "minecraft:block.note_block.bell",
+            3 => "minecraft:block.anvil.land",
+            4 => "minecraft:entity.item.pickup",
+            5 => "minecraft:entity.firework_rocket.blast",
+            _ => "minecraft:entity.lightning_bolt.thunder",
+        };
+        self.audio.play_ui(sound, 1., 1.);
+    }
+    /// A server put the player into another world.
+    pub(in crate::game) fn kestrel_arrived(&self) {
+        tell(News::Arrived);
+    }
+    /// Where the player is now.
+    fn kestrel_place(&self, plays: bool) {
+        let now = plays.then(|| {
+            if self.remote.as_ref().is_some_and(|r| r.external_server) {
+                let [name, address] = state(|s| s.server.clone());
+                let name = if name.is_empty() {
+                    address.clone()
+                } else {
+                    name
+                };
+                return Place {
+                    world: String::new(),
+                    address,
+                    name,
+                };
+            }
+            let folder = self.save.root.file_name().unwrap_or_default();
+            Place {
+                world: folder.to_string_lossy().into_owned(),
+                address: String::new(),
+                name: self.level.name.clone(),
+            }
+        });
+        // Loading another world isn't leaving this one until its first frame.
+        if state(|s| s.place != now) {
+            state(|s| s.place.clone_from(&now));
+            tell(News::Place(now));
         }
     }
     fn kestrel_stack(&self, stack: Option<&ItemStack>) -> Stack {
@@ -283,6 +423,9 @@ impl Game<'_> {
             return;
         };
         self.kestrel_blocks();
+        self.kestrel_changes();
+        let away = !self.focused;
+        seam::answer(|a| a.away = away);
         let menu = self.kestrel_menu();
         let was = state(|s| std::mem::replace(&mut s.menu, menu));
         if menu != was && menu != Menu::None {
@@ -314,9 +457,14 @@ impl Game<'_> {
             state(|s| s.told = None);
         }
         seam::with(|k| k.now(now));
+        self.kestrel_place(plays);
         // Files that Kestrel's look needs from the resource pack.
         for name in seam::answer(|a| std::mem::take(&mut a.art)) {
-            let file = self.pack.source.read(&format!("assets/minecraft/{name}")).ok();
+            let file = self
+                .pack
+                .source
+                .read(&format!("assets/minecraft/{name}"))
+                .ok();
             seam::with(|k| k.art(&name, file));
         }
     }
@@ -528,16 +676,13 @@ impl Game<'_> {
                 .map(|b| (self.kestrel_words(&b.name), b.progress))
                 .collect(),
             board: self.sidebar_objective().map(|objective| {
-                let (title, lines) = horizon_client::hud_overlays::sidebar_contents(
-                    &self.score.board,
-                    objective,
-                );
+                let (title, lines) =
+                    horizon_client::hud_overlays::sidebar_contents(&self.score.board, objective);
                 let lines = lines
                     .iter()
                     .map(|l| (self.kestrel_words(&l.name), self.kestrel_words(&l.score)));
                 (self.kestrel_words(&title), lines.collect())
             }),
-            players: Vec::new(),
             debug: self.debug,
             sleep: match self.sleep_timer {
                 0 => 0.,
@@ -552,7 +697,13 @@ impl Game<'_> {
         if !seam::on() {
             return;
         }
-        let all = seam::answer(|a| if menu { a.on_menu.clone() } else { a.on_hud.clone() });
+        let all = seam::answer(|a| {
+            if menu {
+                a.on_menu.clone()
+            } else {
+                a.on_hud.clone()
+            }
+        });
         for one in all {
             let [x, y, w, _] = one.at.map(|n| n / batch.scale);
             let stack = |name: &str, count: i32| {
@@ -563,12 +714,24 @@ impl Game<'_> {
             // one of Kestrel's menus lists items.
             let draw = match &one.what {
                 What::Item(name, left) => {
-                    let Some(mut s) = stack(name, 1) else { continue };
+                    let Some(mut s) = stack(name, 1) else {
+                        continue;
+                    };
                     let whole = self.items().get(&s.item).map_or(0, |i| i.max_damage);
                     s.damage = (whole as f32 * (1. - left)).round().max(0.) as u32;
                     Some(s)
                 }
                 What::Items(name, count) => stack(name, *count),
+                What::Head(id) => {
+                    let skin = self.player_face_skin(*id);
+                    let mut draws = Vec::new();
+                    let all = u32::MAX;
+                    horizon_client::tab_list::face(&mut draws, &skin, 0, 0, 8, true, false, all);
+                    batch.draw_transformed([0.; 2], w / 8., [x, y], |batch| {
+                        horizon_client::hud_layout::paint(batch, &self.gui.atlas, &draws);
+                    });
+                    continue;
+                }
                 What::Place(slot) => self.inventory.get(*slot).cloned().flatten(),
                 What::Effect(name) => {
                     let sprite = format!("mob_effect/{name}");
@@ -618,7 +781,9 @@ impl Game<'_> {
                 at: state(|s| s.pointer),
                 alt: self.modifiers.alt_key(),
             },
-            WindowEvent::MouseInput { state, button: b, .. } => Input::Button {
+            WindowEvent::MouseInput {
+                state, button: b, ..
+            } => Input::Button {
                 which: button(*b),
                 down: *state == ElementState::Pressed,
                 shift,
@@ -669,7 +834,8 @@ impl Game<'_> {
             } => {
                 // shortcut: an attack at a creature in reach counts as a hit without waiting
                 // for the server's answer, until its damage packet is used for this.
-                let hit = self.crosshair_entity_hit().map(|h| h.distance as f32);
+                let struck = self.crosshair_entity_hit();
+                let hit = struck.as_ref().map(|h| h.distance as f32);
                 state(|s| match button {
                     MouseButton::Left => {
                         s.attacks += 1;
@@ -677,6 +843,7 @@ impl Game<'_> {
                             s.hits += 1;
                             s.landed += 1;
                             s.reach = reach;
+                            s.struck = struck.map(|h| (h.id, Instant::now()));
                         }
                     }
                     MouseButton::Right => s.uses += 1,
@@ -720,7 +887,7 @@ impl Game<'_> {
         tell(News::Keys(keys.collect()));
         tell(News::Options(self.settings.file.serialize()));
     }
-    fn kestrel_here(&self) {
+    pub(in crate::game) fn kestrel_here(&self) {
         let here = (self.title.is_none() && self.player.is_some()).then(|| {
             let away = self.remote.as_ref().filter(|r| r.external_server);
             let [name, address] = state(|s| s.server.clone());
@@ -730,7 +897,11 @@ impl Game<'_> {
                 } else {
                     self.level.name.clone()
                 },
-                address: if away.is_some() { address } else { String::new() },
+                address: if away.is_some() {
+                    address
+                } else {
+                    String::new()
+                },
                 mode: self.mode.id(),
                 hardcore: self.level.hardcore,
                 difficulty: self.level.difficulty_id().into(),
@@ -739,10 +910,26 @@ impl Game<'_> {
                 players: away.map_or(1, |r| r.listed_player_count()) as i32,
                 ping: away.and_then(|_| self.own_latency()).unwrap_or(0),
                 death: (self.screen == Screen::Dead).then(|| {
-                    let cause = self.ui.death_text.as_ref();
+                    let sent = self.remote.as_ref().and_then(|r| r.kestrel_death());
+                    let cause = self.ui.death_text.as_ref().or(sent);
                     cause.map(|c| self.kestrel_words(c)).unwrap_or_default()
                 }),
                 score: self.experience.score,
+                at: self.player.as_ref().map_or([0; 3], |p| {
+                    [p.position.x, p.position.y, p.position.z].map(|n| n.floor() as i32)
+                }),
+                keeps: self
+                    .player
+                    .as_ref()
+                    .filter(|_| away.is_none())
+                    .and_then(|p| {
+                        let keeps = matches!(
+                            self.game_rule("keep_inventory"),
+                            Ok(horizon_client_core::gamerules::Value::Bool(true))
+                        );
+                        let gone = p.position.y < f64::from(self.world.bottom_y());
+                        (keeps || !gone).then_some(keeps)
+                    }),
             }
         });
         tell(News::Here(here));
@@ -783,9 +970,11 @@ impl Game<'_> {
             return;
         }
         let mut heard = false;
-        while let Some((address, answer)) =
-            state(|s| s.answers.as_ref().and_then(|(_, from)| from.try_recv().ok()))
-        {
+        while let Some((address, answer)) = state(|s| {
+            s.answers
+                .as_ref()
+                .and_then(|(_, from)| from.try_recv().ok())
+        }) {
             state(|s| s.pings.insert(address, answer));
             heard = true;
         }
@@ -850,11 +1039,7 @@ impl Game<'_> {
         }
     }
 
-    fn kestrel_ask(
-        &mut self,
-        event_loop: &dyn EventLoopCtl,
-        ask: Ask,
-    ) -> super::Result<()> {
+    fn kestrel_ask(&mut self, event_loop: &dyn EventLoopCtl, ask: Ask) -> super::Result<()> {
         use horizon_client::clipboard::Clipboard;
         match ask {
             Ask::News => self.kestrel_news(),
@@ -939,12 +1124,88 @@ impl Game<'_> {
                     self.open_options(from_title);
                 }
             },
+            Ask::Profile(ask) => {
+                let file = Self::options_path();
+                self.settings.save(&file);
+                let before = self.settings.file.serialize();
+                if seam::with(|k| k.profile(&ask)) == Some(true) {
+                    let now = std::fs::read_to_string(&file)?;
+                    let before: std::collections::HashSet<_> = before.lines().collect();
+                    for line in now.lines().filter(|l| !before.contains(l)) {
+                        // Another version may have written options that this one doesn't know.
+                        if let Some((key, value)) = line.split_once(':')
+                            && let Err(problem) =
+                                self.apply_client_option(key, value.trim_matches('"'))
+                        {
+                            log::info!("The profile's option {key} stays. {problem:#}");
+                        }
+                    }
+                }
+                self.kestrel_options();
+            }
             Ask::Command(line) => {
                 self.run_command(&line);
                 self.kestrel_here();
             }
         }
         Ok(())
+    }
+}
+
+fn kestrel_run(s: &horizon_client::text::Span) -> Run {
+    Run {
+        text: s.text.clone(),
+        color: s.style.color.map(|c| c & 0xff_ffff),
+        bold: s.style.is_bold(),
+        struck: s.style.strikethrough == Some(true),
+        under: s.style.underlined == Some(true),
+        slanted: s.style.is_italic(),
+    }
+}
+fn kestrel_lines(text: &Text) -> Vec<Vec<Run>> {
+    let mut lines = vec![Vec::new()];
+    for run in text.spans.iter().map(kestrel_run) {
+        for (i, part) in run.text.split('\n').enumerate() {
+            if i > 0 {
+                lines.push(Vec::new());
+            }
+            if let Some(line) = lines.last_mut() {
+                line.push(Run {
+                    text: part.into(),
+                    ..run.clone()
+                });
+            }
+        }
+    }
+    if text.plain().trim().is_empty() {
+        lines.clear();
+    }
+    lines
+}
+/// Servers write names in their own way. It is the last name of someone here before the
+/// message begins, as in `Book.java`.
+fn kestrel_writer<'a>(said: &str, names: impl Iterator<Item = &'a str> + Clone) -> Option<&'a str> {
+    let end = said
+        .find([':', '\u{bb}', '>'])
+        .filter(|at| (1..80).contains(at))?;
+    let words = said[..end].split(|c: char| !c.is_ascii_alphanumeric() && c != '_');
+    let mut words = words.filter(|w| !w.is_empty()).rev();
+    words.find_map(|w| names.clone().find(|n| n.eq_ignore_ascii_case(w)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_writer_of_a_message_is_someone_here() {
+        let names = ["Robin_1", "Wren"];
+        let by = |said: &str| kestrel_writer(said, names.into_iter());
+        assert_eq!(by("<wren> hello"), Some("Wren"));
+        assert_eq!(by("[MVP+] Robin_1: hi Wren"), Some("Robin_1"));
+        assert_eq!(by("Party \u{bb} Wren joined"), None);
+        assert_eq!(by("Wren joined the game"), None);
+        assert_eq!(by(": Wren"), None);
     }
 }
 

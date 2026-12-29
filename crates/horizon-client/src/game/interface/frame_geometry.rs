@@ -360,6 +360,10 @@ impl Game<'_> {
                 }
                 shading = shade.map(|slot| (out.len(), slot));
             }
+            let sword = item.as_ref().is_some_and(|s| s.item.ends_with("_sword"));
+            if let Some((to, size)) = self.kestrel_hand(sword) {
+                (render.translation, render.scale) = (to, size);
+            }
             // No mod moved the hand (always so without one): no matrices to build.
             let [x, y, z] = render.translation;
             let [pitch, yaw, roll] = render.rotation;

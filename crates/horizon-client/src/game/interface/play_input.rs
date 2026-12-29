@@ -537,6 +537,9 @@ impl Game<'_> {
     }
     /// A mod's `MouseScrolling` cancels the step about to turn the hotbar.
     pub(super) fn hotbar_scroll_canceled(&mut self, scroll: [f64; 2], steps: [i32; 2]) -> bool {
+        if super::kestrel_changes::change("zoom_wheel").is_some_and(|n| n > 0.) {
+            return true;
+        }
         let mut canceled = false;
         self.native_mouse_scrolling(
             scroll,
@@ -612,6 +615,9 @@ impl Game<'_> {
         pressed: bool,
         source: Source,
     ) -> Result<()> {
+        if pressed && self.kestrel_untouched() {
+            return Ok(());
+        }
         if let Some(slot) = mouse_hold_index(button) {
             if ![self.left, self.right][slot] {
                 self.agent_mouse_holds[slot] = false;

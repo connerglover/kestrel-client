@@ -97,7 +97,7 @@ pub(super) fn pick_mob_within(
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(in crate::game) struct CrosshairEntityHit {
-    id: i32,
+    pub(in crate::game) id: i32,
     pub(in crate::game) distance: f64,
     pickable: bool,
     suggest_uuid: bool,

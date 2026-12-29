@@ -359,6 +359,15 @@ impl Game<'_> {
         texture: &str,
         alpha: f32,
     ) -> Option<f32> {
+        let hidden = match overlay {
+            mod_api::CameraOverlay::Equipment => 1,
+            mod_api::CameraOverlay::Portal => 2,
+            _ => 0,
+        };
+        let hide = super::kestrel_changes::change("hide_overlays").unwrap_or(0.) as i32;
+        if hide & hidden != 0 {
+            return None;
+        }
         if !mod_api::__private::listened(mod_api::HookId::CameraOverlayPre) {
             return Some(alpha);
         }
@@ -604,7 +613,9 @@ impl Game<'_> {
         }
         let in_water = self.camera_submersion(eye) == FogType::Water;
         let eye_block = eye.map(|c| c.floor() as i32);
+        let dry = super::kestrel_changes::change("hide_overlays").unwrap_or(0.) as i32 & 4 != 0;
         let water = in_water
+            && !dry
             && !spectator
             && (!modded
                 || self.screen_effect_kept(

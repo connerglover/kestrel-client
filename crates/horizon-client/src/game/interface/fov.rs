@@ -158,7 +158,7 @@ impl Game<'_> {
         let effect = self.fov_effect_scale();
         let target = self.fov_player().map_or(1.0, |player| {
             let base = field_of_view_modifier(&player, first_person, effect);
-            let mut modifier = base;
+            let mut modifier = self.kestrel_widens(&player, base, effect);
             self.native_compute_fov_modifier(&player, base, &mut modifier);
             valid_fov_modifier(modifier, base)
         });
@@ -364,12 +364,14 @@ impl Game<'_> {
                 hurt.hurt_dir = hurt_dir % 360.0;
             }
         }
+        strength *= f64::from(super::kestrel_changes::change("hurt_shake").unwrap_or(1.));
+        let bob = super::kestrel_changes::change("bob_view").unwrap_or(1.);
         let state = BobState {
             // Omitting the living state skips all of bobHurt, including the death twist.
             living: (!canceled).then_some(hurt),
             player: Some((
                 self.avatar.backwards_interpolated_walk_distance(partial),
-                self.avatar.interpolated_bob(partial),
+                self.avatar.interpolated_bob(partial) * bob,
             )),
         };
         glam::Mat4::from_cols_array(&bob_matrix(&state, strength, self.settings.view_bobbing).m)

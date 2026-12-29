@@ -3245,13 +3245,16 @@ impl Audio {
     /// Sync the volume options, refreshing the categories that changed
     /// (the option sliders' `refreshCategoryVolume`).
     fn sync_volumes(&mut self) {
-        let mut volumes = [self.master; 11];
+        let [all, music] = kestrel_seam::loudness();
+        let master = self.master * all;
+        let mut volumes = [master; 11];
         for (i, v) in volumes.iter_mut().enumerate().skip(1) {
             *v = crate::settings::source_volume(i);
         }
-        let mut effective = [self.master; 11];
+        volumes[1] *= music;
+        let mut effective = [master; 11];
         for i in 1..11 {
-            effective[i] = self.master * volumes[i];
+            effective[i] = master * volumes[i];
         }
         if self.stream_category_gains != effective {
             self.stream_category_gains = effective;

@@ -358,8 +358,11 @@ impl Game<'_> {
                 self.gui_layer("minecraft:crosshair", batch, |g, batch| {
                     // The custom crosshair takes the sprite's place (the first draw); the
                     // attack indicator stays.
-                    if g.custom_crosshair() {
-                        g.draw_custom_crosshair(batch, wi, hi);
+                    let own = g.kestrel_crosshair(batch);
+                    if own || g.custom_crosshair() {
+                        if !own {
+                            g.draw_custom_crosshair(batch, wi, hi);
+                        }
                         hud_layout::paint_with_scratch(
                             batch,
                             &g.gui.atlas,

@@ -292,6 +292,7 @@ impl Game<'_> {
         // replaces the death screen and keeps only its background
         // (`DeathScreen.handleExitToTitleScreen`).
         if self.screen == Screen::Dead
+            && !self.kestrel_covers()
             && self.ui.death_confirm.is_none()
             && let Some(message) = &r.death_message
         {

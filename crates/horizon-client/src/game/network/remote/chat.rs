@@ -26,6 +26,10 @@ impl Game<'_> {
             return false;
         }
         let text = content.plain();
+        if self.kestrel_said(&content) {
+            self.record_received_chat(text);
+            return true;
+        }
         let focused = self.screen == Screen::Chat;
         if source == horizon_client::chat::ChatSource::Player {
             self.ui.chat.add_signed(

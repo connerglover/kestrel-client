@@ -184,7 +184,6 @@ pub struct Hud {
     pub title: Option<(Words, Words, f32)>,
     pub bosses: Vec<(Words, f32)>,
     pub board: Option<(Words, Vec<(Words, Words)>)>,
-    pub players: Vec<(Words, i32)>,
     pub debug: bool,
     /// How dark it is while falling asleep.
     pub sleep: f32,
@@ -239,7 +238,51 @@ pub struct Here {
     pub players: i32,
     pub ping: i32,
     pub death: Option<Words>,
+    /// The block that the player is in.
+    pub at: [i32; 3],
+    /// Whether things stay with someone who died, or wait where that was. None if it isn't known.
+    pub keeps: Option<bool>,
     pub score: i32,
+}
+
+/// Someone in the list of players.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Listed {
+    pub id: u128,
+    pub name: Words,
+    pub ping: i32,
+    /// They only watch.
+    pub away: bool,
+    pub own: bool,
+    pub score: Words,
+}
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Players {
+    pub all: Vec<Listed>,
+    /// Their points show as hearts.
+    pub hearts: Option<bool>,
+    /// They have real skins.
+    pub heads: bool,
+    pub above: Vec<Vec<Run>>,
+    pub below: Vec<Vec<Run>>,
+}
+/// A message in the chat.
+#[derive(Clone, Debug, Default)]
+pub struct Said {
+    pub runs: Vec<Run>,
+    /// Who wrote it, or empty.
+    pub by: String,
+    pub face: Option<u128>,
+    /// Commands that a click on it runs.
+    pub commands: Vec<String>,
+}
+/// Where the player is.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Place {
+    /// The world's folder, or empty on a server.
+    pub world: String,
+    pub address: String,
+    pub name: String,
 }
 
 /// What menus list. It comes when a menu opens and after a change.
@@ -257,6 +300,12 @@ pub enum News {
     Loading(String),
     /// Something went wrong or worked, for the player.
     Say(String),
+    /// While the list of players shows, and nothing once it closed.
+    Players(Option<Players>),
+    /// The player joined, or left.
+    Place(Option<Place>),
+    /// A server put the player into another world.
+    Arrived,
 }
 /// What the player asks for in a menu.
 #[derive(Clone, Debug)]
@@ -279,6 +328,9 @@ pub enum Ask {
     Check,
     /// One of the game's own screens by name.
     Screen(&'static str),
+    /// Change to another profile, in the words of Kestrel's menu. The options file changes in
+    /// between.
+    Profile(String),
     /// Something to run in the open world, without the slash.
     Command(String),
 }
@@ -363,6 +415,8 @@ pub enum What {
     Effect(String),
     /// What lies in a place of the hotbar.
     Place(usize),
+    /// A player's head.
+    Head(u128),
 }
 #[derive(Clone, Debug, PartialEq)]
 pub struct Drawn {
@@ -390,6 +444,8 @@ pub struct Answer {
     pub watched: Vec<i32>,
     /// What plugins change in the game, by name.
     pub changes: Vec<(String, f32)>,
+    /// The game sets this while its window isn't in use.
+    pub away: bool,
     /// A message to send.
     pub say: String,
     pub on_hud: Vec<Drawn>,
@@ -426,6 +482,10 @@ pub trait Kestrel {
     fn over(&mut self, lent: Lent<'_>, answer: &mut Answer);
     fn input(&mut self, input: Input);
     fn news(&mut self, news: News);
+    /// A message came. True if the player doesn't want to see it.
+    fn said(&mut self, said: Said) -> bool;
+    /// See [`Ask::Profile`]. True if the options may be other ones now.
+    fn profile(&mut self, ask: &str) -> bool;
     /// A file that `Answer::art` asked for, and nothing if there is none of that name.
     fn art(&mut self, name: &str, file: Option<Vec<u8>>);
     /// The resource pack changed, so all of its files may have.
@@ -477,6 +537,56 @@ pub fn set_world(on: bool) {
 }
 pub fn draw_world(lent: Lent<'_>, scene: Scene<'_>) {
     with(|k| answer(|a| k.world(lent, scene, a)));
+}
+/// What each change is about, by how the names of its sounds begin.
+const LOUD: &[(&str, &[&str])] = &[
+    ("loud_explosions", &["entity.generic.explode"]),
+    (
+        "loud_fuses",
+        &["entity.tnt.primed", "entity.creeper.primed"],
+    ),
+    ("loud_rain", &["weather.rain"]),
+    ("loud_thunder", &["entity.lightning_bolt."]),
+    ("loud_hurt", &["entity.player.hurt"]),
+    ("loud_bows", &["entity.arrow.", "item.crossbow."]),
+    (
+        "loud_orbs",
+        &["entity.experience_orb.", "entity.player.levelup"],
+    ),
+    ("loud_anvils", &["block.anvil."]),
+    (
+        "loud_portals",
+        &["block.portal.", "entity.enderman.teleport"],
+    ),
+    ("loud_endermen", &["entity.enderman."]),
+    ("loud_notes", &["block.note_block."]),
+    ("loud_fireworks", &["entity.firework_rocket."]),
+    ("loud_pistons", &["block.piston."]),
+    ("loud_carts", &["entity.minecart."]),
+    ("loud_doors", &["block.chest."]),
+];
+/// How loud a sound gets that the game wants to be this loud.
+pub fn loud(name: &str, usual: f32) -> f32 {
+    let name = name.trim_start_matches("minecraft:");
+    let own = LOUD
+        .iter()
+        .find(|l| l.1.iter().any(|s| name.starts_with(s)))
+        .map(|l| l.0);
+    let own = own.or_else(|| match () {
+        () if name.ends_with(".step") => Some("loud_steps"),
+        () if name.contains("door.") || name.contains("fence_gate.") => Some("loud_doors"),
+        () => None,
+    });
+    let by = own.and_then(|own| answer(|a| a.change(own)));
+    by.map_or(usual, |by| (usual * by).min(1.))
+}
+/// How loud all of the game is right now, and its music next to that.
+pub fn loudness() -> [f32; 2] {
+    answer(|a| {
+        let all = a.change("away_volume").filter(|_| a.away).unwrap_or(1.);
+        let quiet = a.change("quiet").is_some_and(|n| n > 0.);
+        [all, if quiet { 0. } else { 1. }]
+    })
 }
 /// For the renderer: draw below the HUD, or above it.
 pub fn draw(lent: Lent<'_>, over: bool) {

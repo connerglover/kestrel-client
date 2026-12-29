@@ -123,7 +123,7 @@ impl Game<'_> {
         camera: glam::DVec3,
         out: &mut Vec<Vertex>,
     ) {
-        let Some(argb) = self.settings.extras.pvp.outline.fill() else {
+        let Some(argb) = self.kestrel_fill().or(self.settings.extras.pvp.outline.fill()) else {
             return;
         };
         let Some(hit) = self.pick().filter(|_| !outline.is_empty()) else {

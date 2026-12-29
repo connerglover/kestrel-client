@@ -360,6 +360,10 @@ impl Game<'_> {
             ),
             None => {
                 let mut entity = self.player_camera_entity()?;
+                if let Some([yaw, pitch]) = self.kestrel_around() {
+                    (entity.y_rot, entity.y_rot_o) = (yaw, yaw);
+                    (entity.x_rot, entity.x_rot_o) = (pitch, pitch);
+                }
                 if let Some(position) = self.remote_minecart_rider_position(partial) {
                     // Already evaluated at partial: do not linearly interpolate
                     // between tick endpoints across a corner a second time.

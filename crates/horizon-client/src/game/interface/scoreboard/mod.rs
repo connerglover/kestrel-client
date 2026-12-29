@@ -1165,6 +1165,9 @@ impl Game<'_> {
             has_objective,
         );
         let changed = self.tab_list.set_visible(shown);
+        if !shown {
+            self.kestrel_players(None);
+        }
         if !tab_players_needed(shown, changed) {
             // World skins still need download polling and atlas residency checks.
             self.update_remote_skins();
@@ -1198,6 +1201,9 @@ impl Game<'_> {
             self.say_system_now(&tab_list::narration(&players, &self.score.board));
         }
         if !shown {
+            return;
+        }
+        if self.kestrel_players(Some((&players, online_mode))) {
             return;
         }
         // The faces of the players the list shows.

@@ -9,7 +9,8 @@ impl Game<'_> {
     pub(super) fn look_options(&self) -> LookOptions {
         LookOptions {
             sensitivity: f64::from(self.settings.sensitivity),
-            smooth_camera: self.smooth_camera,
+            smooth_camera: self.smooth_camera
+                || super::kestrel_changes::change("zoom_glide").is_some_and(|n| n > 0.),
             scoping: self.camera_type.is_first_person() && self.scoping(),
             invert_x: self.settings.invert_x,
             invert_y: self.settings.invert_y,
@@ -57,7 +58,11 @@ impl Game<'_> {
     pub(super) fn look_turn(&mut self, x: f64, y: f64) {
         self.tutorial.mouse(x, y);
         let zoom = self.zoom_turn_scale();
-        self.turn_player(x * zoom, y * zoom);
+        let up = super::kestrel_changes::change("up_down").map_or(1., f64::from);
+        let (x, y) = (x * zoom, y * zoom * up);
+        if !self.kestrel_turns(x, y) {
+            self.turn_player(x, y);
+        }
     }
     /// `Minecraft.pause`: a single-player game with a pausing screen open, or
     /// with the reload's `LoadingOverlay` up (`LoadingOverlay.isPauseScreen`).

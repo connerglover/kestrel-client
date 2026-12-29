@@ -2723,6 +2723,13 @@ impl Remote {
             .map(String::as_str)
     }
     /// Listed UUIDs always have a tab entry; removal clears both together.
+    pub(in crate::game) fn kestrel_names(&self) -> Vec<(u128, String)> {
+        let all = self.listed.iter().filter_map(|u| self.tab_players.get(u));
+        all.map(|p| (p.uuid, p.name.clone())).collect()
+    }
+    pub(in crate::game) fn kestrel_death(&self) -> Option<&horizon_client::text::Text> {
+        self.death_message.as_ref()
+    }
     pub(super) fn listed_player_count(&self) -> usize {
         self.listed.len()
     }

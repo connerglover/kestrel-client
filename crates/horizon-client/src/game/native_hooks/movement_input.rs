@@ -19,6 +19,7 @@ impl Game<'_> {
         &self,
         mut keys: horizon_client::sprint::Keys,
     ) -> horizon_client::sprint::Keys {
+        keys = self.kestrel_keys(keys);
         if !mod_api::__private::enabled_listened(mod_api::HookId::MovementInput) {
             return keys;
         }

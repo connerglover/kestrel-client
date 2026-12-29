@@ -56,7 +56,10 @@ impl Game<'_> {
         let hdr = self.renderer.as_ref().is_some_and(|r| r.hdr_on());
         let on = seam::on() && seam::answer(|a| a.world) && !hdr;
         let same = KNOWN.with_borrow(|k| {
-            std::ptr::eq(k.names.as_ptr(), std::sync::Arc::as_ptr(&self.pack.layer_names))
+            std::ptr::eq(
+                k.names.as_ptr(),
+                std::sync::Arc::as_ptr(&self.pack.layer_names),
+            )
         });
         if on != seam::world() || on && !same {
             seam::set_world(on);
@@ -84,7 +87,11 @@ impl Game<'_> {
             let wet = f.fluid == Fluid::Water && !f.solid_render;
             let [r, g, b, _] = map_color_rgba(f.map_color << 2 | 2);
             seam::Kind {
-                name: if wet { "minecraft:water".into() } else { f.name.to_string() },
+                name: if wet {
+                    "minecraft:water".into()
+                } else {
+                    f.name.to_string()
+                },
                 solid: f.solid_render,
                 light: f.emission,
                 color: [r, g, b],
@@ -108,7 +115,9 @@ impl Game<'_> {
             return;
         }
         let edge = self.pack.render.sprite_size;
-        known.frames.resize(self.pack.render.animations.len(), usize::MAX);
+        known
+            .frames
+            .resize(self.pack.render.animations.len(), usize::MAX);
         for (a, shown) in self.pack.render.animations.iter().zip(&mut known.frames) {
             let frame = a.frame(clock);
             if std::mem::replace(shown, frame) != frame {
@@ -172,7 +181,7 @@ impl Game<'_> {
         let floor = self.world.bottom_y();
         let cell = camera.floor().as_ivec3();
         let block = self.world.block(cell.x, cell.y, cell.z);
-        let (rain, storm) = self.weather_levels(partial);
+        let (rain, storm) = self.view_weather(partial);
         let cracks = self.crack_stages(camera).into_iter();
         let effect = |name| self.potions.effects.get(name).is_some();
         let eye = seam::Eye {
@@ -196,7 +205,9 @@ impl Game<'_> {
                 () if effect("darkness") => 15.,
                 () => 0.,
             },
-            night_sight: self.night_vision_intensity(partial),
+            night_sight: self
+                .night_vision_intensity(partial)
+                .max(self.kestrel_bright()),
             cracks: cracks
                 .map(|([x, y, z], stage)| ([x, y - floor, z], stage as i32))
                 .collect(),

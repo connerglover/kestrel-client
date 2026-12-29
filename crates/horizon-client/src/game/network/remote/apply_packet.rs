@@ -287,6 +287,7 @@ impl Game<'_> {
                 }
             }
             C::Respawn(p) => {
+                self.kestrel_arrived();
                 self.ui.death_time = 0;
                 // The new LocalPlayer copies reduced debug info through its setter.
                 self.debug_entries.invalidate();
@@ -1584,6 +1585,9 @@ impl Game<'_> {
                 {
                     m.health = 0.0;
                 }
+                if p.event == 3 {
+                    self.kestrel_died(p.id);
+                }
                 // LivingEntity.handleEntityEvent 3 on this player: its death
                 // sound at `(nextFloat() - nextFloat()) * 0.2F + 1.0F` from
                 // the entity's own random, on this client alone (the server's
@@ -1784,6 +1788,9 @@ impl Game<'_> {
                 let me = self.remote.as_ref().is_some_and(|r| r.entity_id == p.id);
                 if let Some(r) = self.remote.as_mut() {
                     r.death_message = Some(message);
+                }
+                if me && kestrel_seam::on() {
+                    self.kestrel_here();
                 }
                 // ClientPacketListener.handlePlayerCombatKill: the death
                 // screen, whatever health was last sent, or `respawn()` at

@@ -366,7 +366,7 @@ impl Game<'_> {
     /// the overlay is open. F1 hides it unless a screen is open. Horizon paints
     /// it 20 times a second and draws that copy in between.
     pub(super) fn draw_debug_overlay_under(&self, batch: &mut HudBatch, size: [u32; 2]) {
-        if !self.debug_overlay_visible() {
+        if !self.debug_overlay_visible() || self.kestrel_hides("debug") {
             self.debug_columns.borrow_mut().clear();
             // Nothing reads the server's lines now: it stops computing them each tick.
             if let Some(server) = &self.integrated {
@@ -682,6 +682,14 @@ impl Game<'_> {
     }
     /// `DebugScreenEntryList.isCurrentlyEnabled` for an entry's path.
     pub(super) fn debug_entry(&self, path: &str) -> bool {
+        let wanted = match path {
+            "entity_hitboxes" => super::kestrel_changes::change("hitboxes"),
+            "chunk_borders" => super::kestrel_changes::change("chunk_lines"),
+            _ => None,
+        };
+        if wanted.is_some_and(|n| n > 0.) {
+            return true;
+        }
         self.debug_entries
             .enabled(path, self.debug, self.reduced_debug_info())
     }

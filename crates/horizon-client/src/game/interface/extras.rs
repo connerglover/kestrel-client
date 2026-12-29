@@ -89,6 +89,7 @@ impl Game<'_> {
         // frame was drawn) lands before this frame's particles are drawn, paused or not.
         self.apply_mod_particle_clear();
         self.pvp_frame();
+        self.kestrel_look();
         self.recipes_received_now();
     }
     /// The frame counter for mods: fps, min, 1% low.
@@ -183,6 +184,9 @@ impl Game<'_> {
     /// A mod's zoom in effect (`native_zoom`): (factor, smooth, turning
     /// scale); none is 1.
     fn zoom_now(&self) -> (f32, bool, f64) {
+        if let Some((by, turn)) = self.kestrel_zoom() {
+            return (by, false, turn);
+        }
         self.native_zoom_now().map_or((1.0, true, 1.0), |z| {
             (z.factor, z.smooth, f64::from(z.turn))
         })
