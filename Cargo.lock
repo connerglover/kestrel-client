@@ -1613,6 +1613,7 @@ dependencies = [
  "kestrel-plugins",
  "kestrel-render",
  "kestrel-scene",
+ "kestrel-sky",
  "kestrel-store",
  "libloading",
  "objc2-core-foundation",
@@ -1742,6 +1743,20 @@ dependencies = [
 [[package]]
 name = "kestrel-sdk"
 version = "0.1.0-dev.1"
+
+[[package]]
+name = "kestrel-sky"
+version = "0.1.0-dev.1"
+dependencies = [
+ "flate2",
+ "kestrel-plugins",
+ "kestrel-store",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "ureq",
+ "zip",
+]
 
 [[package]]
 name = "kestrel-stock"
@@ -3606,6 +3621,7 @@ checksum = "d14ef2a0a9a4a8ae4425f87bf7e33a29dcbb7ccfa382d5becaae62dca7e588a4"
 dependencies = [
  "base64",
  "der",
+ "flate2",
  "log",
  "native-tls",
  "percent-encoding",

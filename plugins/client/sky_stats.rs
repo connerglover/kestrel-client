@@ -14,7 +14,21 @@ kestrel_sdk::plugin!(
     {"id": "defense", "label": "Defense", "kind": "toggle", "default": true},
     {"id": "mana", "label": "Mana", "kind": "toggle", "default": true},
     {"id": "real", "label": "Effective health", "note": "How much damage you survive with your defense", "kind": "toggle", "default": false},
-    {"id": "part", "label": "As percentages", "kind": "toggle", "default": false}
+    {"id": "part", "label": "As percentages", "kind": "toggle", "default": false},
+    {"id": "speed", "label": "Speed", "kind": "toggle", "default": true},
+    {"id": "cold", "label": "Cold", "kind": "toggle", "default": true},
+    {"id": "pressure", "label": "Pressure", "kind": "toggle", "default": true},
+    {"id": "wind", "label": "Wind", "kind": "toggle", "default": true},
+    {"id": "stacks", "label": "Stacks of your armor", "kind": "toggle", "default": true},
+    {"id": "soulflow", "label": "Soulflow", "kind": "toggle", "default": false},
+    {"id": "quiver", "label": "Arrows", "kind": "toggle", "default": true},
+    {"id": "arrows", "label": "Warn below", "kind": "slider", "default": 100.0, "min": 0.0, "max": 1000.0, "step": 50.0, "unit": " arrows"},
+    {"id": "power", "label": "Magical power", "note": "Known once you opened your accessory bag", "kind": "toggle", "default": false},
+    {"id": "tunings", "label": "Tuning", "note": "Known once you opened it at Maxwell", "kind": "toggle", "default": false},
+    {"id": "mayor", "label": "Mayor and minister", "kind": "toggle", "default": false},
+    {"id": "party", "label": "Party", "kind": "toggle", "default": false},
+    {"id": "bank", "label": "Bank", "kind": "toggle", "default": false},
+    {"id": "gems", "label": "Gems", "kind": "toggle", "default": false}
 ]}"##,
     () = (),
     |_, g, out| {

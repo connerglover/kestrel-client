@@ -24,6 +24,7 @@ kestrel-interface = { path = "../interface" }
 kestrel-overlay = { path = "../overlay" }
 kestrel-render = { path = "../render" }
 kestrel-plugins = { path = "../plugins" }
+kestrel-sky = { path = "../sky" }
 kestrel-store = { path = "../store" }
 pollster = "0.4"
 serde = { version = "1", features = ["derive"] }

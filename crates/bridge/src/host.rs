@@ -44,7 +44,7 @@ use kestrel_render::Part;
 use kestrel_store::machine::{Line, Machine, Mine};
 use serde_json::json;
 use std::{
-    collections::BTreeSet,
+    collections::{BTreeSet, HashMap},
     path::{Path, PathBuf},
     rc::Rc,
     sync::{Arc, Weak, mpsc},
@@ -152,6 +152,10 @@ pub struct Host {
     /// The world the game just drew, until the hand is there too.
     look: Option<(Look, [u32; 2])>,
     book: Book,
+    /// What the plugins for Hypixel SkyBlock do. The game speaks to it itself.
+    pub sky: kestrel_sky::Sky,
+    /// The rows of those plugins without what it adds.
+    sky_rows: HashMap<String, Vec<Row>>,
     card: card::Watch,
     media: Media,
     voice: Voice,
@@ -582,6 +586,8 @@ impl Host {
             timed: 0,
             screen,
             size: [0; 2],
+            sky: kestrel_sky::Sky::new(&home),
+            sky_rows: HashMap::new(),
             home: home.clone(),
         };
         host.timed = host.options.revision;
@@ -1169,6 +1175,16 @@ impl Host {
             "arrived" => self.book.arrived(),
             "skyblock" => {
                 self.book.sky.see(all);
+                let lines = |name: &str| {
+                    let list = all[name].as_array().into_iter().flatten();
+                    list.filter_map(|l| Some(kestrel_sky::text::clean(l.as_str()?)))
+                        .collect()
+                };
+                let seen = self.sky.seen();
+                (seen.board, seen.tab) = (lines("side"), lines("tab"));
+                seen.below = lines("under");
+                let bar = all["over"].as_str().unwrap_or_default();
+                seen.bar = kestrel_sky::text::clean(bar);
                 self.show_game();
             }
             "plays" => self.book.plays(word("text")),
@@ -1261,11 +1277,15 @@ impl Host {
             String::new()
         };
         self.plugins.open(&id);
+        self.sky.show(&id);
         if id.is_empty() {
             return;
         }
-        let rows = self.plugins.latest().get(&id);
-        let rows = rows.map(|s| hud::screen(&s.screen, &self.menu.paint()));
+        let rows = match self.sky.rows(&id) {
+            Some(rows) => Some(&rows[1]),
+            None => self.plugins.latest().get(&id).map(|s| &s.screen),
+        };
+        let rows = rows.map(|rows| hud::screen(rows, &self.menu.paint()));
         let stopped = self.plugins.stopped(&id).unwrap_or_default();
         let app = Value::map([
             ("stopped", stopped.into()),
@@ -1426,6 +1446,9 @@ impl Host {
             let word = |i: usize| args.get(i).map(|a| a.text()).unwrap_or_default();
             match &*action {
                 "widget_press" => self.plugins.press(&word(0), &word(1), ""),
+                "app_press" if self.sky.knows(&word(0)) => {
+                    self.sky.press(&word(0), &word(1), &word(2));
+                }
                 "app_press" => self.plugins.press(&word(0), &word(1), &word(2)),
                 "app_again" => {
                     self.plugins.again(&word(0));
@@ -1535,6 +1558,22 @@ impl Host {
     /// Let the plugins follow the player's choices.
     fn choose(&mut self) {
         let problems = self.plugins.choose(&self.choices);
+        let ours = self.plugins.all().filter(|a| self.sky.knows(&a.id));
+        let on = ours.filter(|a| self.choices.on(a) && !self.safe);
+        let set = |a: &About| {
+            let all = a.settings.iter();
+            all.map(|s| (s.id.clone(), self.choices.value(a, &s.id)))
+                .collect()
+        };
+        let on: Vec<_> = on.collect();
+        let all: kestrel_sky::Settings = on.iter().map(|a| (a.id.clone(), set(a))).collect();
+        let key = |s: &&kestrel_plugins::Setting| s.kind == Kind::Key;
+        let keys = on.iter().flat_map(|a| {
+            let keys = a.settings.iter().filter(key);
+            keys.filter_map(|s| self.choices.value(a, &s.id).as_i64())
+        });
+        let keys = keys.filter(|k| *k != 0).map(|k| k as i32).collect();
+        self.sky.choose(all, keys);
         self.book.says.settle(self.plugins.all(), &self.choices);
         self.watch_card();
         self.set_replays();
@@ -2539,6 +2578,9 @@ impl Host {
             self.shown.server = (game.server.on != 0).then(address);
             self.hear_openers(&held, now);
             say = self.book.say(&held, now).filter(|_| !self.safe);
+            let seen = self.sky.seen();
+            seen.sky = game.sky;
+            seen.keys.clone_from(&held);
             self.plugins.submit(game, &held);
         }
         for problem in self.plugins.problems() {
@@ -2599,6 +2641,20 @@ impl Host {
                     jump: held("jump"),
                 }
             });
+        }
+        if fresh {
+            let ours = self.shown.plugins.iter().filter(|p| self.sky.knows(p.0));
+            self.sky_rows = ours.map(|(id, rows)| (id.clone(), rows.clone())).collect();
+        }
+        for (id, [more, _]) in self.sky.all() {
+            let mut rows = self.sky_rows.get(id).cloned().unwrap_or_default();
+            rows.extend(more.iter().cloned());
+            if rows.is_empty() {
+                self.shown.plugins.remove(id);
+            } else {
+                quiet.retain(|q| q != id);
+                self.shown.plugins.insert(id.into(), rows);
+            }
         }
         if let Some(rows) = self.shown.plugins.get_mut(PICKUPS)
             && let Some(about) = self.plugins.all().find(|a| a.id == PICKUPS)
@@ -2795,7 +2851,11 @@ impl Host {
             block.put_int(how);
             place.iter().for_each(|n| block.put_num(*n));
         }
-        let watched = self.plugins.watched();
+        let mut watched = self.plugins.watched().to_vec();
+        // Plugins for SkyBlock can have more settings than their code would get.
+        watched.extend(self.sky.watched());
+        watched.sort_unstable();
+        watched.dedup();
         block.put_int(watched.len() as i32);
         watched.iter().for_each(|key| block.put_int(*key));
         block.put_int(changes.len() as i32);

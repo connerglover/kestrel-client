@@ -16,7 +16,19 @@ kestrel_sdk::plugin!(
     {"id": "secrets", "label": "Secrets", "kind": "toggle", "default": true},
     {"id": "crypts", "label": "Crypts", "kind": "toggle", "default": true},
     {"id": "puzzles", "label": "Puzzles", "kind": "toggle", "default": true},
-    {"id": "deaths", "label": "Deaths", "kind": "toggle", "default": true}
+    {"id": "deaths", "label": "Deaths", "kind": "toggle", "default": true},
+    {"id": "names", "label": "Each puzzle", "kind": "toggle", "default": true},
+    {"id": "failed", "label": "Say that a puzzle failed", "kind": "toggle", "default": true},
+    {"id": "mimic", "label": "Mimic and prince", "kind": "toggle", "default": true},
+    {"id": "milestone", "label": "Milestone", "kind": "toggle", "default": false},
+    {"id": "blessings", "label": "Blessings", "kind": "toggle", "default": false},
+    {"id": "team", "label": "Classes of your team", "kind": "toggle", "default": false},
+    {"id": "twice", "label": "Say that a class is there twice", "kind": "toggle", "default": true},
+    {"id": "joined", "label": "Show who joins your party", "kind": "toggle", "default": true},
+    {"id": "keys", "label": "Say keys and doors", "kind": "toggle", "default": true},
+    {"id": "score", "label": "Say an S and an S+", "kind": "toggle", "default": true},
+    {"id": "splits", "label": "Time of each part", "note": "Green is your best.", "kind": "toggle", "default": true},
+    {"id": "wait", "label": "Wait for the next run", "kind": "toggle", "default": true}
 ]}"##,
     () = (),
     |_, g, out| {

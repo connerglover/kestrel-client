@@ -41,7 +41,9 @@ kestrel_sdk::plugin!(
     {"id": "corner", "label": "Hotbar in the corner", "kind": "toggle", "default": true},
     {"id": "warn", "label": "Warnings", "note": "When your inventory is full, or a cookie or god potion ends within an hour", "kind": "toggle", "default": true},
     {"id": "skill", "label": "Skill progress", "note": "For ten seconds after each gain", "kind": "toggle", "default": true},
-    {"id": "rest", "label": "Other lines of the scoreboard", "note": "What this HUD doesn't show itself", "kind": "toggle", "default": true}
+    {"id": "rest", "label": "Other lines of the scoreboard", "note": "What this HUD doesn't show itself", "kind": "toggle", "default": true},
+    {"id": "banner", "label": "Name of a new place", "kind": "toggle", "default": true},
+    {"id": "low", "label": "Red picture below", "note": "Of your health. 0 is off.", "kind": "slider", "default": 30.0, "min": 0.0, "max": 90.0, "step": 5.0, "unit": "%"}
 ]}"##,
     Was = Was { skills: 0, at: 0 },
     |was, g, out| {

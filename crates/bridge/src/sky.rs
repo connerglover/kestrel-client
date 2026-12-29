@@ -2,6 +2,7 @@
 //! list of players, above the hotbar and in the chat. This turns it into values, so
 //! plugins get those and never the text.
 use kestrel_plugins::live::{Drop, Sky, Task, Text, Timer};
+use kestrel_sky::text::{clean, level, num, pair, part, seconds, whole};
 use serde_json::Value as Json;
 
 /// Headings in the list of players that have lines below them.
@@ -40,87 +41,6 @@ pub struct Reader {
     used: String,
     /// What else stands there, beyond health, defense, mana and a skill.
     rest: String,
-}
-
-/// Without the pictures that Hypixel hides in its lines to tell them apart.
-fn clean(text: &str) -> String {
-    let mut out = String::new();
-    let mut all = text.chars();
-    while let Some(c) = all.next() {
-        match c {
-            '§' => _ = all.next(),
-            '\u{200b}'..='\u{200f}' | '\u{fe00}'..='\u{fe0f}' | '\u{10000}'.. => {}
-            c => out.push(c),
-        }
-    }
-    out
-}
-/// The first number, such as 1,234.5 or 1.2M.
-fn num(text: &str) -> Option<f64> {
-    let from = text.find(|c: char| c.is_ascii_digit())?;
-    let text = &text[from..];
-    let end = text.find(|c: char| !c.is_ascii_digit() && c != ',' && c != '.');
-    let (digits, rest) = text.split_at(end.unwrap_or(text.len()));
-    let number: f64 = digits.replace(',', "").trim_end_matches('.').parse().ok()?;
-    let mut rest = rest.chars();
-    let times = match (rest.next(), rest.next()) {
-        (_, Some(c)) if c.is_alphabetic() => 1.,
-        (Some('k' | 'K'), _) => 1e3,
-        (Some('M'), _) => 1e6,
-        (Some('B'), _) => 1e9,
-        _ => 1.,
-    };
-    Some(number * times)
-}
-fn whole(text: &str) -> i32 {
-    num(text).unwrap_or(0.) as i32
-}
-/// Two numbers with a stroke between them.
-fn pair(text: &str) -> Option<[f64; 2]> {
-    let (a, b) = text.split_once('/')?;
-    let from = a.rfind(|c: char| !c.is_ascii_alphanumeric() && c != ',' && c != '.');
-    let from = from.map_or(0, |i| i + a[i..].chars().next().map_or(0, char::len_utf8));
-    Some([num(&a[from..])?, num(b)?])
-}
-/// A percentage as a part of 1.
-fn part(text: &str) -> Option<f32> {
-    let before = text.split_once('%')?.0;
-    let from = before.rfind(|c: char| !c.is_ascii_digit() && c != '.' && c != ',');
-    let from = from.map_or(0, |i| {
-        i + before[i..].chars().next().map_or(0, char::len_utf8)
-    });
-    num(&before[from..]).map(|n| (n / 100.) as f32)
-}
-/// Seconds in a time such as 1d 3h, 05m 12s or 3 Hours.
-fn seconds(text: &str) -> Option<i32> {
-    let mut all = text.chars().peekable();
-    let mut sum = None;
-    while let Some(c) = all.next() {
-        let Some(mut n) = c.to_digit(10) else {
-            continue;
-        };
-        while let Some(d) = all.peek().and_then(|c| c.to_digit(10)) {
-            n = n.checked_mul(10)?.checked_add(d)?;
-            all.next();
-        }
-        all.next_if_eq(&' ');
-        let unit = match all.peek().map(char::to_ascii_lowercase) {
-            Some('d') => 86400,
-            Some('h') => 3600,
-            Some('m') => 60,
-            Some('s') => 1,
-            _ => continue,
-        };
-        while all.next_if(|c| c.is_alphabetic()).is_some() {}
-        let more = i32::try_from(n).ok()?.checked_mul(unit)?;
-        sum = Some(sum.unwrap_or(0i32).checked_add(more)?);
-    }
-    sum
-}
-fn roman(text: &str) -> i32 {
-    let all = ["I", "II", "III", "IV", "V"];
-    let at = all.iter().position(|r| *r == text);
-    at.map_or(0, |i| i as i32 + 1)
 }
 
 impl Reader {
@@ -185,7 +105,7 @@ impl Reader {
             }
             if quest == 2 {
                 let (name, tier) = line.rsplit_once(' ').unwrap_or((line, ""));
-                let tier = roman(tier);
+                let tier = level(tier);
                 s.slayer = Text::new(if tier > 0 { name } else { line });
                 (s.slayer_tier, s.slayer_state) = (tier, 1);
                 continue;
