@@ -51,14 +51,63 @@ const LIVIDS: [(&str, &str); 9] = [
 ];
 /// The ring of blocks that lights up until the Spirit Bear comes.
 const RING: [[i32; 2]; 25] = [
-    [-3, 33], [-9, 31], [-16, 26], [-20, 20], [-23, 13], [-24, 6], [-24, 0], [-22, -7], [-18, -13], [-12, -19],
-    [-5, -22], [1, -24], [8, -24], [14, -23], [21, -19], [27, -14], [31, -8], [33, -1], [34, 5], [33, 12],
-    [31, 19], [27, 25], [20, 30], [14, 33], [7, 34],
+    [-3, 33],
+    [-9, 31],
+    [-16, 26],
+    [-20, 20],
+    [-23, 13],
+    [-24, 6],
+    [-24, 0],
+    [-22, -7],
+    [-18, -13],
+    [-12, -19],
+    [-5, -22],
+    [1, -24],
+    [8, -24],
+    [14, -23],
+    [21, -19],
+    [27, -14],
+    [31, -8],
+    [33, -1],
+    [34, 5],
+    [33, 12],
+    [31, 19],
+    [27, 25],
+    [20, 30],
+    [14, 33],
+    [7, 34],
 ];
 const RING_HARD: [[i32; 2]; 30] = [
-    [-2, 33], [-7, 32], [-13, 28], [-17, 24], [-21, 18], [-23, 13], [-24, 7], [-24, 2], [-23, -4], [-21, -9],
-    [-17, -14], [-12, -19], [-6, -22], [-1, -23], [5, -24], [10, -24], [16, -22], [21, -19], [27, -15], [30, -10],
-    [32, -5], [34, 1], [34, 7], [33, 12], [31, 18], [28, 23], [23, 28], [18, 31], [12, 33], [7, 34],
+    [-2, 33],
+    [-7, 32],
+    [-13, 28],
+    [-17, 24],
+    [-21, 18],
+    [-23, 13],
+    [-24, 7],
+    [-24, 2],
+    [-23, -4],
+    [-21, -9],
+    [-17, -14],
+    [-12, -19],
+    [-6, -22],
+    [-1, -23],
+    [5, -24],
+    [10, -24],
+    [16, -22],
+    [21, -19],
+    [27, -15],
+    [30, -10],
+    [32, -5],
+    [34, 1],
+    [34, 7],
+    [33, 12],
+    [31, 18],
+    [28, 23],
+    [23, 28],
+    [18, 31],
+    [12, 33],
+    [7, 34],
 ];
 impl Fights {
     fn soon(&mut self, c: &Ctx, what: &'static str, seconds: f64) {
@@ -69,7 +118,9 @@ impl Fights {
         let seen = c.seen;
         let here = c.rooms.room().is_some_and(|r| r.about.kind == "BLOOD");
         let head = |b: &Being| b.gear.iter().any(|t| t.kind == "player_head");
-        let watcher = { seen.beings.iter() }.find(|b| b.kind == "zombie" && head(b)).filter(|_| here);
+        let watcher = { seen.beings.iter() }
+            .find(|b| b.kind == "zombie" && head(b))
+            .filter(|_| here);
         let Some(watcher) = watcher else {
             self.heads.clear();
             return;
@@ -91,8 +142,19 @@ impl Fights {
             let [x, y, z] = [0, 1, 2].map(|i| from[i] + (b.at[i] - from[i]) / len * whole);
             let left = if self.moves { 1.94 } else { 3.94 } - (c.now - *since);
             if left > -0.5 {
-                let color = if left > seen.ping / 1000. + 0.1 { WARN } else { GOOD };
-                c.mark(Shape::Cube([[x - 0.5, y + 1.5, z - 0.5], [x + 0.5, y + 2.5, z + 0.5]], 0.2), color, false);
+                let color = if left > seen.ping / 1000. + 0.1 {
+                    WARN
+                } else {
+                    GOOD
+                };
+                c.mark(
+                    Shape::Cube(
+                        [[x - 0.5, y + 1.5, z - 0.5], [x + 0.5, y + 2.5, z + 0.5]],
+                        0.2,
+                    ),
+                    color,
+                    false,
+                );
                 c.label([x, y + 3., z], format!("{:.1}", left.max(0.)), color);
             }
         }
@@ -136,7 +198,11 @@ impl Feature for Fights {
                     self.soon(c, "Spirit Bear", 3.4);
                 }
                 self.bear = full;
-                for b in seen.beings.iter().filter(|b| b.name.contains("Spirit Bow") || b.name.contains("Spirit Bear")) {
+                for b in seen
+                    .beings
+                    .iter()
+                    .filter(|b| b.name.contains("Spirit Bow") || b.name.contains("Spirit Bear"))
+                {
                     c.label(b.middle(), b.name.clone(), PURPLE);
                     if b.name.contains("Bow") {
                         c.alert_every(20., "Pick up the Spirit Bow", PURPLE);
@@ -145,11 +211,17 @@ impl Feature for Fights {
             }
             '5' if c.on("livid") => {
                 let wool = c.world.block([5, 108, 43]).name;
-                let who = LIVIDS.iter().find(|l| wool.strip_suffix("_wool") == Some(l.0));
+                let who = LIVIDS
+                    .iter()
+                    .find(|l| wool.strip_suffix("_wool") == Some(l.0));
                 if let Some((_, name)) = who {
                     self.livid = format!("{name} Livid");
                 }
-                for b in seen.beings.iter().filter(|b| b.player() && b.name == self.livid) {
+                for b in seen
+                    .beings
+                    .iter()
+                    .filter(|b| b.player() && b.name == self.livid)
+                {
                     c.around(b, GOOD);
                     let [x, y, z] = b.at;
                     c.label([x, y + 2.3, z], "Livid", GOOD);
@@ -177,8 +249,11 @@ impl Feature for Fights {
             '7' if depth == 5 => {
                 if c.on("relics") {
                     let mut bag = seen.bag.iter().take(9).flatten();
-                    let held = bag.find_map(|t| t.plain_id().strip_suffix("_KING_RELIC").map(String::from));
-                    if let Some((_, at, color)) = RELICS.iter().find(|r| held.as_deref() == Some(r.0)) {
+                    let held = bag
+                        .find_map(|t| t.plain_id().strip_suffix("_KING_RELIC").map(String::from));
+                    if let Some((_, at, color)) =
+                        RELICS.iter().find(|r| held.as_deref() == Some(r.0))
+                    {
                         c.place(*at, "Relic", *color);
                     }
                 }
@@ -188,7 +263,11 @@ impl Feature for Fights {
                         let (name, [x, z], color) = DRAGONS[*i];
                         c.label([x, 18., z], format!("{name} {:.1}", until - c.now), color);
                     }
-                    for b in seen.beings.iter().filter(|b| b.kind == "ender_dragon" && b.health > 0.) {
+                    for b in seen
+                        .beings
+                        .iter()
+                        .filter(|b| b.kind == "ender_dragon" && b.health > 0.)
+                    {
                         c.label(b.middle(), short(b.health.into()), WHITE);
                     }
                 }
@@ -198,15 +277,31 @@ impl Feature for Fights {
     }
     fn hear(&mut self, c: &mut Ctx, event: &Event) {
         match event {
-            Event::Changed { at, to, .. } if boss(c) == Some('6') && to.name.starts_with("potted_") || matches!(event, Event::Changed { to, .. } if to.name == "flower_pot") => {
+            Event::Changed { at, to, .. }
+                if boss(c) == Some('6') && to.name.starts_with("potted_")
+                    || matches!(event, Event::Changed { to, .. } if to.name == "flower_pot") =>
+            {
                 let hard = c.seen.floor().starts_with('M');
-                if boss(c) == Some('6') && c.on("terracotta") && !self.pots.iter().any(|p| p.0 == *at) {
+                if boss(c) == Some('6')
+                    && c.on("terracotta")
+                    && !self.pots.iter().any(|p| p.0 == *at)
+                {
                     self.pots.push((*at, c.now + if hard { 12. } else { 15. }));
                 }
             }
-            Event::Particle { kind, at, count: 20, speed, spread } if kind == "flame" && phase(c) == 5 && c.on("dragons") => {
-                let near = |d: &(&str, [f64; 2], u32)| (d.1[0] - at[0]).abs() <= 3.5 && (d.1[1] - at[2]).abs() <= 3.5;
-                if at[1] == 19. && *speed == 0. && *spread == [2., 3., 2.]
+            Event::Particle {
+                kind,
+                at,
+                count: 20,
+                speed,
+                spread,
+            } if kind == "flame" && phase(c) == 5 && c.on("dragons") => {
+                let near = |d: &(&str, [f64; 2], u32)| {
+                    (d.1[0] - at[0]).abs() <= 3.5 && (d.1[1] - at[2]).abs() <= 3.5
+                };
+                if at[1] == 19.
+                    && *speed == 0.
+                    && *spread == [2., 3., 2.]
                     && let Some(i) = DRAGONS.iter().position(near)
                     && !self.eggs.iter().any(|e| e.0 == i)
                 {
@@ -233,12 +328,19 @@ impl Feature for Fights {
                 self.moves = true;
             }
             const HELLO: &[&str] = &[
-                "Congratulations, you made it through the Entrance.", "Ah, you've finally arrived.",
-                "Ah, we meet again...", "So you made it this far... interesting.",
-                "You've managed to scratch and claw your way here, eh?", "I'm starting to get tired of seeing you around here...",
-                "Oh.. hello?", "Things feel a little more roomy now, eh?",
+                "Congratulations, you made it through the Entrance.",
+                "Ah, you've finally arrived.",
+                "Ah, we meet again...",
+                "So you made it this far... interesting.",
+                "You've managed to scratch and claw your way here, eh?",
+                "I'm starting to get tired of seeing you around here...",
+                "Oh.. hello?",
+                "Things feel a little more roomy now, eh?",
             ];
-            if said.strip_prefix("The Watcher: ").is_some_and(|s| HELLO.contains(&s)) {
+            if said
+                .strip_prefix("The Watcher: ")
+                .is_some_and(|s| HELLO.contains(&s))
+            {
                 self.soon(c, "The Watcher moves", 20.5);
             }
         }
@@ -264,7 +366,9 @@ impl Feature for Fights {
                 self.beats.clear();
                 self.soon(c, "Goldor", 3.2);
             }
-            "Goldor: Who dares trespass into my domain?" => self.beats = vec![("Goldor hits", c.now, 3.)],
+            "Goldor: Who dares trespass into my domain?" => {
+                self.beats = vec![("Goldor hits", c.now, 3.)]
+            }
             _ => {}
         }
     }
@@ -279,7 +383,11 @@ impl Feature for Fights {
             row(out, what, format!("{left:.1} s"));
         }
         if boss(c) == Some('4') && self.lit > 0 && c.on("bear") {
-            let most = if c.seen.floor().starts_with('M') { 30 } else { 25 };
+            let most = if c.seen.floor().starts_with('M') {
+                30
+            } else {
+                25
+            };
             row(out, "Spirit Bear", format!("{}/{most}", self.lit));
         }
     }
@@ -298,16 +406,37 @@ mod tests {
         t.sky.seen().sky.floor = Text::new("F5");
         t.sky.seen().me.at = [5., 100., 40.];
         t.world.0.insert([5, 108, 43], block("green_wool"));
-        t.sky.seen().beings = vec![being(1, "player", "Frog Livid", [3., 100., 40.]), being(2, "player", "Smile Livid", [9., 100., 40.])];
+        t.sky.seen().beings = vec![
+            being(1, "player", "Frog Livid", [3., 100., 40.]),
+            being(2, "player", "Smile Livid", [9., 100., 40.]),
+        ];
         assert_eq!(t.tick().labels(), ["Livid"]);
-        assert!(t.sky.shown().marks.iter().any(|m| m.shape == Shape::Around(1, 0.15)));
+        assert!(
+            t.sky
+                .shown()
+                .marks
+                .iter()
+                .any(|m| m.shape == Shape::Around(1, 0.15))
+        );
         t.sky.seen().beings.clear();
         t.sky.seen().sky.floor = Text::new("M7");
         t.sky.seen().me.at = [50., 20., 80.];
-        t.hear(Event::Particle { kind: "flame".into(), at: [27., 19., 59.], count: 20, speed: 0., spread: [2., 3., 2.] });
+        t.hear(Event::Particle {
+            kind: "flame".into(),
+            at: [27., 19., 59.],
+            count: 20,
+            speed: 0.,
+            spread: [2., 3., 2.],
+        });
         assert_eq!(t.alerts(), ["Red dragon"]);
         assert_eq!(t.tick().labels(), ["Red 5.0"]);
         t.chat("[BOSS] Storm: Pathetic Maxor, just like expected.");
-        assert!(t.wait(1.).rows("sky_fights").contains(&"Lightning: 25.0 s".to_string()), "{:?}", t.rows("sky_fights"));
+        assert!(
+            t.wait(1.)
+                .rows("sky_fights")
+                .contains(&"Lightning: 25.0 s".to_string()),
+            "{:?}",
+            t.rows("sky_fights")
+        );
     }
 }

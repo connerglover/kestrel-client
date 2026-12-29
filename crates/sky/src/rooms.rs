@@ -21,7 +21,8 @@ pub struct About {
     pub max_secrets: i32,
 }
 static ALL: LazyLock<HashMap<i32, About>> = LazyLock::new(|| {
-    let all: Vec<About> = serde_json::from_str(include_str!("../data/rooms.json")).expect("It is part of the program.");
+    let all: Vec<About> = serde_json::from_str(include_str!("../data/rooms.json"))
+        .expect("It is part of the program.");
     let each = |r: About| r.cores.clone().into_iter().map(move |c| (c, r.clone()));
     all.into_iter().flat_map(each).collect()
 });
@@ -74,7 +75,8 @@ pub fn spot([x, _, z]: Cell) -> Option<[i32; 2]> {
 }
 /// Java's number for a text, which the list has.
 fn hash(text: &str) -> i32 {
-    text.encode_utf16().fold(0i32, |h, c| h.wrapping_mul(31).wrapping_add(i32::from(c)))
+    text.encode_utf16()
+        .fold(0i32, |h, c| h.wrapping_mul(31).wrapping_add(i32::from(c)))
 }
 /// A number for the blocks in the middle, and the highest of them.
 fn core(world: &dyn World, [x, z]: [i32; 2]) -> Option<(i32, i32)> {
@@ -140,7 +142,12 @@ impl Rooms {
                             room.cells.push(spot);
                             room.turn = None;
                         }
-                        None => self.all.push(Room { about: about.clone(), cells: vec![spot], top, turn: None }),
+                        None => self.all.push(Room {
+                            about: about.clone(),
+                            cells: vec![spot],
+                            top,
+                            turn: None,
+                        }),
                     }
                 }
             }
@@ -190,12 +197,20 @@ fn cells(room: &mut Room, world: &dyn World) -> Vec<[i32; 2]> {
 #[cfg(test)]
 pub mod tests {
     use super::*;
-    use crate::{seen::Block, tests::{Blocks, block}};
+    use crate::{
+        seen::Block,
+        tests::{Blocks, block},
+    };
     use std::collections::BTreeMap;
 
     #[test]
     fn places_turn_with_the_room() {
-        let mut room = Room { about: About::default(), cells: vec![[0, 0]], top: 80, turn: None };
+        let mut room = Room {
+            about: About::default(),
+            cells: vec![[0, 0]],
+            top: 80,
+            turn: None,
+        };
         assert_eq!(room.real([1, 2, 3]), None);
         for turn in 0..4 {
             room.turn = Some((turn, [-170, -200]));
@@ -215,7 +230,17 @@ pub mod tests {
         assert!(rooms.odd.is_empty() && rooms.room().is_none());
         let mut all = BTreeMap::new();
         for y in 12..=140 {
-            all.insert([-185, y, -185], if y < 80 { block("stone") } else { Block { name: "air".into(), ..Block::default() } });
+            all.insert(
+                [-185, y, -185],
+                if y < 80 {
+                    block("stone")
+                } else {
+                    Block {
+                        name: "air".into(),
+                        ..Block::default()
+                    }
+                },
+            );
         }
         rooms.look(&Blocks(all), [-185, 70, -185]);
         assert_eq!(rooms.odd.len(), 1);

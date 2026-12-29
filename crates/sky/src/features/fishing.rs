@@ -22,7 +22,9 @@ fn caught<'a>(c: &'a Ctx, text: &str) -> Option<(&'a str, &'a Value)> {
 /// Which list of things to count someone's catch with.
 fn fished(c: &Ctx, id: &str) -> bool {
     let all = c.facts.table("sh/FishingProfitItems")["categories"].as_object();
-    all.into_iter().flatten().any(|(_, l)| l.as_array().is_some_and(|l| l.iter().any(|i| i == id)))
+    all.into_iter()
+        .flatten()
+        .any(|(_, l)| l.as_array().is_some_and(|l| l.iter().any(|i| i == id)))
 }
 fn trophies(c: &Ctx) -> bool {
     c.seen.island() == "Crimson Isle"
@@ -36,7 +38,10 @@ impl Feature for Fishing {
     }
     fn tick(&mut self, c: &mut Ctx) {
         let seen = c.seen;
-        let bobber = seen.beings.iter().find(|b| b.kind == "fishing_bobber" && b.name == seen.me.name);
+        let bobber = seen
+            .beings
+            .iter()
+            .find(|b| b.kind == "fishing_bobber" && b.name == seen.me.name);
         let mut bites = false;
         if let Some(bobber) = bobber {
             self.last = c.now;
@@ -58,7 +63,10 @@ impl Feature for Fishing {
             c.alert_with("", WHITE, "block.note_block.pling");
         }
         self.bites = bites;
-        let mine = seen.beings.iter().filter(|b| b.kind == "armor_stand" && far(b.at, seen.me.at) < 40.);
+        let mine = seen
+            .beings
+            .iter()
+            .filter(|b| b.kind == "armor_stand" && far(b.at, seen.me.at) < 40.);
         let mut alive = 0;
         for b in mine {
             let all = c.facts.table("sh/SeaCreatures").as_object();
@@ -89,11 +97,18 @@ impl Feature for Fishing {
         if let Some(first) = self.first.filter(|f| most > 0. && c.now - f > most * 60.)
             && c.once("barn", 60.)
         {
-            c.alert(format!("{alive} sea creatures since {}", span(c.now - first)), WARN);
+            c.alert(
+                format!("{alive} sea creatures since {}", span(c.now - first)),
+                WARN,
+            );
         }
         for b in seen.beings.iter().filter(|b| b.kind == "armor_stand") {
             if c.on("spots") && b.name == "HOTSPOT" {
-                c.mark(Shape::Ring([b.at[0], b.at[1] - 1.5, b.at[2]], 5.), PURPLE, false);
+                c.mark(
+                    Shape::Ring([b.at[0], b.at[1] - 1.5, b.at[2]], 5.),
+                    PURPLE,
+                    false,
+                );
                 c.label(b.at, "Hotspot", PURPLE);
             }
             if c.on("totems") && b.name == "Totem of Corruption" {
@@ -108,7 +123,11 @@ impl Feature for Fishing {
         }
         // The first bait in the bag is what the rod takes.
         if c.now - self.last < 30. {
-            let bait = seen.bag.iter().flatten().find(|t| t.plain_id().ends_with("_BAIT"));
+            let bait = seen
+                .bag
+                .iter()
+                .flatten()
+                .find(|t| t.plain_id().ends_with("_BAIT"));
             if let Some(t) = bait {
                 let n = seen.carried().get(t.plain_id()).copied().unwrap_or(0);
                 self.bait = Some((t.name.clone(), n));
@@ -170,7 +189,10 @@ impl Feature for Fishing {
         }
         if let Some(l) = like(text, "*TROPHY FISH! You caught * *!") {
             let (name, tier) = l[2].rsplit_once(' ').map_or((l[2], l[1]), |(a, b)| (a, b));
-            let name = format!("{} {name}", l[1]).trim_start_matches("a ").trim().to_string();
+            let name = format!("{} {name}", l[1])
+                .trim_start_matches("a ")
+                .trim()
+                .to_string();
             c.times(&format!("{name}, {}", tier.to_lowercase()));
             if ["GOLD", "DIAMOND"].contains(&tier) && c.on("trophies") {
                 c.alert(format!("{name}, {}", tier.to_lowercase()), WARN);
@@ -243,8 +265,14 @@ mod tests {
     fn sea_creatures_are_told_by_their_message() {
         let mut t = Try::new(&["sky_fishing"]);
         t.table("sh/SeaCreatures", json!({"HUB": {"sea_creatures": {"Water Hydra": {"chat_message": "The Water Hydra has come to test your strength.", "rare": true}}}}));
-        t.table("sh/FishingProfitItems", json!({"categories": {"Water": ["ROCK"]}}));
-        t.sky.seen().beings = vec![being(1, "fishing_bobber", "Wren", [0.; 3]), being(2, "armor_stand", "!!!", [0., 0.5, 0.])];
+        t.table(
+            "sh/FishingProfitItems",
+            json!({"categories": {"Water": ["ROCK"]}}),
+        );
+        t.sky.seen().beings = vec![
+            being(1, "fishing_bobber", "Wren", [0.; 3]),
+            being(2, "armor_stand", "!!!", [0., 0.5, 0.]),
+        ];
         t.tick();
         assert_eq!(t.alerts(), [""], "Only a sound");
         assert_eq!(t.labels(), ["!!!"]);
@@ -254,6 +282,12 @@ mod tests {
         t.hear(Event::Gained("ROCK".into(), 3));
         t.hear(Event::Gained("SWORD".into(), 3));
         t.price(&[("ROCK", 5.)]);
-        assert!(t.tick().rows("sky_fishing").contains(&"Rock: 3 (15)".to_string()), "{:?}", t.rows("sky_fishing"));
+        assert!(
+            t.tick()
+                .rows("sky_fishing")
+                .contains(&"Rock: 3 (15)".to_string()),
+            "{:?}",
+            t.rows("sky_fishing")
+        );
     }
 }

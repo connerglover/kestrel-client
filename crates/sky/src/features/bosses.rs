@@ -20,10 +20,29 @@ pub struct Bosses {
 }
 /// Bosses with a name above them.
 const NAMES: &[&str] = &[
-    "Arachne", "Broodmother", "Endstone Protector", "Bladesoul", "Mage Outlaw", "Barbarian Duke X", "Ashfang",
-    "Magma Boss", "Headless Horseman", "Bal", "Boss Corleone", "Lord Jawbus", "Thunder", "Kuudra", "Vanquisher",
+    "Arachne",
+    "Broodmother",
+    "Endstone Protector",
+    "Bladesoul",
+    "Mage Outlaw",
+    "Barbarian Duke X",
+    "Ashfang",
+    "Magma Boss",
+    "Headless Horseman",
+    "Bal",
+    "Boss Corleone",
+    "Lord Jawbus",
+    "Thunder",
+    "Kuudra",
+    "Vanquisher",
 ];
-const NETHER: &[&str] = &["Bladesoul", "Mage Outlaw", "Barbarian Duke X", "Ashfang", "Magma Boss"];
+const NETHER: &[&str] = &[
+    "Bladesoul",
+    "Mage Outlaw",
+    "Barbarian Duke X",
+    "Ashfang",
+    "Magma Boss",
+];
 
 /// What a place in the fight is worth, and what everyone gets from the damage and the eyes.
 fn weight(place: f64, damage: f64, first: f64, eyes: i32) -> f64 {
@@ -38,7 +57,11 @@ fn weight(place: f64, damage: f64, first: f64, eyes: i32) -> f64 {
         11..=12 => 80.,
         _ => 70.,
     };
-    let part = if first > 0. { (damage / first).min(1.) * 100. } else { 0. };
+    let part = if first > 0. {
+        (damage / first).min(1.) * 100.
+    } else {
+        0.
+    };
     place + part + f64::from(eyes.min(4)) * 100.
 }
 impl Feature for Bosses {
@@ -52,7 +75,10 @@ impl Feature for Bosses {
         let seen = c.seen;
         self.hit.retain(|_, at| c.now - *at < 20.);
         self.back.retain(|b| b.1 > c.now);
-        let here = seen.beings.iter().filter(|b| b.kind == "armor_stand" && b.name.ends_with('❤'));
+        let here = seen
+            .beings
+            .iter()
+            .filter(|b| b.kind == "armor_stand" && b.name.ends_with('❤'));
         let boss = here
             .filter_map(|b| Some((NAMES.iter().find(|n| b.name.contains(**n))?, b)))
             .min_by(|a, b| far(a.1.at, seen.me.at).total_cmp(&far(b.1.at, seen.me.at)));
@@ -67,7 +93,10 @@ impl Feature for Bosses {
             c.around(mob, WARN);
         }
         let hp = text::num(seen.line("Dragon HP:"));
-        let now = health.take().map(|h| (h.0, h.1)).or(hp.map(|h| ("Dragon".into(), h)));
+        let now = health
+            .take()
+            .map(|h| (h.0, h.1))
+            .or(hp.map(|h| ("Dragon".into(), h)));
         match now {
             Some((name, health)) => {
                 if name != self.boss {
@@ -89,8 +118,14 @@ impl Feature for Bosses {
         }
         self.mother = mother;
         let guard = seen.line("Protector:").to_string();
-        if guard != self.guard && ["Summoned", "Awakening"].iter().any(|s| guard.contains(s)) && c.on("end") {
-            c.alert(format!("Endstone Protector: {}", guard.to_lowercase()), WARN);
+        if guard != self.guard
+            && ["Summoned", "Awakening"].iter().any(|s| guard.contains(s))
+            && c.on("end")
+        {
+            c.alert(
+                format!("Endstone Protector: {}", guard.to_lowercase()),
+                WARN,
+            );
         }
         self.guard = guard;
         if c.on("end") {
@@ -106,7 +141,11 @@ impl Feature for Bosses {
             for b in seen.beings.iter().filter(|b| b.kind == "armor_stand") {
                 if b.name.contains("Blazing Soul") {
                     c.label(b.middle(), "Soul", WARN);
-                } else if let Some(color) = [("Acolyte", BLUE), ("Follower", GRAY), ("Underling", BAD)].iter().find(|k| b.name.contains(k.0)).map(|k| k.1)
+                } else if let Some(color) =
+                    [("Acolyte", BLUE), ("Follower", GRAY), ("Underling", BAD)]
+                        .iter()
+                        .find(|k| b.name.contains(k.0))
+                        .map(|k| k.1)
                     && let Some(mob) = seen.under(b)
                 {
                     c.around(mob, color);
@@ -116,7 +155,9 @@ impl Feature for Bosses {
     }
     fn hear(&mut self, c: &mut Ctx, event: &Event) {
         match event {
-            Event::Attack { being: Some(id), .. } => _ = self.hit.insert(*id, c.now),
+            Event::Attack {
+                being: Some(id), ..
+            } => _ = self.hit.insert(*id, c.now),
             Event::Gone(id) => {
                 if self.hit.remove(id).is_some() && c.seen.area().contains("Dragon's Nest") {
                     c.times("Zealots");
@@ -126,7 +167,11 @@ impl Feature for Bosses {
             }
             Event::Gained(id, n) => {
                 let table = c.facts.table("sh/GhostDrops");
-                let ghost = ["ghost_drops", "sacks_drops"].iter().any(|t| table[t].as_array().is_some_and(|a| a.iter().any(|d| d == id)));
+                let ghost = ["ghost_drops", "sacks_drops"].iter().any(|t| {
+                    table[t]
+                        .as_array()
+                        .is_some_and(|a| a.iter().any(|d| d == id))
+                });
                 if c.seen.area().contains("The Mist") && ghost {
                     c.count(id, *n);
                 }
@@ -158,7 +203,8 @@ impl Feature for Bosses {
                 c.alert(format!("{} Dragon", l[0]), PURPLE);
             }
         }
-        if text.contains("Damager - ") && text.contains("1st")
+        if text.contains("Damager - ")
+            && text.contains("1st")
             && let Some(first) = text.rsplit(" - ").next().and_then(text::num)
         {
             self.weight = Some(-first);
@@ -173,7 +219,13 @@ impl Feature for Bosses {
                 if c.on("weight") {
                     let w = self.weight.unwrap_or(0.);
                     let table = c.facts.table("sh/DragonProfitTrackerItems")["items"].as_object();
-                    let can = |id: &str| table.is_some_and(|t| t.get(id).and_then(|i| i["weight"].as_f64()).is_some_and(|n| w >= n));
+                    let can = |id: &str| {
+                        table.is_some_and(|t| {
+                            t.get(id)
+                                .and_then(|i| i["weight"].as_f64())
+                                .is_some_and(|n| w >= n)
+                        })
+                    };
                     let kind = self.dragon.to_uppercase();
                     let more = if can("ENDER_DRAGON;4") {
                         "enough for the pet"
@@ -197,7 +249,10 @@ impl Feature for Bosses {
         if text.contains("Cryogenic Blast hit you") && c.on("ashfang") {
             c.alert_every(3., "Frozen", BLUE);
         }
-        if let Some(l) = like(text, "Your Kill Combo has expired! You reached a * Kill Combo!") {
+        if let Some(l) = like(
+            text,
+            "Your Kill Combo has expired! You reached a * Kill Combo!",
+        ) {
             self.combo = 0;
             c.say(format!("Kill combo: {}", l[0]));
         } else if let Some(l) = like(text, "+* Kill Combo*") {
@@ -212,7 +267,11 @@ impl Feature for Bosses {
             return;
         }
         for (i, t) in menu.all() {
-            if let Some(l) = t.lore.iter().find_map(|l| like(l.trim(), "Progress to Tier *: *%")) {
+            if let Some(l) = t
+                .lore
+                .iter()
+                .find_map(|l| like(l.trim(), "Progress to Tier *: *%"))
+            {
                 let slot = c.slot(MENU + i);
                 slot.low = format!("{:.0}%", text::num(l[1]).unwrap_or(0.));
             } else if t.has("(MAX!)") {

@@ -81,8 +81,13 @@ impl Search<'_> {
         let left = n - used;
         let sold = !path.is_empty() && self.whole.is_some_and(|p| p.good(id).is_some());
         let ways = self.facts.item(id).map(|i| &i.ways[..]).unwrap_or(&[]);
-        let way = ways.iter().find(|w| matches!(w.way, Way::Craft | Way::Forge | Way::Shop) && !w.needs.iter().any(|n| path.contains(&n.0) || n.0 == id));
-        let Some(way) = way.filter(|_| left > 0. && !sold && path.len() < 8 && self.out.tree.len() < 400) else {
+        let way = ways.iter().find(|w| {
+            matches!(w.way, Way::Craft | Way::Forge | Way::Shop)
+                && !w.needs.iter().any(|n| path.contains(&n.0) || n.0 == id)
+        });
+        let Some(way) =
+            way.filter(|_| left > 0. && !sold && path.len() < 8 && self.out.tree.len() < 400)
+        else {
             let one = self.out.left.entry(id.into()).or_default();
             one[0] += used;
             one[1] += n;
@@ -103,7 +108,11 @@ impl Search<'_> {
 }
 impl Crafts {
     fn look(&mut self, c: &mut Ctx) {
-        let all: Vec<(String, f64)> = c.room("wanted").iter().map(|(id, n)| (id.clone(), n.as_f64().unwrap_or(1.))).collect();
+        let all: Vec<(String, f64)> = c
+            .room("wanted")
+            .iter()
+            .map(|(id, n)| (id.clone(), n.as_f64().unwrap_or(1.)))
+            .collect();
         let mut have: HashMap<String, f64> = HashMap::new();
         // Only what can be needed at all, as looking through every chest takes a while.
         let mut todo: Vec<String> = all.iter().map(|a| a.0.clone()).collect();
@@ -113,17 +122,31 @@ impl Crafts {
             }
             have.insert(id.clone(), c.owned(&id) as f64);
             let ways = c.facts.item(&id).map(|i| &i.ways[..]).unwrap_or(&[]);
-            todo.extend(ways.iter().flat_map(|w| w.needs.iter().map(|n| n.0.clone())));
+            todo.extend(
+                ways.iter()
+                    .flat_map(|w| w.needs.iter().map(|n| n.0.clone())),
+            );
         }
         let whole = c.on("bazaar").then_some(c.prices);
-        let mut search = Search { facts: c.facts, whole, have, out: Self::default() };
+        let mut search = Search {
+            facts: c.facts,
+            whole,
+            have,
+            out: Self::default(),
+        };
         for (id, n) in &all {
             search.part(id, *n, &mut Vec::new());
         }
-        *self = Self { at: c.now, ..search.out };
+        *self = Self {
+            at: c.now,
+            ..search.out
+        };
     }
     fn missing(&self) -> impl Iterator<Item = (&String, f64)> {
-        self.left.iter().map(|(id, [have, n])| (id, n - have)).filter(|l| l.1 > 0.)
+        self.left
+            .iter()
+            .map(|(id, [have, n])| (id, n - have))
+            .filter(|l| l.1 > 0.)
     }
 }
 impl Feature for Crafts {
@@ -140,7 +163,9 @@ impl Feature for Crafts {
         let Some((kind, _)) = id.split_once("_GENERATOR_").filter(|_| c.on("minions")) else {
             return;
         };
-        let time = t.line("Time Between Actions: ").and_then(|l| text::num(l.trim_end_matches('s')));
+        let time = t
+            .line("Time Between Actions: ")
+            .and_then(|l| text::num(l.trim_end_matches('s')));
         let Some(time) = time.filter(|t| *t > 0.) else {
             return;
         };
@@ -152,7 +177,11 @@ impl Feature for Crafts {
             sum = c.worth(kind).unwrap_or(0.) * day;
         }
         if sum > 0. {
-            out.push(Line { label: "In a day".into(), value: format!("About {}", short(sum)), color: WARN });
+            out.push(Line {
+                label: "In a day".into(),
+                value: format!("About {}", short(sum)),
+                color: WARN,
+            });
         }
     }
     fn rows(&mut self, c: &mut Ctx, out: &mut Vec<Row>) {
@@ -164,7 +193,10 @@ impl Feature for Crafts {
                 row(out, &c.name(id), long(*n));
             }
         }
-        let mut all: Vec<_> = self.missing().map(|(id, n)| (c.prices.cost(id).unwrap_or(0.) * n, id, n)).collect();
+        let mut all: Vec<_> = self
+            .missing()
+            .map(|(id, n)| (c.prices.cost(id).unwrap_or(0.) * n, id, n))
+            .collect();
         if all.is_empty() {
             tinted(out, GOOD_ROW, "Everything is there", "");
         }
@@ -174,7 +206,11 @@ impl Feature for Crafts {
             row(out, &c.name(id), format!("{}/{}", short(have), short(n)));
         }
         if c.on("cost") && !all.is_empty() {
-            row(out, "To buy the rest", short(all.iter().map(|a| a.0).sum::<f64>() + self.coins));
+            row(
+                out,
+                "To buy the rest",
+                short(all.iter().map(|a| a.0).sum::<f64>() + self.coins),
+            );
         }
     }
     fn screen(&mut self, c: &mut Ctx, out: &mut Vec<Row>) {
@@ -189,8 +225,15 @@ impl Feature for Crafts {
         head(out, &["What", "You have", "Needed", "Costs"]);
         for (deep, id, have, n) in &self.tree {
             let name = format!("{}{}", "  ".repeat(*deep), c.name(id));
-            let cost = c.prices.cost(id).map_or(String::new(), |p| short(p * (n - have)));
-            cells(out, if have >= n { GOOD_ROW } else { None }, vec![name, long(*have), long(*n), cost]);
+            let cost = c
+                .prices
+                .cost(id)
+                .map_or(String::new(), |p| short(p * (n - have)));
+            cells(
+                out,
+                if have >= n { GOOD_ROW } else { None },
+                vec![name, long(*have), long(*n), cost],
+            );
         }
         if self.coins > 0. {
             row(out, "Coins for people", short(self.coins));
@@ -198,13 +241,21 @@ impl Feature for Crafts {
     }
     fn press(&mut self, c: &mut Ctx, button: &str, typed: &str) {
         if let Some(name) = button.strip_prefix("Remove ") {
-            let id = c.room("wanted").keys().cloned().collect::<Vec<_>>().into_iter().find(|id| c.name(id) == name);
+            let id = c
+                .room("wanted")
+                .keys()
+                .cloned()
+                .collect::<Vec<_>>()
+                .into_iter()
+                .find(|id| c.name(id) == name);
             if let Some(id) = id {
                 c.room("wanted").remove(&id);
             }
         } else if button == "Add" {
             let (n, name) = match typed.trim().split_once(' ') {
-                Some((n, name)) if super::items::sum(n).is_some() => (super::items::sum(n).unwrap_or(1.), name),
+                Some((n, name)) if super::items::sum(n).is_some() => {
+                    (super::items::sum(n).unwrap_or(1.), name)
+                }
                 _ => (1., typed.trim()),
             };
             if let Some(id) = super::items::search(c, name).first() {
@@ -223,7 +274,13 @@ mod tests {
     fn parts_that_are_there_are_not_needed_again() {
         let mut t = Try::new(&["sky_crafts"]);
         t.set("sky_crafts", "bazaar", json!(false));
-        let way = |needs: &[(&str, f64)]| vec![Recipe { count: 1., needs: needs.iter().map(|n| (n.0.into(), n.1)).collect(), ..Default::default() }];
+        let way = |needs: &[(&str, f64)]| {
+            vec![Recipe {
+                count: 1.,
+                needs: needs.iter().map(|n| (n.0.into(), n.1)).collect(),
+                ..Default::default()
+            }]
+        };
         let all = [
             ("SWORD", way(&[("BLOCK", 2.), ("STICK", 1.)])),
             ("BLOCK", way(&[("IRON", 9.)])),
@@ -232,10 +289,20 @@ mod tests {
             ("STICK", vec![]),
         ];
         for (id, ways) in all {
-            t.sky.facts.items.insert(id.into(), Item { name: text::title(id), ways, ..Default::default() });
+            t.sky.facts.items.insert(
+                id.into(),
+                Item {
+                    name: text::title(id),
+                    ways,
+                    ..Default::default()
+                },
+            );
         }
         t.price(&[("IRON", 10.), ("STICK", 1.)]);
-        t.sky.seen().bag = vec![Some(std::sync::Arc::new(Thing { count: 1, ..thing("Block", json!({"id": "BLOCK"}), &[]) }))];
+        t.sky.seen().bag = vec![Some(std::sync::Arc::new(Thing {
+            count: 1,
+            ..thing("Block", json!({"id": "BLOCK"}), &[])
+        }))];
         t.sky.press("sky_crafts", "Add", "2 sword");
         let rows = t.tick().rows("sky_crafts");
         assert!(rows.contains(&"Iron: 0/27".into()), "{rows:?}");

@@ -298,7 +298,11 @@ pub fn lisp(text: &str, level: f64) -> Option<f64> {
     fn one(words: &mut std::str::SplitWhitespace, level: f64) -> Option<f64> {
         let word = words.next()?;
         if word != "(" {
-            return if word.starts_with("level") { Some(level) } else { word.parse().ok() };
+            return if word.starts_with("level") {
+                Some(level)
+            } else {
+                word.parse().ok()
+            };
         }
         let what = words.next()?;
         let mut all = Vec::new();

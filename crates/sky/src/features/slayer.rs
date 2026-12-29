@@ -107,18 +107,18 @@ impl Slayer {
                 c.alert_every(3., "Twinclaws", BAD);
                 self.lines.push((text.trim().into(), BAD_ROW));
             }
-            if let Some((shield, color, _)) = SHIELDS.iter().find(|s| text.starts_with(s.0)) {
-                if c.on("shield") {
-                    c.around(being, *color);
-                    self.lines.push((text::title(shield), None));
-                    let attuned = c.seen.held().map(|t| t.kind.clone()).unwrap_or_default();
-                    let known = SHIELDS.iter().any(|s| s.2.contains(&&*attuned));
-                    let right = SHIELDS
-                        .iter()
-                        .any(|s| s.0 == *shield && s.2.contains(&&*attuned));
-                    if known && !right {
-                        self.lines.push(("Other dagger".into(), BAD_ROW));
-                    }
+            if let Some((shield, color, _)) = SHIELDS.iter().find(|s| text.starts_with(s.0))
+                && c.on("shield")
+            {
+                c.around(being, *color);
+                self.lines.push((text::title(shield), None));
+                let attuned = c.seen.held().map(|t| t.kind.clone()).unwrap_or_default();
+                let known = SHIELDS.iter().any(|s| s.2.contains(&&*attuned));
+                let right = SHIELDS
+                    .iter()
+                    .any(|s| s.0 == *shield && s.2.contains(&&*attuned));
+                if known && !right {
+                    self.lines.push(("Other dagger".into(), BAD_ROW));
                 }
             }
         }

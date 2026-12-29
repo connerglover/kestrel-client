@@ -24,7 +24,11 @@ impl Feature for Foraging {
         let seen = c.seen;
         self.tree = None;
         let mut reel = false;
-        for b in seen.beings.iter().filter(|b| b.kind == "armor_stand" || b.kind == "text_display") {
+        for b in seen
+            .beings
+            .iter()
+            .filter(|b| b.kind == "armor_stand" || b.kind == "text_display")
+        {
             if let Some(l) = like(&b.name, "* TREE *%")
                 && let Some(n) = text::num(l[1])
                 && far(b.at, seen.me.at) < 25.
@@ -44,22 +48,34 @@ impl Feature for Foraging {
         self.reel = reel;
         let words = c.word("names").to_lowercase();
         for word in words.split(',').map(str::trim).filter(|w| w.len() > 2) {
-            for b in seen.beings.iter().filter(|b| b.name.to_lowercase().contains(word) && !b.player()) {
+            for b in seen
+                .beings
+                .iter()
+                .filter(|b| b.name.to_lowercase().contains(word) && !b.player())
+            {
                 match seen.under(b) {
                     Some(mob) => c.around(mob, GOOD),
                     None => c.around(b, GOOD),
                 }
             }
         }
-        let beacon = seen.part("Moonglade Beacon").find_map(|l| l.strip_prefix("Cooldown: ")).unwrap_or("");
+        let beacon = seen
+            .part("Moonglade Beacon")
+            .find_map(|l| l.strip_prefix("Cooldown: "))
+            .unwrap_or("");
         if beacon == "AVAILABLE" && c.on("ready") && c.once("beacon", 900.) {
             c.alert("The Moonglade Beacon is ready", GOOD);
         }
     }
     fn hear(&mut self, c: &mut Ctx, event: &Event) {
         if let Event::Gained(id, n) = event {
-            let foraging = ["Galatea", "The Park", "Torrhus Canyon", "Safari"].contains(&c.seen.island());
-            if foraging && (id.starts_with("ATTRIBUTE_SHARD") || id.contains("LOG") || c.once(&format!("tree {id}"), 0.) && c.worth(id).is_some()) {
+            let foraging =
+                ["Galatea", "The Park", "Torrhus Canyon", "Safari"].contains(&c.seen.island());
+            if foraging
+                && (id.starts_with("ATTRIBUTE_SHARD")
+                    || id.contains("LOG")
+                    || c.once(&format!("tree {id}"), 0.) && c.worth(id).is_some())
+            {
                 c.count(id, *n);
             }
         }
@@ -77,16 +93,25 @@ impl Feature for Foraging {
             c.times(l[0]);
             c.alert(l[0], PURPLE);
         }
-        if let Some(l) = like(text, "*You caught * Shard*!").or(like(text, "CHARM You charmed a * and captured *Shard*!")) {
-            c.times(&format!("{} shards", l[1].trim_start_matches("a ").trim_start_matches("an ")));
+        if let Some(l) = like(text, "*You caught * Shard*!")
+            .or(like(text, "CHARM You charmed a * and captured *Shard*!"))
+        {
+            c.times(&format!(
+                "{} shards",
+                l[1].trim_start_matches("a ").trim_start_matches("an ")
+            ));
         }
     }
     fn menu(&mut self, c: &mut Ctx, menu: &Menu) {
-        if !["Tune Frequency", "Upgrade Signal Strength"].contains(&&*menu.title) || !c.on("beacon") {
+        if !["Tune Frequency", "Upgrade Signal Strength"].contains(&&*menu.title) || !c.on("beacon")
+        {
             return;
         }
         // Both lines have one colored pane that wanders: the beacon's above, the player's below.
-        let mut found = [(9..18), (27..36)].map(|r| r.into_iter().find_map(|i| Some((i, pane(menu.at(i)?)?.to_string()))));
+        let mut found = [(9..18), (27..36)].map(|r| {
+            r.into_iter()
+                .find_map(|i| Some((i, pane(menu.at(i)?)?.to_string())))
+        });
         for (step, now) in self.steps.iter_mut().zip(&found) {
             if let Some((slot, _)) = now
                 && *slot != step.0
@@ -98,7 +123,10 @@ impl Feature for Foraging {
             return;
         };
         let mine = { menu.all() }
-            .find_map(|(_, t)| t.line("Current color: ").map(|l| l.to_lowercase().replace(' ', "_")))
+            .find_map(|(_, t)| {
+                t.line("Current color: ")
+                    .map(|l| l.to_lowercase().replace(' ', "_"))
+            })
             .or(own.take().map(|o| o.1));
         for (i, t) in menu.all() {
             if let Some(now) = t.line("Current color: ") {
@@ -120,7 +148,12 @@ impl Feature for Foraging {
         }
     }
     fn tip(&mut self, c: &mut Ctx, t: &Thing, out: &mut Vec<Line>) {
-        if c.on("tree") && c.seen.menu.as_ref().is_some_and(|m| m.title == "Heart of the Forest") {
+        if c.on("tree")
+            && c.seen
+                .menu
+                .as_ref()
+                .is_some_and(|m| m.title == "Heart of the Forest")
+        {
             super::mines::perk(c, t, "hotf", "whispers", out);
         }
         // How many shards of a kind it takes to the last level.
@@ -129,13 +162,23 @@ impl Feature for Foraging {
             return;
         }
         let table = c.facts.table("neu/attribute_shards");
-        let one = { table["attributes"].as_array().into_iter().flatten() }.find(|a| a["internalName"] == *id);
-        let Some(steps) = one.and_then(|a| table["attribute_levelling"][a["rarity"].as_str()?].as_array()) else {
+        let one = { table["attributes"].as_array().into_iter().flatten() }
+            .find(|a| a["internalName"] == *id);
+        let Some(steps) =
+            one.and_then(|a| table["attribute_levelling"][a["rarity"].as_str()?].as_array())
+        else {
             return;
         };
         let all: f64 = steps.iter().filter_map(Value::as_f64).sum();
-        let left = { t.lore.iter() }.find_map(|l| text::num(like(l.trim(), "Syphon * more to level up!")?[0]));
-        let mut line = |label: &str, value: String| out.push(Line { label: label.into(), value, color: PURPLE });
+        let left = { t.lore.iter() }
+            .find_map(|l| text::num(like(l.trim(), "Syphon * more to level up!")?[0]));
+        let mut line = |label: &str, value: String| {
+            out.push(Line {
+                label: label.into(),
+                value,
+                color: PURPLE,
+            })
+        };
         line("For all ten levels", long(all));
         if let Some(price) = c.worth(&id) {
             line("That costs", short(all * price));
@@ -156,7 +199,12 @@ impl Feature for Foraging {
             row(out, "Sweep", &self.sweep);
         }
         if c.on("contest") {
-            for line in c.seen.part("Starlyn Contest").chain(c.seen.part("Agatha's Contest")).take(4) {
+            for line in c
+                .seen
+                .part("Starlyn Contest")
+                .chain(c.seen.part("Agatha's Contest"))
+                .take(4)
+            {
                 row(out, "", line);
             }
         }

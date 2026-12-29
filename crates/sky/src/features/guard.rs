@@ -222,7 +222,7 @@ impl Guard {
                 let price = thing.line("Price: ").and_then(text::num);
                 item.zip(price).and_then(|(item, price)| {
                     let worth = value::whole(item, c.facts, c.prices);
-                    (worth > 0. && price > worth * far).then(|| (price, worth, "costs"))
+                    (worth > 0. && price > worth * far).then_some((price, worth, "costs"))
                 })
             }
             "Create BIN Auction" if thing.name == "Create BIN Auction" => {
@@ -230,7 +230,7 @@ impl Guard {
                 let price = thing.line("Item price: ").and_then(text::num);
                 item.zip(price).and_then(|(item, price)| {
                     let worth = value::whole(item, c.facts, c.prices);
-                    (price * far < worth).then(|| (price, worth, "sells for"))
+                    (price * far < worth).then_some((price, worth, "sells for"))
                 })
             }
             "Confirm Buy Order" | "Confirm Instant Buy" | "Confirm Sell Offer" => {
@@ -244,7 +244,7 @@ impl Guard {
                     } else {
                         price > usual * far
                     };
-                    bad.then(|| (price, usual, "is"))
+                    bad.then_some((price, usual, "is"))
                 })
             }
             _ => None,

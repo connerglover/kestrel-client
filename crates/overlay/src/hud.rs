@@ -125,6 +125,8 @@ pub enum Picture {
     Map(i32, i32),
     /// A creature by the game's number for its kind.
     Mob(i32),
+    /// What a SkyBlock plugin draws itself, by its place in `kestrel_sky::DRAWN`.
+    Sky(i32),
 }
 impl Picture {
     /// Its number and up to three more for the add-on.
@@ -142,6 +144,7 @@ impl Picture {
             Self::Hot(id) => ([9, id, 0], 0.),
             Self::Map(across, turns) => ([10, across, turns], 0.),
             Self::Mob(id) => ([11, id, 0], 0.),
+            Self::Sky(id) => ([12, id, 0], 0.),
         }
     }
     /// From the name that themes pass on as an element's `piece`.
@@ -169,6 +172,7 @@ impl Picture {
             "figure" => Some(Self::Figure(id)),
             "hot" => Some(Self::Hot(id)),
             "mob" => Some(Self::Mob(id)),
+            "sky" => Some(Self::Sky(id)),
             "map" => Some(Self::Map(id, words.next()?.parse().ok()?)),
             _ => None,
         }

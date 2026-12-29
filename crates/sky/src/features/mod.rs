@@ -7,6 +7,7 @@ mod chat;
 mod chocolate;
 mod coins;
 mod crafts;
+mod crimson;
 mod diana;
 mod dungeon;
 mod fights;
@@ -16,8 +17,10 @@ mod games;
 mod garden;
 mod guard;
 mod hud;
+mod islands;
 mod items;
 mod kuudra;
+mod look;
 mod loot;
 mod map;
 mod marks;
@@ -26,13 +29,17 @@ mod mines;
 mod party;
 mod pet;
 mod prices;
+mod profiles;
 mod puzzles;
+mod rift;
+mod seasons;
 mod secrets;
 mod slayer;
 mod storage;
 mod tab;
 mod timers;
 mod tooltips;
+mod warps;
 
 /// What nearly every plugin needs.
 mod pre {
@@ -88,5 +95,12 @@ pub fn all() -> Vec<Box<dyn crate::Feature>> {
         Box::new(items::Items::default()),
         Box::new(crafts::Crafts::default()),
         Box::new(auctions::Auctions::default()),
+        Box::new(warps::Warps::default()),
+        Box::new(look::Looks),
+        Box::new(crimson::Crimson::default()),
+        Box::new(islands::Islands::default()),
+        Box::new(rift::Rift::default()),
+        Box::new(seasons::Seasons::default()),
+        Box::new(profiles::Profiles::default()),
     ]
 }

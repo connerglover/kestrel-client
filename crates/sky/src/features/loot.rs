@@ -4,17 +4,23 @@ use super::pre::*;
 #[derive(Default)]
 pub struct Loot {
     /// Each chest of a run with its profit and what is in it.
+    #[allow(clippy::type_complexity)]
     chests: Vec<(String, f64, Vec<(String, f64)>)>,
     counted: String,
 }
-const CHESTS: &[&str] = &["Wood", "Iron", "Gold", "Diamond", "Emerald", "Obsidian", "Bedrock", "Free", "Paid"];
+const CHESTS: &[&str] = &[
+    "Wood", "Iron", "Gold", "Diamond", "Emerald", "Obsidian", "Bedrock", "Free", "Paid",
+];
 
 /// What a line in a chest's own list is worth.
 fn worth(c: &Ctx, line: &str) -> Option<(String, f64)> {
     if let Some(l) = like(line, "Enchanted Book (*)") {
         let (name, level) = l[0].rsplit_once(' ')?;
         let level = text::level(level);
-        let id = name.to_uppercase().replace([' ', '-'], "_").replace('\'', "");
+        let id = name
+            .to_uppercase()
+            .replace([' ', '-'], "_")
+            .replace('\'', "");
         let both = [format!("ULTIMATE_{id};{level}"), format!("{id};{level}")];
         let price = both.iter().find_map(|id| c.worth(id)).unwrap_or(0.);
         return Some((l[0].into(), price));
@@ -35,7 +41,9 @@ fn worth(c: &Ctx, line: &str) -> Option<(String, f64)> {
 fn cost(c: &Ctx, line: &str) -> f64 {
     match line.strip_suffix(" Coins") {
         Some(n) => text::num(n).unwrap_or(0.),
-        None if line == "Dungeon Chest Key" && c.on("key") => c.prices.cost("DUNGEON_CHEST_KEY").unwrap_or(0.),
+        None if line == "Dungeon Chest Key" && c.on("key") => {
+            c.prices.cost("DUNGEON_CHEST_KEY").unwrap_or(0.)
+        }
         None => 0.,
     }
 }
@@ -45,14 +53,29 @@ impl Loot {
         let mut at = Vec::new();
         for (i, t) in menu.all() {
             let name = t.name.trim_end_matches(" Chest");
-            let Some(from) = t.lore.iter().position(|l| l.trim() == "Contents").filter(|_| CHESTS.contains(&name)) else {
+            let Some(from) = t
+                .lore
+                .iter()
+                .position(|l| l.trim() == "Contents")
+                .filter(|_| CHESTS.contains(&name))
+            else {
                 continue;
             };
             let things = t.lore[from + 1..].iter().map(|l| l.trim());
-            let inside: Vec<_> = things.take_while(|l| !l.is_empty()).filter_map(|l| worth(c, l)).collect();
+            let inside: Vec<_> = things
+                .take_while(|l| !l.is_empty())
+                .filter_map(|l| worth(c, l))
+                .collect();
             let from = t.lore.iter().position(|l| l.trim() == "Cost");
-            let costs = t.lore.iter().skip(from.map_or(usize::MAX, |f| f + 1)).map(|l| l.trim());
-            let cost: f64 = costs.take_while(|l| !l.is_empty()).map(|l| cost(c, l)).sum();
+            let costs = t
+                .lore
+                .iter()
+                .skip(from.map_or(usize::MAX, |f| f + 1))
+                .map(|l| l.trim());
+            let cost: f64 = costs
+                .take_while(|l| !l.is_empty())
+                .map(|l| cost(c, l))
+                .sum();
             let sum = inside.iter().map(|i| i.1).sum::<f64>() - cost;
             self.chests.push((name.into(), sum, inside));
             at.push((i, sum));
@@ -84,7 +107,8 @@ impl Loot {
             }
         }
         let sum = inside.iter().map(|i| i.1).sum::<f64>() - paid;
-        self.chests.push((menu.title.trim_end_matches(" Chest").into(), sum, inside));
+        self.chests
+            .push((menu.title.trim_end_matches(" Chest").into(), sum, inside));
     }
 }
 impl Feature for Loot {
@@ -121,7 +145,10 @@ impl Feature for Loot {
             return;
         }
         if title.ends_with("Croesus") && c.on("croesus") {
-            for (i, t) in menu.all().filter(|(_, t)| t.name.contains("Catacombs") || t.name.contains("Kuudra")) {
+            for (i, t) in menu
+                .all()
+                .filter(|(_, t)| t.name.contains("Catacombs") || t.name.contains("Kuudra"))
+            {
                 if t.has("No more chests to open!") || t.has("No more Chests to open!") {
                     c.slot(MENU + i).hidden = true;
                 } else if t.has("Opened Chest:") || t.has("Opened chest:") {
@@ -143,7 +170,12 @@ impl Feature for Loot {
             }
         }
         if ["Spirit Leap", "Teleport to Player"].contains(&title) && c.on("leap") {
-            let mates: Vec<_> = c.seen.tab.iter().filter_map(|l| super::dungeon::mate(l)).collect();
+            let mates: Vec<_> = c
+                .seen
+                .tab
+                .iter()
+                .filter_map(|l| super::dungeon::mate(l))
+                .collect();
             for (i, t) in menu.all() {
                 if let Some(mate) = mates.iter().find(|m| m.0 == t.name) {
                     let slot = c.slot(MENU + i);
@@ -159,7 +191,11 @@ impl Feature for Loot {
         if let Some(l) = like(text, "RARE REWARD! * found a* in their * Chest!")
             && l[0].contains(&c.seen.me.name)
         {
-            c.alert_with(l[1].trim_start_matches("n ").trim().to_string(), PURPLE, "entity.player.levelup");
+            c.alert_with(
+                l[1].trim_start_matches("n ").trim().to_string(),
+                PURPLE,
+                "entity.player.levelup",
+            );
         }
         if text.contains("EXTRA STATS") {
             self.counted.clear();
@@ -167,7 +203,10 @@ impl Feature for Loot {
     }
     fn click(&mut self, c: &mut Ctx, press: &Press) -> bool {
         // What the player opens counts, once for each run.
-        let opens = press.thing.as_ref().is_some_and(|t| t.name == "Open Reward Chest" && !t.has("Already opened!"));
+        let opens = press
+            .thing
+            .as_ref()
+            .is_some_and(|t| t.name == "Open Reward Chest" && !t.has("Already opened!"));
         if let Some((name, sum, _)) = self.chests.first().filter(|_| opens) {
             let key = format!("{name} {sum}");
             if self.counted != key {
@@ -181,8 +220,15 @@ impl Feature for Loot {
     fn rows(&mut self, c: &mut Ctx, out: &mut Vec<Row>) {
         self.chests.sort_by(|a, b| b.1.total_cmp(&a.1));
         for (name, sum, inside) in &self.chests {
-            tinted(out, if *sum >= 0. { GOOD_ROW } else { BAD_ROW }, name, short(*sum));
-            if c.on("inside") && self.chests.len() == 1 || self.chests.first().is_some_and(|f| f.0 == *name) {
+            tinted(
+                out,
+                if *sum >= 0. { GOOD_ROW } else { BAD_ROW },
+                name,
+                short(*sum),
+            );
+            if c.on("inside") && self.chests.len() == 1
+                || self.chests.first().is_some_and(|f| f.0 == *name)
+            {
                 for (name, worth) in inside.iter().filter(|i| i.1 > 0.) {
                     row(out, &format!("  {name}"), short(*worth));
                 }
@@ -191,13 +237,23 @@ impl Feature for Loot {
         let left = text::num(c.seen.line("Unclaimed chests:")).unwrap_or(0.);
         let most = c.num("most");
         if left > 0. && c.on("left") {
-            tinted(out, if left >= most { BAD_ROW } else { None }, "Chests to open", format!("{left:.0}"));
+            tinted(
+                out,
+                if left >= most { BAD_ROW } else { None },
+                "Chests to open",
+                format!("{left:.0}"),
+            );
             if left >= most && c.once("left", 600.) {
                 c.alert(format!("{left:.0} chests wait for you"), WARN);
             }
         }
         if c.on("meter") {
-            for line in c.seen.tab.iter().filter_map(|l| l.trim().strip_prefix("RNG Meter: ")) {
+            for line in c
+                .seen
+                .tab
+                .iter()
+                .filter_map(|l| l.trim().strip_prefix("RNG Meter: "))
+            {
                 row(out, "RNG meter", line);
             }
         }

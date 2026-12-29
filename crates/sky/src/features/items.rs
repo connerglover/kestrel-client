@@ -91,7 +91,9 @@ pub fn search(c: &Ctx, typed: &str) -> Vec<String> {
     if words.is_empty() {
         return Vec::new();
     }
-    let fits = |id: &str, name: &str| words.iter().all(|w| name.contains(w)) || id.eq_ignore_ascii_case(&typed);
+    let fits = |id: &str, name: &str| {
+        words.iter().all(|w| name.contains(w)) || id.eq_ignore_ascii_case(&typed)
+    };
     let mut all: Vec<(String, &String)> = { c.facts.items.iter() }
         .map(|(id, i)| (i.name.to_lowercase(), id))
         .filter(|(name, id)| fits(id, name))
@@ -102,7 +104,11 @@ pub fn search(c: &Ctx, typed: &str) -> Vec<String> {
 /// A name that no other item in this list has.
 fn unlike(c: &Ctx, links: &[(String, String)], id: &str) -> String {
     let name = c.name(id);
-    if links.iter().any(|l| l.0 == name && l.1 != id) { format!("{name} ({})", id.to_lowercase()) } else { name }
+    if links.iter().any(|l| l.0 == name && l.1 != id) {
+        format!("{name} ({})", id.to_lowercase())
+    } else {
+        name
+    }
 }
 impl Items {
     fn link(&mut self, c: &Ctx, out: &mut Vec<Row>, id: &str) {
@@ -135,7 +141,17 @@ impl Items {
             row(out, "Needs", &item.note);
         }
         if let Some((island, at)) = &item.at {
-            row(out, "Where", format!("{} at {} {} {}", text::title(&island.to_lowercase()), at[0], at[1], at[2]));
+            row(
+                out,
+                "Where",
+                format!(
+                    "{} at {} {} {}",
+                    text::title(&island.to_lowercase()),
+                    at[0],
+                    at[1],
+                    at[2]
+                ),
+            );
         }
         let have = c.owned(id);
         if have > 0 {
@@ -161,26 +177,51 @@ impl Items {
                 Way::Kat => "Kat",
                 Way::Drop => "Dropped",
             };
-            let by = if way.by.is_empty() { from.to_string() } else { format!("{from} by {}", c.name(&way.by)) };
+            let by = if way.by.is_empty() {
+                from.to_string()
+            } else {
+                format!("{from} by {}", c.name(&way.by))
+            };
             head(out, &[&by, "How many", "Costs"]);
             for (id, n) in &way.needs {
                 let price = c.prices.cost(id).map_or(String::new(), |p| short(p * n));
                 cells(out, None, vec![c.name(id), long(*n), price]);
             }
             if way.coins > 0. {
-                cells(out, None, vec!["Coins".into(), long(way.coins), String::new()]);
+                cells(
+                    out,
+                    None,
+                    vec!["Coins".into(), long(way.coins), String::new()],
+                );
             }
             if way.count > 1. {
-                cells(out, None, vec!["Makes".into(), long(way.count), String::new()]);
+                cells(
+                    out,
+                    None,
+                    vec!["Makes".into(), long(way.count), String::new()],
+                );
             }
             if way.seconds > 0. {
-                cells(out, None, vec!["Takes".into(), span(way.seconds), String::new()]);
+                cells(
+                    out,
+                    None,
+                    vec!["Takes".into(), span(way.seconds), String::new()],
+                );
             }
             if !way.chance.is_empty() {
-                cells(out, None, vec!["Chance".into(), way.chance.clone(), String::new()]);
+                cells(
+                    out,
+                    None,
+                    vec!["Chance".into(), way.chance.clone(), String::new()],
+                );
             }
         }
-        let needs: BTreeSet<&String> = item.ways.iter().take(8).flat_map(|w| w.needs.iter().map(|n| &n.0)).collect();
+        let needs: BTreeSet<&String> = item
+            .ways
+            .iter()
+            .take(8)
+            .flat_map(|w| w.needs.iter().map(|n| &n.0))
+            .collect();
         for id in needs {
             self.link(c, out, id);
         }
@@ -207,7 +248,11 @@ impl Feature for Items {
             Some(i) => seen.menu.as_ref()?.at(i),
             None => seen.bag.get(at)?.as_deref(),
         });
-        let thing = over.or(if seen.menu.is_none() { seen.held() } else { None });
+        let thing = over.or(if seen.menu.is_none() {
+            seen.held()
+        } else {
+            None
+        });
         if let Some(id) = thing.map(Thing::id).filter(|id| c.facts.item(id).is_some()) {
             self.open = vec![id];
         }
@@ -228,9 +273,20 @@ impl Feature for Items {
             row(out, &self.typed, long(n));
             return;
         }
-        let found = if self.typed.trim().is_empty() { c.room("liked").keys().cloned().collect() } else { search(c, &self.typed) };
+        let found = if self.typed.trim().is_empty() {
+            c.room("liked").keys().cloned().collect()
+        } else {
+            search(c, &self.typed)
+        };
         if found.is_empty() {
-            nothing(out, if self.typed.is_empty() { "Your favorites stand here." } else { "Nothing has that name." });
+            nothing(
+                out,
+                if self.typed.is_empty() {
+                    "Your favorites stand here."
+                } else {
+                    "Nothing has that name."
+                },
+            );
         }
         for id in found {
             self.link(c, out, &id);
@@ -275,16 +331,34 @@ mod tests {
     #[test]
     fn an_item_leads_to_what_it_is_made_of() {
         let mut t = Try::new(&["sky_items"]);
-        let way = crate::facts::Recipe { count: 1., needs: vec![("STICK".into(), 1.)], ..Default::default() };
-        for (id, name, ways) in [("STICK", "Stick", vec![]), ("SWORD", "Sharp Sword", vec![way])] {
-            t.sky.facts.items.insert(id.into(), crate::facts::Item { name: name.into(), ways, ..Default::default() });
+        let way = crate::facts::Recipe {
+            count: 1.,
+            needs: vec![("STICK".into(), 1.)],
+            ..Default::default()
+        };
+        for (id, name, ways) in [
+            ("STICK", "Stick", vec![]),
+            ("SWORD", "Sharp Sword", vec![way]),
+        ] {
+            t.sky.facts.items.insert(
+                id.into(),
+                crate::facts::Item {
+                    name: name.into(),
+                    ways,
+                    ..Default::default()
+                },
+            );
         }
         t.sky.show("sky_items");
         t.tick();
         t.sky.press("sky_items", "Search", "sharp");
         assert!(t.tick().screen("sky_items").contains(&"Sharp Sword".into()));
         t.sky.press("sky_items", "Sharp Sword", "");
-        assert!(t.tick().screen("sky_items").contains(&"Stick | 1 | ".into()));
+        assert!(
+            t.tick()
+                .screen("sky_items")
+                .contains(&"Stick | 1 | ".into())
+        );
         t.sky.press("sky_items", "Stick", "");
         assert!(t.tick().screen("sky_items").contains(&"Name: Stick".into()));
     }

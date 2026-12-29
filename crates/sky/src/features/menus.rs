@@ -63,7 +63,12 @@ impl Feature for Menus {
     }
     fn rows(&mut self, c: &mut Ctx, out: &mut Vec<Row>) {
         if c.on("worn") {
-            for name in c.kept()["worn"].as_array().into_iter().flatten().filter_map(Value::as_str) {
+            for name in c.kept()["worn"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(Value::as_str)
+            {
                 row(out, "", name);
             }
         }
@@ -80,8 +85,17 @@ impl Feature for Menus {
         if !sets.is_empty() {
             head(out, &["Wardrobe", "Helmet, chestplate, leggings and boots"]);
             for (n, set) in &sets {
-                let names: Vec<_> = set.as_array().into_iter().flatten().filter_map(Value::as_str).collect();
-                cells(out, None, vec![n.trim_start_matches('0').into(), names.join(", ")]);
+                let names: Vec<_> = set
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(Value::as_str)
+                    .collect();
+                cells(
+                    out,
+                    None,
+                    vec![n.trim_start_matches('0').into(), names.join(", ")],
+                );
             }
         }
     }

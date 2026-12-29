@@ -339,7 +339,10 @@ impl Facts {
     }
     /// What the collections call an island.
     pub fn key(&self, name: &str) -> Option<String> {
-        let word = name.to_uppercase().replace([' ', '-'], "_").replace('\'', "");
+        let word = name
+            .to_uppercase()
+            .replace([' ', '-'], "_")
+            .replace('\'', "");
         let word = match &*word {
             "" => return None,
             "SPIDERS_DEN" => "SPIDER_DEN",
@@ -413,6 +416,10 @@ impl Island {
         self.spots
             .iter()
             .filter(move |s| s.tags.iter().any(|t| t == tag))
+    }
+    /// Every place where someone can walk, as far as it is known.
+    pub fn steps(&self) -> impl Iterator<Item = Cell> {
+        self.nodes.iter().map(|n| n.at)
     }
     fn near(&self, at: Cell) -> Option<usize> {
         let far = |n: &Node| {

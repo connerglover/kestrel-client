@@ -25,14 +25,23 @@ impl Order {
             "SELL" => false,
             _ => return None,
         };
-        let all = t.line("Order amount: ").or(t.line("Offer amount: ")).and_then(text::num)?;
-        let filled = t.line("Filled: ").and_then(|l| text::num(l.split('/').next()?));
+        let all = t
+            .line("Order amount: ")
+            .or(t.line("Offer amount: "))
+            .and_then(text::num)?;
+        let filled = t
+            .line("Filled: ")
+            .and_then(|l| text::num(l.split('/').next()?));
         Some(Self {
             id: c.facts.find(name)?.into(),
             buys,
             all,
             // What is filled can be written as 1.2k, and the last step is 100%.
-            filled: if t.has("100%!") || t.has(" 100%") { all } else { filled.unwrap_or(0.) },
+            filled: if t.has("100%!") || t.has(" 100%") {
+                all
+            } else {
+                filled.unwrap_or(0.)
+            },
             price: t.line("Price per unit: ").and_then(text::num)?,
         })
     }
@@ -41,8 +50,16 @@ impl Order {
     }
     /// The best price there is, if it isn't this one.
     fn beaten(&self, good: &Good) -> Option<f64> {
-        let best = if self.buys { good.orders.first() } else { good.offers.first() }?[0];
-        let worse = if self.buys { best > self.price + 0.05 } else { best < self.price - 0.05 };
+        let best = if self.buys {
+            good.orders.first()
+        } else {
+            good.offers.first()
+        }?[0];
+        let worse = if self.buys {
+            best > self.price + 0.05
+        } else {
+            best < self.price - 0.05
+        };
         worse.then_some(best)
     }
 }
@@ -113,7 +130,11 @@ impl Feature for Bazaar {
     }
     fn tip(&mut self, c: &mut Ctx, t: &Thing, out: &mut Vec<Line>) {
         let id = t.id();
-        let in_market = c.seen.menu.as_ref().is_some_and(|m| m.title.starts_with("Bazaar"));
+        let in_market = c
+            .seen
+            .menu
+            .as_ref()
+            .is_some_and(|m| m.title.starts_with("Bazaar"));
         let id = if id.is_empty() && in_market {
             c.facts.find(&t.name).map(Into::into).unwrap_or_default()
         } else {
@@ -123,20 +144,36 @@ impl Feature for Bazaar {
             return;
         };
         let mut line = |label: &str, value: String, color: u32| {
-            out.push(Line { label: label.into(), value, color });
+            out.push(Line {
+                label: label.into(),
+                value,
+                color,
+            });
         };
         if c.on("best") {
             let npc = c.prices.npc(&id);
-            let (way, price) = [("sell offer", good.buy), ("sell at once", good.sell), ("shop", npc)]
-                .into_iter()
-                .fold(("", 0.), |a, b| if b.1 > a.1 { b } else { a });
+            let (way, price) = [
+                ("sell offer", good.buy),
+                ("sell at once", good.sell),
+                ("shop", npc),
+            ]
+            .into_iter()
+            .fold(("", 0.), |a, b| if b.1 > a.1 { b } else { a });
             // Nobody waits days for an offer that is only a little better.
             let slow = good.sold < 1000. && way == "sell offer" && good.sell > good.buy * 0.95;
-            let (way, price) = if slow { ("sell at once", good.sell) } else { (way, price) };
+            let (way, price) = if slow {
+                ("sell at once", good.sell)
+            } else {
+                (way, price)
+            };
             line("Sell it with", format!("{way}, {}", short(price)), GOOD);
         }
         if c.on("traded") {
-            line("Traded in a week", format!("{} and {}", short(good.sold), short(good.bought)), GRAY);
+            line(
+                "Traded in a week",
+                format!("{} and {}", short(good.sold), short(good.bought)),
+                GRAY,
+            );
         }
         let most = c.num("book") as usize;
         book(out, "Orders", &good.orders, most);
@@ -149,7 +186,11 @@ impl Feature for Bazaar {
         if let Some(l) = like(rest, "Your * for *x * was filled!")
             && c.on("filled")
         {
-            c.alert_with(format!("{} filled: {}", l[0], l[2]), GOOD, "entity.player.levelup");
+            c.alert_with(
+                format!("{} filled: {}", l[0], l[2]),
+                GOOD,
+                "entity.player.levelup",
+            );
             let id = c.facts.find(l[2]).unwrap_or("").to_string();
             let buys = l[0].starts_with("Buy");
             let mut all = Self::orders(c);
@@ -180,7 +221,10 @@ impl Feature for Bazaar {
             && let Some(n) = c.kept()["left"].as_f64()
         {
             c.copy(format!("{n:.0}"));
-            c.say(format!("{} were left of that order. The number is copied.", long(n)));
+            c.say(format!(
+                "{} were left of that order. The number is copied.",
+                long(n)
+            ));
         }
     }
     fn rows(&mut self, c: &mut Ctx, out: &mut Vec<Row>) {
@@ -192,16 +236,27 @@ impl Feature for Bazaar {
                 if o.filled >= o.all {
                     tinted(out, GOOD_ROW, &name, "Filled");
                 } else if let Some(best) = best {
-                    tinted(out, WARN_ROW, &name, format!("{part:.0}%, best {}", short(best)));
+                    tinted(
+                        out,
+                        WARN_ROW,
+                        &name,
+                        format!("{part:.0}%, best {}", short(best)),
+                    );
                 } else {
                     row(out, &name, format!("{part:.0}%"));
                 }
             }
         }
-        let limit = c.facts.table("sh/Bazaar")["daily_limit"].as_f64().unwrap_or(0.);
+        let limit = c.facts.table("sh/Bazaar")["daily_limit"]
+            .as_f64()
+            .unwrap_or(0.);
         let spent = c.kept()["spent"].as_f64().unwrap_or(0.);
         if c.on("limit") && limit > 0. && spent > limit * 0.05 {
-            row(out, "Bazaar today", format!("{} of {}", short(spent), short(limit)));
+            row(
+                out,
+                "Bazaar today",
+                format!("{} of {}", short(spent), short(limit)),
+            );
         }
     }
     fn screen(&mut self, c: &mut Ctx, out: &mut Vec<Row>) {
@@ -214,7 +269,11 @@ impl Feature for Bazaar {
         head(out, &["Item", "Buy", "Sell"]);
         for id in &all {
             let good = c.prices.good(id).cloned().unwrap_or_default();
-            cells(out, None, vec![c.name(id), short(good.buy), short(good.sell)]);
+            cells(
+                out,
+                None,
+                vec![c.name(id), short(good.buy), short(good.sell)],
+            );
         }
         for id in &all {
             let name = c.name(id);

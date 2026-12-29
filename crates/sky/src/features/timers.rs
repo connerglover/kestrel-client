@@ -9,14 +9,24 @@ pub struct Timers {
 const DAY: f64 = 86400.;
 /// The person or thing, what is said once it is done, and how to get there.
 const DAILY: &[(&str, &str)] = &[
-    ("Fetchur", "[NPC] Fetchur: thanks thats probably what i needed*"),
-    ("Puzzler", "[NPC] Puzzler: Nice! Here, have some Mithril Powder!"),
+    (
+        "Fetchur",
+        "[NPC] Fetchur: thanks thats probably what i needed*",
+    ),
+    (
+        "Puzzler",
+        "[NPC] Puzzler: Nice! Here, have some Mithril Powder!",
+    ),
     ("Experiments", "You claimed the * rewards!"),
 ];
 /// Things that change while the player carries them, where they keep their seconds, and how many
 /// it takes.
 const GROWS: &[(&str, &str, f64)] = &[
-    ("NEW_BOTTLE_OF_JYRRE", "bottle_of_jyrre_seconds", 300. * 3600.),
+    (
+        "NEW_BOTTLE_OF_JYRRE",
+        "bottle_of_jyrre_seconds",
+        300. * 3600.,
+    ),
     ("DARK_CACAO_TRUFFLE", "seconds_held", 300. * 3600.),
     ("DISCRITE", "rift_discrite_seconds", 300. * 3600.),
 ];
@@ -78,7 +88,10 @@ impl Feature for Timers {
                 c.room("done").insert(name.to_string(), day.into());
             }
         }
-        for form in ["Big Yum! You refresh +* for * hours!", "Yum! You gain +* for * hours!"] {
+        for form in [
+            "Big Yum! You refresh +* for * hours!",
+            "Yum! You gain +* for * hours!",
+        ] {
             if let Some(l) = like(text, form) {
                 let hours = l[1].parse().unwrap_or(48.);
                 Self::set(c, "cakes", &format!("Cake: {}", l[0]), hours * 3600.);
@@ -120,7 +133,13 @@ impl Feature for Timers {
         if c.on("placed") {
             for b in &seen.beings {
                 let known = [
-                    "Umberella", "Black Hole", "Lantern", "flux", "Mana Flux", "Radiant", "Will-o'-wisp",
+                    "Umberella",
+                    "Black Hole",
+                    "Lantern",
+                    "flux",
+                    "Mana Flux",
+                    "Radiant",
+                    "Will-o'-wisp",
                     "Flare",
                 ];
                 if let Some(l) = like(&b.name, "* *s")
@@ -136,12 +155,21 @@ impl Feature for Timers {
             // Every third midnight of SkyBlock, which is each hour at five to.
             let left = (55. * 60. - seen.clock.rem_euclid(3600.)).rem_euclid(3600.);
             let soon = left < 300.;
-            tinted(out, if soon { WARN_ROW } else { None }, "Dark Auction", span(left));
+            tinted(
+                out,
+                if soon { WARN_ROW } else { None },
+                "Dark Auction",
+                span(left),
+            );
         }
         let mut all: Vec<_> = { c.room("ends").iter() }
             .map(|(name, one)| {
                 let ends = one[1].as_f64().unwrap_or(0.);
-                (ends - seen.clock, name.clone(), one[0].as_str().unwrap_or("").to_string())
+                (
+                    ends - seen.clock,
+                    name.clone(),
+                    one[0].as_str().unwrap_or("").to_string(),
+                )
             })
             .collect();
         all.sort_by(|a, b| a.0.total_cmp(&b.0));
@@ -150,7 +178,12 @@ impl Feature for Timers {
                 continue;
             }
             if left > 0. {
-                tinted(out, if left < 60. { WARN_ROW } else { None }, &name, span(left));
+                tinted(
+                    out,
+                    if left < 60. { WARN_ROW } else { None },
+                    &name,
+                    span(left),
+                );
             } else {
                 tinted(out, GOOD_ROW, &name, "Now");
             }
@@ -183,7 +216,11 @@ impl Feature for Timers {
         let mut none = true;
         for (name, one) in own {
             none = false;
-            row(out, name, span((one[1].as_f64().unwrap_or(0.) - clock).max(0.)));
+            row(
+                out,
+                name,
+                span((one[1].as_f64().unwrap_or(0.) - clock).max(0.)),
+            );
             button(out, &format!("Forget {name}"));
         }
         if none {

@@ -36,7 +36,7 @@ use kestrel_plugins::{
     choices::{self, THEME},
     live::{
         Act, Around, Block as Seeing, Card, Duel, Extra as More, FRAMES, Frames, Game, Got, Heard,
-        Land, Named, News, Places, Pressed, SETTINGS, Text, Wheel, Wire,
+        Land, Named, News, Places, Pressed, SETTINGS, Sky as SkyBlock, Text, Wheel, Wire,
     },
     panel,
 };
@@ -121,6 +121,8 @@ pub struct Host {
     pushed: BTreeSet<i32>,
     /// The plugin whose screen should open, and when its key went down.
     opening: Option<(String, f64)>,
+    /// How wide the pictures are that SkyBlock plugins draw now.
+    drawn: [Option<f64>; kestrel_sky::DRAWN.len()],
     /// The colors of plugins before all of them followed the theme, for Undo.
     colors: Vec<(String, String, serde_json::Value)>,
     /// What the HUD shows, until the plugins say something new.
@@ -455,6 +457,19 @@ fn put_pictures(block: &mut Block, all: &[Drawn]) {
         block.put_num(p.turn);
     }
 }
+/// What Discord says about SkyBlock, once the player chose something.
+fn on_skyblock(sky: &SkyBlock, what: &str) -> Option<String> {
+    let text = match what {
+        "Place" => {
+            let mut place = [sky.area.str(), sky.island.str()].into_iter();
+            place.find(|p| !p.is_empty())?.to_string()
+        }
+        "Purse" => format!("{} coins", kestrel_sky::text::short(sky.purse)),
+        "Slayer" => sky.slayer.str().to_string(),
+        _ => return None,
+    };
+    (sky.on != 0 && !text.is_empty()).then(|| format!("SkyBlock, {text}"))
+}
 /// Pictures of the resource pack that a look needs, except for those it asked for before.
 fn wanted(ui: &mut Ui, asked: &mut BTreeSet<Rc<str>>) -> Vec<Rc<str>> {
     let all = std::mem::take(&mut ui.wanted).into_iter();
@@ -545,6 +560,7 @@ impl Host {
             discord: Discord::default(),
             pushed: BTreeSet::new(),
             opening: None,
+            drawn: Default::default(),
             colors: Vec::new(),
             shown: Shown::default(),
             told: serde_json::Value::Null,
@@ -586,7 +602,7 @@ impl Host {
             timed: 0,
             screen,
             size: [0; 2],
-            sky: kestrel_sky::Sky::new(&home),
+            sky: kestrel_sky::Sky::new(home),
             sky_rows: HashMap::new(),
             home: home.clone(),
         };
@@ -1021,6 +1037,11 @@ impl Host {
         {
             Rc::make_mut(all).insert("sky".into(), menu::value(&sky));
         }
+        if let Value::Map(all) = &mut game {
+            let drawn = self.drawn.iter().enumerate();
+            let drawn = drawn.filter_map(|(n, wide)| Some(json!({"n": n, "wide": (*wide)?})));
+            Rc::make_mut(all).insert("drawn".into(), menu::value(&drawn.collect()));
+        }
         self.shown.game = game;
     }
 
@@ -1386,10 +1407,14 @@ impl Host {
     fn show_discord(&mut self) {
         let about = self.plugins.all().find(|a| a.id == "discord");
         let on = about.filter(|a| self.choices.on(a) && !self.safe);
+        let game = self.sky.seen().sky;
         let status = on.map(|a| {
             let server = &self.seen.server;
+            let skyblock = self.choices.value(a, "skyblock");
             let text = if self.homely {
                 "In the menu".into()
+            } else if let Some(text) = skyblock.as_str().and_then(|what| on_skyblock(&game, what)) {
+                text
             } else if server.on == 0 {
                 "In a world of their own".into()
             } else if self.choices.value(a, "server") == true && server.address.str() != "Hidden" {
@@ -2582,6 +2607,9 @@ impl Host {
             };
             self.shown.server = (game.server.on != 0).then(address);
             self.hear_openers(&held, now);
+            if let Some(id) = self.sky.shown().open.take() {
+                self.opening = Some((id.into(), now));
+            }
             say = self.book.say(&held, now).filter(|_| !self.safe);
             let seen = self.sky.seen();
             seen.sky = game.sky;
@@ -2650,6 +2678,18 @@ impl Host {
         if fresh {
             let ours = self.shown.plugins.iter().filter(|p| self.sky.knows(p.0));
             self.sky_rows = ours.map(|(id, rows)| (id.clone(), rows.clone())).collect();
+        }
+        let drawn = kestrel_sky::DRAWN.map(|id| {
+            let about = self.plugins.all().find(|a| a.id == id);
+            let about = about.filter(|_| self.sky.shown().paints.contains_key(id))?;
+            let wide = self.choices.value(about, "wide");
+            // A large map or not, or how wide it is.
+            let large = wide.as_bool().map(|large| if large { 200. } else { 120. });
+            Some(large.or(wide.as_f64()).unwrap_or(120.))
+        });
+        if self.drawn != drawn {
+            self.drawn = drawn;
+            self.show_game();
         }
         for (id, [more, _]) in self.sky.all() {
             let mut rows = self.sky_rows.get(id).cloned().unwrap_or_default();

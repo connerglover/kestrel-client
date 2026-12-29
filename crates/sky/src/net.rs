@@ -1,5 +1,6 @@
 //! Gets lists from the internet in the background, only while a plugin that needs them is on
-//! and the player is on SkyBlock. Nothing about the player is ever sent.
+//! and the player is on SkyBlock. Nothing about the player is ever sent. A name that someone looks
+//! up goes to Kestrel's own server.
 use crate::{
     Settings,
     facts::Facts,
@@ -28,6 +29,9 @@ const PACKS: [(&str, &str); 2] = [
         "https://codeload.github.com/SkyHanniStudios/SkyHanni-REPO/zip/refs/heads/main",
     ),
 ];
+/// Kestrel's own server, `server/profiles`. A build without it can't look up players.
+const PEOPLE: Option<&str> = option_env!("KESTREL_PROFILES");
+pub const PEOPLE_KNOWN: bool = PEOPLE.is_some();
 /// The most that one answer may have.
 const MOST: u64 = 96 << 20;
 /// Changes with the shape of the kept file.
@@ -73,6 +77,7 @@ const PRICED: &[&str] = &[
     "sky_guard",
     "sky_bosses",
     "sky_pet",
+    "sky_profiles",
 ];
 
 enum New {
@@ -82,6 +87,7 @@ enum New {
     Election(Value),
     Sales(Vec<Sale>),
     History(History),
+    Person(String, Value),
     Failed(Want),
 }
 pub struct Net {
@@ -93,6 +99,10 @@ pub struct Net {
     /// The bazaar's own names, once the facts are there.
     names: HashMap<String, String>,
     rest: Vec<New>,
+    folder: PathBuf,
+    send: Sender<New>,
+    /// Who was looked up, and when.
+    people: HashMap<String, f64>,
     /// Not everything could be reached.
     pub failed: bool,
 }
@@ -101,6 +111,7 @@ impl Net {
         let (asks, wanted) = mpsc::channel();
         let (send, new) = mpsc::channel();
         let folder = folder.to_path_buf();
+        let (own, back) = (folder.clone(), send.clone());
         // It ends when the other end is gone. Without it, there just are no prices.
         let _ = std::thread::Builder::new()
             .name("kestrel-skyblock".into())
@@ -114,6 +125,9 @@ impl Net {
             facts: None,
             names: HashMap::new(),
             rest: Vec::new(),
+            folder: own,
+            send: back,
+            people: HashMap::new(),
             failed: false,
         }
     }
@@ -161,6 +175,29 @@ impl Net {
             self.asked.remove(&Want::Sales);
         }
     }
+    /// Ask about a player whose name someone typed. The answer is good for hours.
+    pub fn person(&mut self, name: &str, now: f64) {
+        let Some(server) = PEOPLE else {
+            return;
+        };
+        if self.people.get(name).is_some_and(|at| now - at < 60.) {
+            return;
+        }
+        self.people.insert(name.into(), now);
+        let (send, folder, name) = (self.send.clone(), self.folder.clone(), name.to_string());
+        let url = format!("{server}/v1/player/{name}");
+        // The other thread can be busy with the auction house for a while.
+        let _ = std::thread::Builder::new()
+            .name("kestrel-player".into())
+            .spawn(move || {
+                let web = Web {
+                    agent: agent(),
+                    folder,
+                };
+                let all = web.json(&url, &format!("player-{name}.json"));
+                let _ = send.send(New::Person(name, all.unwrap_or(Value::Null)));
+            });
+    }
     pub fn facts(&mut self) -> Option<Facts> {
         self.facts.take().map(|f| *f)
     }
@@ -181,6 +218,7 @@ impl Net {
                     (to.sales, to.sales_at) = (all, now);
                 }
                 New::History(all) => to.history = all,
+                New::Person(name, all) => _ = to.people.insert(name, all),
                 New::Facts(_) | New::Failed(_) => {}
             }
         }

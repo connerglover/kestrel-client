@@ -59,9 +59,36 @@ const LEVERS: [(&str, Cell); 7] = [
 ];
 /// Pads of the maze, four for each of its rooms, and the last two.
 const PADS: [[i32; 2]; 30] = [
-    [4, 12], [4, 6], [10, 12], [10, 6], [4, 20], [4, 14], [10, 20], [10, 14], [4, 28], [4, 22], [10, 28], [10, 22],
-    [12, 28], [12, 22], [18, 28], [18, 22], [20, 28], [20, 22], [26, 28], [26, 22], [26, 20], [26, 14], [20, 20],
-    [20, 14], [26, 12], [26, 6], [20, 12], [20, 6], [15, 14], [15, 12],
+    [4, 12],
+    [4, 6],
+    [10, 12],
+    [10, 6],
+    [4, 20],
+    [4, 14],
+    [10, 20],
+    [10, 14],
+    [4, 28],
+    [4, 22],
+    [10, 28],
+    [10, 22],
+    [12, 28],
+    [12, 22],
+    [18, 28],
+    [18, 22],
+    [20, 28],
+    [20, 22],
+    [26, 28],
+    [26, 22],
+    [26, 20],
+    [26, 14],
+    [20, 20],
+    [20, 14],
+    [26, 12],
+    [26, 6],
+    [20, 12],
+    [20, 6],
+    [15, 14],
+    [15, 12],
 ];
 /// How the arrows have to point, in columns from the lowest up. -1 has no arrow.
 #[rustfmt::skip]
@@ -91,6 +118,7 @@ pub struct Puzzles {
     boxes: Vec<[Cell; 2]>,
     answers: Vec<String>,
     /// How often each lever was used, what has to happen, and when the water began.
+    #[allow(clippy::type_complexity)]
     water: Option<(HashMap<String, Vec<f64>>, [usize; 7], Option<f64>)>,
     pads: Vec<Cell>,
     seen: BTreeSet<Cell>,
@@ -111,7 +139,9 @@ pub struct Puzzles {
 /// Whether this floor's last fight goes on. Its rooms lie on the other side of the map's origin.
 pub fn boss(c: &Ctx) -> Option<char> {
     let [x, _, z] = c.seen.me.at;
-    (x > -8. && z > -8.).then(|| c.seen.floor().chars().last()).flatten()
+    (x > -8. && z > -8.)
+        .then(|| c.seen.floor().chars().last())
+        .flatten()
 }
 /// Which part of the last floor's fight, by how deep the player is.
 pub fn phase(c: &Ctx) -> i32 {
@@ -127,7 +157,11 @@ pub fn phase(c: &Ctx) -> i32 {
     }
 }
 /// The shortest way for something that slides until it hits a wall, or out through the gate.
-fn slide(wall: impl Fn(i32, i32) -> bool, from: [i32; 2], goal: impl Fn([i32; 2]) -> bool) -> Vec<[i32; 2]> {
+fn slide(
+    wall: impl Fn(i32, i32) -> bool,
+    from: [i32; 2],
+    goal: impl Fn([i32; 2]) -> bool,
+) -> Vec<[i32; 2]> {
     let mut back = HashMap::from([(from, from)]);
     let mut open = std::collections::VecDeque::from([from]);
     while let Some(at) = open.pop_front() {
@@ -157,8 +191,16 @@ fn slide(wall: impl Fn(i32, i32) -> bool, from: [i32; 2], goal: impl Fn([i32; 2]
 }
 /// The best place for `me` on a board of nine, where 0 is free, and how good that is.
 fn best(board: &mut [u8; 9], turn: u8, me: u8) -> (i32, Option<usize>) {
-    const LINES: [[usize; 3]; 8] =
-        [[0, 1, 2], [3, 4, 5], [6, 7, 8], [0, 3, 6], [1, 4, 7], [2, 5, 8], [0, 4, 8], [2, 4, 6]];
+    const LINES: [[usize; 3]; 8] = [
+        [0, 1, 2],
+        [3, 4, 5],
+        [6, 7, 8],
+        [0, 3, 6],
+        [1, 4, 7],
+        [2, 5, 8],
+        [0, 4, 8],
+        [2, 4, 6],
+    ];
     let left = board.iter().filter(|b| **b == 0).count() as i32;
     for [a, b, c] in LINES {
         if board[a] != 0 && board[a] == board[b] && board[b] == board[c] {
@@ -171,7 +213,11 @@ fn best(board: &mut [u8; 9], turn: u8, me: u8) -> (i32, Option<usize>) {
             board[i] = turn;
             let good = best(board, 3 - turn, me).0;
             board[i] = 0;
-            let better = if turn == me { good > found.0 } else { good < found.0 };
+            let better = if turn == me {
+                good > found.0
+            } else {
+                good < found.0
+            };
             if found.1.is_none() || better {
                 found = (good, Some(i));
             }
@@ -183,11 +229,19 @@ fn best(board: &mut [u8; 9], turn: u8, me: u8) -> (i32, Option<usize>) {
 /// right button.
 fn solve(menu: &Menu) -> Option<Vec<(usize, i32)>> {
     let inside = menu.slots.len().saturating_sub(9);
-    let all = || menu.all().filter(move |(i, t)| *i < inside && t.kind != "black_stained_glass_pane");
+    let all = || {
+        menu.all()
+            .filter(move |(i, t)| *i < inside && t.kind != "black_stained_glass_pane")
+    };
     let red = "red_stained_glass_pane";
     let title = &*menu.title;
     if title == "Correct all the panes!" {
-        return Some(all().filter(|(_, t)| t.kind == red).map(|(i, _)| (i, 1)).collect());
+        return Some(
+            all()
+                .filter(|(_, t)| t.kind == red)
+                .map(|(i, _)| (i, 1))
+                .collect(),
+        );
     }
     if title == "Click in order!" {
         let mut left: Vec<_> = all().filter(|(_, t)| t.kind == red).collect();
@@ -200,7 +254,9 @@ fn solve(menu: &Menu) -> Option<Vec<(usize, i32)>> {
             let color = t.kind.strip_suffix("_stained_glass_pane")?;
             ORDER.iter().position(|o| *o == color)
         };
-        let panes: Vec<_> = all().filter_map(|(i, t)| Some((i, of(t)? as i32))).collect();
+        let panes: Vec<_> = all()
+            .filter_map(|(i, t)| Some((i, of(t)? as i32)))
+            .collect();
         let ways = (0..5).map(|goal| -> Vec<(usize, i32)> {
             let each = panes.iter().map(|(i, at)| {
                 let on = (goal - at).rem_euclid(5);
@@ -213,11 +269,22 @@ fn solve(menu: &Menu) -> Option<Vec<(usize, i32)>> {
     if let Some(l) = like(title, "What starts with: '*'?") {
         let letter = l[0].to_lowercase();
         // These always shine.
-        let shine = ["experience_bottle", "enchanted_golden_apple", "nether_star", "end_crystal", "enchanted_book"];
+        let shine = [
+            "experience_bottle",
+            "enchanted_golden_apple",
+            "nether_star",
+            "end_crystal",
+            "enchanted_book",
+        ];
         let fits = |t: &Thing| {
             t.name.to_lowercase().starts_with(&letter) && (!t.shines || shine.contains(&&*t.kind))
         };
-        return Some(all().filter(|(_, t)| fits(t)).map(|(i, _)| (i, 1)).collect());
+        return Some(
+            all()
+                .filter(|(_, t)| fits(t))
+                .map(|(i, _)| (i, 1))
+                .collect(),
+        );
     }
     if let Some(l) = like(title, "Select all the * items!") {
         let color = l[0].to_lowercase().replace("silver", "light gray");
@@ -237,13 +304,19 @@ fn solve(menu: &Menu) -> Option<Vec<(usize, i32)>> {
             let name = t.name.to_lowercase();
             !t.shines && names.iter().any(|n| name.starts_with(n))
         };
-        return Some(all().filter(|(_, t)| fits(t)).map(|(i, _)| (i, 1)).collect());
+        return Some(
+            all()
+                .filter(|(_, t)| fits(t))
+                .map(|(i, _)| (i, 1))
+                .collect(),
+        );
     }
     if title == "Click the button on time!" {
         let column = |kind: &str| all().filter(|(_, t)| t.kind == kind).map(|(i, _)| i).last();
         let goal = column("magenta_stained_glass_pane").map(|i| i % 9);
         let now = column("lime_stained_glass_pane");
-        let button = column("lime_terracotta").filter(|_| goal.is_some() && now.map(|i| i % 9) == goal);
+        let button =
+            column("lime_terracotta").filter(|_| goal.is_some() && now.map(|i| i % 9) == goal);
         return Some(button.map(|i| (i, 1)).into_iter().collect());
     }
     None
@@ -264,7 +337,10 @@ impl Puzzles {
                     }
                 }
                 let all = DATA.boulder.get(&key).into_iter().flatten();
-                self.boxes = { all.filter_map(|[a, b, x, z]| Some([real([*a, 65, *b])?, real([*x, 65, *z])?])) }.collect();
+                self.boxes = {
+                    all.filter_map(|[a, b, x, z]| Some([real([*a, 65, *b])?, real([*x, 65, *z])?]))
+                }
+                .collect();
             }
             "Ice Fill" if c.on("ice") => {
                 let of = |s: &Spot| real([s.x, s.y, s.z]);
@@ -272,12 +348,18 @@ impl Puzzles {
                 for (signs, ways) in DATA.ice.identifier.iter().zip(&DATA.ice.easy) {
                     if let Some(i) = signs.iter().position(|s| none(&s[0]) && !none(&s[1])) {
                         let way = ways[i].iter().filter_map(of);
-                        self.path.extend(way.map(|[x, y, z]| [x, y, z].map(f64::from)).map(|[x, y, z]| [x + 0.5, y + 0.1, z + 0.5]));
+                        self.path.extend(
+                            way.map(|[x, y, z]| [x, y, z].map(f64::from))
+                                .map(|[x, y, z]| [x + 0.5, y + 0.1, z + 0.5]),
+                        );
                     }
                 }
             }
             "Teleport Maze" if c.on("maze") => {
-                self.pads = PADS.iter().filter_map(|[x, z]| real([*x, 69, *z])).collect();
+                self.pads = PADS
+                    .iter()
+                    .filter_map(|[x, z]| real([*x, 69, *z]))
+                    .collect();
             }
             _ => {}
         }
@@ -289,7 +371,12 @@ impl Puzzles {
         for i in 0..9 {
             at[i as usize] = room.real([8, 72 - i / 3, 17 - i % 3])?;
         }
-        for frame in c.seen.beings.iter().filter(|b| b.kind.ends_with("item_frame")) {
+        for frame in c
+            .seen
+            .beings
+            .iter()
+            .filter(|b| b.kind.ends_with("item_frame"))
+        {
             let place = cell(frame.at);
             if let Some(i) = at.iter().position(|a| *a == place) {
                 board[i] = match frame.ink {
@@ -314,16 +401,25 @@ impl Puzzles {
     }
     /// The player was put on another pad.
     fn jumped(&mut self, me: &Me) {
-        let near = |p: &Cell| (f64::from(p[0]) + 0.5 - me.at[0]).abs() < 2. && (f64::from(p[2]) + 0.5 - me.at[2]).abs() < 2.;
+        let near = |p: &Cell| {
+            (f64::from(p[0]) + 0.5 - me.at[0]).abs() < 2.
+                && (f64::from(p[2]) + 0.5 - me.at[2]).abs() < 2.
+        };
         self.seen.extend(self.pads.iter().copied().filter(near));
-        let was = |p: Place, q: &Cell| (f64::from(q[0]) + 0.5 - p[0]).abs() < 2. && (f64::from(q[2]) + 0.5 - p[2]).abs() < 2.;
+        let was = |p: Place, q: &Cell| {
+            (f64::from(q[0]) + 0.5 - p[0]).abs() < 2. && (f64::from(q[2]) + 0.5 - p[2]).abs() < 2.
+        };
         let last = self.last;
-        self.seen.extend(self.pads.iter().copied().filter(|p| was(last, p)));
+        self.seen
+            .extend(self.pads.iter().copied().filter(|p| was(last, p)));
         // The way out is where the player looks after each jump.
         let ahead = me.ahead();
         let len = ahead[0].hypot(ahead[2]).max(1e-6);
         let on = |p: &Cell| {
-            let [x, z] = [f64::from(p[0]) + 0.5 - me.at[0], f64::from(p[2]) + 0.5 - me.at[2]];
+            let [x, z] = [
+                f64::from(p[0]) + 0.5 - me.at[0],
+                f64::from(p[2]) + 0.5 - me.at[2],
+            ];
             let along = (x * ahead[0] + z * ahead[2]) / len;
             let beside = (x * ahead[2] - z * ahead[0]).abs() / len;
             (0. ..32.).contains(&along) && beside < 1.4
@@ -333,14 +429,22 @@ impl Puzzles {
         } else {
             self.spots.iter().map(|s| s.0).collect()
         };
-        let still: Vec<_> = left.into_iter().filter(|p| !self.seen.contains(p) && on(p)).collect();
+        let still: Vec<_> = left
+            .into_iter()
+            .filter(|p| !self.seen.contains(p) && on(p))
+            .collect();
         let color = if still.len() == 1 { GOOD } else { WARN };
         self.spots = still.into_iter().map(|p| (p, color)).collect();
     }
     fn water(&mut self, c: &Ctx, room: &Room) {
-        let name = |at| room.real(at).map(|at| c.world.block(at).name).unwrap_or_default();
+        let name = |at| {
+            room.real(at)
+                .map(|at| c.world.block(at).name)
+                .unwrap_or_default()
+        };
         if self.water.is_none() {
-            let wool: String = (0..5).filter(|i| !matches!(&*name([15, 56, 19 - i]), "" | "air" | "cave_air"))
+            let wool: String = (0..5)
+                .filter(|i| !matches!(&*name([15, 56, 19 - i]), "" | "air" | "cave_air"))
                 .map(|i| i.to_string())
                 .collect();
             let kind = if name([14, 77, 27]) == "terracotta" {
@@ -367,7 +471,13 @@ impl Puzzles {
             let Some(at) = room.real(*at) else {
                 return;
             };
-            for (n, time) in way.get(*name).into_iter().flatten().enumerate().skip(used[i]) {
+            for (n, time) in way
+                .get(*name)
+                .into_iter()
+                .flatten()
+                .enumerate()
+                .skip(used[i])
+            {
                 let left = from.map_or(*time, |f| f + time - c.now);
                 let [x, y, z] = middle(at);
                 let up = y + 1. + 0.5 * n as f64;
@@ -377,7 +487,15 @@ impl Puzzles {
                 if next.is_none_or(|n| order < n.0) {
                     next = Some((order, at));
                 }
-                c.label([x, up, z], if now { "Now".into() } else { format!("{left:.1}") }, if now { GOOD } else { WARN });
+                c.label(
+                    [x, up, z],
+                    if now {
+                        "Now".into()
+                    } else {
+                        format!("{left:.1}")
+                    },
+                    if now { GOOD } else { WARN },
+                );
             }
         }
         if let Some((_, at)) = next {
@@ -389,19 +507,34 @@ impl Puzzles {
         if c.on("lights") {
             if !self.later && c.now - self.lit > 0.6 && !self.lights.is_empty() {
                 let grid = (0..16).map(|i| [110, 120 + i / 4, 92 + i % 4]);
-                if grid.filter(|at| c.world.block(*at).name == "stone_button").count() > 8 {
+                if grid
+                    .filter(|at| c.world.block(*at).name == "stone_button")
+                    .count()
+                    > 8
+                {
                     self.later = true;
                 }
             }
             for (i, [x, y, z]) in self.lights.iter().skip(self.done).enumerate() {
                 let [x, y, z] = [*x, *y, *z].map(f64::from);
                 let color = [GOOD, WARN, BAD][i.min(2)];
-                c.mark(Shape::Cube([[x - 0.15, y + 0.37, z + 0.3], [x + 0.05, y + 0.63, z + 0.7]], 0.6), color, false);
+                c.mark(
+                    Shape::Cube(
+                        [[x - 0.15, y + 0.37, z + 0.3], [x + 0.05, y + 0.63, z + 0.7]],
+                        0.6,
+                    ),
+                    color,
+                    false,
+                );
             }
         }
         if c.on("arrows") && far(seen.me.at, [0., 120., 77.]) < 14. {
             let mut now = [-1i8; 25];
-            for frame in seen.beings.iter().filter(|b| b.kind.ends_with("item_frame")) {
+            for frame in seen
+                .beings
+                .iter()
+                .filter(|b| b.kind.ends_with("item_frame"))
+            {
                 let [x, y, z] = cell(frame.at);
                 let i = (y - 120) + (z - 75) * 5;
                 let arrow = frame.gear.iter().any(|t| t.kind == "arrow");
@@ -409,14 +542,19 @@ impl Puzzles {
                     now[i as usize] = frame.turn as i8;
                 }
             }
-            let fits = |way: &&[i8; 25]| way.iter().zip(&now).all(|(a, b)| (*a == -1) == (*b == -1));
+            let fits =
+                |way: &&[i8; 25]| way.iter().zip(&now).all(|(a, b)| (*a == -1) == (*b == -1));
             if let Some(way) = ARROWS.iter().find(fits) {
                 for (i, (to, is)) in way.iter().zip(now).enumerate() {
                     let left = (to - is).rem_euclid(8);
                     if left > 0 {
                         let i = i as i32;
                         let color = if left < 3 { GOOD } else { WARN };
-                        c.label(middle([-2, 120 + i % 5, 75 + i / 5]), left.to_string(), color);
+                        c.label(
+                            middle([-2, 120 + i % 5, 75 + i / 5]),
+                            left.to_string(),
+                            color,
+                        );
                     }
                 }
             }
@@ -479,8 +617,12 @@ impl Feature for Puzzles {
                 const COLORS: [u32; 6] = [GOOD, BAD, PURPLE, BLUE, WARN, WHITE];
                 let mut n = 0;
                 for [x, y, z, a, b, d] in &DATA.beams {
-                    let two = [[*x, *y, *z], [*a, *b, *d]].map(|at| room.real(at).unwrap_or_default());
-                    if two.iter().all(|at| c.world.block(*at).name == "sea_lantern") {
+                    let two =
+                        [[*x, *y, *z], [*a, *b, *d]].map(|at| room.real(at).unwrap_or_default());
+                    if two
+                        .iter()
+                        .all(|at| c.world.block(*at).name == "sea_lantern")
+                    {
                         let color = COLORS[n % 6];
                         n += 1;
                         two.iter().for_each(|at| c.cube(*at, color, false));
@@ -489,14 +631,26 @@ impl Feature for Puzzles {
                 }
             }
             "Lower Blaze" | "Higher Blaze" if c.on("blaze") => {
-                let all: Vec<(u32, Place)> = self.blazes(c, name == "Lower Blaze").iter().map(|b| (b.id, b.at)).collect();
+                let all: Vec<(u32, Place)> = self
+                    .blazes(c, name == "Lower Blaze")
+                    .iter()
+                    .map(|b| (b.id, b.at))
+                    .collect();
                 for (i, (_, [x, y, z])) in all.iter().enumerate() {
                     let color = [GOOD, WARN, BAD, GRAY][i.min(3)];
                     let low = [x - 0.6, y - 2., z - 0.6];
-                    c.mark(Shape::Cube([low, [x + 0.6, *y, z + 0.6]], 0.2), color, false);
+                    c.mark(
+                        Shape::Cube([low, [x + 0.6, *y, z + 0.6]], 0.2),
+                        color,
+                        false,
+                    );
                 }
                 if let [a, b, ..] = &*all {
-                    c.mark(Shape::Path([a, b].map(|p| [p.1[0], p.1[1] - 1., p.1[2]]).to_vec()), WARN, false);
+                    c.mark(
+                        Shape::Path([a, b].map(|p| [p.1[0], p.1[1] - 1., p.1[2]]).to_vec()),
+                        WARN,
+                        false,
+                    );
                 }
             }
             "Tic Tac Toe" if c.on("tictactoe") => {
@@ -520,10 +674,15 @@ impl Feature for Puzzles {
                 if let Some([x, y, z]) = from {
                     let wall = |x, z| {
                         let inside = (7..=23).contains(&x) && (8..=24).contains(&z);
-                        !inside || room.real([x, y, z]).is_none_or(|at| !c.world.block(at).none())
+                        !inside
+                            || room
+                                .real([x, y, z])
+                                .is_none_or(|at| !c.world.block(at).none())
                     };
                     let way = slide(wall, [x, z], |[x, z]| z == 24 && (14..=16).contains(&x));
-                    let way = way.iter().filter_map(|[x, z]| Some(middle(room.real([*x, y, *z])?)));
+                    let way = way
+                        .iter()
+                        .filter_map(|[x, z]| Some(middle(room.real([*x, y, *z])?)));
                     let way: Vec<Place> = way.collect();
                     c.mark(Shape::Path(way), GOOD, true);
                 }
@@ -533,7 +692,10 @@ impl Feature for Puzzles {
                     c.cube(*at, BAD, false);
                 }
                 let me = &seen.me;
-                if far(self.last, me.at) > 2. && self.last != [0.; 3] && (me.at[1] - 69.5).abs() < 0.6 {
+                if far(self.last, me.at) > 2.
+                    && self.last != [0.; 3]
+                    && (me.at[1] - 69.5).abs() < 0.6
+                {
                     self.jumped(me);
                 }
             }
@@ -547,7 +709,9 @@ impl Feature for Puzzles {
         }
         let rooms = c.rooms;
         match event {
-            Event::Use { block: Some(at), .. } => {
+            Event::Use {
+                block: Some(at), ..
+            } => {
                 self.boxes.retain(|b| b[1] != *at);
                 if let (Some((_, used, from)), Some(room)) = (&mut self.water, rooms.room())
                     && let Some(i) = LEVERS.iter().position(|l| room.real(l.1) == Some(*at))
@@ -566,7 +730,12 @@ impl Feature for Puzzles {
                     (self.done, self.later) = (0, false);
                 }
                 let here = (120..=123).contains(&y) && (92..=95).contains(&z);
-                if here && x == 111 && to.name == "obsidian" && from.name == "sea_lantern" && !self.lights.contains(at) {
+                if here
+                    && x == 111
+                    && to.name == "obsidian"
+                    && from.name == "sea_lantern"
+                    && !self.lights.contains(at)
+                {
                     self.lights.push(*at);
                     self.lit = c.now;
                     // The first round shows some of them in another order.
@@ -577,7 +746,11 @@ impl Feature for Puzzles {
                     }
                 }
                 if here && x == 110 && pressed {
-                    self.done = self.lights.iter().position(|l| *l == [x + 1, y, z]).map_or(0, |i| i + 1);
+                    self.done = self
+                        .lights
+                        .iter()
+                        .position(|l| *l == [x + 1, y, z])
+                        .map_or(0, |i| i + 1);
                     if self.done >= self.lights.len() {
                         self.lights.clear();
                         (self.done, self.later) = (0, true);
@@ -627,7 +800,10 @@ impl Feature for Puzzles {
             self.answers = vec![format!("Year {year}")];
         } else if let Some((_, all)) = DATA.quiz.iter().find(|(q, _)| text.contains(&**q)) {
             self.answers = all.clone();
-        } else if let Some(i) = text.chars().next().and_then(|s| ['ⓐ', 'ⓑ', 'ⓒ'].iter().position(|c| *c == s))
+        } else if let Some(i) = text
+            .chars()
+            .next()
+            .and_then(|s| ['ⓐ', 'ⓑ', 'ⓒ'].iter().position(|c| *c == s))
             && self.answers.iter().any(|a| text.ends_with(&**a))
             && let Some(at) = room.and_then(|r| r.real([[20, 69, 6], [15, 69, 9], [10, 69, 6]][i]))
         {
@@ -646,7 +822,13 @@ impl Feature for Puzzles {
         }
         let numbers = menu.title == "Click in order!";
         for (n, (slot, times)) in all.iter().enumerate() {
-            let color = if numbers { [GOOD, WARN, BAD, GRAY][n.min(3)] } else if *times < 0 { BLUE } else { GOOD };
+            let color = if numbers {
+                [GOOD, WARN, BAD, GRAY][n.min(3)]
+            } else if *times < 0 {
+                BLUE
+            } else {
+                GOOD
+            };
             c.paint(MENU + slot, color);
             if *times != 1 {
                 c.slot(MENU + slot).text = times.to_string();
@@ -659,13 +841,22 @@ impl Feature for Puzzles {
             return false;
         }
         let slot = press.slot.map(|s| s.wrapping_sub(MENU));
-        let ordered = self.opened.as_ref().is_some_and(|o| o.0 == "Click in order!");
+        let ordered = self
+            .opened
+            .as_ref()
+            .is_some_and(|o| o.0 == "Click in order!");
         let fits = |t: &(usize, i32)| Some(t.0) == slot && (press.how == How::Right) == (t.1 < 0);
-        let good = if ordered { self.term.first().is_some_and(fits) } else { self.term.iter().any(fits) };
+        let good = if ordered {
+            self.term.first().is_some_and(fits)
+        } else {
+            self.term.iter().any(fits)
+        };
         !good
     }
     fn screen(&mut self, c: &mut Ctx, out: &mut Vec<Row>) {
-        out.push(Row::Note("Practice for the terminal with numbers: click them from 1 to 14.".into()));
+        out.push(Row::Note(
+            "Practice for the terminal with numbers: click them from 1 to 14.".into(),
+        ));
         if let Some(best) = c.kept()["best"].as_f64() {
             row(out, "Best time", format!("{best:.2} s"));
         }
@@ -718,8 +909,17 @@ mod tests {
             ..thing("", json!({}), &[])
         };
         let mut t = Try::new(&["sky_puzzles"]);
-        t.set("sky_puzzles", "terminals", json!(true)).set("sky_puzzles", "stop", json!(true));
-        t.menu("Click in order!", 36, &[(10, pane("red", 3)), (11, pane("red", 2)), (12, pane("lime", 1))]);
+        t.set("sky_puzzles", "terminals", json!(true))
+            .set("sky_puzzles", "stop", json!(true));
+        t.menu(
+            "Click in order!",
+            36,
+            &[
+                (10, pane("red", 3)),
+                (11, pane("red", 2)),
+                (12, pane("lime", 1)),
+            ],
+        );
         assert!(t.press(Some(MENU + 10), How::Left, None), "2 comes first");
         assert!(!t.press(Some(MENU + 11), How::Left, None));
         let colors = Menu {
@@ -741,9 +941,17 @@ mod tests {
     #[test]
     fn things_slide_until_a_wall() {
         let walls = [[3, 0], [2, 3]];
-        let wall = |x: i32, z: i32| !(0..5).contains(&x) || !(0..5).contains(&z) || walls.contains(&[x, z]);
-        assert_eq!(slide(wall, [0, 0], |p| p == [2, 2]), [[0, 0], [2, 0], [2, 2]]);
-        assert_eq!(slide(|_, _| true, [0, 0], |p| p == [2, 2]), Vec::<[i32; 2]>::new());
+        let wall = |x: i32, z: i32| {
+            !(0..5).contains(&x) || !(0..5).contains(&z) || walls.contains(&[x, z])
+        };
+        assert_eq!(
+            slide(wall, [0, 0], |p| p == [2, 2]),
+            [[0, 0], [2, 0], [2, 2]]
+        );
+        assert_eq!(
+            slide(|_, _| true, [0, 0], |p| p == [2, 2]),
+            Vec::<[i32; 2]>::new()
+        );
     }
     #[test]
     fn the_files_can_be_read() {

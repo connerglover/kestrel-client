@@ -78,6 +78,8 @@ pub struct Prices {
     pub sales: Vec<Sale>,
     pub official: HashMap<String, Official>,
     pub history: History,
+    /// Players that were looked up, by their name in small letters.
+    pub people: BTreeMap<String, Value>,
     /// The mayor and the election, as Hypixel says it.
     pub election: Value,
     /// Things count as much as someone gets for them at once.
@@ -191,7 +193,7 @@ fn sale(a: &Value) -> Option<Sale> {
     let bytes = a["item_bytes"]
         .as_str()
         .or(a["item_bytes"]["data"].as_str())?;
-    let data = extra(&unpack(bytes)?)?;
+    let data = extra(&unpack(bytes, 1 << 20)?)?;
     let thing = Thing {
         name: text::clean(&word("item_name")),
         data,
@@ -211,12 +213,11 @@ fn sale(a: &Value) -> Option<Sale> {
     })
 }
 /// Letters that stand for bytes, which are packed once more.
-fn unpack(text: &str) -> Option<Vec<u8>> {
+fn unpack(text: &str, most: u64) -> Option<Vec<u8>> {
     let packed = unletter(text)?;
     let mut bytes = Vec::new();
-    // No item comes close to this.
     let read = flate2::read::GzDecoder::new(&packed[..])
-        .take(1 << 20)
+        .take(most)
         .read_to_end(&mut bytes);
     read.ok().map(|_| bytes)
 }
@@ -242,6 +243,28 @@ pub fn unletter(text: &str) -> Option<Vec<u8>> {
         }
     }
     Some(out)
+}
+/// Everything in a bag, the way Hypixel sends it.
+pub fn things(text: &str) -> Option<Vec<Thing>> {
+    let bytes = unpack(text, 8 << 20)?;
+    let mut nbt = Nbt(&bytes);
+    let (kind, _) = nbt.next()??;
+    let all = value(&mut nbt, kind, 0)?;
+    let one = |i: &Value| {
+        let (tag, show) = (&i["tag"], &i["tag"]["display"]);
+        let lore = show["Lore"].as_array().into_iter().flatten();
+        Thing {
+            name: text::clean(show["Name"].as_str().unwrap_or("")),
+            lore: { lore.filter_map(Value::as_str) }
+                .map(text::clean)
+                .collect(),
+            count: i["Count"].as_i64().unwrap_or(1) as i32,
+            data: tag["ExtraAttributes"].clone(),
+            ..Thing::default()
+        }
+    };
+    let all = all["i"].as_array()?.iter().filter(|i| i["tag"].is_object());
+    Some(all.map(one).collect())
 }
 /// What SkyBlock keeps on the first item in there.
 fn extra(bytes: &[u8]) -> Option<Value> {

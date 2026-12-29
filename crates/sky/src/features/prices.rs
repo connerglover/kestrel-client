@@ -50,8 +50,8 @@ impl Feature for Prices {
                 let coins = thing.name.strip_suffix(" coins").and_then(text::num);
                 let worth = coins.unwrap_or_else(|| value::whole(thing, c.facts, c.prices));
                 match at % 9 {
-                    0..4 if at < 45 => self.add(c, thing.name.clone(), worth),
-                    5..9 if at < 45 => theirs += worth,
+                    0..=3 if at < 45 => self.add(c, thing.name.clone(), worth),
+                    5..=8 if at < 45 => theirs += worth,
                     _ => {}
                 }
             }

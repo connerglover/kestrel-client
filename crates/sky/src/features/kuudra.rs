@@ -15,10 +15,22 @@ const PILES: [(&str, Cell, Cell); 6] = [
     ("X Cannon", [-143, 76, -125], [-110, 78, -106]),
 ];
 const PHASES: [(&str, &str); 5] = [
-    ("[NPC] Elle: Okay adventurers, I will go and fish up Kuudra!", "Supplies"),
-    ("[NPC] Elle: OMG! Great work collecting my supplies!", "Build"),
-    ("[NPC] Elle: Phew! The Ballista is finally ready! It should be strong enough to tank Kuudra's blows now!", "Fuel and stun"),
-    ("[NPC] Elle: POW! SURELY THAT'S IT! I don't think he has any more in him!", "Last fight"),
+    (
+        "[NPC] Elle: Okay adventurers, I will go and fish up Kuudra!",
+        "Supplies",
+    ),
+    (
+        "[NPC] Elle: OMG! Great work collecting my supplies!",
+        "Build",
+    ),
+    (
+        "[NPC] Elle: Phew! The Ballista is finally ready! It should be strong enough to tank Kuudra's blows now!",
+        "Fuel and stun",
+    ),
+    (
+        "[NPC] Elle: POW! SURELY THAT'S IT! I don't think he has any more in him!",
+        "Last fight",
+    ),
     ("KUUDRA DOWN!", "Done"),
 ];
 #[derive(Default)]
@@ -30,11 +42,14 @@ pub struct Kuudra {
     fresh: BTreeMap<String, f64>,
     build: Option<(i32, i32)>,
     stunned: bool,
-    hooked: bool,
 }
 /// Where to look so that a pearl flies there, high or low.
 fn throw(from: Place, to: Cell) -> [Option<Place>; 2] {
-    let [dx, dy, dz] = [f64::from(to[0]) - from[0], f64::from(to[1]) - from[1], f64::from(to[2]) - from[2]];
+    let [dx, dy, dz] = [
+        f64::from(to[0]) - from[0],
+        f64::from(to[1]) - from[1],
+        f64::from(to[2]) - from[2],
+    ];
     let flat = dx.hypot(dz);
     let v2 = 1.67 * 1.67;
     // It gets slower on the way.
@@ -45,7 +60,11 @@ fn throw(from: Place, to: Cell) -> [Option<Place>; 2] {
     }
     [root.sqrt(), -root.sqrt()].map(|r| {
         let up = ((v2 + r) / (g * flat)).atan();
-        Some([from[0] + dx / flat * up.cos() * 10., from[1] + up.sin() * 10., from[2] + dz / flat * up.cos() * 10.])
+        Some([
+            from[0] + dx / flat * up.cos() * 10.,
+            from[1] + up.sin() * 10.,
+            from[2] + dz / flat * up.cos() * 10.,
+        ])
     })
 }
 impl Kuudra {
@@ -66,15 +85,32 @@ impl Feature for Kuudra {
             return;
         }
         self.fresh.retain(|_, until| *until > c.now);
-        let named = |text: &str| seen.beings.iter().filter(move |b| b.kind == "armor_stand" && b.name.contains(text)).map(|b| b.at).collect::<Vec<_>>();
+        let named = |text: &str| {
+            seen.beings
+                .iter()
+                .filter(move |b| b.kind == "armor_stand" && b.name.contains(text))
+                .map(|b| b.at)
+                .collect::<Vec<_>>()
+        };
         if self.part() == 1 {
             let done = named("SUPPLIES RECEIVED");
             for (name, _, to) in PILES {
                 // The sign stands beside the pile and not on it.
-                if done.iter().any(|d| (d[0] - f64::from(to[0])).hypot(d[2] - f64::from(to[2])) < 3.) {
+                if done
+                    .iter()
+                    .any(|d| (d[0] - f64::from(to[0])).hypot(d[2] - f64::from(to[2])) < 3.)
+                {
                     continue;
                 }
-                let color = if self.missing.replace(' ', "").eq_ignore_ascii_case(&name.replace(' ', "")) { GOOD } else { WARN };
+                let color = if self
+                    .missing
+                    .replace(' ', "")
+                    .eq_ignore_ascii_case(&name.replace(' ', ""))
+                {
+                    GOOD
+                } else {
+                    WARN
+                };
                 if c.on("piles") {
                     c.place(to, name, color);
                 }
@@ -90,7 +126,11 @@ impl Feature for Kuudra {
                 for b in seen.beings.iter().filter(|b| b.kind == "giant") {
                     // It carries the crate in front of it.
                     let way = f64::from(b.turn + 130.).to_radians();
-                    c.place(cell([b.at[0] + 3.7 * way.cos(), 73., b.at[2] + 3.7 * way.sin()]), "Supplies", BLUE);
+                    c.place(
+                        cell([b.at[0] + 3.7 * way.cos(), 73., b.at[2] + 3.7 * way.sin()]),
+                        "Supplies",
+                        BLUE,
+                    );
                 }
             }
         }
@@ -109,7 +149,10 @@ impl Feature for Kuudra {
                 c.alert("Go to stun", BLUE);
             }
         }
-        if let Some(boss) = seen.beings.iter().find(|b| b.kind == "magma_cube" && b.wide > 14.)
+        if let Some(boss) = seen
+            .beings
+            .iter()
+            .find(|b| b.kind == "magma_cube" && b.wide > 14.)
             && c.on("health")
         {
             c.around(boss, WARN);
@@ -117,17 +160,27 @@ impl Feature for Kuudra {
             // The last quarter counts for all of its real health on the highest tier.
             let health = f64::from(boss.health);
             let last = health <= 25_000. && seen.board.iter().any(|l| l.contains("(T5)"));
-            let text = if last { format!("{:.1}M", health * 0.0096) } else { format!("{:.1}%", health / 1000.) };
+            let text = if last {
+                format!("{:.1}M", health * 0.0096)
+            } else {
+                format!("{:.1}%", health / 1000.)
+            };
             c.label([x, y, z], text, WARN);
         }
         if c.on("fuel") && self.part() == 3 {
-            for at in seen.beings.iter().filter(|b| b.name.contains("Volatile Fuel") || b.name.contains("Fuel Cell")).map(|b| b.at) {
+            for at in seen
+                .beings
+                .iter()
+                .filter(|b| b.name.contains("Volatile Fuel") || b.name.contains("Fuel Cell"))
+                .map(|b| b.at)
+            {
                 c.place(cell(at), "Fuel", BLUE);
             }
         }
         if c.on("poison") {
             let carried = seen.carried();
-            let left = carried.get("TOXIC_ARROW_POISON").copied().unwrap_or(0) + carried.get("TWILIGHT_ARROW_POISON").copied().unwrap_or(0);
+            let left = carried.get("TOXIC_ARROW_POISON").copied().unwrap_or(0)
+                + carried.get("TWILIGHT_ARROW_POISON").copied().unwrap_or(0);
             if left < 16 && c.now > 20. && c.once("poison", 3600.) {
                 c.alert(format!("Arrow poison: {left}"), WARN);
             }
@@ -137,7 +190,11 @@ impl Feature for Kuudra {
         if c.seen.island() != "Kuudra" {
             return;
         }
-        if let Some(i) = PHASES.iter().position(|p| text.contains(p.0)).filter(|i| *i >= self.part()) {
+        if let Some(i) = PHASES
+            .iter()
+            .position(|p| text.contains(p.0))
+            .filter(|i| *i >= self.part())
+        {
             self.from.resize(i, c.now);
             self.from.push(c.now);
             if i == 4 {
@@ -150,7 +207,9 @@ impl Feature for Kuudra {
                 }
             }
         }
-        if text == "Your Fresh Tools Perk bonus doubles your building speed for the next 10 seconds!" {
+        if text
+            == "Your Fresh Tools Perk bonus doubles your building speed for the next 10 seconds!"
+        {
             let name = c.seen.me.name.clone();
             self.fresh.insert(name, c.now + 10.);
         }
@@ -214,12 +273,25 @@ mod tests {
         t.sky.seen().sky.island = Text::new("Kuudra");
         t.set("sky_kuudra", "piles", json!(true));
         t.chat(PHASES[0].0);
-        t.sky.seen().beings = vec![being(1, "armor_stand", "✓ SUPPLIES RECEIVED ✓", [-94., 79., -106.])];
+        t.sky.seen().beings = vec![being(
+            1,
+            "armor_stand",
+            "✓ SUPPLIES RECEIVED ✓",
+            [-94., 79., -106.],
+        )];
         let labels = t.tick().labels();
-        assert!(labels.contains(&"Shop".into()) && !labels.contains(&"Triangle".into()), "{labels:?}");
+        assert!(
+            labels.contains(&"Shop".into()) && !labels.contains(&"Triangle".into()),
+            "{labels:?}"
+        );
         t.wait(30.);
         t.chat(PHASES[1].0);
-        t.sky.seen().beings = vec![being(1, "armor_stand", "Building Progress 80% (3 Players Helping)", [0.; 3])];
+        t.sky.seen().beings = vec![being(
+            1,
+            "armor_stand",
+            "Building Progress 80% (3 Players Helping)",
+            [0.; 3],
+        )];
         t.tick();
         let rows = t.rows("sky_kuudra");
         assert!(rows.contains(&"Supplies: 0:31".into()), "{rows:?}");

@@ -77,7 +77,10 @@ impl Feature for Tab {
         let seen = c.seen;
         let all = blocks(&seen.tab);
         if all.is_empty() {
-            nothing(out, "The player list has no blocks here. Turn them on with /widget.");
+            nothing(
+                out,
+                "The player list has no blocks here. Turn them on with /widget.",
+            );
         }
         for (head, _) in &all {
             tab(out, title(head), chosen(c, title(head)));

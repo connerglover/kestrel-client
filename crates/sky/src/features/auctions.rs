@@ -31,7 +31,10 @@ fn look(text: &str) -> Look {
             all.stars = n;
         } else if let Some(n) = number("lvl").filter(|_| word.starts_with("lvl")) {
             all.level = n;
-        } else if crate::thing::RARITIES.iter().any(|r| r.eq_ignore_ascii_case(word)) {
+        } else if crate::thing::RARITIES
+            .iter()
+            .any(|r| r.eq_ignore_ascii_case(word))
+        {
             all.rarity = word.to_uppercase();
         } else {
             all.words.push(word.into());
@@ -65,24 +68,31 @@ impl Feature for Auctions {
             c.alert("Someone bid more than you", WARN);
         }
         if let Some(l) = like(text, "[Auction] * bought * for * coins*").filter(|_| c.on("sold")) {
-            c.alert(format!("{} sold for {}", l[1], short(text::num(l[2]).unwrap_or(0.))), GOOD);
+            c.alert(
+                format!("{} sold for {}", l[1], short(text::num(l[2]).unwrap_or(0.))),
+                GOOD,
+            );
         }
     }
     fn menu(&mut self, c: &mut Ctx, menu: &Menu) {
         let title = &*menu.title;
-        if !(title.starts_with("Auctions") || title == "Manage Auctions" || title.starts_with("Create ")) {
+        if !(title.starts_with("Auctions")
+            || title == "Manage Auctions"
+            || title.starts_with("Create "))
+        {
             return;
         }
         for (i, t) in menu.all() {
             let own = title == "Manage Auctions";
             if c.on("colors") && own {
-                let color = if t.has("Status: Sold!") || t.has("Status: Ended!") && t.has("Top bid:") {
-                    Some(GOOD)
-                } else if t.has("Status: Expired!") {
-                    Some(BAD)
-                } else {
-                    None
-                };
+                let color =
+                    if t.has("Status: Sold!") || t.has("Status: Ended!") && t.has("Top bid:") {
+                        Some(GOOD)
+                    } else if t.has("Status: Expired!") {
+                        Some(BAD)
+                    } else {
+                        None
+                    };
                 if let Some(color) = color {
                     c.paint(MENU + i, color);
                 }
@@ -108,7 +118,10 @@ impl Feature for Auctions {
         {
             let one = (low - 1.).max(1.);
             c.copy(format!("{one:.0}"));
-            c.say(format!("Copied {}, which is one coin below the lowest auction.", long(one)));
+            c.say(format!(
+                "Copied {}, which is one coin below the lowest auction.",
+                long(one)
+            ));
         }
     }
     fn tip(&mut self, c: &mut Ctx, t: &Thing, out: &mut Vec<Line>) {
@@ -126,11 +139,20 @@ impl Feature for Auctions {
             _ => return,
         };
         if t.sort().contains("ACCESSORY") || t.sort().contains("HATCESSORY") {
-            out.push(Line { label: "For a point of power".into(), value: short(cost / power), color: WARN });
+            out.push(Line {
+                label: "For a point of power".into(),
+                value: short(cost / power),
+                color: WARN,
+            });
         }
     }
     fn rows(&mut self, c: &mut Ctx, out: &mut Vec<Row>) {
-        let Some(menu) = c.seen.menu.as_ref().filter(|m| m.title == "Manage Auctions" && c.on("total")) else {
+        let Some(menu) = c
+            .seen
+            .menu
+            .as_ref()
+            .filter(|m| m.title == "Manage Auctions" && c.on("total"))
+        else {
             return;
         };
         let (mut sold, mut open) = (0., 0.);
@@ -158,7 +180,12 @@ impl Feature for Auctions {
             nothing(out, "Nothing like that is for sale.");
         } else {
             row(out, "Found", long(self.count as f64));
-            row(out, "The list is from", format!("{} ago", span(c.seen.clock - c.prices.sales_at)));
+            row(
+                out,
+                "The list is from",
+                format!("{} ago", span(c.seen.clock - c.prices.sales_at)),
+            );
+            button(out, "Get a new list");
         }
         for (name, _) in &self.found {
             button(out, name);
@@ -174,7 +201,11 @@ impl Feature for Auctions {
             self.found.clear();
             for s in all.into_iter().take(40) {
                 let stars = "✪".repeat(s.stars.clamp(0, 10) as usize);
-                let mut name = format!("{} for {}", s.name.trim_end_matches('✪').trim(), short(s.price));
+                let mut name = format!(
+                    "{} for {}",
+                    s.name.trim_end_matches('✪').trim(),
+                    short(s.price)
+                );
                 if !stars.is_empty() && !s.name.contains('✪') {
                     name = format!("{} {stars} for {}", s.name, short(s.price));
                 }
@@ -185,6 +216,8 @@ impl Feature for Auctions {
                 }
                 self.found.push((name, s.uuid.clone()));
             }
+        } else if button == "Get a new list" {
+            c.net.sales_now(c.now);
         } else if let Some(one) = self.found.iter().find(|f| f.0 == button) {
             c.run(format!("/viewauction {}", one.1));
         }
@@ -198,12 +231,31 @@ mod tests {
     #[test]
     fn auctions_are_found_by_more_than_their_name() {
         let mut t = Try::new(&["sky_auctions"]);
-        let sale = |name: &str, price, stars, uuid: &str| Sale { name: name.into(), price, stars, uuid: uuid.into(), rarity: "LEGENDARY".into(), ..Sale::default() };
-        t.sky.prices.sales = vec![sale("Hyperion", 9e8, 5, "a"), sale("Heroic Hyperion", 8e8, 0, "b"), sale("Hyperion", 7e8, 5, "c")];
+        let sale = |name: &str, price, stars, uuid: &str| Sale {
+            name: name.into(),
+            price,
+            stars,
+            uuid: uuid.into(),
+            rarity: "LEGENDARY".into(),
+            ..Sale::default()
+        };
+        t.sky.prices.sales = vec![
+            sale("Hyperion", 9e8, 5, "a"),
+            sale("Heroic Hyperion", 8e8, 0, "b"),
+            sale("Hyperion", 7e8, 5, "c"),
+        ];
         t.sky.show("sky_auctions");
-        t.sky.press("sky_auctions", "Search", "hyperion 5* <800m legendary");
-        assert!(t.tick().screen("sky_auctions").contains(&"Hyperion ✪✪✪✪✪ for 700.00M".into()), "{:?}", t.screen("sky_auctions"));
-        t.sky.press("sky_auctions", "Hyperion ✪✪✪✪✪ for 700.00M", "");
+        t.sky
+            .press("sky_auctions", "Search", "hyperion 5* <800m legendary");
+        assert!(
+            t.tick()
+                .screen("sky_auctions")
+                .contains(&"Hyperion ✪✪✪✪✪ for 700.00M".into()),
+            "{:?}",
+            t.screen("sky_auctions")
+        );
+        t.sky
+            .press("sky_auctions", "Hyperion ✪✪✪✪✪ for 700.00M", "");
         assert_eq!(t.sky.shown().commands, ["/viewauction c"]);
     }
 }

@@ -18,9 +18,20 @@ pub struct Secrets {
 }
 /// Things that count as a secret when they are picked up.
 const ITEMS: &[&str] = &[
-    "Healing VIII Splash Potion", "Healing Potion VIII Splash Potion", "Decoy", "Inflatable Jerry", "Spirit Leap",
-    "Trap", "Training Weights", "Defuse Kit", "Dungeon Chest Key", "Treasure Talisman", "Revive Stone",
-    "Architect's First Draft", "Secret Dye", "Candycomb",
+    "Healing VIII Splash Potion",
+    "Healing Potion VIII Splash Potion",
+    "Decoy",
+    "Inflatable Jerry",
+    "Spirit Leap",
+    "Trap",
+    "Training Weights",
+    "Defuse Kit",
+    "Dungeon Chest Key",
+    "Treasure Talisman",
+    "Revive Stone",
+    "Architect's First Draft",
+    "Secret Dye",
+    "Candycomb",
 ];
 fn word(at: Cell) -> String {
     at.map(|n| n.to_string()).join(",")
@@ -32,14 +43,21 @@ impl Secrets {
             c.alert_with("", WHITE, "entity.experience_orb.pickup");
         }
         let rooms = c.rooms;
-        let Some((name, own)) = rooms.room().and_then(|r| Some((r.about.name.clone(), r.within(at)?))) else {
+        let Some((name, own)) = rooms
+            .room()
+            .and_then(|r| Some((r.about.name.clone(), r.within(at)?)))
+        else {
             return;
         };
         self.taken.insert(own);
         if c.on("learn") {
             let all = c.room("places").entry(name).or_insert_with(|| json!({}));
             // Things that lie around don't always lie in the same block.
-            let near = all.as_object().is_some_and(|a| a.keys().filter_map(|k| place(k)).any(|k| far(k.map(f64::from), own.map(f64::from)) < 2.5));
+            let near = all.as_object().is_some_and(|a| {
+                a.keys()
+                    .filter_map(|k| place(k))
+                    .any(|k| far(k.map(f64::from), own.map(f64::from)) < 2.5)
+            });
             if !near {
                 all[word(own)] = kind.into();
             }
@@ -66,13 +84,28 @@ impl Feature for Secrets {
         }
         // What lay close to the player and is gone now was picked up.
         let near = |b: &&Being| far(b.at, seen.me.at) < 6.;
-        let gone: Vec<Cell> = { self.items.iter() }.filter(|i| seen.being(*i.0).is_none()).map(|i| *i.1).collect();
+        let gone: Vec<Cell> = { self.items.iter() }
+            .filter(|i| seen.being(*i.0).is_none())
+            .map(|i| *i.1)
+            .collect();
         for at in gone {
             self.take(c, at, "Item");
         }
-        let lies = |b: &&Being| b.kind == "item" && ITEMS.iter().any(|i| b.name.contains(i) || b.gear.iter().any(|t| t.name.contains(i)));
-        self.items = { seen.beings.iter() }.filter(near).filter(lies).map(|b| (b.id, cell(b.at))).collect();
-        self.bats = { seen.beings.iter() }.filter(|b| b.kind == "bat").map(|b| (b.id, cell(b.at))).collect();
+        let lies = |b: &&Being| {
+            b.kind == "item"
+                && ITEMS
+                    .iter()
+                    .any(|i| b.name.contains(i) || b.gear.iter().any(|t| t.name.contains(i)))
+        };
+        self.items = { seen.beings.iter() }
+            .filter(near)
+            .filter(lies)
+            .map(|b| (b.id, cell(b.at)))
+            .collect();
+        self.bats = { seen.beings.iter() }
+            .filter(|b| b.kind == "bat")
+            .map(|b| (b.id, cell(b.at)))
+            .collect();
 
         let rooms = c.rooms;
         let Some(room) = rooms.room() else {
@@ -96,22 +129,33 @@ impl Feature for Secrets {
                 Some(_) => c.say("Too short for a route."),
                 None => {
                     self.way = Some(vec![here]);
-                    c.say(format!("Recording your route through {name}. Press the key again to end it."));
+                    c.say(format!(
+                        "Recording your route through {name}. Press the key again to end it."
+                    ));
                 }
             }
         }
         if let Some(way) = &mut self.way
-            && way.last().is_none_or(|l| far(l.map(f64::from), here.map(f64::from)) >= 2.)
+            && way
+                .last()
+                .is_none_or(|l| far(l.map(f64::from), here.map(f64::from)) >= 2.)
         {
             way.push(here);
         }
         if c.on("places") {
-            let known = c.room("places").get(name).and_then(Value::as_object).cloned();
+            let known = c
+                .room("places")
+                .get(name)
+                .and_then(Value::as_object)
+                .cloned();
             for (at, kind) in known.into_iter().flatten() {
                 let Some(own) = place(&at) else {
                     continue;
                 };
-                let gone = self.taken.iter().any(|t| far(t.map(f64::from), own.map(f64::from)) < 2.5);
+                let gone = self
+                    .taken
+                    .iter()
+                    .any(|t| far(t.map(f64::from), own.map(f64::from)) < 2.5);
                 if !gone && let Some(at) = room.real(own) {
                     c.cube(at, WARN, true);
                     let [x, y, z] = middle(at);
@@ -120,8 +164,15 @@ impl Feature for Secrets {
             }
         }
         if c.on("route") {
-            let way = self.way.clone().or_else(|| serde_json::from_value(c.room("ways").get(name)?.clone()).ok());
-            let way: Vec<Place> = way.into_iter().flatten().filter_map(|at| Some(middle(room.real(at)?))).collect();
+            let way = self
+                .way
+                .clone()
+                .or_else(|| serde_json::from_value(c.room("ways").get(name)?.clone()).ok());
+            let way: Vec<Place> = way
+                .into_iter()
+                .flatten()
+                .filter_map(|at| Some(middle(room.real(at)?)))
+                .collect();
             if way.len() > 1 {
                 c.mark(Shape::Path(way), GOOD, true);
             }
@@ -132,12 +183,17 @@ impl Feature for Secrets {
             return;
         }
         match event {
-            Event::Use { block: Some(at), .. } => {
+            Event::Use {
+                block: Some(at), ..
+            } => {
                 let block = c.world.block(*at);
                 let kind = match &*block.name {
                     "chest" | "trapped_chest" => "Chest",
                     "lever" => "Lever",
-                    "player_head" | "player_wall_head" | "skeleton_skull" | "wither_skeleton_skull" => "Essence",
+                    "player_head"
+                    | "player_wall_head"
+                    | "skeleton_skull"
+                    | "wither_skeleton_skull" => "Essence",
                     _ => return,
                 };
                 if !self.fresh.iter().any(|f| f.0 == *at) {
@@ -145,7 +201,11 @@ impl Feature for Secrets {
                 }
             }
             Event::Gone(id) => {
-                if let Some(at) = self.bats.remove(id).filter(|at| far(middle(*at), c.seen.me.at) < 20.) {
+                if let Some(at) = self
+                    .bats
+                    .remove(id)
+                    .filter(|at| far(middle(*at), c.seen.me.at) < 20.)
+                {
                     self.take(c, at, "Bat");
                 }
             }
@@ -171,7 +231,10 @@ impl Feature for Secrets {
         head(out, &["Room", "Known secrets", "Route"]);
         let rooms: BTreeSet<&String> = known.keys().chain(ways.keys()).collect();
         for room in rooms {
-            let n = known.get(room).and_then(Value::as_object).map_or(0, |a| a.len());
+            let n = known
+                .get(room)
+                .and_then(Value::as_object)
+                .map_or(0, |a| a.len());
             let way = if ways.contains_key(room) { "Yes" } else { "" };
             cells(out, None, vec![room.clone(), n.to_string(), way.into()]);
         }
@@ -196,7 +259,9 @@ impl Feature for Secrets {
                 };
                 for part in ["places", "ways"] {
                     for (room, new) in all[part].as_object().into_iter().flatten() {
-                        c.room(part).entry(room.clone()).or_insert_with(|| new.clone());
+                        c.room(part)
+                            .entry(room.clone())
+                            .or_insert_with(|| new.clone());
                     }
                 }
             }

@@ -19,11 +19,23 @@ pub struct Games {
 /// The color of a block such as lime_terracotta or lime_stained_glass.
 fn color(t: &Thing) -> &str {
     let kind = &*t.kind;
-    { ["_terracotta", "_stained_glass", "_stained_glass_pane", "_wool"].iter() }.find_map(|e| kind.strip_suffix(e)).unwrap_or("")
+    {
+        [
+            "_terracotta",
+            "_stained_glass",
+            "_stained_glass_pane",
+            "_wool",
+        ]
+        .iter()
+    }
+    .find_map(|e| kind.strip_suffix(e))
+    .unwrap_or("")
 }
 impl Games {
     fn chronomatron(&mut self, c: &mut Ctx, menu: &Menu) {
-        let shines = menu.all().find(|(i, t)| *i < 45 && t.shines && t.kind.ends_with("_terracotta"));
+        let shines = menu
+            .all()
+            .find(|(i, t)| *i < 45 && t.shines && t.kind.ends_with("_terracotta"));
         let now = shines.map(|(_, t)| color(t).to_string());
         if self.shows {
             if let Some(new) = now.clone().filter(|n| self.shone.as_ref() != Some(n)) {
@@ -52,7 +64,11 @@ impl Games {
     fn ultrasequencer(&mut self, c: &mut Ctx, menu: &Menu) {
         if self.shows {
             let mut all: Vec<(i32, usize)> = { menu.all() }
-                .filter(|(i, t)| (9..45).contains(i) && !t.kind.ends_with("glass_pane") && t.name.trim().parse::<i32>().is_ok())
+                .filter(|(i, t)| {
+                    (9..45).contains(i)
+                        && !t.kind.ends_with("glass_pane")
+                        && t.name.trim().parse::<i32>().is_ok()
+                })
                 .map(|(i, t)| (t.name.trim().parse().unwrap_or(t.count), i))
                 .collect();
             all.sort_unstable();
@@ -78,7 +94,10 @@ impl Games {
         const COLORS: [u32; 8] = [GOOD, BLUE, PURPLE, WARN, BAD, 0x55ffff, 0xffff55, 0xff99cc];
         let mut kinds: Vec<&(String, i32)> = Vec::new();
         for (slot, card) in &self.cards {
-            let twin = self.cards.iter().any(|(s, other)| s != slot && other == card);
+            let twin = self
+                .cards
+                .iter()
+                .any(|(s, other)| s != slot && other == card);
             let n = kinds.iter().position(|k| *k == card).unwrap_or_else(|| {
                 if twin {
                     kinds.push(card);
@@ -89,7 +108,12 @@ impl Games {
                 c.paint(MENU + slot, COLORS[n % COLORS.len()]);
             }
             // The first letters of its words are enough to know it again.
-            let sign: String = card.0.split_whitespace().filter_map(|w| w.chars().next()).take(3).collect();
+            let sign: String = card
+                .0
+                .split_whitespace()
+                .filter_map(|w| w.chars().next())
+                .take(3)
+                .collect();
             c.slot(MENU + slot).low = sign;
         }
     }
@@ -105,19 +129,30 @@ impl Feature for Games {
         let seen = c.seen;
         if seen.menu.is_none() && !self.title.is_empty() {
             let hints = std::mem::take(&mut self.hints);
-            *self = Self { hints, ..Self::default() };
+            *self = Self {
+                hints,
+                ..Self::default()
+            };
         }
         if !seen.area().contains("Carnival") {
             self.hints.clear();
             return;
         }
         for ([x, y, z], text) in self.hints.clone() {
-            c.label([f64::from(x) + 0.5, f64::from(y) + 1.3, f64::from(z) + 0.5], text, WARN);
+            c.label(
+                [f64::from(x) + 0.5, f64::from(y) + 1.3, f64::from(z) + 0.5],
+                text,
+                WARN,
+            );
         }
         if c.on("carnival") {
             // Better helmets are worth more points.
             for b in seen.beings.iter().filter(|b| b.kind == "zombie") {
-                let hat = b.gear.iter().find(|t| t.kind.ends_with("_helmet")).map_or("", |t| &*t.kind);
+                let hat = b
+                    .gear
+                    .iter()
+                    .find(|t| t.kind.ends_with("_helmet"))
+                    .map_or("", |t| &*t.kind);
                 let color = match hat {
                     "diamond_helmet" => BLUE,
                     "golden_helmet" => WARN,
@@ -129,7 +164,10 @@ impl Feature for Games {
         }
     }
     fn hear(&mut self, _: &mut Ctx, event: &Event) {
-        if let Event::Attack { block: Some(at), .. } = event {
+        if let Event::Attack {
+            block: Some(at), ..
+        } = event
+        {
             self.dug = Some(*at);
         }
     }
@@ -142,15 +180,25 @@ impl Feature for Games {
         }
         let hint = like(text, "MINES! There * bomb* hidden nearby.")
             .and_then(|l| Some(format!("{} bombs", text::num(l[0])?)))
-            .or_else(|| Some(format!("Near {}", like(text, "TREASURE! There is a* * nearby.")?[1])))
-            .or_else(|| (text == "TREASURE! There are no fruits nearby!").then(|| "Nothing near".into()));
+            .or_else(|| {
+                Some(format!(
+                    "Near {}",
+                    like(text, "TREASURE! There is a* * nearby.")?[1]
+                ))
+            })
+            .or_else(|| {
+                (text == "TREASURE! There are no fruits nearby!").then(|| "Nothing near".into())
+            });
         if let (Some(hint), Some(at)) = (hint, self.dug) {
             self.hints.push((at, hint));
         }
     }
     fn menu(&mut self, c: &mut Ctx, menu: &Menu) {
         if self.title != menu.title {
-            *self = Self { title: menu.title.clone(), ..Self::default() };
+            *self = Self {
+                title: menu.title.clone(),
+                ..Self::default()
+            };
         }
         let title = &*menu.title;
         let sign = menu.at(49).map_or("", |t| &*t.name);
@@ -181,7 +229,11 @@ impl Feature for Games {
         }
     }
     fn click(&mut self, c: &mut Ctx, press: &Press) -> bool {
-        let Some(slot) = press.slot.filter(|s| (MENU..MENU + 45).contains(s)).map(|s| s - MENU) else {
+        let Some(slot) = press
+            .slot
+            .filter(|s| (MENU..MENU + 45).contains(s))
+            .map(|s| s - MENU)
+        else {
             return false;
         };
         let good = if self.title.starts_with("Chronomatron (") && c.on("chronomatron") {
@@ -213,18 +265,30 @@ mod tests {
     #[test]
     fn a_pattern_is_remembered() {
         let mut t = Try::new(&["sky_games"]);
-        t.set("sky_games", "chronomatron", json!(true)).set("sky_games", "stop", json!(true));
+        t.set("sky_games", "chronomatron", json!(true))
+            .set("sky_games", "stop", json!(true));
         let clay = |color: &str, shines| Thing {
             kind: format!("{color}_terracotta"),
             shines,
             ..thing("x", json!({}), &[])
         };
         let show = |t: &mut Try, sign: &str, red: bool, blue: bool| {
-            let all = [(10, clay("red", red)), (11, clay("blue", blue)), (49, thing(sign, json!({}), &[]))];
+            let all = [
+                (10, clay("red", red)),
+                (11, clay("blue", blue)),
+                (49, thing(sign, json!({}), &[])),
+            ];
             t.menu("Chronomatron (High)", 54, &all);
         };
         let remember = "Remember the pattern!";
-        for (red, blue) in [(false, true), (false, false), (false, true), (false, false), (true, false), (false, false)] {
+        for (red, blue) in [
+            (false, true),
+            (false, false),
+            (false, true),
+            (false, false),
+            (true, false),
+            (false, false),
+        ] {
             show(&mut t, remember, red, blue);
         }
         show(&mut t, "Timer: 10s", false, false);

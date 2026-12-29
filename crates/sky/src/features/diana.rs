@@ -39,6 +39,7 @@ fn curve(all: &[Place]) -> Option<[[f64; 4]; 3]> {
         for r in 0..4 {
             if r != i {
                 let k = m[r][i] / m[i][i];
+                #[allow(clippy::needless_range_loop)]
                 for c in i..7 {
                     m[r][c] -= k * m[i][c];
                 }
@@ -76,17 +77,6 @@ fn spade(c: &Ctx) -> bool {
     let known = &c.facts.table("sh/events/Diana")["spade_types"];
     known.as_array().is_some_and(|a| a.iter().any(|s| s == id)) || id == "ANCESTRAL_SPADE"
 }
-/// The warp that is closest to a place on the hub, and how far it is from there.
-fn warp(c: &Ctx, to: Place) -> Option<(String, f64)> {
-    let all = c.facts.table("neu/islands")["island_warps"].as_array()?;
-    let one = all.iter().filter(|w| w["mode"] == "hub").filter_map(|w| {
-        let at = ["x", "y", "z"].map(|a| w[a].as_f64().unwrap_or(0.));
-        Some((w["warp"].as_str()?.to_string(), far(at, to)))
-    });
-    // Not everyone has these.
-    let off = ["rift", "stonks", "carnival", "elizabeth"];
-    one.filter(|w| !off.contains(&&*w.0)).min_by(|a, b| a.1.total_cmp(&b.1))
-}
 impl Feature for Diana {
     fn id(&self) -> &'static str {
         "sky_diana"
@@ -117,20 +107,23 @@ impl Feature for Diana {
         if let Some(to) = self.guess {
             c.mark(Shape::Beam(to), PURPLE, true);
             c.label([to[0], to[1] + 2., to[2]], "Guess", PURPLE);
-            if let Some((name, from)) = warp(c, to) {
-                if from + 60. < far(seen.me.at, to) {
-                    if c.hit("warp") {
-                        c.run(format!("/warp {name}"));
-                    }
-                    if c.on("near") {
-                        c.label([to[0], to[1] + 3.5, to[2]], format!("Warp {name}"), WHITE);
-                    }
+            if let Some((name, from)) = super::warps::warp(c, "HUB", to)
+                && from + 60. < far(seen.me.at, to)
+            {
+                if c.hit("warp") {
+                    c.run(format!("/warp {name}"));
+                }
+                if c.on("near") {
+                    c.label([to[0], to[1] + 3.5, to[2]], format!("Warp {name}"), WHITE);
                 }
             }
         }
         if c.on("rare") {
             let all = c.facts.table("sh/events/Diana")["mythological_mobs"].as_object();
-            let rare: Vec<&String> = { all.into_iter().flatten() }.filter(|m| m.1["rare"] == true).map(|m| m.0).collect();
+            let rare: Vec<&String> = { all.into_iter().flatten() }
+                .filter(|m| m.1["rare"] == true)
+                .map(|m| m.0)
+                .collect();
             for b in seen.beings.iter().filter(|b| b.kind == "armor_stand") {
                 if let Some(name) = rare.iter().find(|r| b.name.contains(r.as_str()))
                     && let Some(mob) = seen.under(b)
@@ -154,11 +147,18 @@ impl Feature for Diana {
             return;
         }
         match event {
-            Event::Particle { kind, at, count, speed, .. } => {
+            Event::Particle {
+                kind,
+                at,
+                count,
+                speed,
+                ..
+            } => {
                 let [x, y, z] = *at;
                 let here = cell([x, y - 0.5, z]);
                 // They come out of the middle of a block's upper side.
-                let on = (x - f64::from(here[0]) - 0.5).abs() < 0.1 && (z - f64::from(here[2]) - 0.5).abs() < 0.1;
+                let on = (x - f64::from(here[0]) - 0.5).abs() < 0.1
+                    && (z - f64::from(here[2]) - 0.5).abs() < 0.1;
                 let what = match (&**kind, count) {
                     ("enchanted_hit", 4) => "Start",
                     ("crit", 3) => "Creature",
@@ -168,7 +168,9 @@ impl Feature for Diana {
                         let last = self.trail.last().copied().unwrap_or(c.seen.me.eye());
                         if far(last, *at) < 4. {
                             self.trail.push(*at);
-                            self.guess = end(&self.trail).filter(|e| far(*e, c.seen.me.at) < 600.).or(self.guess);
+                            self.guess = end(&self.trail)
+                                .filter(|e| far(*e, c.seen.me.at) < 600.)
+                                .or(self.guess);
                         }
                         return;
                     }
@@ -182,7 +184,9 @@ impl Feature for Diana {
                 self.used = c.now;
                 self.trail.clear();
             }
-            Event::Attack { block: Some(at), .. } => self.dug = Some(*at),
+            Event::Attack {
+                block: Some(at), ..
+            } => self.dug = Some(*at),
             Event::Gained(id, n) => {
                 let all = c.facts.table("sh/DianaDrops")["diana_drops"].as_array();
                 if c.now - self.used < 600. && all.is_some_and(|a| a.iter().any(|d| d == id)) {
@@ -191,12 +195,17 @@ impl Feature for Diana {
             }
             _ => {}
         }
-        if let Event::Use { block: Some(at), .. } = event {
+        if let Event::Use {
+            block: Some(at), ..
+        } = event
+        {
             self.dug = Some(*at);
         }
     }
     fn chat(&mut self, c: &mut Ctx, text: &str) {
-        if text.starts_with("You dug out a Griffin Burrow!") || text.starts_with("You finished the Griffin burrow chain!") {
+        if text.starts_with("You dug out a Griffin Burrow!")
+            || text.starts_with("You finished the Griffin burrow chain!")
+        {
             c.times("Burrows");
             if let Some(at) = self.dug {
                 self.burrows.remove(&at);
@@ -208,7 +217,9 @@ impl Feature for Diana {
         {
             c.coins(n);
         }
-        if let Some(l) = like(text, "*! You dug out *!").filter(|l| ["Oh", "Uh oh", "Yikes", "Oi", "Good Grief", "Danger", "Woah"].contains(&l[0])) {
+        if let Some(l) = like(text, "*! You dug out *!").filter(|l| {
+            ["Oh", "Uh oh", "Yikes", "Oi", "Good Grief", "Danger", "Woah"].contains(&l[0])
+        }) {
             let name = l[1].trim_start_matches("a ").trim().to_string();
             c.times(&name);
             let all = &c.facts.table("sh/events/Diana")["mythological_mobs"];
@@ -224,8 +235,13 @@ impl Feature for Diana {
             }
         }
         if c.on("sphinx")
-            && let Some((_, answer)) = { c.facts.table("sh/events/Diana")["sphinx_questions"].as_object().into_iter().flatten() }
-                .find(|q| text.contains(q.0.as_str()) && q.0.len() > 4)
+            && let Some((_, answer)) = {
+                c.facts.table("sh/events/Diana")["sphinx_questions"]
+                    .as_object()
+                    .into_iter()
+                    .flatten()
+            }
+            .find(|q| text.contains(q.0.as_str()) && q.0.len() > 4)
         {
             c.alert(answer.as_str().unwrap_or(""), GOOD);
         }
@@ -267,7 +283,10 @@ mod tests {
         let at = |t: f64| {
             [0, 1, 2].map(|i| {
                 let u = 1. - t;
-                u * u * u * from[i] + 3. * u * u * t * handle[i] + 3. * u * t * t * second[i] + t * t * t * to[i]
+                u * u * u * from[i]
+                    + 3. * u * u * t * handle[i]
+                    + 3. * u * t * t * second[i]
+                    + t * t * t * to[i]
             })
         };
         let trail: Vec<Place> = (0..12).map(|i| at(f64::from(i) * 0.02)).collect();

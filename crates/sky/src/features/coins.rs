@@ -15,8 +15,15 @@ impl Coins {
             return;
         }
         let passed = c.now - std::mem::replace(&mut self.last, c.now);
-        let passed = if (0. ..60.).contains(&passed) { passed } else { 0. };
-        let one = c.room("by").entry(island).or_insert_with(|| json!([0., 0.]));
+        let passed = if (0. ..60.).contains(&passed) {
+            passed
+        } else {
+            0.
+        };
+        let one = c
+            .room("by")
+            .entry(island)
+            .or_insert_with(|| json!([0., 0.]));
         let of = |i: usize| one[i].as_f64().unwrap_or(0.);
         *one = json!([of(0) + coins, of(1) + passed]);
     }
@@ -42,7 +49,18 @@ impl Feature for Coins {
         }
     }
     fn chat(&mut self, c: &mut Ctx, text: &str) {
-        let trade = ["[Bazaar]", "You purchased ", "You sold ", "You bought ", "Deposited ", "Withdrew ", "You have deposited", "You have withdrawn", "You claimed ", "You collected "];
+        let trade = [
+            "[Bazaar]",
+            "You purchased ",
+            "You sold ",
+            "You bought ",
+            "Deposited ",
+            "Withdrew ",
+            "You have deposited",
+            "You have withdrawn",
+            "You claimed ",
+            "You collected ",
+        ];
         if trade.iter().any(|t| text.starts_with(t)) {
             self.trade = c.now;
         }
@@ -56,7 +74,15 @@ impl Feature for Coins {
     fn tick(&mut self, c: &mut Ctx) {
         // Buying takes a menu, and what it brings comes when the menu closes.
         if let Some(menu) = &c.seen.menu
-            && ["Bazaar", "BIN Auction View", "Auction View", "You  ", "Your Bids"].iter().any(|t| menu.title.contains(t))
+            && [
+                "Bazaar",
+                "BIN Auction View",
+                "Auction View",
+                "You  ",
+                "Your Bids",
+            ]
+            .iter()
+            .any(|t| menu.title.contains(t))
         {
             self.trade = c.now;
         }
@@ -75,7 +101,15 @@ impl Feature for Coins {
         for (island, one) in &by {
             let [coins, seconds] = [0, 1].map(|i| one[i].as_f64().unwrap_or(0.));
             if seconds > 60. {
-                cells(out, None, vec![island.clone(), span(seconds), short(coins / seconds * 3600.)]);
+                cells(
+                    out,
+                    None,
+                    vec![
+                        island.clone(),
+                        span(seconds),
+                        short(coins / seconds * 3600.),
+                    ],
+                );
             }
         }
     }

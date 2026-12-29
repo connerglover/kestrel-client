@@ -83,7 +83,11 @@ impl Feature for Map {
                         _ => continue,
                     };
                     let low = [f64::from(at[0]) - 1., 69., f64::from(at[2]) - 1.];
-                    c.mark(Shape::Cube([low, [low[0] + 3., 73., low[2] + 3.]], 0.), color, false);
+                    c.mark(
+                        Shape::Cube([low, [low[0] + 3., 73., low[2] + 3.]], 0.),
+                        color,
+                        false,
+                    );
                 }
             }
             for b in seen.beings.iter().filter(|b| b.kind == "armor_stand") {
@@ -104,7 +108,11 @@ impl Feature for Map {
         }
         let px = |x: i32, y: i32| {
             let inside = (0..128).contains(&x) && (0..128).contains(&y);
-            if inside { chart.colors[(y * 128 + x) as usize] } else { EMPTY }
+            if inside {
+                chart.colors[(y * 128 + x) as usize]
+            } else {
+                EMPTY
+            }
         };
         let (size, step) = (self.size, self.size + 4);
         let [fx, fy] = self.from;
@@ -113,7 +121,10 @@ impl Feature for Map {
         let one = 1. / 6.;
         let mut all = Vec::new();
         let mut fill = |[x, y, w, h]: [f32; 4], color: u32| {
-            all.push(Paint::Fill([x * one, y * one, w * one, h * one], 0xff00_0000 | color));
+            all.push(Paint::Fill(
+                [x * one, y * one, w * one, h * one],
+                0xff00_0000 | color,
+            ));
         };
         let mut signs = Vec::new();
         for i in 0..36 {
@@ -128,15 +139,29 @@ impl Feature for Map {
             // To the right and below: the same room goes on, or a door is there.
             let gap = 1. - full;
             for (across, side, door, room) in [
-                (true, px(px_x + size + 1, px_y), px(px_x + size + 1, px_y + size / 2), [gx + full, gy, gap, full]),
-                (false, px(px_x, px_y + size + 1), px(px_x + size / 2, px_y + size + 1), [gx, gy + full, full, gap]),
+                (
+                    true,
+                    px(px_x + size + 1, px_y),
+                    px(px_x + size + 1, px_y + size / 2),
+                    [gx + full, gy, gap, full],
+                ),
+                (
+                    false,
+                    px(px_x, px_y + size + 1),
+                    px(px_x + size / 2, px_y + size + 1),
+                    [gx, gy + full, full, gap],
+                ),
             ] {
                 if side != EMPTY {
                     fill(room, color(side));
                 } else if door != EMPTY {
                     let [x, y, w, h] = room;
                     let thin = full * 0.3;
-                    let door_at = if across { [x, y + full * 0.35, w, thin] } else { [x + full * 0.35, y, thin, h] };
+                    let door_at = if across {
+                        [x, y + full * 0.35, w, thin]
+                    } else {
+                        [x + full * 0.35, y, thin, h]
+                    };
                     fill(door_at, color(door));
                 }
             }
@@ -184,14 +209,22 @@ impl Feature for Map {
             let mut mates = mates.filter(|m| m.0 != seen.me.name && m.1 != "DEAD");
             let of_map = |at: [f32; 2]| self.grid(at).map(|n| n * one);
             // Where a player really is, which is newer than what the map says.
-            let real = |b: &Being| [b.at[0], b.at[2]].map(|n| ((n + 200.) / 32. * f64::from(one)) as f32);
+            let real =
+                |b: &Being| [b.at[0], b.at[2]].map(|n| ((n + 200.) / 32. * f64::from(one)) as f32);
             for (own, at, turn) in &chart.people {
-                let name = if *own { seen.me.name.clone() } else { mates.next().map(|m| m.0).unwrap_or_default() };
+                let name = if *own {
+                    seen.me.name.clone()
+                } else {
+                    mates.next().map(|m| m.0).unwrap_or_default()
+                };
                 let near = seen.beings.iter().find(|b| b.player() && b.name == name);
                 let (at, turn) = match near {
                     _ if *own => {
                         let [x, _, z] = seen.me.at;
-                        ([x, z].map(|n| ((n + 200.) / 32. * f64::from(one)) as f32), seen.me.yaw)
+                        (
+                            [x, z].map(|n| ((n + 200.) / 32. * f64::from(one)) as f32),
+                            seen.me.yaw,
+                        )
                     }
                     Some(b) => (real(b), *turn),
                     None => (of_map(*at), *turn),
@@ -212,7 +245,11 @@ impl Feature for Map {
             && let Some(room) = c.rooms.room()
         {
             let secrets = room.about.max_secrets;
-            let value = if secrets > 0 { format!("{secrets} secrets") } else { String::new() };
+            let value = if secrets > 0 {
+                format!("{secrets} secrets")
+            } else {
+                String::new()
+            };
             row(out, &room.about.name, value);
         }
     }
@@ -227,7 +264,11 @@ mod tests {
         let mut t = Try::new(&["sky_map"]);
         let mut colors = vec![0u8; 128 * 128];
         // The entrance is in the second column and the first row, with a brown room below it.
-        for (x0, y0, w, h, color) in [(27, 5, 18, 18, 30), (27, 27, 18, 40, 63), (34, 23, 4, 4, 63)] {
+        for (x0, y0, w, h, color) in [
+            (27, 5, 18, 18, 30),
+            (27, 27, 18, 40, 63),
+            (34, 23, 4, 4, 63),
+        ] {
             for y in y0..y0 + h {
                 for x in x0..x0 + w {
                     colors[y * 128 + x] = color;
@@ -241,11 +282,19 @@ mod tests {
         t.sky.seen().chart = Some(Chart { colors, people });
         t.tick();
         let all = t.sky.shown().paints["sky_map"].clone();
-        let rooms = all.iter().filter(|p| matches!(p, Paint::Fill([_, _, w, _], _) if *w > 0.12)).count();
+        let rooms = all
+            .iter()
+            .filter(|p| matches!(p, Paint::Fill([_, _, w, _], _) if *w > 0.12))
+            .count();
         // Three places, and what joins the two that are one room.
         assert_eq!(rooms, 4, "{all:?}");
-        assert!(all.iter().any(|p| matches!(p, Paint::Text(_, _, s, _) if s == "✔")));
-        let Some(Paint::Face(name, [x, y], ..)) = all.last() else { panic!() };
+        assert!(
+            all.iter()
+                .any(|p| matches!(p, Paint::Text(_, _, s, _) if s == "✔"))
+        );
+        let Some(Paint::Face(name, [x, y], ..)) = all.last() else {
+            panic!()
+        };
         assert_eq!(name, "Wren");
         assert!((0.24..0.28).contains(x) && *y < 0.1);
     }

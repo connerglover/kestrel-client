@@ -16,13 +16,23 @@ pub struct Ability {
 const SAVES: &[(&str, &str, f64)] = &[
     ("Your * Bonzo's Mask saved your life!", "Bonzo's Mask", 180.),
     ("Your Bonzo's Mask saved your life!", "Bonzo's Mask", 180.),
-    ("Second Wind Activated! Your Spirit Mask saved your life!", "Spirit Mask", 30.),
-    ("Your Phoenix Pet saved you from certain death!", "Phoenix", 60.),
+    (
+        "Second Wind Activated! Your Spirit Mask saved your life!",
+        "Spirit Mask",
+        30.,
+    ),
+    (
+        "Your Phoenix Pet saved you from certain death!",
+        "Phoenix",
+        60.,
+    ),
 ];
 /// The seconds that an item's right click takes until it works again.
 fn waits(thing: &Thing) -> Option<f64> {
     let from = thing.lore.iter().position(|l| l.contains("RIGHT CLICK"))?;
-    let line = thing.lore[from..].iter().find_map(|l| l.trim().strip_prefix("Cooldown: "))?;
+    let line = thing.lore[from..]
+        .iter()
+        .find_map(|l| l.trim().strip_prefix("Cooldown: "))?;
     text::num(line)
 }
 impl Ability {
@@ -77,7 +87,11 @@ impl Feature for Ability {
                 if let Some((_, until)) = wait {
                     let left = until - c.now;
                     let slot = c.slot(i);
-                    slot.text = if left < 10. { format!("{left:.1}") } else { format!("{left:.0}") };
+                    slot.text = if left < 10. {
+                        format!("{left:.1}")
+                    } else {
+                        format!("{left:.0}")
+                    };
                     slot.color = WARN;
                 }
             }
@@ -86,7 +100,8 @@ impl Feature for Ability {
             return;
         };
         let id = held.plain_id();
-        if id == "GYROKINETIC_WAND" && c.on("gyro")
+        if id == "GYROKINETIC_WAND"
+            && c.on("gyro")
             && let Some(at) = ray(c.world, me.eye(), me.ahead(), 25.)
         {
             let [x, y, z] = middle(at);
@@ -97,7 +112,8 @@ impl Feature for Ability {
             let most = 57. + held.number("tuned_transmission");
             if let Some(at) = ray(c.world, me.eye(), me.ahead(), most) {
                 let [x, y, z] = at;
-                let fits = c.world.block([x, y + 1, z]).free() && c.world.block([x, y + 2, z]).free();
+                let fits =
+                    c.world.block([x, y + 1, z]).free() && c.world.block([x, y + 2, z]).free();
                 c.cube(at, if fits { GOOD } else { BAD }, false);
             }
         }

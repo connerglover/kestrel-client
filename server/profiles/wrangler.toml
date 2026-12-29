@@ -1,0 +1,9 @@
+name = "kestrel-profiles"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+
+# So that nobody uses up the key: this many new players a minute for each address.
+[[ratelimits]]
+name = "LIMIT"
+namespace_id = "1001"
+simple = { limit = 20, period = 60 }

@@ -9,7 +9,10 @@ pub struct Party {
 }
 /// The name in something like `[MVP+] Wren`.
 fn name(text: &str) -> String {
-    text.split_whitespace().rfind(|w| !w.starts_with('[') && *w != "●").unwrap_or("").into()
+    text.split_whitespace()
+        .rfind(|w| !w.starts_with('[') && *w != "●")
+        .unwrap_or("")
+        .into()
 }
 impl Party {
     fn join(&mut self, who: &str, class: &str) {
@@ -42,7 +45,10 @@ impl Feature for Party {
     }
     fn chat(&mut self, c: &mut Ctx, text: &str) {
         let me = c.seen.me.name.clone();
-        if let Some(l) = like(text, "Party Finder > * joined the dungeon group! (* Level *)") {
+        if let Some(l) = like(
+            text,
+            "Party Finder > * joined the dungeon group! (* Level *)",
+        ) {
             self.join(l[0], &format!("{} {}", l[1], l[2]));
             if c.on("joins") {
                 c.alert(format!("{}, {} {}", name(l[0]), l[1], l[2]), GOOD);
@@ -65,11 +71,15 @@ impl Feature for Party {
             self.join(&me, "");
         } else if let Some(l) = like(text, "You'll be partying with: *") {
             l[0].split(", ").for_each(|p| self.join(p, ""));
-        } else if let Some(l) = like(text, "Party Leader: *").or(like(text, "Party Moderators: *")).or(like(text, "Party Members: *")) {
+        } else if let Some(l) = like(text, "Party Leader: *")
+            .or(like(text, "Party Moderators: *"))
+            .or(like(text, "Party Members: *"))
+        {
             if text.starts_with("Party Leader") {
                 self.people.clear();
             }
-            l[0].split(" ● ").for_each(|p| self.join(p.trim_end_matches(" ●"), ""));
+            l[0].split(" ● ")
+                .for_each(|p| self.join(p.trim_end_matches(" ●"), ""));
         } else if let Some(l) = like(text, "The party was transferred to * because * left") {
             self.leads(l[0]);
             let gone = name(l[1]);
@@ -77,14 +87,26 @@ impl Feature for Party {
         } else if let Some(l) = like(text, "The party was transferred to * by *") {
             self.leads(l[0]);
         }
-        for form in ["* has left the party.", "* has been removed from the party.", "* was removed from your party because they disconnected.", "Kicked * because they were offline."] {
+        for form in [
+            "* has left the party.",
+            "* has been removed from the party.",
+            "* was removed from your party because they disconnected.",
+            "Kicked * because they were offline.",
+        ] {
             if let Some(l) = like(text, form) {
                 let gone = name(l[0]);
                 self.people.retain(|p| p.0 != gone);
             }
         }
-        let over = ["You left the party.", "The party was disbanded because all invites expired and the party was empty.", "You are not currently in a party."];
-        if over.contains(&text) || is(text, "* has disbanded the party!") || is(text, "You have been kicked from the party by *") {
+        let over = [
+            "You left the party.",
+            "The party was disbanded because all invites expired and the party was empty.",
+            "You are not currently in a party.",
+        ];
+        if over.contains(&text)
+            || is(text, "* has disbanded the party!")
+            || is(text, "You have been kicked from the party by *")
+        {
             self.people.clear();
         }
         if text.contains("> EXTRA STATS <") || text.contains("KUUDRA DOWN!") {
@@ -99,7 +121,8 @@ impl Feature for Party {
         for (i, t) in menu.all().filter(|(_, t)| t.name.ends_with("'s Party")) {
             let members = t.lore.iter().filter_map(|l| like(l.trim(), "*: * (*)"));
             let taken = members.filter(|l| l[1] == class).count();
-            let cannot = t.has("Requires a") || t.has("You are in this party") || t.has("Requires:");
+            let cannot =
+                t.has("Requires a") || t.has("You are in this party") || t.has("Requires:");
             let color = if cannot {
                 BAD
             } else if taken == 0 && class != "Any" {
@@ -115,14 +138,21 @@ impl Feature for Party {
     fn rows(&mut self, c: &mut Ctx, out: &mut Vec<Row>) {
         if c.on("list") && self.people.len() > 1 {
             for (i, (who, class)) in self.people.iter().enumerate() {
-                let value = if class.is_empty() && i == 0 { "Leader" } else { class };
+                let value = if class.is_empty() && i == 0 {
+                    "Leader"
+                } else {
+                    class
+                };
                 row(out, who, value);
             }
         }
     }
     fn screen(&mut self, c: &mut Ctx, out: &mut Vec<Row>) {
         if self.people.len() < 2 {
-            nothing(out, "You are in no party, or it began before you came here.");
+            nothing(
+                out,
+                "You are in no party, or it began before you came here.",
+            );
             button(out, "Look");
             return;
         }
@@ -158,27 +188,64 @@ impl Feature for Party {
 pub struct Scams;
 /// Words that stand together in a scam, and what is behind it.
 const SCAMS: &[(&[&str], &str)] = &[
-    (&["coopadd"], "Someone in your co-op can take everything you have."),
-    (&["coop", "add"], "Someone in your co-op can take everything you have."),
+    (
+        &["coopadd"],
+        "Someone in your co-op can take everything you have.",
+    ),
+    (
+        &["coop", "add"],
+        "Someone in your co-op can take everything you have.",
+    ),
     (&["double", "coins"], "Nobody doubles your coins."),
-    (&["dupe"], "Duping gets you banned, and it is usually a lie."),
+    (
+        &["dupe"],
+        "Duping gets you banned, and it is usually a lie.",
+    ),
     (&["duplicate", "item"], "Nobody can duplicate your items."),
     (&["give", "back"], "Don't lend what you can't lose."),
-    (&["collateral"], "What someone gives you to be safe can be worth much less."),
-    (&["verify", "discord"], "Nobody needs your sign-in to verify you. It steals your account."),
-    (&["verify", "bot"], "Nobody needs your sign-in to verify you. It steals your account."),
-    (&["code", "email"], "Never give a code from your email to anyone."),
-    (&["craft", "for you"], "Don't give your items to someone to craft with."),
-    (&["quitting", "giveaway"], "Giveaways like this are nearly always a lie."),
+    (
+        &["collateral"],
+        "What someone gives you to be safe can be worth much less.",
+    ),
+    (
+        &["verify", "discord"],
+        "Nobody needs your sign-in to verify you. It steals your account.",
+    ),
+    (
+        &["verify", "bot"],
+        "Nobody needs your sign-in to verify you. It steals your account.",
+    ),
+    (
+        &["code", "email"],
+        "Never give a code from your email to anyone.",
+    ),
+    (
+        &["craft", "for you"],
+        "Don't give your items to someone to craft with.",
+    ),
+    (
+        &["quitting", "giveaway"],
+        "Giveaways like this are nearly always a lie.",
+    ),
     (&["free", "rank"], "Nobody gives away ranks."),
     (&["vote", "for my"], "Links like this steal your account."),
 ];
 /// Why a message is likely a scam.
 fn scam(text: &str) -> Option<&'static str> {
     let text = text.to_lowercase();
-    let known = SCAMS.iter().find(|(words, _)| words.iter().all(|w| text.contains(w)));
+    let known = SCAMS
+        .iter()
+        .find(|(words, _)| words.iter().all(|w| text.contains(w)));
     known.map(|k| k.1).or_else(|| {
-        let link = ["discord.gg", "discord.com/invite", ".gift", "bit.ly", "tinyurl"].iter().any(|l| text.contains(l));
+        let link = [
+            "discord.gg",
+            "discord.com/invite",
+            ".gift",
+            "bit.ly",
+            "tinyurl",
+        ]
+        .iter()
+        .any(|l| text.contains(l));
         link.then_some("Links from strangers can steal your account.")
     })
 }
@@ -198,7 +265,7 @@ impl Feature for Scams {
         // Friends and guilds joke too much for this.
         let who = text::speaker(&m.text).filter(|s| ["", "From", "Party"].contains(&s.place));
         if let Some(who) = who.filter(|w| w.name != c.seen.me.name)
-            && (who.place != "" || c.on("public"))
+            && (!who.place.is_empty() || c.on("public"))
             && let Some(why) = scam(who.said)
             && c.once(who.name, 60.)
         {
@@ -226,11 +293,18 @@ mod tests {
         t.chat("[MVP+] Kit joined the party.");
         t.chat("Party Finder > Ash joined the dungeon group! (Mage Level 34)");
         t.chat("The party was transferred to [VIP] Kit by Wren");
-        assert_eq!(t.tick().rows("sky_party"), ["Kit: Leader", "Wren: ", "Ash: Mage 34"]);
+        assert_eq!(
+            t.tick().rows("sky_party"),
+            ["Kit: Leader", "Wren: ", "Ash: Mage 34"]
+        );
         t.chat("[MVP+] Kit has left the party.");
         assert_eq!(t.tick().rows("sky_party").len(), 2);
         t.alerts();
-        assert_eq!(t.chat("From [VIP] Bo: do /coopadd Bo for a free hyperion").color, Some(BAD));
+        assert_eq!(
+            t.chat("From [VIP] Bo: do /coopadd Bo for a free hyperion")
+                .color,
+            Some(BAD)
+        );
         assert_eq!(t.sky.shown().notes.len(), 1);
         assert_eq!(t.chat("From [VIP] Bo: hi there").color, None);
     }

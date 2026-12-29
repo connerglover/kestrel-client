@@ -16,7 +16,12 @@ pub struct Mines {
     ability: bool,
 }
 const ISLANDS: &[&str] = &[
-    "Dwarven Mines", "Crystal Hollows", "Glacite Tunnels", "Mineshaft", "Glacite Mineshafts", "Deep Caverns",
+    "Dwarven Mines",
+    "Crystal Hollows",
+    "Glacite Tunnels",
+    "Mineshaft",
+    "Glacite Mineshafts",
+    "Deep Caverns",
     "Gold Mine",
 ];
 /// What Fetchur says, and what he means.
@@ -31,7 +36,10 @@ const FETCHUR: &[(&str, &str)] = &[
     ("explosive but more than usual", "Superboom TNT"),
     ("wearable and grows", "A pumpkin"),
     ("shiny and makes sparks", "Flint and steel"),
-    ("red and white and you can mine them", "50 nether quartz ores"),
+    (
+        "red and white and you can mine them",
+        "50 nether quartz ores",
+    ),
     ("round and green, or purple", "16 ender pearls"),
     ("red and soft", "50 red wool"),
 ];
@@ -44,13 +52,20 @@ const ZONES: &[(&str, [f32; 4], u32)] = &[
 ];
 /// Places there that have a name of their own, once the player stood in them.
 const PLACES: &[&str] = &[
-    "Jungle Temple", "Mines of Divan", "Goblin Queen's Den", "Lost Precursor City", "Khazad-dûm", "Fairy Grotto",
+    "Jungle Temple",
+    "Mines of Divan",
+    "Goblin Queen's Den",
+    "Lost Precursor City",
+    "Khazad-dûm",
+    "Fairy Grotto",
     "Dragon's Lair",
 ];
 /// How hard a block is, as SkyBlock counts it.
 fn hard(c: &Ctx, block: &Block) -> Option<f64> {
     let name = &*block.name;
-    let glass = name.strip_suffix("_stained_glass").or(name.strip_suffix("_stained_glass_pane"));
+    let glass = name
+        .strip_suffix("_stained_glass")
+        .or(name.strip_suffix("_stained_glass_pane"));
     let key = match glass {
         Some("red") => "RUBY",
         Some("orange") => "AMBER",
@@ -79,7 +94,10 @@ fn hard(c: &Ctx, block: &Block) -> Option<f64> {
     };
     let all = c.facts.table("sh/Mining")["block_strengths"].as_object()?;
     // Gemstones have their kind before or after their name.
-    all.iter().find(|(k, _)| **k == *key || k.contains(key))?.1.as_f64()
+    all.iter()
+        .find(|(k, _)| **k == *key || k.contains(key))?
+        .1
+        .as_f64()
 }
 impl Mines {
     /// Every place that is as far away from each spot as was said there.
@@ -102,12 +120,15 @@ impl Mines {
         }
         let fits = |at: &Cell| {
             let at = at.map(f64::from);
-            self.heard.iter().all(|(from, away)| (far(at, *from) - away).abs() < 0.25)
+            self.heard
+                .iter()
+                .all(|(from, away)| (far(at, *from) - away).abs() < 0.25)
         };
         self.chests.retain(fits);
         // A chest needs room above it.
         if self.chests.len() < 30 {
-            self.chests.retain(|[x, y, z]| c.world.block([*x, *y, *z]).free());
+            self.chests
+                .retain(|[x, y, z]| c.world.block([*x, *y, *z]).free());
         }
         if self.chests.is_empty() {
             self.heard.clear();
@@ -127,24 +148,38 @@ impl Mines {
         let deep = c.seen.me.at[1] < 64.;
         let mut all = Vec::new();
         for (_, at, color) in ZONES {
-            all.push(Paint::Fill(*at, 0xff00_0000 | if deep { 0xa8481c } else { *color }));
+            all.push(Paint::Fill(
+                *at,
+                0xff00_0000 | if deep { 0xa8481c } else { *color },
+            ));
         }
         all.push(Paint::Fill([0.42, 0.42, 0.16, 0.16], 0xffd9_9be8));
         let island = format!("found {}", c.seen.line("Server:"));
         for (name, at) in &*c.room(&island) {
             if let Ok(at) = serde_json::from_value::<Cell>(at.clone()) {
                 let [x, y] = of(middle(at));
-                all.push(Paint::Fill([x - 0.012, y - 0.012, 0.024, 0.024], 0xffff_ffff));
+                all.push(Paint::Fill(
+                    [x - 0.012, y - 0.012, 0.024, 0.024],
+                    0xffff_ffff,
+                ));
                 all.push(Paint::Text([x, y + 0.04], 0.045, name.clone(), 0xffff_ffff));
             }
         }
-        all.push(Paint::Face(c.seen.me.name.clone(), of(c.seen.me.at), 0.08, c.seen.me.yaw));
+        all.push(Paint::Face(
+            c.seen.me.name.clone(),
+            of(c.seen.me.at),
+            0.08,
+            c.seen.me.yaw,
+        ));
         c.out.shown.paints.insert("sky_mines", all);
     }
 }
 /// What it costs to bring something in the heart of the mountain or the forest to its last level.
 pub fn perk(c: &Ctx, t: &Thing, tree: &str, unit: &str, out: &mut Vec<Line>) {
-    let level = t.lore.first().and_then(|l| text::pair(l.trim().strip_prefix("Level ")?));
+    let level = t
+        .lore
+        .first()
+        .and_then(|l| text::pair(l.trim().strip_prefix("Level ")?));
     let Some([have, most]) = level.map(|l| l.map(|n| n as i32)) else {
         return;
     };
@@ -209,7 +244,13 @@ impl Feature for Mines {
         {
             let new = self.heard.last().is_none_or(|h| far(h.0, seen.me.at) > 1.);
             // While someone walks, the number is a little older than the place.
-            if new && c.once(&format!("{away} {:?}", seen.me.at.map(|n| (n * 10.) as i32)), 5.) && self.heard.len() < 8 {
+            if new
+                && c.once(
+                    &format!("{away} {:?}", seen.me.at.map(|n| (n * 10.) as i32)),
+                    5.,
+                )
+                && self.heard.len() < 8
+            {
                 self.heard.push((seen.me.at, away));
                 self.search(c);
             }
@@ -221,7 +262,10 @@ impl Feature for Mines {
         }
         let area = seen.area();
         if let Some(name) = PLACES.iter().find(|p| area.starts_with(**p)) {
-            let (key, at) = (format!("found {}", seen.line("Server:")), json!(cell(seen.me.at)));
+            let (key, at) = (
+                format!("found {}", seen.line("Server:")),
+                json!(cell(seen.me.at)),
+            );
             c.room(&key).entry(*name).or_insert(at);
         }
         if seen.island() == "Crystal Hollows" && c.on("map") {
@@ -230,9 +274,19 @@ impl Feature for Mines {
         if c.on("corpses") {
             // The sign of the mineshaft stands behind the server's name.
             let all = c.facts.table("sh/FrozenCorpses")["locations"].as_object();
-            let sign = all.into_iter().flatten().find(|(k, _)| seen.board.iter().any(|l| l.contains(k.as_str())));
-            let left = seen.part("Frozen Corpses").any(|l| l.contains("NOT LOOTED"));
-            for at in sign.filter(|_| left).and_then(|s| s.1.as_array()).into_iter().flatten() {
+            let sign = all
+                .into_iter()
+                .flatten()
+                .find(|(k, _)| seen.board.iter().any(|l| l.contains(k.as_str())));
+            let left = seen
+                .part("Frozen Corpses")
+                .any(|l| l.contains("NOT LOOTED"));
+            for at in sign
+                .filter(|_| left)
+                .and_then(|s| s.1.as_array())
+                .into_iter()
+                .flatten()
+            {
                 if let Some(at) = at.as_str().and_then(place) {
                     c.place(at, "Corpse", BLUE);
                 }
@@ -251,10 +305,17 @@ impl Feature for Mines {
                 }
             }
         }
-        let ability = seen.part("Pickaxe Ability").next().unwrap_or("").to_string();
+        let ability = seen
+            .part("Pickaxe Ability")
+            .next()
+            .unwrap_or("")
+            .to_string();
         let ready = ability.ends_with("Available");
         if ready && !self.ability && !ability.is_empty() && c.on("ability") && c.now > 30. {
-            c.alert(ability.split(':').next().unwrap_or("Ready").to_string(), GOOD);
+            c.alert(
+                ability.split(':').next().unwrap_or("Ready").to_string(),
+                GOOD,
+            );
         }
         self.ability = ready || ability.is_empty();
         if let Some((at, from, false)) = self.breaks
@@ -279,20 +340,28 @@ impl Feature for Mines {
     }
     fn hear(&mut self, c: &mut Ctx, event: &Event) {
         match event {
-            Event::Attack { block: Some(at), .. } => self.breaks = Some((*at, c.now, false)),
-            Event::Changed { at, .. } if self.breaks.is_some_and(|b| b.0 == *at) => self.breaks = None,
+            Event::Attack {
+                block: Some(at), ..
+            } => self.breaks = Some((*at, c.now, false)),
+            Event::Changed { at, .. } if self.breaks.is_some_and(|b| b.0 == *at) => {
+                self.breaks = None
+            }
             Event::Gained(id, n) if ISLANDS.contains(&c.seen.island()) => c.count(id, *n),
             _ => {}
         }
     }
     fn chat(&mut self, c: &mut Ctx, text: &str) {
-        if text.starts_with("[NPC] Fetchur:") && c.on("fetchur") {
-            if let Some((_, what)) = FETCHUR.iter().find(|f| text.contains(f.0)) {
-                c.alert(format!("Fetchur wants: {what}"), GOOD);
-                c.kept()["fetchur"] = json!([(c.seen.clock / 86400.).floor(), what]);
-            }
+        if text.starts_with("[NPC] Fetchur:")
+            && c.on("fetchur")
+            && let Some((_, what)) = FETCHUR.iter().find(|f| text.contains(f.0))
+        {
+            c.alert(format!("Fetchur wants: {what}"), GOOD);
+            c.kept()["fetchur"] = json!([(c.seen.clock / 86400.).floor(), what]);
         }
-        if let Some(signs) = text.strip_prefix("[NPC] Puzzler: ").filter(|t| t.contains(['▲', '▼', '◀', '▶'])) {
+        if let Some(signs) = text
+            .strip_prefix("[NPC] Puzzler: ")
+            .filter(|t| t.contains(['▲', '▼', '◀', '▶']))
+        {
             let mut at = [181, 195, 135];
             for sign in signs.chars() {
                 match sign {
@@ -319,8 +388,16 @@ impl Feature for Mines {
         for (form, what, setting) in [
             ("A Diamond Goblin has spawned!", "Diamond Goblin", "goblins"),
             ("A Golden Goblin has spawned!", "Golden Goblin", "goblins"),
-            ("WOW! You found a Glacite Mineshaft portal!", "Mineshaft", "shafts"),
-            ("EXCAVATOR! You found a Suspicious Scrap!", "Suspicious Scrap", "shafts"),
+            (
+                "WOW! You found a Glacite Mineshaft portal!",
+                "Mineshaft",
+                "shafts",
+            ),
+            (
+                "EXCAVATOR! You found a Suspicious Scrap!",
+                "Suspicious Scrap",
+                "shafts",
+            ),
         ] {
             if text == form {
                 c.times(what);
@@ -335,7 +412,16 @@ impl Feature for Mines {
         }
         if c.on("events")
             && let Some(l) = like(text, "* STARTED!")
-            && ["2X POWDER", "BETTER TOGETHER", "GOBLIN RAID", "GONE WITH THE WIND", "GOURMAND", "RAFFLE"].iter().any(|e| l[0].contains(e))
+            && [
+                "2X POWDER",
+                "BETTER TOGETHER",
+                "GOBLIN RAID",
+                "GONE WITH THE WIND",
+                "GOURMAND",
+                "RAFFLE",
+            ]
+            .iter()
+            .any(|e| l[0].contains(e))
         {
             c.alert(text::title(&l[0].trim().to_lowercase()), BLUE);
         }
@@ -344,7 +430,12 @@ impl Feature for Mines {
         }
     }
     fn tip(&mut self, c: &mut Ctx, t: &Thing, out: &mut Vec<Line>) {
-        if c.on("tree") && c.seen.menu.as_ref().is_some_and(|m| m.title == "Heart of the Mountain") {
+        if c.on("tree")
+            && c.seen
+                .menu
+                .as_ref()
+                .is_some_and(|m| m.title == "Heart of the Mountain")
+        {
             perk(c, t, "hotm", "powder", out);
         }
     }
@@ -358,7 +449,11 @@ impl Feature for Mines {
             for (i, name) in ["Mithril", "Gemstone", "Glacite"].iter().enumerate() {
                 let more = seen.sky.powders[i] - was[i];
                 if more > 0 && hours > 0.01 {
-                    row(out, &format!("{name} in an hour"), short(f64::from(more) / hours));
+                    row(
+                        out,
+                        &format!("{name} in an hour"),
+                        short(f64::from(more) / hours),
+                    );
                 }
             }
         }
@@ -371,7 +466,9 @@ impl Feature for Mines {
                 }
             }
             for (name, _) in &seen.bosses {
-                if let Some(l) = like(name, "*EVENT * for *").or(like(name, "*EVENT * RUNNING FOR *")) {
+                if let Some(l) =
+                    like(name, "*EVENT * for *").or(like(name, "*EVENT * RUNNING FOR *"))
+                {
                     row(out, &text::title(&l[1].to_lowercase()), l[2]);
                 }
             }
@@ -379,14 +476,24 @@ impl Feature for Mines {
         if c.on("ability") {
             for line in seen.part("Pickaxe Ability") {
                 let (name, left) = line.split_once(": ").unwrap_or((line, ""));
-                tinted(out, if left == "Available" { GOOD_ROW } else { None }, name, left);
+                tinted(
+                    out,
+                    if left == "Available" { GOOD_ROW } else { None },
+                    name,
+                    left,
+                );
             }
         }
         if c.on("corpses") {
             for line in seen.part("Frozen Corpses") {
                 let (name, state) = line.split_once(": ").unwrap_or((line, ""));
                 let open = state.starts_with("NOT");
-                tinted(out, if open { None } else { GOOD_ROW }, name, if open { "Closed" } else { "Open" });
+                tinted(
+                    out,
+                    if open { None } else { GOOD_ROW },
+                    name,
+                    if open { "Closed" } else { "Open" },
+                );
             }
         }
         if self.worm > c.now {
@@ -405,9 +512,16 @@ impl Feature for Mines {
     }
     fn screen(&mut self, c: &mut Ctx, out: &mut Vec<Row>) {
         let route = Self::routes(c);
-        field(out, "Places such as 1,64,3 with spaces between them", "Use as route");
+        field(
+            out,
+            "Places such as 1,64,3 with spaces between them",
+            "Use as route",
+        );
         if !route.is_empty() {
-            let all: Vec<_> = route.iter().map(|[x, y, z]| format!("{x},{y},{z}")).collect();
+            let all: Vec<_> = route
+                .iter()
+                .map(|[x, y, z]| format!("{x},{y},{z}"))
+                .collect();
             row(out, "Route", all.join(" "));
             button(out, "Copy the route");
             button(out, "Remove the last place");
@@ -420,7 +534,10 @@ impl Feature for Mines {
         match button {
             "Use as route" => route = typed.split_whitespace().filter_map(place).collect(),
             "Copy the route" => {
-                let all: Vec<_> = route.iter().map(|[x, y, z]| format!("{x},{y},{z}")).collect();
+                let all: Vec<_> = route
+                    .iter()
+                    .map(|[x, y, z]| format!("{x},{y},{z}"))
+                    .collect();
                 c.copy(all.join(" "));
             }
             "Remove the last place" => {
@@ -446,7 +563,12 @@ mod tests {
         t.set("sky_mines", "puzzler", json!(true));
         t.sky.seen().sky.island = Text::new("Crystal Hollows");
         let chest = [520, 67, 505];
-        for at in [[500.3, 66., 500.7], [510.2, 66., 490.1], [530.6, 67., 499.9], [522.3, 70., 520.4]] {
+        for at in [
+            [500.3, 66., 500.7],
+            [510.2, 66., 490.1],
+            [530.6, 67., 499.9],
+            [522.3, 70., 520.4],
+        ] {
             let away = far(chest.map(f64::from), at);
             t.sky.seen().me.at = at;
             t.sky.seen().bar = format!("TREASURE: {away:.1}m");

@@ -25,7 +25,12 @@ impl Default for &'static Crop {
     }
 }
 const fn crop(name: &'static str, block: &'static str, item: &'static str, weight: f64) -> Crop {
-    Crop { name, block, item, weight }
+    Crop {
+        name,
+        block,
+        item,
+        weight,
+    }
 }
 const CROPS: &[Crop] = &[
     crop("Wheat", "wheat", "WHEAT", 100_000.),
@@ -69,7 +74,10 @@ impl Garden {
         // Whoever isn't in the player list any more got it or is gone.
         list.retain(|name, _| here.is_empty() || here.iter().any(|h| h.contains(name.as_str())));
         let mut sum = BTreeMap::new();
-        for one in list.values().flat_map(|v| v.as_array().into_iter().flatten()) {
+        for one in list
+            .values()
+            .flat_map(|v| v.as_array().into_iter().flatten())
+        {
             let id = one[0].as_str().unwrap_or("").to_string();
             *sum.entry(id).or_default() += one[1].as_i64().unwrap_or(0);
         }
@@ -106,7 +114,14 @@ impl Feature for Garden {
         let seen = c.seen;
         if c.hit("lock") {
             self.locked = !self.locked;
-            c.alert(if self.locked { "Mouse locked" } else { "Mouse free" }, WHITE);
+            c.alert(
+                if self.locked {
+                    "Mouse locked"
+                } else {
+                    "Mouse free"
+                },
+                WHITE,
+            );
         }
         if seen.island() != "Garden" {
             self.locked = false;
@@ -139,7 +154,13 @@ impl Feature for Garden {
         let here = [me[0], me[2]].map(|n| ((n + 240.) / PLOT).floor() as i32);
         let border = |[x, z]: [i32; 2], y: f64| {
             let [x0, x1, z0, z1] = [edge(x), edge(x + 1), edge(z), edge(z + 1)];
-            Shape::Path(vec![[x0, y, z0], [x1, y, z0], [x1, y, z1], [x0, y, z1], [x0, y, z0]])
+            Shape::Path(vec![
+                [x0, y, z0],
+                [x1, y, z0],
+                [x1, y, z1],
+                [x0, y, z1],
+                [x0, y, z0],
+            ])
         };
         if c.on("borders") {
             for up in [0., 8., 16.] {
@@ -147,7 +168,11 @@ impl Feature for Garden {
             }
         }
         if c.on("plots") {
-            let plots = seen.part("Pests").find_map(|l| l.strip_prefix("Plots:")).unwrap_or("").to_string();
+            let plots = seen
+                .part("Pests")
+                .find_map(|l| l.strip_prefix("Plots:"))
+                .unwrap_or("")
+                .to_string();
             for name in plots.split(',').map(str::trim).filter(|p| !p.is_empty()) {
                 if let Some(at) = plot(c, name) {
                     c.mark(border(at, 72.), BAD, true);
@@ -159,7 +184,11 @@ impl Feature for Garden {
             }
         }
         if c.on("composter") {
-            let time = seen.part("Composter").find_map(|l| l.strip_prefix("Time Left:")).unwrap_or("").trim();
+            let time = seen
+                .part("Composter")
+                .find_map(|l| l.strip_prefix("Time Left:"))
+                .unwrap_or("")
+                .trim();
             let low = time == "INACTIVE" || text::seconds(time).is_some_and(|s| s > 0 && s < 600);
             if low && !self.low {
                 c.alert("The composter is nearly empty", WARN);
@@ -181,7 +210,9 @@ impl Feature for Garden {
         }
     }
     fn hear(&mut self, c: &mut Ctx, event: &Event) {
-        if let Event::Attack { block: Some(at), .. } = event
+        if let Event::Attack {
+            block: Some(at), ..
+        } = event
             && let Some(crop) = { CROPS.iter() }.find(|k| c.world.block(*at).name.contains(k.block))
         {
             self.crop = crop;
@@ -194,7 +225,9 @@ impl Feature for Garden {
             c.room("visitors").insert(name, json!(wants));
         }
         if menu.title == "Crop Diagnostics"
-            && let Some(left) = menu.all().find_map(|(_, t)| text::seconds(t.line("Next Stage: ")?))
+            && let Some(left) = menu
+                .all()
+                .find_map(|(_, t)| text::seconds(t.line("Next Stage: ")?))
         {
             c.kept()["stage"] = (c.seen.clock + f64::from(left)).into();
         }
@@ -204,9 +237,16 @@ impl Feature for Garden {
             return;
         }
         let (wants, copper) = Self::offer(c, t);
-        let sum: f64 = wants.iter().map(|(id, n)| c.prices.cost(id).unwrap_or(0.) * *n as f64).sum();
+        let sum: f64 = wants
+            .iter()
+            .map(|(id, n)| c.prices.cost(id).unwrap_or(0.) * *n as f64)
+            .sum();
         let mut line = |label: &str, value: String| {
-            out.push(Line { label: label.into(), value, color: WARN });
+            out.push(Line {
+                label: label.into(),
+                value,
+                color: WARN,
+            });
         };
         line("Costs", short(sum));
         if copper > 0. {
@@ -216,11 +256,19 @@ impl Feature for Garden {
     fn chat(&mut self, c: &mut Ctx, text: &str) {
         for form in ["You received *x * for killing *!", "* Dicer dropped *x *!"] {
             if let Some(l) = like(text, form) {
-                let (n, name) = if form.starts_with('*') { (l[1], l[2]) } else { (l[0], l[1]) };
+                let (n, name) = if form.starts_with('*') {
+                    (l[1], l[2])
+                } else {
+                    (l[0], l[1])
+                };
                 if let (Some(n), Some(id)) = (text::num(n), c.facts.find(name).map(String::from)) {
                     c.count(&id, n as i64);
                 }
-                c.times(if form.starts_with('*') { "Dicer" } else { "Pests" });
+                c.times(if form.starts_with('*') {
+                    "Dicer"
+                } else {
+                    "Pests"
+                });
             }
         }
         if let Some((_, name)) = text.split_once("RARE CROP! ") {
@@ -248,11 +296,18 @@ impl Feature for Garden {
         let hour = self.per_hour(c.now);
         if hour > 0. && c.on("crops") {
             row(out, self.crop.name, format!("{} in an hour", short(hour)));
-            let best = c.prices.npc(self.crop.item).max(c.worth(self.crop.item).unwrap_or(0.));
+            let best = c
+                .prices
+                .npc(self.crop.item)
+                .max(c.worth(self.crop.item).unwrap_or(0.));
             row(out, "Coins", format!("{} in an hour", short(hour * best)));
         }
         if hour > 0. && c.on("weight") {
-            row(out, "Farming weight", format!("{:.1} in an hour", hour / self.crop.weight));
+            row(
+                out,
+                "Farming weight",
+                format!("{:.1} in an hour", hour / self.crop.weight),
+            );
         }
         if c.on("milestones") {
             for line in seen.part("Crop Milestones") {
@@ -300,7 +355,11 @@ impl Feature for Garden {
             let all = c.room("sprayed");
             all.retain(|_, until| until.as_f64().is_some_and(|u| u > clock));
             for (plot, until) in &*all {
-                row(out, &format!("Plot {plot}"), span(until.as_f64().unwrap_or(0.) - clock));
+                row(
+                    out,
+                    &format!("Plot {plot}"),
+                    span(until.as_f64().unwrap_or(0.) - clock),
+                );
             }
         }
         if c.on("traps") {
@@ -312,7 +371,10 @@ impl Feature for Garden {
             }
         }
         if c.on("bracket") {
-            for line in seen.part("Jacob's Contest").filter(|l| l.contains("with") || l.contains("Collected")) {
+            for line in seen
+                .part("Jacob's Contest")
+                .filter(|l| l.contains("with") || l.contains("Collected"))
+            {
                 row(out, "", line);
             }
         }
@@ -341,9 +403,28 @@ mod tests {
     fn visitors_make_a_shopping_list() {
         let mut t = Try::new(&["sky_garden"]);
         t.sky.seen().sky.island = Text::new("Garden");
-        t.sky.seen().tab = ["Visitors: (1)", " Jerry", "", "Composter:", " Time Left: INACTIVE", ""].map(String::from).to_vec();
+        t.sky.seen().tab = [
+            "Visitors: (1)",
+            " Jerry",
+            "",
+            "Composter:",
+            " Time Left: INACTIVE",
+            "",
+        ]
+        .map(String::from)
+        .to_vec();
         t.price(&[("SWORD", 100.)]);
-        let offer = thing("Accept Offer", json!({}), &["Items Required:", " Sword x3", "", "Rewards:", " +30 Copper"]);
+        let offer = thing(
+            "Accept Offer",
+            json!({}),
+            &[
+                "Items Required:",
+                " Sword x3",
+                "",
+                "Rewards:",
+                " +30 Copper",
+            ],
+        );
         t.menu("Jerry", 54, &[(29, offer.clone())]);
         assert!(t.alerts().iter().any(|a| a.contains("composter")));
         let rows = t.rows("sky_garden");
@@ -353,7 +434,12 @@ mod tests {
         assert_eq!(tip[1].value, "10");
         t.chat("OFFER ACCEPTED with Jerry (LEGENDARY)");
         t.sky.seen().menu = None;
-        assert!(!t.tick().rows("sky_garden").iter().any(|r| r.starts_with("Sword")));
+        assert!(
+            !t.tick()
+                .rows("sky_garden")
+                .iter()
+                .any(|r| r.starts_with("Sword"))
+        );
     }
     #[test]
     fn crops_are_counted_by_the_tool() {
@@ -361,7 +447,11 @@ mod tests {
         t.sky.seen().sky.island = Text::new("Garden");
         t.price(&[("WHEAT", 2.)]);
         for i in 0..40 {
-            let hoe = thing("Hoe", json!({"id": "HOE", "uuid": "a", "farmed_cultivating": 1000 + i * 10}), &[]);
+            let hoe = thing(
+                "Hoe",
+                json!({"id": "HOE", "uuid": "a", "farmed_cultivating": 1000 + i * 10}),
+                &[],
+            );
             t.sky.seen().bag[0] = Some(std::sync::Arc::new(hoe));
             t.wait(1.);
         }

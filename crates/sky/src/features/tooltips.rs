@@ -30,11 +30,16 @@ const COUNTS: &[(&str, &str)] = &[
 fn about<'a>(c: &'a Ctx, id: &str) -> Option<&'a Value> {
     let all = c.facts.table("sh/Enchants");
     let of = |list: &str| all[list].as_object()?.values().find(|e| e["nbtName"] == id);
-    of("NORMAL").or_else(|| of("ULTIMATE")).or_else(|| of("STACKING"))
+    of("NORMAL")
+        .or_else(|| of("ULTIMATE"))
+        .or_else(|| of("STACKING"))
 }
 fn name(c: &Ctx, id: &str) -> String {
     let known = about(c, id).and_then(|a| a["loreName"].as_str());
-    known.map_or_else(|| text::title(id.trim_start_matches("ultimate_")), Into::into)
+    known.map_or_else(
+        || text::title(id.trim_start_matches("ultimate_")),
+        Into::into,
+    )
 }
 /// The lines that tell about enchantments: from the first one that names one to the next empty
 /// line.
@@ -46,7 +51,11 @@ fn told(thing: &Thing, names: &[String]) -> Option<std::ops::Range<usize>> {
 }
 fn line(out: &mut Vec<Line>, label: &str, value: impl Into<String>, color: u32) {
     let (label, value) = (label.into(), value.into());
-    out.push(Line { label, value, color });
+    out.push(Line {
+        label,
+        value,
+        color,
+    });
 }
 /// Several in one line, as many as fit.
 fn listed(out: &mut Vec<Line>, label: &str, all: &[String], color: u32) {
@@ -98,11 +107,17 @@ impl Feature for Tooltips {
             let table = c.facts.table("neu/enchants");
             let have = |e: &str| enchants.iter().any(|h| h.0 == e);
             // Of enchantments that exclude each other, one is enough.
-            let pools = table["enchant_pools"].as_array().cloned().unwrap_or_default();
+            let pools = table["enchant_pools"]
+                .as_array()
+                .cloned()
+                .unwrap_or_default();
             let other = |e: &str| {
                 let with = |p: &&Value| p.as_array().is_some_and(|p| p.iter().any(|x| x == e));
                 let mut pools = pools.iter().filter(with);
-                pools.any(|p| p.as_array().is_some_and(|p| p.iter().any(|x| have(x.as_str().unwrap_or("")))))
+                pools.any(|p| {
+                    p.as_array()
+                        .is_some_and(|p| p.iter().any(|x| have(x.as_str().unwrap_or(""))))
+                })
             };
             let all = table["enchants"][&*sort].as_array().into_iter().flatten();
             let gone: Vec<String> = { all.filter_map(Value::as_str) }
@@ -118,14 +133,22 @@ impl Feature for Tooltips {
             let floor = t.number("item_tier");
             if boost > 0. {
                 let color = if boost >= 50. { GOOD } else { WARN };
-                let floor = if floor > 0. { format!(", floor {floor:.0}") } else { String::new() };
+                let floor = if floor > 0. {
+                    format!(", floor {floor:.0}")
+                } else {
+                    String::new()
+                };
                 line(out, "Quality", format!("{boost:.0} of 50{floor}"), color);
             }
         }
         let official = c.prices.official.get(&id);
         if c.on("museum") && official.is_some_and(|o| o.museum) {
             let given = c.room("museum").contains_key(&id);
-            let (text, color) = if given { ("Given", GOOD) } else { ("Not seen there", GRAY) };
+            let (text, color) = if given {
+                ("Given", GOOD)
+            } else {
+                ("Not seen there", GRAY)
+            };
             line(out, "Museum", text, color);
         }
         if c.on("dye") {
@@ -152,7 +175,9 @@ impl Feature for Tooltips {
         }
         if c.on("gems") {
             let mut all = Vec::new();
-            crate::value::gems(t, |gem| all.push(text::title(&gem.trim_end_matches("_GEM").to_lowercase())));
+            crate::value::gems(t, |gem| {
+                all.push(text::title(&gem.trim_end_matches("_GEM").to_lowercase()))
+            });
             listed(out, "Gemstones", &all, PURPLE);
         }
         if c.on("own") {

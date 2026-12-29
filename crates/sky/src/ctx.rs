@@ -264,6 +264,31 @@ impl Ctx<'_> {
         let [x, y, z] = middle(at);
         self.label([x, y + 1.2, z], name, color);
     }
+    /// The next steps of a way that is walked from its first place to its last.
+    pub fn route(&mut self, way: &[Cell], steps: usize) {
+        let me = self.seen.me.at;
+        let near = |i: &usize| crate::seen::far(middle(way[*i]), me);
+        let Some(at) = (0..way.len()).min_by(|a, b| near(a).total_cmp(&near(b))) else {
+            return;
+        };
+        let part = &way[at..way.len().min(at + steps + 1)];
+        self.mark(
+            Shape::Path(part.iter().map(|p| middle(*p)).collect()),
+            GOOD,
+            true,
+        );
+        for (i, at) in part.iter().enumerate().skip(1) {
+            self.cube(*at, if i == 1 { GOOD } else { WARN }, true);
+        }
+    }
+    /// This plugin's own picture, in a square from 0 to 1.
+    pub fn draw(&mut self, paints: Vec<Paint>) {
+        self.out.shown.paints.insert(self.id, paints);
+    }
+    /// How the player's own item with this uuid looks.
+    pub fn look(&mut self, uuid: String, look: Look) {
+        self.out.shown.looks.insert(uuid, look);
+    }
     /// Around a creature that the player can see. It never shows through walls.
     pub fn around(&mut self, being: &Being, color: u32) {
         self.mark(Shape::Around(being.id, 0.15), color, false);

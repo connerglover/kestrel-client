@@ -111,6 +111,9 @@ pub struct Press {
     pub thing: Option<Thing>,
 }
 
+/// The plugins that draw a picture of their own, in the order that themes number them.
+pub const DRAWN: [&str; 3] = ["sky_map", "sky_mines", "sky_warps"];
+
 pub struct Sky {
     features: Vec<Box<dyn Feature>>,
     seen: Seen,
