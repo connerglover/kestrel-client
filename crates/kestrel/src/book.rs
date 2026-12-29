@@ -125,9 +125,8 @@ impl Book {
         let all = &p.all[..p.all.len().min(80)];
         self.list = all.iter().map(|o| o.id).collect();
         let usual = if classic { 0xffffff } else { 0xf5f6f9 };
-        let lines = |all: &[Vec<_>]| -> Value {
-            all.iter().map(|l| spans(l, usual, classic)).collect()
-        };
+        let lines =
+            |all: &[Vec<_>]| -> Value { all.iter().map(|l| spans(l, usual, classic)).collect() };
         let one = |o: &Listed| {
             json!({
                 "name": spans(&o.name.runs, usual, classic), "ping": o.ping, "away": o.away,

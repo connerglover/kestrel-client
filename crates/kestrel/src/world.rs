@@ -274,7 +274,12 @@ impl Inside {
         let [whole, holes] = corners(mesh.solid, size);
         let [mut clear, more] = corners(mesh.clear, size);
         clear.extend(more);
+        let mut used = 0;
         for (layer, data) in [(0, whole), (1, holes), (3, clear)] {
+            if data.is_empty() {
+                continue;
+            }
+            used |= 1 << layer;
             let mut out = Out::default();
             out.int(at[0]).int(at[1]).int(at[2]).int(layer);
             if let Err(problem) = host.mesh(&mut Block::new(&mut out.0), &data) {
@@ -282,6 +287,7 @@ impl Inside {
             }
         }
         self.feed(|out| {
+            out.int(5).int(at[0]).int(at[1]).int(at[2]).int(used);
             out.int(10).int(at[0]).int(at[1]).int(at[2]);
             out.int(mesh.sides as i32).int((mesh.sides >> 32) as i32);
         });

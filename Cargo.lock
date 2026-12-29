@@ -4377,6 +4377,7 @@ dependencies = [
 name = "kestrel-bridge"
 version = "0.1.0-dev.1"
 dependencies = [
+ "ash",
  "flate2",
  "kestrel-account",
  "kestrel-editor",

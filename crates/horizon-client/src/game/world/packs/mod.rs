@@ -509,6 +509,7 @@ impl Game<'_> {
         self.reload_overlay_draw = None;
         let result =
             staged.and_then(|staged| self.apply_staged_pack(staged).map_err(|e| e.to_string()));
+        kestrel_seam::with(|k| k.fresh());
         match kind {
             ReloadKind::Selection => {
                 self.mods_reloaded(result.is_ok());

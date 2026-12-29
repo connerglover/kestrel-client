@@ -312,6 +312,11 @@ pub enum News {
     Place(Option<Place>),
     /// A server put the player into another world.
     Arrived,
+    /// One of the game's own screens that Kestrel draws, as JSON the way its look reads it.
+    /// Effects have their name as `id`.
+    View(String),
+    /// What the thing below the pointer is, line by line.
+    Tip(Vec<Vec<Run>>),
 }
 /// What the player asks for in a menu.
 #[derive(Clone, Debug)]
@@ -343,6 +348,8 @@ pub enum Ask {
     Rule(&'static str, &'static str),
     /// Let people on the same network join the open world.
     Open,
+    /// Something in one of the game's own screens: what it is, and two words about it.
+    View([String; 3]),
 }
 #[derive(Clone, Debug, Default)]
 pub struct Create {
@@ -427,6 +434,16 @@ pub enum What {
     Place(usize),
     /// A player's head.
     Head(u128),
+    /// What lies in a slot of the open screen.
+    Slot(usize),
+    /// One of the pictures that the open screen numbers itself.
+    Icon(usize),
+    /// The player.
+    Figure,
+    /// Nothing to draw, but a click here isn't beside the open screen.
+    Window,
+    /// Nothing to draw either: the message below the pointer, and which of its runs.
+    Line(u32, usize),
 }
 #[derive(Clone, Debug, PartialEq)]
 pub struct Drawn {
@@ -490,6 +507,8 @@ pub trait Kestrel {
     fn under(&mut self, lent: Lent<'_>, answer: &mut Answer);
     /// Above it.
     fn over(&mut self, lent: Lent<'_>, answer: &mut Answer);
+    /// Above the pictures that the game draws into a menu.
+    fn above(&mut self, lent: Lent<'_>, answer: &mut Answer);
     fn input(&mut self, input: Input);
     fn news(&mut self, news: News);
     /// A message came. True if the player doesn't want to see it.
@@ -603,15 +622,20 @@ pub fn loudness() -> [f32; 2] {
         [all, if quiet { 0. } else { 1. }]
     })
 }
-/// For the renderer: draw below the HUD, or above it.
-pub fn draw(lent: Lent<'_>, over: bool) {
+/// When Kestrel draws in a frame.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Turn {
+    Under,
+    Over,
+    Above,
+}
+/// For the renderer.
+pub fn draw(lent: Lent<'_>, turn: Turn) {
     with(|k| {
-        answer(|a| {
-            if over {
-                k.over(lent, a);
-            } else {
-                k.under(lent, a);
-            }
+        answer(|a| match turn {
+            Turn::Under => k.under(lent, a),
+            Turn::Over => k.over(lent, a),
+            Turn::Above => k.above(lent, a),
         });
     });
 }

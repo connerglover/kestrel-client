@@ -14669,12 +14669,12 @@ impl Renderer {
     }
 }
 impl Renderer {
-    /// Kestrel's turn to draw, below the HUD or `over` it.
+    /// Kestrel's turn to draw.
     fn kestrel(
         &mut self,
         encoder: &mut wgpu::CommandEncoder,
         picture: &wgpu::Texture,
-        over: bool,
+        turn: kestrel_seam::Turn,
     ) {
         if !kestrel_seam::on() || !picture.usage().contains(wgpu::TextureUsages::COPY_SRC) {
             return;
@@ -14688,7 +14688,7 @@ impl Renderer {
             before: &mut self.kestrel_before,
             picture,
         };
-        kestrel_seam::draw(lent, over);
+        kestrel_seam::draw(lent, turn);
     }
     /// Draws `range` of the HUD batch, blurring at each [`HudBatch::blur_region`] in it what
     /// was drawn before it.
@@ -15134,7 +15134,7 @@ impl Renderer {
             blur.begin_regions();
         }
         if overlay.real {
-            self.kestrel(encoder, surfaces.target_texture, false);
+            self.kestrel(encoder, surfaces.target_texture, kestrel_seam::Turn::Under);
         }
         self.draw_hud_range(encoder, &surfaces, 0..blur_at, timing.as_mut());
         if let Some(radius) = menu_blur {
@@ -15190,10 +15190,13 @@ impl Renderer {
         let menu = frame.hud.over_menu.unwrap_or(end).max(blur_at);
         self.draw_hud_range(encoder, &surfaces, blur_at..menu, timing.as_mut());
         if overlay.real {
-            self.kestrel(encoder, surfaces.target_texture, true);
+            self.kestrel(encoder, surfaces.target_texture, kestrel_seam::Turn::Over);
         }
         if menu < end {
             self.draw_hud_range(encoder, &surfaces, menu..end, timing.as_mut());
+        }
+        if overlay.real {
+            self.kestrel(encoder, surfaces.target_texture, kestrel_seam::Turn::Above);
         }
         if overlay.real {
             self.own_timing = timing;

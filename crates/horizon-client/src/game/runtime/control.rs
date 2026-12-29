@@ -1191,10 +1191,8 @@ impl Game<'_> {
                     // As a window's key press: the radial menu closes, and the key goes on.
                     self.pad_radial_cancel();
                 }
-                if self.kestrel_covers() {
-                    if arg(2)? != "up" {
-                        self.kestrel_key(key, false, None);
-                    }
+                // The release goes to the game, as a window's does.
+                if arg(2)? != "up" && self.kestrel_press(key, false, None) {
                     return ok();
                 }
                 // The command confirmation takes the keys; none go past it.
@@ -2425,6 +2423,7 @@ fn key_code(name: &str) -> Option<KeyCode> {
     Some(match name.as_str() {
         "space" => KeyCode::Space,
         "shift" | "lshift" => KeyCode::ShiftLeft,
+        "rshift" => KeyCode::ShiftRight,
         "ctrl" | "control" | "lctrl" => KeyCode::ControlLeft,
         // The edit modifier on macOS (Cmd+A selects all there).
         "super" | "cmd" | "meta" => KeyCode::SuperLeft,

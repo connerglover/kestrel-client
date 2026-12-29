@@ -353,12 +353,28 @@ fn ago(time: i64) -> String {
 const MODES: [&str; 4] = ["Survival", "Creative", "Adventure", "Spectator"];
 /// The game rules in the menu, and what each is when it's off and on.
 const RULES: [(&str, &str, [&str; 2]); 6] = [
-    ("keep_inventory", "Keep items after dying", ["false", "true"]),
+    (
+        "keep_inventory",
+        "Keep items after dying",
+        ["false", "true"],
+    ),
     ("advance_time", "Time passes", ["false", "true"]),
     ("spawn_mobs", "Creatures appear", ["false", "true"]),
-    ("mob_griefing", "Creatures can change blocks", ["false", "true"]),
-    ("fire_spread_radius_around_player", "Fire spreads", ["0", "128"]),
-    ("natural_health_regeneration", "Health comes back over time", ["false", "true"]),
+    (
+        "mob_griefing",
+        "Creatures can change blocks",
+        ["false", "true"],
+    ),
+    (
+        "fire_spread_radius_around_player",
+        "Fire spreads",
+        ["0", "128"],
+    ),
+    (
+        "natural_health_regeneration",
+        "Health comes back over time",
+        ["false", "true"],
+    ),
 ];
 const LEVELS: [&str; 4] = ["Peaceful", "Easy", "Normal", "Hard"];
 fn mode(id: i32, hardcore: bool) -> &'static str {
@@ -429,7 +445,7 @@ impl Menus {
     fn saves(&self) -> PathBuf {
         self.game.join("saves")
     }
-    fn tell(&mut self, name: &str, what: impl Into<Value>) {
+    pub fn tell(&mut self, name: &str, what: impl Into<Value>) {
         self.next.insert(name.into(), what.into());
     }
     fn say(&mut self, text: impl Into<String>) {
@@ -495,7 +511,19 @@ impl Menus {
             News::Loading(name) => self.tell("loading", name),
             News::Say(text) => self.say(text),
             // These aren't about a menu.
-            News::Players(_) | News::Place(_) | News::Arrived => {}
+            News::Players(_) | News::Place(_) | News::Arrived | News::View(_) | News::Tip(_) => {}
+        }
+    }
+    /// One of the game's own screens, and words for the look's own fields.
+    pub fn view(&mut self, news: Value) {
+        let Value::Object(news) = news else { return };
+        for (what, value) in news {
+            match (self.next.get_mut(&what), value) {
+                (Some(Value::Object(before)), Value::Object(more)) if what == "set" => {
+                    before.extend(more);
+                }
+                (_, value) => self.tell(&what, value),
+            }
         }
     }
 
@@ -698,6 +726,14 @@ impl Menus {
         let first = word(1);
         let asks = &mut answer.asks;
         match &*word(0) {
+            // Spaces around these matter.
+            name if name.starts_with("view_") => {
+                let word = |at: usize| match &ask[at] {
+                    Value::String(s) => s.clone(),
+                    _ => word(at),
+                };
+                asks.push(Ask::View([name.into(), word(1), word(2)]));
+            }
             "option" => match option_ask(&first, &ask[2]) {
                 Some((key, value)) => asks.push(Ask::Option(key, value)),
                 // Presets also set options that only the other game has.
@@ -845,7 +881,9 @@ impl Menus {
                 ));
             }
             "language_use" => asks.push(Ask::Option("lang".into(), first)),
-            "here_level" if LEVELS.contains(&&*first) => asks.push(Ask::Level(first.to_lowercase())),
+            "here_level" if LEVELS.contains(&&*first) => {
+                asks.push(Ask::Level(first.to_lowercase()))
+            }
             "here_rule" => {
                 if let Some(&(id, _, [off, on])) = RULES.iter().find(|r| r.0 == first) {
                     asks.push(Ask::Rule(id, if ask[2] == true { on } else { off }));

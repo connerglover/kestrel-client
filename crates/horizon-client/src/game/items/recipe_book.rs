@@ -1285,6 +1285,45 @@ impl Game<'_> {
     pub(super) fn pad_recipe_view(&self) -> RecipeBookView<'_> {
         RecipeBookView::new(self.recipe_ui.book.as_ref())
     }
+    /// What the open grid can make from the player's things: the entry, what comes out, and what
+    /// goes in, in words.
+    pub(in crate::game) fn kestrel_recipes(&mut self) -> Vec<(usize, ItemStack, String)> {
+        self.ensure_book();
+        let stock = self.book_available(BookType::Crafting);
+        let (wide, high) = self.book_grid();
+        let known: std::collections::HashSet<_> =
+            self.recipe_ui.client.displays().into_iter().collect();
+        let Some(book) = &self.recipe_ui.book else {
+            return Vec::new();
+        };
+        let has = |id: &str| { self.inventory.iter().chain(&self.craft_grid) }
+            .flatten()
+            .any(|s| *s.item == *id);
+        let needs = |entry: &Entry| {
+            let mut needs: Vec<(String, usize)> = Vec::new();
+            for one in entry.requirements() {
+                let all = book.items_of(one);
+                let Some(id) = all.iter().find(|id| has(id)).or(all.first()) else {
+                    continue;
+                };
+                let name = self.pack.names.item(id);
+                match needs.iter_mut().find(|n| n.0 == name) {
+                    Some(known) => known.1 += 1,
+                    None => needs.push((name, 1)),
+                }
+            }
+            let words = needs.iter().map(|(name, n)| format!("{n} {name}"));
+            words.collect::<Vec<_>>().join(", ")
+        };
+        let fits = |e: &Entry| {
+            !matches!(e.display, horizon_client::recipe_book::Display::Furnace(_))
+                && known.contains(&e.display_id)
+                && e.fits(wide, high)
+                && book.can_craft(e, &stock)
+        };
+        let all = book.entries.iter().enumerate().filter(|(_, e)| fits(e));
+        all.map(|(i, e)| (i, e.result.clone(), needs(e))).collect()
+    }
     /// Places one set of the crafting book's entry, as a click on its button places it.
     pub(super) fn recipe_place_once(&mut self, entry_index: usize) {
         self.recipe_ui.last_placed = self

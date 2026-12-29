@@ -148,13 +148,14 @@ impl Game<'_> {
         // A new press is a new physical click: the mods may be asked again (the guard only
         // stops the fallbacks of one press from asking twice).
         self.mod_quick_move_declined = None;
-        if self.mod_browser_press(right) {
+        let kestrel = self.kestrel_slot().is_some();
+        if !kestrel && self.mod_browser_press(right) {
             return;
         }
         // AbstractRecipeBookScreen lets the book handle its buttons before
         // AbstractContainerScreen starts a drag or chooses an outside slot.
         // Toggling it can move the inventory under the pointer before release.
-        if self.recipe_book_click(right) {
+        if !kestrel && self.recipe_book_click(right) {
             self.inv_clicks.skip_release();
             return;
         }
@@ -326,6 +327,9 @@ impl Game<'_> {
     /// `hasClickedOutside` of the open screen at the cursor.
     pub(super) fn clicked_outside(&self, batch: &HudBatch) -> bool {
         use horizon_client::container_screen::{Book, clicked_outside};
+        if let Some(outside) = self.kestrel_outside() {
+            return outside;
+        }
         if self.shows_inventory_extra_slots()
             && self
                 .slot_at(batch, self.cursor.input().0, self.cursor.input().1)

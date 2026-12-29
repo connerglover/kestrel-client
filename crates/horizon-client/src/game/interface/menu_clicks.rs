@@ -104,7 +104,6 @@ impl Game<'_> {
         button: i32,
         input: horizon_client::menu::Input,
     ) {
-        use horizon_client::creative::{DisplayClick, click_display};
         if self.creative_screen.tab().search {
             // CreativeModeInventoryScreen.slotClicked: moveCursorToEnd, then
             // setHighlightPos(0), so typing replaces the whole query.
@@ -117,6 +116,16 @@ impl Game<'_> {
             .display_window(&self.pack.names)
             .stack(slot)
             .cloned();
+        self.creative_take(shown, button, input);
+    }
+    /// A click on one of the things to choose from.
+    pub(super) fn creative_take(
+        &mut self,
+        shown: Option<ItemStack>,
+        button: i32,
+        input: horizon_client::menu::Input,
+    ) {
+        use horizon_client::creative::{DisplayClick, click_display};
         let catalog = world_items!(self);
         // `ItemStack.getMaxStackSize`: the stack's own component before the item's,
         // so a stack that says 16 is taken 16 at a time.

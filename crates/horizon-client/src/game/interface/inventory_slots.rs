@@ -300,6 +300,9 @@ impl Game<'_> {
     /// is the one the frame draws with. None while the recipe book covers the
     /// menu in a narrow window (`AbstractRecipeBookScreen.isHovering`).
     pub(super) fn slot_at(&self, batch: &HudBatch, x: f32, y: f32) -> Option<usize> {
+        if let Some(slot) = self.kestrel_slot() {
+            return slot;
+        }
         if self.book_covers_menu(batch.width) {
             return None;
         }

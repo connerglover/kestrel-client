@@ -91,6 +91,8 @@ struct Inside {
     ruler: Option<world::Ruler>,
     eye: Eye,
     book: book::Book,
+    /// Something shows beside the pointer.
+    tip: bool,
 }
 
 /// Let Kestrel take over the HUD, menus and plugins. `addon` is the folder that a build of
@@ -127,6 +129,7 @@ pub fn install(addon: PathBuf, game: PathBuf) {
         ruler: None,
         eye: Eye::default(),
         book: book::Book::default(),
+        tip: false,
     }));
 }
 
@@ -174,6 +177,11 @@ fn pictures(
                 .map(|n| What::Items(n, left as i32)),
             9 => usize::try_from(id).ok().map(What::Place),
             4 => heads.head(id).map(What::Head),
+            2 => usize::try_from(id).ok().map(What::Slot),
+            3 => usize::try_from(id).ok().map(What::Icon),
+            5 => Some(What::Figure),
+            6 => Some(What::Line(id as u32, kind.max(0) as usize)),
+            7 => Some(What::Window),
             _ => None,
         };
         Ok(what.map(|what| Drawn {
@@ -285,6 +293,7 @@ impl Inside {
             picture: lent.picture.clone(),
         });
         let done = work(host);
+        host.mark(0);
         if let Some(back) = host.share.back() {
             *lent.encoder = back.encoder;
             *lent.before = back.before;
@@ -298,6 +307,15 @@ impl Inside {
             if self.asked.len() < 200 && self.asked.insert(file.clone()) {
                 self.files.push(file);
             }
+        }
+    }
+
+    /// Looks know effects by number.
+    fn number_effects(&mut self, view: &mut serde_json::Value) {
+        let all = view.pointer_mut("/view/effects");
+        for one in all.and_then(|a| a.as_array_mut()).into_iter().flatten() {
+            let id = self.names.effect(one["id"].as_str().unwrap_or_default());
+            one["id"] = id.into();
         }
     }
 
@@ -427,6 +445,12 @@ fn is_open(menu: Menu) -> bool {
 
 impl Kestrel for Inside {
     fn now(&mut self, mut now: Now) {
+        // The game tells this once in each frame, so the one before is over. What comes
+        // now is the game's own until Kestrel draws.
+        if let Some(host) = &mut self.host {
+            host.mark(100);
+            host.mark(0);
+        }
         self.named = hud::number(&mut now, &mut self.names, &self.wishes);
         let hud = now.hud.take();
         for news in hud
@@ -466,6 +490,18 @@ impl Kestrel for Inside {
         // Kestrel hears once that its menu closed.
         if is_open(self.now.menu) || is_open(self.open) || self.host.is_none() {
             self.checked(answer, |k, answer| k.menu(lent, answer));
+        }
+    }
+    fn above(&mut self, lent: Lent<'_>, answer: &mut Answer) {
+        if self.tip && self.now.menu == Menu::View {
+            self.checked(answer, |k, _| {
+                let n = &k.now;
+                let mut out = Out::default();
+                out.int(n.size[0] as i32).int(n.size[1] as i32).num(n.dpi);
+                k.draw(lent, |host| {
+                    host.above(&mut Block::new(&mut out.0)).map(|_| ())
+                })
+            });
         }
     }
     fn input(&mut self, input: Input) {
@@ -545,6 +581,17 @@ impl Kestrel for Inside {
             }
             News::Arrived => {
                 self.note(&book::about("arrived"));
+            }
+            News::View(view) => {
+                let mut view = serde_json::from_str(view).unwrap_or_default();
+                self.number_effects(&mut view);
+                self.menus.view(view);
+            }
+            News::Tip(lines) => {
+                self.tip = !lines.is_empty();
+                let lines = lines.iter().map(|l| hud::spans(l, 0xffffff, self.classic));
+                let lines = self.tip.then(|| lines.collect::<serde_json::Value>());
+                self.menus.tell("tip", lines.unwrap_or_default());
             }
             _ => {}
         }

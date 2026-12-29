@@ -2494,6 +2494,20 @@ impl ChatScreen {
         handled
     }
 
+    /// The completions that show, which one is chosen, and whether Tab chose it already.
+    pub fn ideas(&self) -> Option<(&[Suggestion], usize, bool)> {
+        let l = self.suggestions.as_ref()?;
+        Some((&l.list, l.current, l.tab_cycles))
+    }
+    /// Complete the message with one of them.
+    pub fn take_idea(&mut self, m: &Measure, c: &Commands, which: usize) {
+        if let Some(mut l) = self.suggestions.take_if(|l| which < l.list.len()) {
+            self.select(&mut l, which as isize);
+            self.use_suggestion(m, c, &mut l);
+            self.suggestions = Some(l);
+        }
+    }
+
     /// Whether a click at this point is the suggestions' or the chat box's, so the log under them
     /// never gets it.
     pub fn takes_click(&self, x: f64, y: f64) -> bool {

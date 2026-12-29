@@ -1800,9 +1800,14 @@ impl Game<'_> {
             self.titles.set_overlay(copied, false);
             return;
         }
-        let Some(style) = style else {
-            return;
-        };
+        if let Some(style) = style {
+            self.chat_follow(style);
+        }
+    }
+    /// A click on a part of a message.
+    pub(super) fn chat_follow(&mut self, style: horizon_client::text::Style) {
+        let m = Measure(&self.gui.atlas.font);
+        let c = chat_commands(&self.remote, &self.ui.registries);
         // ChatScreen.handleComponentClicked: with Shift held only an
         // insertion acts, else only the click event.
         if self.has_shift_down() {

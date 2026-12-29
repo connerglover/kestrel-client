@@ -697,7 +697,8 @@ impl Game<'_> {
     }
     pub(super) fn click_creative(&mut self, right: bool) {
         let cursor = self.cursor.input();
-        if self.mod_browser_press(right) {
+        let bin = self.kestrel_bin();
+        if bin.is_none() && self.mod_browser_press(right) {
             return;
         }
         let Some(size) = self
@@ -713,6 +714,7 @@ impl Game<'_> {
         // NeoForge's page buttons, when mods add tabs.
         if let Some(step) =
             Self::creative_page_button(ox, oy, (cx, cy), self.creative_screen.pages())
+            && bin.is_none()
         {
             // Page buttons are outside the inventory panel; their release must
             // not throw a carried stack, including when the button is disabled.
@@ -730,7 +732,8 @@ impl Game<'_> {
         let creative = &self.creative_screen;
         let clicked = creative.tabs.iter().position(|t| {
             let (tx, ty) = Creative::tab_position(t);
-            creative.on_page(t)
+            bin.is_none()
+                && creative.on_page(t)
                 && cx >= ox + tx
                 && cx < ox + tx + 26.0
                 && cy >= oy + ty
@@ -746,7 +749,7 @@ impl Game<'_> {
             return;
         }
         if self.creative_inventory_open() {
-            if Self::creative_trash_hovered(&batch, cursor) {
+            if bin.unwrap_or_else(|| Self::creative_trash_hovered(&batch, cursor)) {
                 if self.has_shift_down() {
                     let before = self.player_equipment();
                     self.inventory.fill(None);
