@@ -885,7 +885,12 @@ impl Game<'_> {
             usual: (*usual).into(),
         });
         tell(News::Keys(keys.collect()));
-        tell(News::Options(self.settings.file.serialize()));
+        let all = [
+            self.settings.file.serialize(),
+            self.settings.horizon.serialize(),
+            self.settings.extras.serialize(),
+        ];
+        tell(News::Options(all.join("\n")));
     }
     pub(in crate::game) fn kestrel_here(&self) {
         let here = (self.title.is_none() && self.player.is_some()).then(|| {
@@ -1048,6 +1053,11 @@ impl Game<'_> {
                     if self.settings.file.bool("fullscreen") != (value == "true") {
                         self.toggle_fullscreen();
                     }
+                } else if ["sky", "fog", "weather", "animatedTextures"].contains(&key.as_str()) {
+                    self.set_graphics_option(&key, &value)?;
+                } else if key == "threeDSkinLayers" {
+                    self.settings.extras.three_d_skin_layers = value == "true";
+                    self.handle_option_events(vec![horizon_client::options_ui::Event::Changed])?;
                 } else {
                     self.apply_client_option(&key, &value)?;
                 }

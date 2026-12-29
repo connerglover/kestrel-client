@@ -228,6 +228,13 @@ const OPTIONS: &[(&str, &str, As)] = &[
     ("entity_shadows", "entityShadows", As::On),
     ("mc_vignette", "vignette", As::On),
     ("mc_leaves", "cutoutLeaves", As::On),
+    // These are in a file of their own, `horizon-graphics.txt`.
+    ("mc_sky", "sky", As::On),
+    ("mc_fog", "fog", As::On),
+    ("mc_weather", "weather", As::On),
+    ("mc_moves", "animatedTextures", As::On),
+    // And this is in `horizon-extras.txt`.
+    ("mc_layers", "threeDSkinLayers", As::On),
     ("s_master", "soundCategory_master", As::Num(100., 0.)),
     ("s_music", "soundCategory_music", As::Num(100., 0.)),
     ("s_records", "soundCategory_record", As::Num(100., 0.)),

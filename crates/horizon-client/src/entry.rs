@@ -292,7 +292,9 @@ pub fn start<G>(
     horizon_world::tag_layers::install_declared_fluids(mod_api::__private::declared_fluid_ids);
     install_client_hooks();
     raise_open_file_limit();
-    if let Err(error) = game::run_with(options, native, packages) {
+    let ended = game::run_with(options, native, packages);
+    kestrel_seam::close();
+    if let Err(error) = ended {
         // A bad command line is the caller's mistake, not a crash: no report.
         let missing_mods = game::dedicated::is_missing_mods_refusal(error.as_ref());
         let usage = error.is::<game::UsageError>() || missing_mods;

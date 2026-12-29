@@ -517,6 +517,11 @@ thread_local! {
 pub fn install(kestrel: Box<dyn Kestrel>) {
     KESTREL.set(Some(kestrel));
 }
+/// After the last picture, while every thread still runs. Left to the end of the program, the
+/// graphics driver waits forever for threads that Windows has ended by then.
+pub fn close() {
+    drop(KESTREL.take());
+}
 /// Nothing happens without Kestrel, such as in tests.
 pub fn with<T>(work: impl FnOnce(&mut dyn Kestrel) -> T) -> Option<T> {
     KESTREL.with_borrow_mut(|k| k.as_mut().map(|k| work(&mut **k)))

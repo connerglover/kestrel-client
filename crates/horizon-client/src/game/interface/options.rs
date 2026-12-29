@@ -236,7 +236,7 @@ impl Game<'_> {
     /// `options-set` for a key options.txt doesn't have: Horizon's own graphics settings
     /// (`horizon-graphics.txt`), routed through the Graphics settings screen's side effects
     /// (`graphics_ui::set_key`) and `Event::Changed`.
-    fn set_graphics_option(&mut self, key: &str, value: &str) -> Result<Value> {
+    pub(super) fn set_graphics_option(&mut self, key: &str, value: &str) -> Result<Value> {
         horizon_client::graphics_ui::set_key(&mut self.settings, key, value)?;
         self.handle_option_events(vec![Event::Changed])?;
         self.ui_wait.clicked();
