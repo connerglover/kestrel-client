@@ -8,11 +8,14 @@ const BITS: usize = 2;
 const OTHERS: usize = 3;
 
 kestrel_sdk::plugin!(
-    r##"{"id": "sky_coins", "name": "SkyBlock coins", "note": "Your purse and what you earn.", "words": "hypixel skyblock sb purse money bits motes copper profit per hour tracker", "versions": ["26.4.1"], "group": "SkyBlock", "colors": "Green is a gain and red a loss.", "reads": ["sky"], "settings": [
+    r##"{"id": "sky_coins", "name": "SkyBlock coins", "note": "Your purse and what you earn.", "words": "hypixel skyblock sb purse money bits motes copper profit per hour tracker", "versions": ["26.4.1"], "group": "SkyBlock", "colors": "Green is a gain and red a loss.", "reads": ["sky"], "screen": {"icon": "stats", "width": 480, "height": 440}, "settings": [
     {"id": "session", "label": "Earned since you joined", "kind": "toggle", "default": true},
     {"id": "hourly", "label": "Earned in an hour", "kind": "toggle", "default": true},
     {"id": "bits", "label": "Bits", "kind": "toggle", "default": true},
-    {"id": "others", "label": "Copper and motes", "kind": "toggle", "default": true}
+    {"id": "others", "label": "Copper and motes", "kind": "toggle", "default": true},
+    {"id": "profit", "label": "Everything you pick up", "kind": "toggle", "default": false},
+    {"id": "span", "label": "Count", "kind": "choice", "default": "This session", "choices": ["This session", "In total"], "needs": ["profit"]},
+    {"id": "lines", "label": "Things listed", "kind": "slider", "default": 5.0, "min": 0.0, "max": 20.0, "step": 1.0, "needs": ["profit"]}
 ]}"##,
     Earned = Earned::new(),
     |earned, g, out| {

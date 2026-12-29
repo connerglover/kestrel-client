@@ -593,6 +593,7 @@ impl Host {
         host.timed = host.options.revision;
         host.watch_card();
         host.set_replays();
+        host.choose_sky();
         Ok(host)
     }
     fn spell(&mut self) {
@@ -1558,6 +1559,15 @@ impl Host {
     /// Let the plugins follow the player's choices.
     fn choose(&mut self) {
         let problems = self.plugins.choose(&self.choices);
+        self.choose_sky();
+        self.book.says.settle(self.plugins.all(), &self.choices);
+        self.watch_card();
+        self.set_replays();
+        if !problems.is_empty() {
+            self.menu.say(problems.join(" "));
+        }
+    }
+    fn choose_sky(&mut self) {
         let ours = self.plugins.all().filter(|a| self.sky.knows(&a.id));
         let on = ours.filter(|a| self.choices.on(a) && !self.safe);
         let set = |a: &About| {
@@ -1574,12 +1584,6 @@ impl Host {
         });
         let keys = keys.filter(|k| *k != 0).map(|k| k as i32).collect();
         self.sky.choose(all, keys);
-        self.book.says.settle(self.plugins.all(), &self.choices);
-        self.watch_card();
-        self.set_replays();
-        if !problems.is_empty() {
-            self.menu.say(problems.join(" "));
-        }
     }
     /// Add what someone dropped on the window. Copying can take a while.
     fn take_drops(&mut self, now: f64) {
@@ -1858,6 +1862,7 @@ impl Host {
         self.choices.refresh();
         self.choices.profile(id);
         notices.extend(self.plugins.choose(&self.choices));
+        self.choose_sky();
         self.book.says.settle(self.plugins.all(), &self.choices);
         self.watch_card();
         self.set_replays();

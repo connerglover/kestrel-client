@@ -98,6 +98,24 @@ pub struct Shown {
     pub swap: Option<(usize, usize)>,
     /// A color over the whole picture, with how strong it is in the highest byte.
     pub tint: u32,
+    /// Lines of the item under the mouse that don't show, because a plugin says them shorter.
+    pub cut: BTreeSet<usize>,
+    /// Pictures that plugins draw themselves, each in a square from 0 to 1.
+    pub paints: BTreeMap<&'static str, Vec<Paint>>,
+    /// The pointer stays where it is from one menu to the next.
+    pub still: bool,
+    /// The left button counts as the middle one in the server's menus.
+    pub clone: bool,
+}
+/// Something in a picture. Colors have how strong they are in the highest byte.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Paint {
+    /// From its upper left corner, how wide and how high.
+    Fill([f32; 4], u32),
+    /// Around this place, as high as the number says.
+    Text([f32; 2], f32, String, u32),
+    /// The face of a player at a place, and where it looks in degrees.
+    Face(String, [f32; 2], f32, f32),
 }
 /// How something looks only for this player.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -130,6 +148,7 @@ pub struct Ctx<'a> {
     pub(crate) keep: &'a mut Keep,
     pub(crate) out: &'a mut Out,
     pub(crate) net: &'a mut Net,
+    pub(crate) rooms: &'a crate::rooms::Rooms,
     pub world: &'a dyn World,
 }
 impl Ctx<'_> {
@@ -267,6 +286,28 @@ impl Ctx<'_> {
     /// What one of it is worth, however it is sold.
     pub fn worth(&self, id: &str) -> Option<f64> {
         self.prices.worth(id)
+    }
+    /// How many the player has, on them and in everything that was opened before.
+    pub fn owned(&self, id: &str) -> i64 {
+        let pages = self.keep.read("sky_storage")["pages"].as_object();
+        let kept: i64 = { pages.into_iter().flatten() }
+            .flat_map(|p| p.1.as_array().into_iter().flatten())
+            .filter(|t| t["id"] == id)
+            .map(|t| t["n"].as_i64().unwrap_or(1))
+            .sum();
+        kept + self.seen.carried().get(id).copied().unwrap_or(0)
+    }
+    /// A place in what is kept, with room for names in it.
+    pub fn room(&mut self, name: &str) -> &mut serde_json::Map<String, Value> {
+        let all = self.kept();
+        if !all.is_object() {
+            *all = Value::Object(Default::default());
+        }
+        let one = &mut all[name];
+        if !one.is_object() {
+            *one = Value::Object(Default::default());
+        }
+        one.as_object_mut().expect("It was just made one.")
     }
     pub fn name(&self, id: &str) -> String {
         self.facts.name(id)

@@ -13,7 +13,14 @@ struct Was {
 
 kestrel_sdk::plugin!(
     r##"{"id": "sky_ability", "name": "SkyBlock abilities", "note": "The last ability you used and its mana.", "words": "hypixel skyblock sb item ability instant transmission wither impact mana use", "versions": ["26.4.1"], "group": "SkyBlock", "unit": "mana", "reads": ["sky"], "settings": [
-    {"id": "count", "label": "How often you used it", "kind": "toggle", "default": false}
+    {"id": "count", "label": "How often you used it", "kind": "toggle", "default": false},
+    {"id": "items", "label": "Seconds left on the items", "kind": "toggle", "default": true},
+    {"id": "ready", "label": "Say when a long one is ready", "kind": "toggle", "default": false},
+    {"id": "saves", "label": "Masks and Phoenix", "kind": "toggle", "default": true},
+    {"id": "gyro", "label": "Range of the Gyrokinetic Wand", "kind": "toggle", "default": true},
+    {"id": "ether", "label": "Where Etherwarp goes", "note": "While you sneak with it. Red means you don't fit there.", "kind": "toggle", "default": true},
+    {"id": "veil", "label": "Range of Fire Veil", "kind": "toggle", "default": false},
+    {"id": "souls", "label": "Summoned souls", "kind": "toggle", "default": true}
 ]}"##,
     Was = Was {
         all: 0,

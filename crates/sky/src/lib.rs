@@ -9,6 +9,7 @@ pub mod facts;
 mod keep;
 mod net;
 pub mod prices;
+mod rooms;
 mod seen;
 pub mod text;
 mod thing;
@@ -18,9 +19,9 @@ mod features;
 #[cfg(test)]
 mod tests;
 
-pub use ctx::{Alert, Ctx, Line, Mark, Shape, Shown, Slot};
+pub use ctx::{Alert, Ctx, Line, Look, Mark, Paint, Shape, Shown, Slot};
 pub use kestrel_plugins::{Row, live};
-pub use seen::{Being, Block, Cell, Event, Me, Menu, Place, Seen, World};
+pub use seen::{Being, Block, Cell, Chart, Event, Me, Menu, Place, Seen, World};
 pub use thing::Thing;
 
 use ctx::Out;
@@ -128,6 +129,7 @@ pub struct Sky {
     /// What the player carried with the last tick, unless a menu was open.
     had: Option<HashMap<String, i64>>,
     purse: Option<f64>,
+    rooms: rooms::Rooms,
 }
 
 impl Sky {
@@ -148,6 +150,7 @@ impl Sky {
             was: String::new(),
             had: None,
             purse: None,
+            rooms: rooms::Rooms::default(),
         }
     }
     /// Whether this plugin does its work here.
@@ -202,6 +205,7 @@ impl Sky {
                 keep: &mut self.keep,
                 out: &mut self.out,
                 net: &mut self.net,
+                rooms: &self.rooms,
                 world,
             };
             work(&mut **f, &mut ctx);
@@ -243,12 +247,19 @@ impl Sky {
             }
         }
         self.differences(world);
+        if self.seen.floor().is_empty() {
+            self.rooms.clear();
+        } else {
+            self.rooms.look(world, seen::cell(self.seen.me.at));
+        }
         self.out.shown.marks.clear();
         self.out.shown.slots.clear();
         self.out.shown.hidden.clear();
         self.out.shown.quiet.clear();
         self.out.shown.looks.clear();
         (self.out.shown.locked, self.out.shown.tint) = (false, 0);
+        (self.out.shown.still, self.out.shown.clone) = (false, false);
+        self.out.shown.paints.clear();
         self.out.lines.clear();
         let menu = self.seen.menu.take();
         self.each(world, |f, c| {
@@ -343,6 +354,7 @@ impl Sky {
     }
     pub fn tip(&mut self, thing: &Thing, world: &dyn World) -> Vec<Line> {
         let mut lines = Vec::new();
+        self.out.shown.cut.clear();
         if self.seen.on() {
             self.each(world, |f, c| f.tip(c, thing, &mut lines));
         }

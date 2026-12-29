@@ -19,6 +19,22 @@ impl Block {
     pub fn none(&self) -> bool {
         self.name.is_empty() || self.name.ends_with("air")
     }
+    /// A player can stand in it.
+    pub fn free(&self) -> bool {
+        const FREE: &[&str] = &[
+            "_carpet", "_button", "_sapling", "torch", "_rail", "_sign", "_tulip", "_pressure_plate",
+            "fern", "_mushroom", "_banner", "_head", "_skull",
+        ];
+        const ALSO: &[&str] = &[
+            "rail", "redstone_wire", "lever", "ladder", "vine", "short_grass", "tall_grass", "grass",
+            "dead_bush", "poppy", "dandelion", "water", "lava", "fire", "snow", "repeater",
+            "comparator", "tripwire", "tripwire_hook", "flower_pot", "sugar_cane", "wheat",
+            "carrots", "potatoes", "nether_wart", "cobweb",
+        ];
+        self.none()
+            || ALSO.contains(&&*self.name)
+            || FREE.iter().any(|f| self.name.ends_with(f)) && self.name != "red_mushroom_block"
+    }
 }
 pub trait World {
     /// Nothing has a name where the world isn't known.
@@ -96,6 +112,18 @@ pub fn far(a: Place, b: Place) -> f64 {
 pub fn middle(at: Cell) -> Place {
     at.map(|n| f64::from(n) + 0.5)
 }
+/// The first block that isn't free along a way, up to so many blocks away.
+pub fn ray(world: &dyn World, from: Place, way: Place, most: f64) -> Option<Cell> {
+    let mut last = None;
+    let steps = (most * 10.) as i32;
+    (0..=steps).find_map(|i| {
+        let at = cell([0, 1, 2].map(|a| from[a] + way[a] * f64::from(i) / 10.));
+        if last.replace(at) == Some(at) || world.block(at).free() {
+            return None;
+        }
+        Some(at)
+    })
+}
 pub fn cell(at: Place) -> Cell {
     at.map(|n| n.floor() as i32)
 }
@@ -163,6 +191,15 @@ pub enum Event {
     Coins(f64),
 }
 
+/// The map that the player carries in dungeons.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Chart {
+    /// 128 rows of 128 colors, by the game's numbers for them.
+    pub colors: Vec<u8>,
+    /// Whether it is the player, where on it from 0 to 128, and where they look in degrees.
+    pub people: Vec<(bool, [f32; 2], f32)>,
+}
+
 /// The game as it is now.
 #[derive(Default)]
 pub struct Seen {
@@ -187,6 +224,7 @@ pub struct Seen {
     /// Above the hotbar.
     pub bar: String,
     pub bosses: Vec<(String, f32)>,
+    pub chart: Option<Chart>,
     /// The plugins' keys that are down, by their number.
     pub keys: Vec<i32>,
 }

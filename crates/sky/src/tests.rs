@@ -77,6 +77,8 @@ impl Try {
     pub fn price(&mut self, all: &[(&str, f64)]) {
         for (id, price) in all {
             self.sky.prices.lows.insert(id.to_string(), *price);
+            let name = id.replace('_', " ").to_lowercase();
+            self.sky.facts.names.insert(name, id.to_string());
         }
     }
     pub fn table(&mut self, name: &str, all: Value) {
@@ -221,8 +223,8 @@ fn settings_and_code_know_each_other() {
             std::fs::read_to_string(root.join(format!("../../plugins/client/{id}.rs"))).unwrap();
         let own = own.split("\"##").last().unwrap().to_uppercase();
         for name in settings.keys() {
-            // The theme reads these two.
-            if [("sky_hud", "corner"), ("sky_hud", "rest")].contains(&(id, name)) {
+            // The theme reads these.
+            if ["corner", "rest", "wide"].contains(&name.as_str()) {
                 continue;
             }
             if !all.contains(&format!("\"{name}\"")) && !own.contains(&name.to_uppercase()) {

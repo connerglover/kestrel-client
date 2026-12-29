@@ -290,3 +290,49 @@ mod tests {
         );
     }
 }
+
+/// A number from the collections' own small language: `(pow (+ level 2) 3)`.
+pub fn lisp(text: &str, level: f64) -> Option<f64> {
+    let spaced = text.replace('(', " ( ").replace(')', " ) ");
+    let mut words = spaced.split_whitespace();
+    fn one(words: &mut std::str::SplitWhitespace, level: f64) -> Option<f64> {
+        let word = words.next()?;
+        if word != "(" {
+            return if word.starts_with("level") { Some(level) } else { word.parse().ok() };
+        }
+        let what = words.next()?;
+        let mut all = Vec::new();
+        loop {
+            let mut ahead = words.clone();
+            if ahead.next()? == ")" {
+                *words = ahead;
+                break;
+            }
+            all.push(one(words, level)?);
+        }
+        let first = *all.first()?;
+        let rest = all[1..].iter().copied();
+        Some(match what {
+            "+" => rest.fold(first, |a, b| a + b),
+            "-" => rest.fold(first, |a, b| a - b),
+            "*" => rest.fold(first, |a, b| a * b),
+            "/" => rest.fold(first, |a, b| a / b),
+            "pow" => first.powf(*all.get(1)?),
+            "floor" => first.floor(),
+            "round" => first.round(),
+            "ceil" => first.ceil(),
+            "min" => rest.fold(first, f64::min),
+            "max" => rest.fold(first, f64::max),
+            "round-decimals" | "id" => first,
+            _ => return None,
+        })
+    }
+    one(&mut words, level)
+}
+#[cfg(test)]
+#[test]
+fn costs_are_written_as_small_programs() {
+    assert_eq!(lisp("(pow (+ level 2) 3)", 1.), Some(27.));
+    assert_eq!(lisp("(floor (* 2.5 level))", 3.), Some(7.));
+    assert_eq!(lisp("(what level)", 3.), None);
+}

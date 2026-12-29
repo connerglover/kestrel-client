@@ -9,12 +9,29 @@ const CONTEST: usize = 3;
 const AWAY: usize = 4;
 
 kestrel_sdk::plugin!(
-    r##"{"id": "sky_garden", "name": "Garden", "note": "Pests, visitors and the next farming contest.", "words": "hypixel skyblock sb pest vacuum visitor jacob farming crops copper", "versions": ["26.4.1"], "group": "SkyBlock", "on": true, "colors": "Yellow and red mean that something waits for you.", "reads": ["sky"], "settings": [
+    r##"{"id": "sky_garden", "name": "Garden", "note": "Pests, visitors and the next farming contest.", "words": "hypixel skyblock sb pest vacuum visitor jacob farming crops copper", "versions": ["26.4.1"], "group": "SkyBlock", "on": true, "colors": "Yellow and red mean that something waits for you.", "reads": ["sky"], "screen": {"icon": "stats", "width": 460, "height": 420}, "settings": [
     {"id": "pests", "label": "Pests", "kind": "toggle", "default": true},
     {"id": "wait", "label": "Time until pests can come", "kind": "toggle", "default": true},
     {"id": "visitors", "label": "Visitors", "kind": "toggle", "default": true},
     {"id": "contest", "label": "Farming contest", "kind": "toggle", "default": true},
-    {"id": "away", "label": "Show the contest everywhere", "note": "Otherwise only in the garden", "kind": "toggle", "default": false}
+    {"id": "away", "label": "Show the contest everywhere", "note": "Otherwise only in the garden", "kind": "toggle", "default": false},
+    {"id": "list", "label": "What visitors want", "kind": "toggle", "default": true},
+    {"id": "crops", "label": "Crops and coins in an hour", "kind": "toggle", "default": true},
+    {"id": "weight", "label": "Farming weight in an hour", "kind": "toggle", "default": false},
+    {"id": "milestones", "label": "Crop milestones", "kind": "toggle", "default": false},
+    {"id": "fortune", "label": "Farming fortune", "kind": "toggle", "default": false},
+    {"id": "angle", "label": "Yaw and pitch", "kind": "toggle", "default": false},
+    {"id": "lock", "label": "Hold the mouse still", "note": "Press it again to turn freely", "kind": "key", "default": 0},
+    {"id": "borders", "label": "Borders of your plot", "kind": "toggle", "default": false},
+    {"id": "plots", "label": "Mark plots with pests", "kind": "toggle", "default": true},
+    {"id": "composter", "label": "Composter", "kind": "toggle", "default": true},
+    {"id": "spray", "label": "Spray", "kind": "toggle", "default": true},
+    {"id": "traps", "label": "Traps", "kind": "toggle", "default": true},
+    {"id": "bracket", "label": "Place in the contest", "kind": "toggle", "default": true},
+    {"id": "greenhouse", "label": "Greenhouse", "note": "Open the crop diagnostics once", "kind": "toggle", "default": true},
+    {"id": "profit", "label": "Rare drops and profit", "kind": "toggle", "default": true},
+    {"id": "span", "label": "Count", "kind": "choice", "default": "This session", "choices": ["This session", "In total"], "needs": ["profit"]},
+    {"id": "lines", "label": "Drops listed", "kind": "slider", "default": 4.0, "min": 0.0, "max": 20.0, "step": 1.0, "needs": ["profit"]}
 ]}"##,
     () = (),
     |_, g, out| {

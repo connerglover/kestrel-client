@@ -80,7 +80,7 @@ pub struct Facts {
     pub tables: BTreeMap<String, Value>,
     /// Lower case names and the items that have them.
     #[serde(skip)]
-    names: HashMap<String, String>,
+    pub names: HashMap<String, String>,
     #[serde(skip)]
     islands: BTreeMap<String, Island>,
     /// Which items need this one.
