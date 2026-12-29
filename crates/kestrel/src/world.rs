@@ -1,12 +1,14 @@
 //! The world in the way the library takes it: as the official game's sheet of pictures,
 //! corners, blocks and light.
-use crate::{Inside, Out, blocks};
+use crate::{Inside, Out, blocks, casts};
 use kestrel_bridge::{Block, Things};
-use kestrel_seam::{Answer, Eye, Lent, Mesh, Scene, Sheet};
+use kestrel_seam::{Answer, Eye, Lent, Mesh, Scene, Sheet, shared};
 use wgpu::util::DeviceExt;
 
 /// How many pictures lie side by side on the sheet.
 const ACROSS: usize = 32;
+/// As many lights as the library takes.
+const LIGHTS: usize = 24;
 /// Sections above each other.
 const HIGH: i32 = 24;
 /// Bytes of a corner as it comes, and as it goes on.
@@ -175,7 +177,7 @@ impl Ruler {
 }
 
 /// How the player sees the world, in the order that the library's `Look` reads.
-fn put_look(out: &mut Out, eye: &Eye, scene: &Scene<'_>, held: &str) {
+fn put_look(out: &mut Out, eye: &Eye, scene: &Scene<'_>, held: &str, items: bool) {
     let mut lens = [0.; 16];
     (lens[0], lens[5]) = (scene.lens[0], scene.lens[1]);
     lens.iter().chain(&scene.view).for_each(|n| {
@@ -195,9 +197,24 @@ fn put_look(out: &mut Out, eye: &Eye, scene: &Scene<'_>, held: &str) {
     for ([x, y, z], stage) in cracks {
         out.int(*x).int(*y).int(*z).int(*stage);
     }
-    // The library draws the rain. Lights of creatures, bolts, what happened, torches in the
-    // hand and burning creatures don't come yet.
-    out.text(held).on(true).int(0).num(eye.storm);
+    // The library draws the rain. Bolts, what happened, torches in the hand and burning
+    // creatures don't come yet.
+    out.text(held).on(true);
+    let lights = || eye.lights.iter().filter(|l| items || !l.item).take(LIGHTS);
+    out.int(lights().count() as i32);
+    for light in lights() {
+        for n in light.at {
+            out.int(n.floor() as i32);
+        }
+        for n in light.at {
+            out.num((n - n.floor()) as f32);
+        }
+        out.num(light.reach);
+        for n in light.color.into_iter().chain(light.toward) {
+            out.num(n);
+        }
+    }
+    out.num(eye.storm);
     out.int(0).int(0).int(0).int(0);
 }
 
@@ -351,7 +368,7 @@ impl Inside {
         };
         ruler.measure(&mut lent, scene);
         let pair = |color: &wgpu::TextureView, i: usize| [color.clone(), ruler.to[i].clone()];
-        let things = Things {
+        let mut things = Things {
             world: pair(scene.things[0], 0),
             hand: pair(scene.hand[0], 1),
             parts: None,
@@ -361,14 +378,49 @@ impl Inside {
         let held = blocks::held(held, &self.world.names);
         let mut look = Out::default();
         look.int(size.width as i32).int(size.height as i32);
-        put_look(&mut look, &self.eye, scene, &held);
+        let mut lens = [0; 256];
+        let mut lens = Block::new(&mut lens);
+        if let Some(host) = &mut self.host {
+            host.lens(&mut lens)?;
+        }
+        lens.rewind();
+        // The last of twelve says whether torches in hands and on the ground shine.
+        let items = (0..12).map(|_| lens.num()).last() == Some(Ok(1.));
+        put_look(&mut look, &self.eye, scene, &held, items);
         // It answers with a matrix.
         look.0.resize(look.0.len().max(256), 0);
         let mut hand = Out::default();
         hand.num(scene.hand_lens[0]).num(scene.hand_lens[1]);
         hand.num(0.).num(0.).num(0.).int(0);
+        // It answers with how the sun sees the world and how wide a picture of that is.
+        let mut wide = 0;
+        let again = Lent {
+            before: &mut *lent.before,
+            encoder: &mut *lent.encoder,
+            ..lent
+        };
+        self.draw(again, |host| {
+            wide = host.keep(&mut Block::new(&mut look.0))?;
+            Ok(())
+        })?;
+        shared::CASTS.set((wide > 0).into());
+        if wide > 0 {
+            let mut block = Block::new(&mut look.0);
+            let mut sun = [0.; 16];
+            for n in &mut sun {
+                *n = block.num()?;
+            }
+            things.casts = Some(casts::draw(
+                &mut self.casts,
+                &mut lent,
+                &scene.casters,
+                sun,
+                wide as u32,
+            ));
+        } else {
+            self.casts = None;
+        }
         self.draw(lent, |host| {
-            host.keep(&mut Block::new(&mut look.0))?;
             host.share.things = Some(things);
             host.world(&mut Block::new(&mut hand.0))?;
             Ok(())

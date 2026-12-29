@@ -154,7 +154,8 @@ impl EntityOcclusion {
             (Some(r), true) => r.pack_shadow_casters(),
             // A native pack's shadow pass has no spans to hide entities with: it only needs
             // the first-person model, while entities cast (`[shadow] entities_option`).
-            (Some(r), false) => (false, r.native_entity_shadow()),
+            // Kestrel's shadows fall into view from creatures that aren't in it.
+            (Some(r), false) => (r.kestrel_shadow(), r.native_entity_shadow()),
             _ => (false, false),
         };
     }

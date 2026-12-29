@@ -5,6 +5,7 @@ use horizon_client::{
     actions::Action,
     hud::HudBatch,
     items::ItemStack,
+    particles::TrackingTarget,
     text::{Text, WHITE},
     title,
 };
@@ -54,6 +55,9 @@ struct State {
     pointer: [f32; 2],
     /// Whom the player hit last, and when.
     struck: Option<(i32, Instant)>,
+    /// How often a totem saved the player, and others that they saw: who, and their name.
+    saved: i32,
+    others: Vec<(i32, String, i32)>,
     /// What the game uses and what the computer has, in megabytes, and when it was asked.
     memory: Option<(Instant, [i32; 2])>,
 }
@@ -339,8 +343,28 @@ impl Game<'_> {
         }
         lists
     }
+    /// A totem saved someone.
+    pub(in crate::game) fn kestrel_saved(&mut self, who: TrackingTarget) {
+        let TrackingTarget::Entity(id) = who else {
+            state(|s| s.saved += 1);
+            return;
+        };
+        let mut names = self.remote_player_names().into_iter();
+        let Some((_, name)) = names.find(|(one, _)| *one == id as u32) else {
+            return;
+        };
+        let name = name.to_owned();
+        state(|s| {
+            // The last one comes first.
+            let at = s.others.iter().position(|o| o.1 == name);
+            let count = at.map_or(0, |at| s.others.remove(at).2);
+            s.others.insert(0, (id, name, count + 1));
+            s.others.truncate(4);
+        });
+    }
     /// Someone died. A plugin may have a sound for those the player just hit.
     pub(in crate::game) fn kestrel_died(&mut self, id: i32) {
+        state(|s| s.others.retain(|o| o.0 != id));
         let own = |s: &mut State| {
             let own = s
                 .struck
@@ -477,7 +501,47 @@ impl Game<'_> {
         }
     }
 
+    /// What fights go by in this version.
+    fn kestrel_duel(&mut self, now: &mut Now, duel: &mut live::Duel) {
+        // What the mace adds, density included.
+        duel.smash = self.smash_damage_bonus("minecraft:player", None);
+        let partial = self.clock.fraction() as f32;
+        let pace = self.main_hand_attack_speed();
+        duel.charge = if self.legacy_rules() { 1. } else { self.hand_strength.scale(partial, pace) };
+        duel.critical = self.critical_attack(duel.charge).into();
+        duel.raised = self.player_is_blocking().into();
+        if let Some(p) = &self.player {
+            (duel.fell, duel.gliding) = (p.fall_distance as f32, p.fall_flying.into());
+        }
+        duel.wings = u8::from({ self.armor[1].as_ref() }.is_some_and(|s| s.item.ends_with("elytra")));
+        state(|s| {
+            duel.saved = s.saved;
+            for (to, (_, name, count)) in duel.others.iter_mut().zip(&s.others) {
+                (to.name, to.count) = (live::Text::new(name), *count);
+            }
+        });
+        let all = || self.inventory.iter().take(36).chain([&self.offhand]).flatten();
+        let waits = self.cooldowns.remaining().filter(|(_, left)| *left > 0);
+        let mut waits: Vec<_> = waits
+            .map(|(group, left)| {
+                let left = left as f32 - partial;
+                let part = self.cooldowns.percent(group, partial).max(0.001);
+                // Most groups are named after their item. For the rest something carried says it.
+                let of = |s: &&ItemStack| {
+                    let usual = self.items().get(&s.item).and_then(|i| i.use_cooldown.as_ref());
+                    horizon_client::cooldowns::group(s, usual) == *group
+                };
+                let name = all().find(of).map_or(group, |s| &s.item);
+                (name.to_string(), [left.max(0.) / 20., left / part / 20.])
+            })
+            .collect();
+        // In one order, whatever the map's own is.
+        waits.sort_by(|a, b| a.0.cmp(&b.0));
+        now.stuff.waits = waits;
+    }
     fn kestrel_plays(&mut self, now: &mut Now) {
+        let mut duel = live::Duel::default();
+        self.kestrel_duel(now, &mut duel);
         let Some(p) = &self.player else { return };
         let free = self.screen == Screen::Playing;
         let held = |a: Action| u8::from(free && self.keys.held(a));
@@ -491,6 +555,7 @@ impl Game<'_> {
         let creature = self.crosshair_living().is_some();
 
         let mut g = live::Game::EMPTY;
+        g.duel = duel;
         state(|s| {
             if hurting && !s.hurting {
                 s.hurts += 1;
@@ -615,6 +680,7 @@ impl Game<'_> {
                 })
                 .collect(),
             block: std::mem::take(&mut now.stuff.block),
+            waits: std::mem::take(&mut now.stuff.waits),
         };
         now.held = if free {
             seam::answer(|a| a.watched.clone())
@@ -859,6 +925,15 @@ impl Game<'_> {
             _ if menu != Menu::View => true,
             WindowEvent::MouseInput { state, button, .. } => {
                 self.kestrel_view_button(*button, *state == ElementState::Pressed)
+            }
+            // The wheel chooses what comes out of a bundle.
+            WindowEvent::MouseWheel { delta, .. } => {
+                let (x, y) = match delta {
+                    MouseScrollDelta::LineDelta(x, y) => (f64::from(*x), f64::from(*y)),
+                    MouseScrollDelta::PixelDelta(p) => (p.x / 40., p.y / 40.),
+                };
+                self.bundle_scroll(x, y);
+                true
             }
             // The game follows the pointer while someone spreads things over slots.
             WindowEvent::CursorMoved { .. } => false,

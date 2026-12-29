@@ -7,6 +7,7 @@ use super::{
     kestrel::{kestrel_lines, kestrel_run},
 };
 use horizon_client::{
+    bundle::number_of_items_to_show,
     containers::BlockEntity,
     hud::HudBatch,
     items::ItemStack,
@@ -21,6 +22,7 @@ use std::{
     cell::RefCell,
     collections::VecDeque,
     hash::{DefaultHasher, Hash, Hasher},
+    time::{Duration, Instant},
 };
 use winit::{event::MouseButton, keyboard::KeyCode};
 
@@ -47,6 +49,8 @@ struct View {
     /// A click took something from the list, until the button is let go.
     took: bool,
     said: String,
+    /// A word about the last click, and until when it shows.
+    note: Option<(&'static str, Instant)>,
     /// What can be made, and what the player had when that was found out.
     ways: Vec<(usize, ItemStack, String)>,
     had: u64,
@@ -254,9 +258,12 @@ impl Game<'_> {
             ("crafting", None) => self.translate_with_fallback("container.crafting", "Crafting"),
             _ => self.container_title(String::new()),
         };
+        let note = view(|v| v.note.filter(|n| n.1 > Instant::now()));
+        let note = note.map_or("", |n| n.0);
         let mut now = json!({
-            "title": title, "levels": self.experience.level, "own": true, "said": "",
-            "bag": slots(9..36), "hot": slots(0..9), "sorts": false,
+            "title": title, "levels": self.experience.level, "own": true, "said": note,
+            "bag": slots(9..36), "hot": slots(0..9),
+            "sorts": matches!(kind, "chest" | "hopper" | "dispenser") && self.kestrel_sorts(),
         });
         let armor = self.player.as_ref().map(|p| p.attribute("minecraft:armor"));
         let armor = armor.and_then(Result::ok);
@@ -407,7 +414,16 @@ impl Game<'_> {
             let note = s.tooltip.as_deref().unwrap_or("");
             json!({"id": i, "text": s.text, "note": note, "on": i == on})
         };
+        // How the command goes on, or what is wrong with it.
+        let usage = { self.ui.chat_screen.as_ref() }.filter(|_| all.is_empty());
+        let usage = usage.map_or(&[][..], |s| s.usage()).iter().take(IDEAS);
+        let line = |t: &Text| {
+            let red =
+                |s: &horizon_client::text::Span| s.style.color == Some(horizon_client::text::RED);
+            json!({"text": t.plain(), "wrong": t.spans.iter().any(red)})
+        };
         json!({
+            "usage": usage.map(line).collect::<Value>(),
             "title": "", "sleeping": self.ui.in_bed_chat && self.sleeping.is_some(),
             "ideas": shown.map(one).collect::<Value>(), "more": all.len().saturating_sub(IDEAS),
             "limit": 256,
@@ -453,7 +469,20 @@ impl Game<'_> {
             };
             text.spans.iter().map(run).collect()
         };
-        self.stack_tooltip(&stack).into_iter().map(line).collect()
+        let mut lines: Vec<Vec<Run>> = self.stack_tooltip(&stack).into_iter().map(line).collect();
+        // The game shows pictures of what is in a bundle, and the wheel chooses one.
+        if let Some(data) = stack.data() {
+            let shown = number_of_items_to_show(self.items(), &stack);
+            for (i, one) in data.bundle_contents.iter().take(shown).enumerate() {
+                let color = match data.bundle_selected.0 == i as i32 {
+                    true => 0xffffff,
+                    false => horizon_client::text::GRAY,
+                };
+                let name = format!("{} {}", one.count, self.stack_hover_name(one));
+                lines.extend(kestrel_lines(&Text::literal(name).with_color(color)));
+            }
+        }
+        lines
     }
 
     /// Draw into a place that Kestrel's look left. False if it isn't about one of these screens.
@@ -656,6 +685,14 @@ impl Game<'_> {
                 seam::with(|k| k.news(News::View(news.to_string())));
                 self.kestrel_choose();
             }
+            ("view_press", "chest" | "hopper" | "dispenser", what @ ("sort" | "all"))
+                if self.kestrel_sorts() =>
+            {
+                match what {
+                    "sort" => self.kestrel_sort(),
+                    _ => self.kestrel_take_all(),
+                }
+            }
             ("view_press", "crafting", "lay") => {
                 if let Some(entry) = view(|v| v.ways.get(which).map(|w| w.0)) {
                     self.recipe_place_once(entry);
@@ -664,6 +701,10 @@ impl Game<'_> {
             _ => {}
         }
     }
+}
+/// Say something in the open window for three seconds.
+pub(super) fn tell_note(text: &'static str) {
+    view(|v| v.note = Some((text, Instant::now() + Duration::from_secs(3))));
 }
 fn tell_tip(tip: Vec<Vec<Run>>) {
     if view(|v| v.tip != tip) {

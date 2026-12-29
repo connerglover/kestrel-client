@@ -352,6 +352,9 @@ impl Game<'_> {
     /// `ClientHost::click_mapping` (`mod_hotbar_click`) queues into `hotbar_presses` (FIFO,
     /// 64/drain, 1,024 max).
     fn press_hotbar_slot(&mut self, slot: usize) {
+        if self.kestrel_tripod(slot) {
+            return;
+        }
         // Minecraft.handleKeybinds: a spectator's number keys drive
         // the spectator menu, not the hotbar; a creative player
         // holding the load or save toolbar key loads or saves a

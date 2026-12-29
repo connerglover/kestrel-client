@@ -229,7 +229,7 @@ impl Game<'_> {
     /// `MaceItem.getAttackDamageBonus` against `victim`: 4 per block for the
     /// first three blocks fallen, 2 for the next five, 1 after that, plus
     /// `smash_damage_per_fallen_block` (Density) for every block.
-    pub(super) fn smash_damage_bonus(&mut self, victim: &str, origin: Option<[f64; 3]>) -> f32 {
+    pub(in crate::game) fn smash_damage_bonus(&mut self, victim: &str, origin: Option<[f64; 3]>) -> f32 {
         if !self.smash_attack() {
             return 0.0;
         }

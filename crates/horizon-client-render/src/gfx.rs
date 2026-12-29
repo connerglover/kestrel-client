@@ -7293,6 +7293,11 @@ impl Renderer {
     /// (`[shadow] entities_option`), in place of their round shadows.
     pub fn native_entity_shadow(&self) -> bool {
         self.executor.is_some_and(|c| c.entity_shadow)
+            || self.kestrel_shadow()
+    }
+    /// Whether Kestrel draws the world and has creatures cast shadows.
+    pub fn kestrel_shadow(&self) -> bool {
+        kestrel_seam::world() && kestrel_seam::shared::CASTS.get() == 1
     }
     /// What a shader pack's shadow pass draws of the entities this frame: (entities or block
     /// entities other than the player, so those Horizon's culling hides from the camera are
@@ -13575,7 +13580,28 @@ impl Renderer {
                 .extend(copies.take().into_iter().chain(head));
             let depth = |m: &Mat4| [m.z_axis.z, m.w_axis.z];
             let whole = views.primary().projection;
+            let still = self.static_entity_sections.values();
+            let still = still.filter(|gpu| {
+                !gpu.blended && (4..=self.static_entity_index_quads * 4).contains(&gpu.vertices)
+            });
+            let casters = kestrel_seam::Casters {
+                eye: frame.camera.to_array(),
+                pictures: &self.entity_atlas,
+                stride: std::mem::size_of::<Vertex>() as u64,
+                moving: &self.entity_buffer,
+                corners: &self.indices,
+                // The latter come before the GPU-posed outlines, as for a native pack.
+                runs: [
+                    (0, entity_quads),
+                    (outline_base - shadow_only_quads * 4, shadow_only_quads),
+                ],
+                still: still
+                    .map(|gpu| (&gpu.buffer, &gpu.origin_buffer, gpu.vertices / 4))
+                    .collect(),
+                still_corners: &self.static_entity_indices,
+            };
             let scene = kestrel_seam::Scene {
+                casters,
                 things: layers.views[0].each_ref(),
                 hand: layers.views[1].each_ref(),
                 lens: [whole.x_axis.x, whole.y_axis.y],
@@ -14300,6 +14326,7 @@ impl Renderer {
             self.kestrel_before
                 .extend(copies.take().into_iter().chain(head));
         }
+        kestrel_seam::shared::SHOT.set(self.screenshot.is_some().into());
         let readback = self.draw_overlay(
             &mut encoder,
             frame,
@@ -14540,6 +14567,9 @@ impl Renderer {
         if let Some(timer) = &mut self.gpu_timer {
             timer.submitted(&self.queue);
             timer.collect(&self.device, &mut self.gpu_times);
+            if let Some(ms) = self.gpu_times.last() {
+                kestrel_seam::shared::CARD.put(*ms);
+            }
         }
         self.pack_timing_submitted();
         if let Some(timer) = &mut self.own_timing {

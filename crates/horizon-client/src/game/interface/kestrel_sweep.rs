@@ -1,7 +1,7 @@
 //! Holding the button while passing over slots, and the wheel, as in Kestrel's `Boxes.java`.
 //! The game itself already leaves one item in each slot that a right click passes over.
-use super::{Game, Screen, kestrel_changes::on};
-use horizon_client::menu::Input;
+use super::{Game, Screen, kestrel_changes::on, kestrel_views::tell_note};
+use horizon_client::{items::ItemStack, menu::Input};
 use std::cell::Cell;
 use winit::event::{ElementState, MouseButton, MouseScrollDelta, WindowEvent};
 
@@ -113,9 +113,13 @@ impl Game<'_> {
             return;
         };
         let all = self.slots();
-        let bag_only = all.iter().all(|s| *s < 36 || *s == 200 || (100..104).contains(s) || (560..=564).contains(s));
+        let bag_only = all
+            .iter()
+            .all(|s| *s < 36 || *s == 200 || (100..104).contains(s) || (560..=564).contains(s));
         let here = part(slot, bag_only);
-        let others = all.into_iter().filter(|s| here != 0 && part(*s, bag_only) == 3 - here);
+        let others = all
+            .into_iter()
+            .filter(|s| here != 0 && part(*s, bag_only) == 3 - here);
         let (mut same, mut empty) = (Vec::new(), Vec::new());
         let most = self.max_stack(&stack);
         for other in others {
@@ -135,6 +139,61 @@ impl Game<'_> {
         }
         same.append(&mut empty);
         self.kestrel_one(slot, &same);
+    }
+    /// Put what is in one slot into another. What was there, or didn't fit, comes back.
+    fn kestrel_move(&mut self, from: usize, to: usize) {
+        self.kestrel_click(from, 0, Input::Pickup);
+        self.kestrel_click(to, 0, Input::Pickup);
+        if self.carried.is_some() {
+            self.kestrel_click(from, 0, Input::Pickup);
+        }
+    }
+    /// What is in the open box. Only the player's own worlds have buttons for all of it.
+    pub(super) fn kestrel_sorts(&self) -> bool {
+        self.integrated.is_some() && self.carried.is_none()
+    }
+    /// Join stacks and put them in the order of their names, all with clicks of the game's own.
+    pub(super) fn kestrel_sort(&mut self) {
+        // A bundle would swallow what is put on it, so each one stays where it is.
+        let bundle = |s: &ItemStack| s.item.ends_with("bundle");
+        let all: Vec<usize> = (300..300 + self.open_container_size())
+            .filter(|slot| !self.slot_view(*slot).is_some_and(|s| bundle(&s)))
+            .collect();
+        for (i, to) in all.iter().enumerate() {
+            for from in &all[i + 1..] {
+                let [Some(there), Some(more)] = [to, from].map(|s| self.slot_view(*s)) else {
+                    continue;
+                };
+                if there.same_item_same_components(&more) && there.count < self.max_stack(&there) {
+                    self.kestrel_move(*from, *to);
+                }
+            }
+        }
+        for (i, to) in all.iter().enumerate() {
+            let left = all[i..].iter().filter_map(|slot| {
+                let stack = self.slot_view(*slot)?;
+                let name = self.stack_hover_name(&stack).to_lowercase();
+                Some((name, stack.item.to_string(), u32::MAX - stack.count, *slot))
+            });
+            // Of several alike the first one goes first, so what is in order stays.
+            let Some((.., from)) = left.min() else { return };
+            if from != *to {
+                self.kestrel_move(from, *to);
+            }
+        }
+    }
+    /// Everything that fits goes to the player.
+    pub(super) fn kestrel_take_all(&mut self) {
+        let mut full = false;
+        for slot in 300..300 + self.open_container_size() {
+            if self.slot_view(slot).is_some() {
+                self.kestrel_click(slot, 0, Input::QuickMove);
+                full |= self.slot_view(slot).is_some();
+            }
+        }
+        if full {
+            tell_note("Your inventory is full. The rest stays here.");
+        }
     }
     /// One item goes to the first of these slots that takes it. The rest goes back.
     fn kestrel_one(&mut self, from: usize, to: &[usize]) {

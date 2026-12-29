@@ -2,6 +2,7 @@
 //! this passes it to the same library that runs inside the official game.
 mod blocks;
 mod book;
+mod casts;
 mod files;
 mod hud;
 mod menus;
@@ -90,6 +91,7 @@ struct Inside {
     /// The blocks' pictures, as the library has them.
     world: world::Sheets,
     ruler: Option<world::Ruler>,
+    casts: Option<casts::Casts>,
     eye: Eye,
     book: book::Book,
     /// Something shows beside the pointer.
@@ -132,6 +134,7 @@ pub fn install(addon: PathBuf, game: PathBuf) {
         asks: Vec::new(),
         world: world::Sheets::default(),
         ruler: None,
+        casts: None,
         eye: Eye::default(),
         book: book::Book::default(),
         trail: None,
@@ -155,7 +158,7 @@ fn put_game(to: &mut Out, game: &Game, counted: &Counted, named: &[Named]) {
     to.int(counted.won).int(counted.swings).int(counted.landed);
     to.num(counted.reach).int(g.wheel.turned).int(counted.mined);
     to.wire(&g.act).wire(&g.heard).wire(&g.block).wire(&g.extra);
-    to.wire(&g.around).wire(&g.land).wire(&g.got);
+    to.wire(&g.around).wire(&g.land).wire(&g.got).wire(&g.duel);
     for i in 0..16 {
         to.wire(&named.get(i).copied().unwrap_or_default());
     }
@@ -294,6 +297,7 @@ impl Inside {
         let Some(host) = &mut self.host else {
             return Ok(());
         };
+        host.share.whole = kestrel_seam::shared::CARD.num();
         let new = lent.device.create_command_encoder(&Default::default());
         host.share.lend(Loan {
             encoder: std::mem::replace(lent.encoder, new),
@@ -383,8 +387,7 @@ impl Inside {
         self.want(wanted.lines().filter_map(menus::pack_picture));
         answer.say = block.text()?;
         self.wishes = block.text()?;
-        // The game draws the player's own crosshair in its own way so far.
-        block.text()?;
+        answer.cross = block.text()?;
         answer.marks = block.text()?.lines().filter_map(mark).collect();
         // It has no recordings, so their moments mean nothing to it.
         block.text()?;
@@ -526,6 +529,7 @@ impl Kestrel for Inside {
             .change("color_eyes")
             .filter(|n| *n > 0. && !self.broken)
         {
+            Some(_) if kestrel_seam::shared::SHOT.get() == 1 => {}
             Some(kind) => {
                 let help = answer.change("color_help").unwrap_or(1.);
                 wash::colors(&mut self.colors, &mut lent, kind, help);

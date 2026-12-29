@@ -269,7 +269,7 @@ impl Game<'_> {
         if !self.ui.hands_drawn(
             self.spectator(),
             self.sleeping.is_some(),
-            self.camera_type.is_first_person(),
+            self.camera_type.is_first_person() || self.kestrel_handed(),
             self.player
                 .as_ref()
                 .is_some_and(|p| !p.health.dead_or_dying()),
@@ -361,7 +361,9 @@ impl Game<'_> {
                 shading = shade.map(|slot| (out.len(), slot));
             }
             let sword = item.as_ref().is_some_and(|s| s.item.ends_with("_sword"));
-            if let Some((to, size)) = self.kestrel_hand(sword) {
+            let other = hand == Hand::Off;
+            let left = self.settings.main_hand_left != other;
+            if let Some((to, size)) = self.kestrel_hand(sword, other, left) {
                 (render.translation, render.scale) = (to, size);
             }
             // No mod moved the hand (always so without one): no matrices to build.

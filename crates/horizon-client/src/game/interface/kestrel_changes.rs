@@ -8,7 +8,7 @@ use horizon_client::{
     particles::{ParticleOptions, ParticleType, TrackingBody, TrackingTarget},
     sprint::Keys,
 };
-use horizon_core::geometry::Vec3;
+use horizon_core::geometry::{Aabb, Vec3};
 use horizon_hooks::look::Look;
 use kestrel_seam as seam;
 use mod_api::CameraType;
@@ -25,11 +25,17 @@ pub(super) fn has(name: &str, bit: i32) -> bool {
 }
 
 // Bits of `free_set`, as in `Free.java`.
+const PLAYER: i32 = 1;
+const HAND: i32 = 2;
 const BRIGHT: i32 = 4;
 const HURT: i32 = 8;
+const FREEZE: i32 = 16;
 const TOUCH: i32 = 32;
+const TRIPODS: i32 = 64;
 /// Blocks a second, sideways and up.
 const FAST: [f64; 2] = [10.9, 7.5];
+/// How far the camera stays away from what it can't pass.
+const WIDE: f64 = 0.15;
 
 /// A camera that flies while the player stays.
 struct Free {
@@ -39,6 +45,8 @@ struct Free {
     /// The player walks again and the camera stays.
     steers: bool,
     before: CameraType,
+    /// Which of the nine cameras it is.
+    tripod: Option<usize>,
 }
 /// The camera's own turn while the player looks around.
 struct Around {
@@ -51,6 +59,11 @@ struct State {
     around: Option<Around>,
     /// Whether the free camera's two keys are down.
     keys: [bool; 2],
+    /// The nine cameras of this world, and the one that a number just asked for.
+    tripods: [Option<([f64; 3], [f32; 2])>; 9],
+    asked_tripod: Option<usize>,
+    /// The key was for one of them, so letting go of it does nothing.
+    picked: bool,
     hurt: bool,
     last: f64,
     rang: i32,
@@ -257,7 +270,7 @@ impl Game<'_> {
         let here = self.title.is_none() && self.player.is_some();
         let opens = state(|s| {
             if here && !std::mem::replace(&mut s.here, here) {
-                (s.fresh, s.asked) = (60, None);
+                (s.fresh, s.asked, s.tripods) = (60, None, Default::default());
             }
             s.here = here;
             let opens = s.fresh > 0 && on("debug_open");
@@ -275,7 +288,59 @@ impl Game<'_> {
         state(|s| s.debug = shows);
     }
 
-    // shortcut: the nine cameras that can be left standing aren't here, until someone asks for them.
+    /// The free camera shows the player's hand.
+    pub(super) fn kestrel_handed(&self) -> bool {
+        state(|s| s.free.is_some()) && has("free_set", HAND)
+    }
+    /// The free camera leaves the player out. From inside the own head there is nothing to see
+    /// but its back.
+    pub(super) fn kestrel_bodiless(&self) -> bool {
+        let Some([x, y, z]) = state(|s| s.free.as_ref().map(|f| f.at)) else {
+            return false;
+        };
+        let inside = self.player.as_ref().is_some_and(|p| {
+            let feet = p.position;
+            let side = (x - feet.x).abs().max((z - feet.z).abs());
+            side < 0.7 && (-0.4..2.2).contains(&(y - feet.y))
+        });
+        inside || !has("free_set", PLAYER)
+    }
+    /// A number while the camera's key is down is for one of the nine cameras, and not the hotbar.
+    pub(in crate::game) fn kestrel_tripod(&self, slot: usize) -> bool {
+        state(|s| {
+            let takes = s.keys[0] && has("free_set", TRIPODS);
+            if takes {
+                s.asked_tripod = Some(slot);
+            }
+            takes
+        })
+    }
+    /// Whether the camera can't be here. 1 stops at walls only, and 2 at everything.
+    fn kestrel_blocked(&self, at: [f64; 3], stops: i32) -> bool {
+        let [low, high] = [-WIDE, WIDE].map(|n| at.map(|a| a + n));
+        let corner = |[x, y, z]: [f64; 3]| Vec3::new(x, y, z);
+        // Fences are higher than their block.
+        let around = Aabb::new(corner([low[0], low[1] - 1., low[2]]), corner(high));
+        let binding = self.res.collision();
+        let mut world = horizon_client::collisions::SceneCollisions {
+            world: &self.world,
+            binding,
+            subject: None,
+        };
+        horizon_client::cushion::blocks_in(around).any(|p| {
+            let state = self.world.block(p[0], p[1], p[2]);
+            let name = &self.res.facts().get(state).name;
+            if stops == 1 && opens(name) {
+                return false;
+            }
+            let inside = |a: [f64; 3]| corner([0, 1, 2].map(|i| a[i] - f64::from(p[i])));
+            let shape = binding.collision_shape(&mut world, state, p);
+            shape.is_ok_and(|s| {
+                let own = Aabb::new(inside(low), inside(high));
+                s.boxes().iter().any(|b| b.intersects(own))
+            })
+        })
+    }
     fn kestrel_flies(&mut self, plays: bool, passed: f64) {
         let hurt = self
             .player
@@ -290,16 +355,35 @@ impl Game<'_> {
                 .is_some_and(|p| !p.health.dead_or_dying());
         let down = ["free_camera", "free_steer"].map(|n| plays && on(n));
         let was = state(|s| std::mem::replace(&mut s.keys, down));
-        let pressed = [0, 1].map(|i| down[i] && !was[i]);
-        let flies = state(|s| s.free.is_some());
-        if flies && (!may || pressed[0] || struck && has("free_set", HURT)) {
-            self.control_camera = None;
-            if let Some(free) = state(|s| s.free.take()) {
-                self.apply_camera_type(free.before);
-            }
-            return;
+        let mut pressed = [0, 1].map(|i| down[i] && !was[i]);
+        if pressed[0] {
+            state(|s| s.picked = false);
         }
-        if may && pressed[0] {
+        let asked = state(|s| s.asked_tripod.take()).filter(|_| may);
+        if asked.is_some() {
+            state(|s| s.picked = true);
+        }
+        if has("free_set", TRIPODS) {
+            // A number can still follow, so it waits until the key is let go.
+            pressed[0] = was[0] && !down[0] && plays && !state(|s| s.picked);
+        }
+        let flies = state(|s| s.free.is_some());
+        if flies && (!may || pressed[0] || asked.is_some() || struck && has("free_set", HURT)) {
+            self.control_camera = None;
+            let free = state(|s| {
+                let free = s.free.take()?;
+                if let Some(which) = free.tripod {
+                    s.tripods[which] = Some((free.at, free.turn));
+                }
+                Some(free)
+            });
+            let Some(free) = free else { return };
+            self.apply_camera_type(free.before);
+            if asked.is_none() || asked == free.tripod {
+                return;
+            }
+        }
+        if may && (pressed[0] || asked.is_some()) {
             // Where the game's own camera would be, from the eyes, behind or in front.
             let before = self.camera_type;
             self.camera_type = match change("free_view").unwrap_or(0.).round() as i32 {
@@ -312,9 +396,15 @@ impl Game<'_> {
             let Some((at, yaw, pitch)) = from else {
                 return;
             };
+            let stood = asked.and_then(|which| state(|s| s.tripods[which]));
+            let (at, turn) = stood.unwrap_or((at.to_array(), [yaw, pitch]));
+            if let Some(which) = asked {
+                self.send_overlay_message(format!("Camera {}", which + 1).as_str().into());
+            }
             let free = Free {
-                at: at.to_array(),
-                turn: [yaw, pitch],
+                at,
+                turn,
+                tripod: asked,
                 pace: [0.; 3],
                 steers: false,
                 before: self.camera_type,
@@ -323,20 +413,21 @@ impl Game<'_> {
             // The player's own body shows from out there, and no hand does.
             self.apply_camera_type(CameraType::ThirdPersonBack);
         }
+        // The server of others would see someone hang in the air.
+        if self.integrated.is_some()
+            && has("free_set", FREEZE)
+            && self.kestrel_idle()
+            && let Some(p) = &mut self.player
+        {
+            (p.velocity, p.fall_distance) = (Vec3::new(0., 0., 0.), 0.);
+        }
         let held = |a: Action| f64::from(u8::from(plays && self.keys.held(a)));
         let way = |more: Action, less: Action| held(more) - held(less);
         let ahead = way(Action::Forward, Action::Back);
         let side = way(Action::Right, Action::Left);
         let up = way(Action::Jump, Action::Sneak);
         let quick = 1. + held(Action::Sprint);
-        // shortcut: 1 and 2 both stop at whole blocks, and pass through fences, until that is missed.
-        let stops = change("free_through").unwrap_or(0.) > 0.;
-        let world = &self.world;
-        let facts = self.res.facts();
-        let solid = |at: [f64; 3]| {
-            let [x, y, z] = at.map(|n| n.floor() as i32);
-            facts.get(world.block(x, y, z)).solid_render
-        };
+        let stops = change("free_through").unwrap_or(0.).round() as i32;
         let camera = state(|s| {
             let f = s.free.as_mut()?;
             if pressed[1] {
@@ -353,13 +444,20 @@ impl Game<'_> {
                 ];
                 let soft = if on("free_style") { 3.5 } else { 40. };
                 let near = 1. - (-passed * soft).exp();
-                let stuck = !stops || solid(f.at);
-                for i in 0..3 {
-                    f.pace[i] += (want[i] - f.pace[i]) * near;
-                    let before = f.at[i];
-                    f.at[i] += f.pace[i] * passed;
-                    if !stuck && solid(f.at) {
-                        (f.at[i], f.pace[i]) = (before, 0.);
+                for (pace, want) in f.pace.iter_mut().zip(want) {
+                    *pace += (want - *pace) * near;
+                }
+                let far = f.pace[1].abs().max(f.pace[0].hypot(f.pace[2])) * passed;
+                let steps = if stops == 0 { 1 } else { 1 + (far / 0.2) as i32 };
+                // Out of a block that it is in already, it may go anywhere.
+                let stuck = stops == 0 || self.kestrel_blocked(f.at, stops);
+                for _ in 0..steps {
+                    for i in 0..3 {
+                        let before = f.at[i];
+                        f.at[i] += f.pace[i] * passed / f64::from(steps);
+                        if !stuck && f.pace[i] != 0. && self.kestrel_blocked(f.at, stops) {
+                            (f.at[i], f.pace[i]) = (before, 0.);
+                        }
                     }
                 }
             }
@@ -456,14 +554,28 @@ impl Game<'_> {
     }
 
     /// The hand's place and size, with what is in it held where it rests.
-    pub(in crate::game) fn kestrel_hand(&self, sword: bool) -> Option<([f32; 3], f32)> {
-        let size = change("hand_size").unwrap_or(1.);
-        let [x, y] = ["hand_x", "hand_y"].map(|n| change(n).unwrap_or(0.) / 100.);
-        if (size, x, y) == (1., 0., 0.) || on("hand_swords") && !sword {
+    pub(in crate::game) fn kestrel_hand(
+        &self,
+        sword: bool,
+        other: bool,
+        left: bool,
+    ) -> Option<([f32; 3], f32)> {
+        // The other hand has its own places, if something asks for them.
+        let own = other && change("other_size").is_some();
+        let names = if own {
+            ["other_size", "other_x", "other_y"]
+        } else {
+            ["hand_size", "hand_x", "hand_y"]
+        };
+        let size = change(names[0]).unwrap_or(1.);
+        let [x, y] = [names[1], names[2]].map(|n| change(n).unwrap_or(0.) / 100.);
+        if (size, x, y) == (1., 0., 0.) || !own && on("hand_swords") && !sword {
             return None;
         }
         let rest = |n: f32| n * (1. - size);
-        Some(([x + rest(0.56), y + rest(-0.52), rest(-0.72)], size))
+        // The left hand is the right one in a mirror.
+        let side = if left { -1. } else { 1. };
+        Some(([side * (x + rest(0.56)), y + rest(-0.52), rest(-0.72)], size))
     }
 
     /// Draw the player's own crosshair. False if the game's stays.
@@ -481,7 +593,8 @@ impl Game<'_> {
         let middle = [(w / 2) as f32, (h / 2) as f32];
         state(|s| {
             if s.cross.as_ref().is_none_or(|c| c.0 != cross) {
-                s.cross = Some((cross, cross.bars()));
+                let bars = cross.bars();
+                s.cross = Some((cross, bars));
             }
             if let Some((_, bars)) = &s.cross {
                 for bar in bars {
@@ -567,10 +680,18 @@ impl Bar {
     }
 }
 
+/// Whether the camera passes it even where walls stop it: what can be seen through or opened.
+fn opens(name: &str) -> bool {
+    ["glass", "leaves", "ice", "door", "fence_gate", "barrier", "slime_block", "honey_block"]
+        .iter()
+        .any(|n| name.contains(n))
+        && !name.contains("packed_ice")
+        && !name.contains("blue_ice")
+}
+
 /// The player's own crosshair, as in `Plugins.crosshair`.
-// shortcut: a crosshair that is drawn point by point shows as a cross, and one in black or white
-// inverts what is behind it, until the drawing comes over from `sketch.rs`.
-#[derive(Clone, Copy, Debug, PartialEq)]
+// shortcut: one in black or white inverts what is behind it, until someone misses the real one.
+#[derive(Clone, Debug, PartialEq)]
 struct Cross {
     shape: i32,
     size: f32,
@@ -585,6 +706,8 @@ struct Cross {
     spread: f32,
     /// Pixels to one of the game's own.
     unit: f32,
+    /// What the player drew, as Kestrel's `sketch.rs` writes it.
+    drawing: String,
 }
 impl Cross {
     fn now(unit: f32) -> Option<Self> {
@@ -593,7 +716,12 @@ impl Cross {
         let tint = change("crosshair_tint");
         let spread = get("crosshair_spread", 0.);
         let one = Self {
-            shape: if shape == 7 { 1 } else { shape },
+            shape,
+            drawing: if shape == 7 {
+                seam::answer(|a| a.cross.clone())
+            } else {
+                String::new()
+            },
             size: get("crosshair_size", 5.)
                 * get("crosshair_grow", 1.)
                 * if shape == 0 { 0.9 } else { 1. },
@@ -693,6 +821,28 @@ impl Cross {
                     (-grown..=thick * 1.2 + grown).contains(&below) && y <= low + grown
                 });
             }
+            7 if self.drawing.starts_with('v') => {
+                let wide = thick.round().max(1.);
+                let marks = marks(&self.drawing, size / 5., self.spread * zoom);
+                // As sharp as the plain cross: an odd width has a pixel in its middle.
+                let half = if wide % 2. == 0. { 0. } else { 0.5 };
+                let pen = wide / 2. + grown;
+                let far = size / 5. * 7.5 * 1.42 + wide * 2. + self.spread * zoom + grown * 2.;
+                return smooth(all, far, color, invert, |x, y| {
+                    marks.iter().any(|m| m.inks(x - half, y - half, pen, wide < 3.))
+                });
+            }
+            7 => {
+                let cell = (size / 5. * self.wide).round().max(1.) as i32;
+                let spread = (self.spread * zoom).round() as i32;
+                for (x, y) in points(&self.drawing) {
+                    let aside = |a: i32, b: i32| if a.abs() >= b.abs() { a.signum() * spread } else { 0 };
+                    let [x0, y0] = [(x, y), (y, x)].map(|(a, b)| a * cell - cell / 2 + aside(a, b));
+                    let at = [x0 - more, y0 - more, x0 + cell + more, y0 + cell + more];
+                    all.push(Bar { at, color, invert });
+                }
+                return;
+            }
             _ => {}
         }
         // Straight ones in whole pixels. An odd width has a pixel in its middle, so everything
@@ -735,6 +885,79 @@ impl Cross {
             edge(from, from, to, to);
         }
     }
+}
+/// A mark of a drawing, in pixels around the middle.
+enum Ink {
+    Line([f32; 4]),
+    /// Its middle, how far it reaches, where it begins and how much of it there is, in turns.
+    Ring([f32; 3], f32, f32),
+}
+impl Ink {
+    fn inks(&self, x: f32, y: f32, pen: f32, sharp: bool) -> bool {
+        match *self {
+            // Straight ones end in corners, so that they cover whole pixels.
+            Self::Line([a, b, c, d]) if sharp && (a == c || b == d) => {
+                (a.min(c) - pen..=a.max(c) + pen).contains(&x)
+                    && (b.min(d) - pen..=b.max(d) + pen).contains(&y)
+            }
+            Self::Line([a, b, c, d]) => {
+                let (dx, dy) = (c - a, d - b);
+                let long = (dx * dx + dy * dy).max(1e-6);
+                let along = (((x - a) * dx + (y - b) * dy) / long).clamp(0., 1.);
+                (x - a - along * dx).hypot(y - b - along * dy) <= pen
+            }
+            Self::Ring([a, b, r], from, long) => {
+                let (x, y) = (x - a, y - b);
+                let turn = (y.atan2(x) / std::f32::consts::TAU - from).rem_euclid(1.);
+                if turn <= long {
+                    return (x.hypot(y) - r).abs() <= pen;
+                }
+                [from, from + long].iter().any(|t| {
+                    let (sin, cos) = (t * std::f32::consts::TAU).sin_cos();
+                    (x - cos * r).hypot(y - sin * r) <= pen
+                })
+            }
+        }
+    }
+}
+/// The marks of a drawing whose 15 places are `cell` pixels wide each.
+fn marks(code: &str, cell: f32, spread: f32) -> Vec<Ink> {
+    let snap = |at: i32| ((at - 15) as f32 * cell / 2.).round();
+    // A mark moves the way that it lies in more than in the other.
+    let away = |a: i32, b: i32| if a.abs() >= b.abs() { a.signum() as f32 * spread } else { 0. };
+    let mut all = Vec::new();
+    let mut left = code.chars().skip(1);
+    while let Some(kind) = left.next() {
+        let mut n = || left.next().and_then(|c| c.to_digit(36)).unwrap_or(0) as i32;
+        all.push(match kind {
+            'l' => {
+                let [a, b, c, d] = [n(), n(), n(), n()];
+                let (x, y) = (a + c - 30, b + d - 30);
+                let (x, y) = (away(x, y), away(y, x));
+                Ink::Line([snap(a) + x, snap(b) + y, snap(c) + x, snap(d) + y])
+            }
+            'o' => {
+                let [a, b, r] = [n(), n(), n()];
+                let (x, y) = (a * 2 - 30, b * 2 - 30);
+                // One around the middle grows instead.
+                let more = if (x, y) == (0, 0) { spread } else { 0. };
+                let r = r as f32 * cell / 2. + more;
+                Ink::Ring([snap(a) + away(x, y), snap(b) + away(y, x), r], 0., 1.)
+            }
+            _ => {
+                let [r, from, long] = [n(), n(), n()].map(|n| n as f32);
+                Ink::Ring([0., 0., r * cell / 2. + spread], from / 16., long / 16.)
+            }
+        });
+    }
+    all
+}
+/// The points of an older drawing, around its middle.
+fn points(code: &str) -> Vec<(i32, i32)> {
+    let digits: Vec<u32> = code.chars().filter_map(|c| c.to_digit(16)).collect();
+    let on = |at: usize| digits.get(at / 4).is_some_and(|d| d >> (3 - at % 4) & 1 != 0);
+    let all = (0..15 * 15).filter(|at| on(*at));
+    all.map(|at| (at as i32 % 15 - 7, at as i32 / 15 - 7)).collect()
 }
 /// A shape with smooth edges, as bars of pixels that are covered as much.
 fn smooth(
@@ -787,7 +1010,35 @@ mod tests {
         mark: 0.,
         spread: 0.,
         unit: 4.,
+        drawing: String::new(),
     };
+
+    #[test]
+    fn a_drawing_shows_as_it_was_drawn() {
+        let drawn = |code: &str| Cross {
+            shape: 7,
+            drawing: code.into(),
+            ..PLUS
+        };
+        // A line along the middle, from one side to the other, two pixels wide.
+        let all = drawn("v").bars();
+        assert!(all.is_empty());
+        let all = drawn("vl0fuf").bars();
+        assert!(!all.is_empty() && all.iter().all(|b| b.at[1] >= -1 && b.at[3] <= 1));
+        let [left, right] = [
+            all.iter().map(|b| b.at[0]).min().unwrap(),
+            all.iter().map(|b| b.at[2]).max().unwrap(),
+        ];
+        assert_eq!(left, -right);
+        // The upper right quarter of a circle.
+        let all = drawn("vaac4").bars();
+        assert!(!all.is_empty() && all.iter().all(|b| b.at[3] <= 1 && b.at[0] >= -1));
+        // One point in the middle of the older kind.
+        let mut code = "0".repeat(57);
+        code.replace_range(28..29, "8");
+        assert_eq!(points(&code), [(0, 0)]);
+        assert_eq!(drawn(&code).bars().len(), 1);
+    }
 
     #[test]
     fn crosshairs_are_even_on_all_sides() {

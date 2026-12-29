@@ -2499,6 +2499,10 @@ impl ChatScreen {
         let l = self.suggestions.as_ref()?;
         Some((&l.list, l.current, l.tab_cycles))
     }
+    /// How the command goes on, or what is wrong with it.
+    pub fn usage(&self) -> &[Text] {
+        &self.usage
+    }
     /// Complete the message with one of them.
     pub fn take_idea(&mut self, m: &Measure, c: &Commands, which: usize) {
         if let Some(mut l) = self.suggestions.take_if(|l| which < l.list.len()) {

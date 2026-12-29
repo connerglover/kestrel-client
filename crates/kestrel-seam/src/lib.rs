@@ -60,9 +60,39 @@ pub struct Eye {
     pub night_sight: f32,
     /// Blocks being broken, and how far that is from 0 to 9.
     pub cracks: Vec<([i32; 3], i32)>,
+    /// The nearest first.
+    pub lights: Vec<Shine>,
+}
+/// Something that lights up what is around it.
+#[derive(Clone, Copy, Debug)]
+pub struct Shine {
+    pub at: [f64; 3],
+    /// Where eyes look, or nothing for light that goes everywhere.
+    pub toward: [f32; 3],
+    pub reach: f32,
+    pub color: [f32; 3],
+    /// An item, which the player can switch off.
+    pub item: bool,
+}
+/// The game's creatures and things, to draw them once more as the sun sees them. A corner
+/// begins with its place seen from the eye and where it is on the picture, and has its color
+/// from byte 24 on.
+pub struct Casters<'a> {
+    /// The eye's place in the world.
+    pub eye: [f64; 3],
+    pub pictures: &'a wgpu::TextureView,
+    pub stride: u64,
+    pub moving: &'a wgpu::Buffer,
+    pub corners: &'a wgpu::Buffer,
+    /// The first corner and how many squares, for what shows and for what only has a shadow.
+    pub runs: [(u32, u32); 2],
+    /// Chests and the like, each with its origin, which stay on the card.
+    pub still: Vec<(&'a wgpu::Buffer, &'a wgpu::Buffer, u32)>,
+    pub still_corners: &'a wgpu::Buffer,
 }
 /// What the game drew of a world that Kestrel draws.
 pub struct Scene<'a> {
+    pub casters: Casters<'a>,
     /// Color and depth of mobs, particles and so on. Near is 1 and nothing is 0.
     pub things: [&'a wgpu::TextureView; 2],
     pub hand: [&'a wgpu::TextureView; 2],
@@ -159,6 +189,8 @@ pub struct Stuff {
     pub effects: Vec<Effect>,
     /// The block under the crosshair.
     pub block: Stack,
+    /// Items that have to wait: which, how many seconds are left and how many it were.
+    pub waits: Vec<(String, [f32; 2])>,
 }
 
 /// What the HUD shows beyond `live`.
@@ -498,6 +530,8 @@ pub struct Answer {
     pub editing: bool,
     /// Files of the resource pack that Kestrel needs, below assets/minecraft.
     pub art: Vec<String>,
+    /// The crosshair that the player drew, as Kestrel's `sketch.rs` writes it.
+    pub cross: String,
     /// Places the player marked, and their names.
     pub marks: Vec<([f64; 3], String)>,
 }
@@ -674,6 +708,12 @@ pub mod shared {
     pub static CAPES: Number = Number::new(0);
     /// The color of players that were hit, as the shader gets it. 0 is that of all others.
     pub static HURT_PLAYERS: Number = Number::new(0);
+    /// 1 while a picture of the frame is taken, which keeps its true colors.
+    pub static SHOT: Number = Number::new(0);
+    /// How long the graphics card took for a whole frame, in milliseconds.
+    pub static CARD: Number = Number::new(0);
+    /// 1 while Kestrel's renderer has creatures cast shadows.
+    pub static CASTS: Number = Number::new(0);
     /// The creature that the player rides, and how much of it shows.
     pub static MOUNT: Number = Number::new(u32::MAX);
     pub static FAINT: Number = Number::new(1f32.to_bits());

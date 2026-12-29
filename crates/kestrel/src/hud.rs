@@ -445,6 +445,23 @@ pub fn number(now: &mut Now, names: &mut Names, wishes: &str) -> Vec<Named> {
             name: Text::new(&from.title),
         };
     }
+    let mut carried = |name: &str, one: bool| {
+        let all = stuff.slots.iter().chain([&stuff.other]);
+        let count: i32 = all.filter(|s| s.name == name).map(|s| s.count).sum();
+        let (id, kind) = names.item(name);
+        let id = if one && count == 0 { 0 } else { id };
+        live::Slot { id, kind, count }
+    };
+    g.duel.totems = carried("minecraft:totem_of_undying", false);
+    g.duel.rockets = carried("minecraft:firework_rocket", false);
+    let shields = [&stuff.hand, &stuff.other].map(|s| s.name == "minecraft:shield");
+    if shields.contains(&true) {
+        g.duel.shield = carried("minecraft:shield", true);
+    }
+    for (to, (name, [left, whole])) in g.duel.waits.iter_mut().zip(&stuff.waits) {
+        let (id, kind) = names.item(name);
+        (to.id, to.kind, to.left, to.whole) = (id, kind, *left, *whole);
+    }
     let wishes = wishes.split(',').map(|w| w.trim().to_lowercase());
     let wishes = wishes.filter(|w| !w.is_empty());
     for (to, wish) in g.extra.counted.iter_mut().zip(wishes) {
