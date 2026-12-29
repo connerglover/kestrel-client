@@ -131,6 +131,8 @@ public final class Agent implements ClassFileTransformer {
     /** Calls that go somewhere else: the method they are in, the call, where it goes, its type, and how many there are. */
     private static final String[][] SWAPS = {
         {"ave.a(Lbdb;Ljava/lang/String;)V", "atr.d()V", "closes", "(Ljava/lang/Object;)V", "1"}, // connect: clearAll
+        {"bpo.w()V", "com/google/common/util/concurrent/Futures.getUnchecked(Ljava/util/concurrent/Future;)Ljava/lang/Object;",
+            "last", "(Ljava/util/concurrent/Future;)Ljava/lang/Object;", "1"}, // IntegratedServer.stopRunning
         {"ave.av()V", "java/util/Queue.isEmpty()Z", "none", "(Ljava/util/Queue;)Z", "1"}, // runGameLoop
         {"ave.av()V", "java/util/Queue.poll()Ljava/lang/Object;", "next", "(Ljava/util/Queue;)Ljava/lang/Object;", "1"},
         {"ave.av()V", "bfw.c(II)V", "show", "(Ljava/lang/Object;II)V", "1"}, // Framebuffer.draw

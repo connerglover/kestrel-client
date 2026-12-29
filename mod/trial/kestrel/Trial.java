@@ -343,8 +343,10 @@ public final class Trial implements Runnable {
                         hard ? LevelInfo.GameMode.SURVIVAL : LevelInfo.GameMode.CREATIVE,
                         true, hard, LevelGeneratorType.DEFAULT).enableCommands());
             } else if (words[0].equals("world")) {
-                // Until a world is open and shown.
-                if (client.player == null || client.currentScreen != null) {
+                // Until a world is open and shown, also to a player who was saved dead.
+                if (client.player == null || client.currentScreen != null
+                        && !(client.currentScreen instanceof MenuScreen
+                                && ((MenuScreen) client.currentScreen).kind == MenuScreen.DEAD)) {
                     return;
                 }
             } else if (words[0].equals("click")) {

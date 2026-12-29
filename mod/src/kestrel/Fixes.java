@@ -113,6 +113,23 @@ public final class Fixes {
      */
     public static void closes(Object saves) {}
 
+    /**
+     * The game waits here for its server to send everyone away. The server also stops by itself when the
+     * player leaves, and if it is the faster one nobody does this anymore: the game waited forever.
+     */
+    public static Object last(java.util.concurrent.Future<?> job) {
+        net.minecraft.server.integrated.IntegratedServer server = MinecraftClient.getInstance().getServer();
+        while (!job.isDone() && server != null && !server.isStopped()) {
+            try {
+                Thread.sleep(1);
+            } catch (InterruptedException stop) {
+                Thread.currentThread().interrupt();
+                return null;
+            }
+        }
+        return job.isDone() ? com.google.common.util.concurrent.Futures.getUnchecked(job) : null;
+    }
+
     /** The place of a chunk in the game's table. Its own way puts many into the same one. */
     public static int hash(long place) {
         long mixed = place * 0x9E3779B97F4A7C15L;

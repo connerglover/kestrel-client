@@ -380,12 +380,15 @@ Built in and always on. The lists the owner gave are [UsefulMods for 1.8.9](http
 | Light that follows a block takes a millisecond and more, and leaves wrong places | `Lights.java` works it out in another way and only tells the world about places that really changed |
 | Skins of players who left stay in memory | They are freed when the world changes, except those of listed players |
 | Large resource packs take long to load | The smaller versions of each picture take a fiftieth of the time and look the same |
+| Leaving a world of your own sometimes freezes the game for good | It no longer waits for a server that already stopped |
 
 Also there: faster terrain search and chunk lookup, faster removal of creatures and chests, two waits for the graphics card less per frame, fewer frames in the background, resizing after fullscreen, and Mojang's fix for the hole in the log library.
 
 On 2026-12-26 the game froze for good on the owner's PC in the middle of a match, and Windows closed it. When an arrow hits a block exactly where it already is, such as the top of a slab, Minecraft divides by zero and the arrow's place is no longer a number. `Sight.java` then looked along a line that never ends. Tried in one's own world: a slab at 8 4 12 and `/summon Arrow 8.5 4.5 12.5 {Motion:[0.0,-0.5,0.0]}` froze the game at that spot, and with the fix it played on. The recording of the match has such an arrow just before the freeze, but nothing wrote down where that game itself was stuck.
 
 With 150 villagers behind a wall, a frame took 0.8 to 0.9 ms, and 1.0 to 1.3 ms without the wall. Six threads that build terrain were slower than Minecraft's two (541 to 740 ms against 323 to 358 ms for 16 chunks), so it stays at two.
+
+The freeze when leaving a world was found on 2026-12-28 while trying wgpu 31, in 2 of about 18 runs that opened a world and left it. The client gives the world's server a last task and waits for it, but the server also stops by itself when the player leaves. A look at the threads showed the client waiting and no server. With the fix, 40 of 40 runs left the world.
 
 The fixes since "A chunk that changes" were built 2026-12-25 in `Fixes.java`. The game was run with all of them on the software renderer: saving and opening a world again, chests behind a wall, grass behind the player and a pig at 300 blocks. The others were only compiled and loaded: no real server, no large pack, no ride and no portal was tried, and none was measured.
 
