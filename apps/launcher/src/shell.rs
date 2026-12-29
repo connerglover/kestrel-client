@@ -493,12 +493,12 @@ impl App {
             (gpu.config.width, gpu.config.height) = (size.width, size.height);
             gpu.surface.configure(&gpu.device, &gpu.config);
         }
-        let resized = self.desk.flew != [size.width, size.height];
+        let changed = self.desk.flew_past([size.width, size.height]);
         // Early by less than a frame, so that it keeps its pace.
         let due = self
             .flown
             .is_none_or(|t| t.elapsed() + Duration::from_millis(5) >= pace);
-        if self.desk.shows_flight() && (resized || due && (self.desk.starts() || self.desk.flies()))
+        if self.desk.shows_flight() && (changed || due && (self.desk.starts() || self.desk.flies()))
         {
             self.desk.fly([size.width, size.height], dpi);
             self.flown = Some(Instant::now());

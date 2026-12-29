@@ -134,7 +134,7 @@ A theme is a folder with `theme.kui` and any fonts (`.ttf`, `.otf`) and pictures
 | `shots` | The latest three screenshots: `name` `picture` |
 | `connections` | What the launcher sent out today, the latest first: `time` `who` `why`. It is kept for a week in `connections.json` on this computer |
 | `update` | `version` `on` (this build has a place for updates) `busy` `looked` `next` (empty, or the newer `version` with `date` `notes` `skipped`) `ready` (it is here and waits for a restart) `before` (the version to change back to, or empty) |
-| `flight` | The land outside, which follows the clock: `picture` `w` `h` `hour` (from 0 to 24). It is only drawn while an image shows it. Use `crisp: true` |
+| `flight` | The land outside, which follows the clock and the chosen version: `picture` `w` `h` `hour` (from 0 to 24), and `lands`, a small picture for each version, 1.8.9 first (empty while there is only one). It is only drawn while an image shows it. Use `crisp: true` |
 | `opening` | The start screen: `on` (it covers the window) `picture` `w` `h` `open` (from 0 to 1, how far its light has opened). Only a theme that uses it and `flight` has a start screen. Bring the window in while `open` grows |
 | `playing` | The world or server that the running game was started for, or empty |
 | `plugins` | See [plugins in menus](#plugins-in-menus) |

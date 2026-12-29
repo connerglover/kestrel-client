@@ -1,7 +1,8 @@
 // The Kestrel scene: one flight that lasts as long as the day does. Nothing in it is a loop or a fixed state.
 // scene(canvas, {bird, still, sun}) returns draw(hour, seconds, days): `clear` keeps clouds off that part of the
 // left side, where words go. The hour sets the light, the seconds
-// move the bird over the land, the days since 1970 set the moon. One canvas pixel is one pixel of the art.
+// move the bird over the land, the days since 1970 set the moon. `cherry`
+// has cherry trees instead of pines, as for Minecraft 26.4.1. One canvas pixel is one pixel of the art.
 const NIGHT = '#0c1220', EMBER = '#ffc46b';
 const hex = s => [1, 3, 5].map(i => parseInt(s.slice(i, i + 2), 16));
 const mix = (a, b, t) => a.map((v, i) => Math.round(v + (b[i] - v) * t));
@@ -43,7 +44,7 @@ const poses = [1.7, 1.42, 1.12].map(tall => {
   }) };
 });
 
-function scene(canvas, { bird = [.36, .36], still = false, sun = .62, clear = 0 } = {}) {
+function scene(canvas, { bird = [.36, .36], still = false, sun = .62, clear = 0, cherry = false } = {}) {
   const W = canvas.width, H = canvas.height, c = canvas.getContext('2d', { willReadFrequently: true });
   const back = document.createElement('canvas'); back.width = W; back.height = H;
   const g = back.getContext('2d'), horizon = Math.round(H * .7);
@@ -97,8 +98,17 @@ function scene(canvas, { bird = [.36, .36], still = false, sun = .62, clear = 0 
           c.fillStyle = css(color); c.fillRect(sx, h, step, H - h);
           c.fillStyle = css(edge); c.fillRect(sx, h, step, step >> 1);
           if (trees && noise(x * 1.37, seed + 3) > trees) {
-            const n = 5 + Math.floor(noise(x, seed + 5) * 5 * k); c.fillStyle = css(mix(color, ground, .45));
-            for (let j = 0; j < n; j++) { const w = 1 + 2 * ((j + 1) >> 1); c.fillRect(sx + 1 - (w >> 1), h - n * 2 + j * 2, w, 2); }
+            const n = 5 + Math.floor(noise(x, seed + 5) * 5 * k);
+            if (cherry) {
+              // A thin trunk under a wide crown, light on top.
+              const u = Math.max(2, Math.round(n * .55)), top = h - n * 2, pink = mix(hex('#e79ac0'), ground, .22 + night * .34);
+              c.fillStyle = css(mix(hex('#5b3a3a'), ground, .5)); c.fillRect(sx, top + u, 2, h - top - u);
+              c.fillStyle = css(mix(pink, ground, .4)); c.fillRect(sx - u - 1, top + (u >> 1), u * 2 + 4, u);
+              c.fillStyle = css(pink); c.fillRect(sx - u + 1, top, u * 2, u); c.fillRect(sx - u - 1, top + (u >> 1), u * 2 + 3, Math.max(1, u >> 2));
+            } else {
+              c.fillStyle = css(mix(color, ground, .45));
+              for (let j = 0; j < n; j++) { const w = 1 + 2 * ((j + 1) >> 1); c.fillRect(sx + 1 - (w >> 1), h - n * 2 + j * 2, w, 2); }
+            }
           }
         }
         // Cabins: a window lights up in the evening, goes out at bedtime, and some wake before the sun.
@@ -115,6 +125,13 @@ function scene(canvas, { bird = [.36, .36], still = false, sun = .62, clear = 0 
       const gx = x + Math.floor(t * 1) * 3, h = 3 + Math.floor(noise(gx / 3, 77) * 8), s = Math.round(Math.sin(t * 1.8 + x * .09)) * move;
       c.fillStyle = css(mix(hex(chance(gx, 3) > .5 ? '#c98b4c' : '#8f4422'), ground, .15 + night * .6));
       c.fillRect(x, H - h - 2, 1, h + 2); c.fillRect(x + s, H - h - 4, 1, 3);
+    }
+    if (cherry) {
+      c.fillStyle = css(mix(hex('#f3b6d2'), ground, night * .35));
+      for (let i = 0; i < Math.floor(W / 9); i++) {
+        const x = (((chance(i, 32) * W - t * (6 + chance(i, 31) * 9)) % W) + W) % W, y = H * .45 + chance(i, 33) * H * .5 + Math.sin(t * .8 + i) * 4;
+        c.fillRect(Math.floor(x), Math.floor(y), 1, 1);
+      }
     }
     if (!bird) return;
     const beat = Math.sin(t * 9), pose = poses[still ? 0 : beat > .35 ? 2 : beat > -.35 ? 1 : 0];

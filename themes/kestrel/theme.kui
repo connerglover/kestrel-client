@@ -93,6 +93,8 @@ let inset = small ? 10 : 16
 let tall = short ? 34 : 40       // Buttons
 let side = small ? 300 : clamp(width * 0.32, 300, 400)   // What stands beside a list
 // What Home has to say sits beside that.
+let card = width < 1060 ? floor((aside - 10) / 2) : 232   // One version of Minecraft
+let card_high = short ? 96 : 132
 let room = width - aside - 2 * inset - (small ? 14 : 24)
 
 // Pixel pictures, 16 by 16. The bird is 16 by 11.
@@ -360,11 +362,18 @@ part Home() {
   box {
     grow: 1  min_height: 0
     column {
-      absolute: true  left: small ? 14 : 24  bottom: small ? 14 : 24  width: room  align: start  gap: 12
+      absolute: true  left: small ? 14 : 24  bottom: small ? 14 : 24  width: newer ? min(room, width - 2 * card - 82) : room  align: start  gap: 12
       enter 240ms { opacity: 0 }
       if damaged { Damaged() }
       if crash { Crashed() }
-      if newer { VersionButton() }
+      if newer {
+        let now = client == "newer"
+        column {
+          margin: [0, 0, 6, 0]
+          text { text: now ? "Minecraft 26.4.1" : "Minecraft 1.8.9"  font: big  size: small or short ? 37.333 : 74.667  weight: 400  line: 1  shadow: 3  wrap: true }
+          if not short { text { text: now ? "The newest blocks, creatures and servers such as SkyBlock. Built on Horizon, an open-source Minecraft in Rust." : "The version for PvP servers, with all of Kestrel's plugins."  max_width: 470  wrap: true  shadow: 1  margin: [4, 0, 0, 0] } }
+        }
+      }
       row { gap: 10  wrap: account.needed  align: end  PlayButton()  ProfileButton() }
       if pop == "ways" {
         column {
@@ -373,14 +382,6 @@ part Home() {
           row { radius: 2  label: "Start without plugins"  on click { set pop = ""  play_safe() }  Entry("Without plugins", "For this game only. Your choices stay as they are.", false) }
           if client == "java" { row { radius: 2  label: "Start with the Rust client"  on click { set pop = ""  play_with("rust") }  Entry("With the Rust client", "Still in the making. Parts of the game are missing.", false) } }
           if client == "rust" { row { radius: 2  label: "Start with the Java client"  on click { set pop = ""  play_with("java") }  Entry("With Minecraft 1.8.9", "The original game with Kestrel in it.", false) } }
-        }
-      }
-      if pop == "versions" {
-        column {
-          absolute: true  left: 0  bottom: 78  width: min(340, room)  padding: 8  radius: 4  fill: night  modal: true
-          on outside { set pop = "" }
-          row { radius: 2  label: "Use Minecraft 1.8.9"  on click { set pop = ""  client_use("java") }  Entry("Minecraft 1.8.9", client == "newer" ? "The version for PvP servers." : "In use", client != "newer") }
-          row { radius: 2  label: "Use Minecraft 26.4.1"  on click { set pop = ""  client_use("newer") }  Entry("Minecraft 26.4.1", client == "newer" ? "In use. Built on Horizon." : "The newest version, with its own worlds. Built on Horizon.", client == "newer") }
         }
       }
       if pop == "profiles" {
@@ -398,6 +399,14 @@ part Home() {
       }
     }
     Aside(off)
+    if newer {
+      row {
+        absolute: true  right: inset  bottom: small ? 14 : 24  gap: 10
+        enter 240ms { opacity: 0 }
+        Version(0, "java", "1.8.9", "PvP servers", client != "newer")
+        Version(1, "newer", "26.4.1", "The newest version", client == "newer")
+      }
+    }
   }
 }
 
@@ -438,14 +447,18 @@ part Big(name, shape, size, over, down) {
   }
 }
 // Which Minecraft Play starts.
-part VersionButton() {
-  let version = client == "newer" ? "Minecraft 26.4.1" : "Minecraft 1.8.9"
-  row {
-    label: version + ". Choose another version"  disabled: running or download.on
-    height: 44  padding: [0, 16]  gap: 14  radius: 4  align: center  fill: hover ? faint : base
-    on click { set pop = "versions" }
-    text { text: version  font: big  size: 27  weight: 400  line: 1.05 }
-    Glyph(i_up, 16)
+part Version(index, id, name, what, on) {
+  column {
+    let over = hover
+    label: "Minecraft " + name + (on ? ", in use" : "")  disabled: running or download.on
+    width: card  height: card_high  radius: 4  clip: true  fill: base
+    on click { client_use(id) }
+    image {
+      source: pick(flight.lands, index)  width: 100%  grow: 1  min_height: 0  fit: "cover"  crisp: true  opacity: on or over ? 1 : 0.5
+      animate opacity 160ms smooth
+    }
+    column { padding: [7, 12, 8, 12]  shrink: 0  text { text: name  font: big  size: 27  weight: 400  line: 1 }  text { text: what  size: 13  color: soft } }
+    box { absolute: true  left: 0  top: 0  right: 0  bottom: 0  radius: 4  border: 2  border_color: on ? ink : clear }
   }
 }
 part ProfileButton() {
@@ -465,7 +478,7 @@ part ProfileButton() {
 // Where the player left, the latest pictures, and what went out.
 part Aside(off) {
   column {
-    absolute: true  right: inset  top: inset  width: aside  max_height: height - bar - 2 * inset  radius: 4  clip: true  fill: base
+    absolute: true  right: inset  top: inset  width: aside  max_height: height - bar - 2 * inset - (newer ? card_high + 16 : 0)  radius: 4  clip: true  fill: base
     enter 240ms { opacity: 0 }
     column {
       min_height: 0  shrink: 1  scroll: true  padding: small ? 12 : 16

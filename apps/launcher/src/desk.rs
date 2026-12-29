@@ -240,9 +240,11 @@ pub struct Desk {
     /// The latest picture of the flight, and what themes know about it.
     sky: Option<(String, Rc<Picture>, Value)>,
     /// The window's size when the flight was drawn.
-    pub flew: [u32; 2],
+    flew: [u32; 2],
     /// The same view in each look that the first setup offers.
     pub(crate) looks: Vec<(String, Rc<Picture>)>,
+    /// The land of each version, where there is more than one.
+    lands: Vec<(String, Rc<Picture>)>,
     /// Captures choose an hour.
     pub hour: Option<f64>,
     crash: Option<Crash>,
@@ -330,6 +332,7 @@ impl Desk {
             sky: None,
             flew: [0; 2],
             looks: Vec::new(),
+            lands: Vec::new(),
             hour: None,
             crash: None,
             signing: None,
@@ -790,12 +793,20 @@ impl Desk {
         let looks = self.looks.iter().map(|(name, picture)| (name, picture));
         let shop = self.bring.shop.pictures().map(|(name, p)| (name, p));
         let files = files.chain(shop);
+        let lands = self.lands.iter().map(|(name, picture)| (name, picture));
+        let looks = looks.chain(lands);
         for (name, picture) in sky.chain(faces).chain(home).chain(files).chain(looks) {
             self.ui.set_picture(name, picture.clone());
         }
         if let Some((.., sky)) = &self.sky {
             self.ui.set_datum("flight", sky.clone());
         }
+    }
+    /// Whether the picture of the flight is for another size or another version. With less
+    /// motion it would otherwise stay for a while.
+    pub fn flew_past(&self, size: [u32; 2]) -> bool {
+        let newer = self.library.client() == "newer";
+        self.flew != size || self.flight.as_ref().is_some_and(|f| f.cherry != newer)
     }
     /// Draw the flight as it is now, for a window of this size.
     pub fn fly(&mut self, size: [u32; 2], dpi: f32) {
@@ -816,9 +827,21 @@ impl Desk {
             let at = start.bird(cells);
             bird = [0, 1].map(|i| at[i] / f64::from(cells[i]));
         }
+        let builds = &self.library.saved.builds;
+        if self.lands.is_empty() && builds.iter().any(|b| b.newer()) {
+            let live = kestrel_interface::gpu::LIVE;
+            let all = flight::lands().into_iter().enumerate();
+            self.lands = all
+                .map(|(i, p)| (format!("{live}land{i} 0"), Rc::new(p)))
+                .collect();
+            for (name, picture) in &self.lands {
+                self.ui.set_picture(name, picture.clone());
+            }
+        }
         let Some(flight) = &mut self.flight else {
             return;
         };
+        flight.cherry = self.library.client() == "newer";
         let picture = Rc::new(flight.draw(now, bird, sun, calm));
         self.shots += 1;
         let name = format!("{}flight {}", kestrel_interface::gpu::LIVE, self.shots);
@@ -828,6 +851,10 @@ impl Desk {
             ("w", long(cells[0])),
             ("h", long(cells[1])),
             ("hour", now.hour.into()),
+            (
+                "lands",
+                self.lands.iter().map(|l| l.0.as_str().into()).collect(),
+            ),
         ]);
         self.ui.set_picture(&name, picture.clone());
         self.ui.set_datum("flight", sky.clone());

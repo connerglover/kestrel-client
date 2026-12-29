@@ -179,6 +179,8 @@ pub struct Flight {
     /// The sky with its stars, and the hour it is for.
     sky: Canvas,
     made: f64,
+    /// Whether cherry trees grow there instead of pines, as for Minecraft 26.4.1.
+    pub cherry: bool,
 }
 impl Flight {
     pub fn new(size: [u32; 2]) -> Self {
@@ -188,6 +190,7 @@ impl Flight {
             poses: [1.7, 1.42, 1.12].map(pose),
             sky: Canvas::new(size),
             made: -1.,
+            cherry: false,
         }
     }
     pub fn size(&self) -> [u32; 2] {
@@ -237,8 +240,11 @@ impl Flight {
         };
         heavens(&mut c, &light, hour, days, sun);
         clouds(&mut c, &light, t);
-        hills(&mut c, &light, hour, t);
+        hills(&mut c, &light, hour, t, self.cherry);
         grass(&mut c, &light, t, still);
+        if self.cherry {
+            petals(&mut c, &light, t);
+        }
         self.bird(&mut c, &light, t, bird, still);
         Picture {
             width: w as u32,
@@ -436,6 +442,20 @@ pub fn looks() -> [Picture; 5] {
     ]
 }
 
+/// The land of Minecraft 1.8.9 and that of 26.4.1, in the morning and without the bird.
+pub fn lands() -> [Picture; 2] {
+    [(false, 9.5), (true, 7.4)].map(|(cherry, hour)| {
+        let when = Moment {
+            hour,
+            days: 0.,
+            seconds: 0.,
+        };
+        let mut flight = Flight::new([152, 50]);
+        flight.cherry = cherry;
+        flight.land(when, 0.7, true)
+    })
+}
+
 /// The sun from 5 to 20 o'clock, then the moon.
 /// What hides the change to another place. It closes in cells, which are there or not.
 /// `closed` goes from 0 to 1.
@@ -530,7 +550,7 @@ const ROWS: [Row; 5] = [
     Row { base: 0.905, high: 24., wide: 40., step: 4, seed: 33., deep: 0.8, trees: 0.58, pace: 0.8 },
     Row { base: 1.0, high: 22., wide: 70., step: 4, seed: 47., deep: 0.95, trees: 0.56, pace: 1.8 },
 ];
-fn hills(c: &mut Canvas, light: &Light, hour: f64, t: f64) {
+fn hills(c: &mut Canvas, light: &Light, hour: f64, t: f64, cherry: bool) {
     let (tall, ground) = (f64::from(c.h), light.ground);
     let k = tall / 170.;
     for (n, row) in ROWS.iter().enumerate() {
@@ -556,10 +576,27 @@ fn hills(c: &mut Canvas, light: &Light, hour: f64, t: f64) {
             c.rect(edge, sx, h, step, step / 2);
             if row.trees > 0. && noise(x as f64 * 1.37, seed + 3.) > row.trees {
                 let high = 5 + (noise(x as f64, seed + 5.) * 5. * k) as i32;
-                let color = mix(color, ground, 0.45);
-                for j in 0..high {
-                    let w = 1 + 2 * ((j + 1) / 2);
-                    c.rect(color, sx + 1 - w / 2, h - high * 2 + j * 2, w, 2);
+                if cherry {
+                    // A thin trunk under a wide crown, light on top.
+                    let (u, top) = (round(f64::from(high) * 0.55).max(2), h - high * 2);
+                    let pink = mix(hex(0xe79ac0), ground, 0.22 + light.night * 0.34);
+                    let trunk = mix(hex(0x5b3a3a), ground, 0.5);
+                    c.rect(trunk, sx, top + u, 2, h - top - u);
+                    c.rect(
+                        mix(pink, ground, 0.4),
+                        sx - u - 1,
+                        top + u / 2,
+                        u * 2 + 4,
+                        u,
+                    );
+                    c.rect(pink, sx - u + 1, top, u * 2, u);
+                    c.rect(pink, sx - u - 1, top + u / 2, u * 2 + 3, (u / 4).max(1));
+                } else {
+                    let color = mix(color, ground, 0.45);
+                    for j in 0..high {
+                        let w = 1 + 2 * ((j + 1) / 2);
+                        c.rect(color, sx + 1 - w / 2, h - high * 2 + j * 2, w, 2);
+                    }
                 }
             }
             sx += step;
@@ -597,6 +634,19 @@ fn hills(c: &mut Canvas, light: &Light, hour: f64, t: f64) {
                 c.rect(window, sx + 8, h - m + 2, 2, 3);
             }
         }
+    }
+}
+
+/// What the wind takes from the cherry trees.
+fn petals(c: &mut Canvas, light: &Light, t: f64) {
+    let (w, h) = (f64::from(c.w), f64::from(c.h));
+    let color = mix(hex(0xf3b6d2), light.ground, light.night * 0.35);
+    for i in 0..c.w / 9 {
+        let i = f64::from(i);
+        let pace = 6. + chance(i, 31.) * 9.;
+        let x = (chance(i, 32.) * w - t * pace).rem_euclid(w);
+        let y = h * 0.45 + chance(i, 33.) * h * 0.5 + (t * 0.8 + i).sin() * 4.;
+        c.rect(color, x as i32, y as i32, 1, 1);
     }
 }
 
@@ -647,6 +697,19 @@ fn the_flight_never_jumps() {
         assert!(far(&a, &b) < 4., "{hour}: {}", far(&a, &b));
     }
     assert!(far(&paint(0.5, 5e6), &paint(12., 5e6)) > 30.);
+}
+
+#[test]
+fn cherry_trees_change_the_land_and_not_the_sky() {
+    let [old, new] = lands();
+    let row = 152 * 4;
+    assert!(old.rgba != new.rgba && old.rgba.len() == row * 50);
+    let pink = |p: &Picture| {
+        let all = p.rgba.as_chunks::<4>().0.iter();
+        all.filter(|c| c[0].min(c[2]) > c[1].saturating_add(15))
+            .count()
+    };
+    assert!(pink(&new) > 100 && pink(&old) == 0, "{}", pink(&new));
 }
 
 #[test]
