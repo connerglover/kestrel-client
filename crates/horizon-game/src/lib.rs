@@ -20,6 +20,7 @@
 #![forbid(unsafe_code)]
 
 mod look;
+mod start;
 
 /// Identifies an executable as the game for launcher imports, without an API version or build id.
 pub const GAME_IDENTITY: [u8; horizon_mod_package::game_identity::MARK.len()] =
@@ -56,8 +57,7 @@ pub fn main() {
     #[cfg(feature = "controllers")]
     horizon_gamecontroller::register();
     horizon_guest_stack::prepare_main();
-    horizon_mod_host::exit_if_compile_child();
-    horizon_mod_host::register_platform();
+    let _ = horizon_pregen_runner::register();
     let startup = horizon_client::entry::prepare();
     // The folder that a build of Kestrel puts beside the official game: plugins and looks.
     if let Some(addon) = std::env::var_os("KESTREL_ADDON") {
@@ -67,13 +67,8 @@ pub fn main() {
     }
     #[cfg(any(target_os = "linux", target_os = "macos", windows))]
     std::hint::black_box(&horizon_mod_package::holder::CAPABILITY);
-    horizon_mod_host::main_with(Vec::new(), &[], &[], startup);
+    start::start(startup);
 }
-
-/// A built-in mod compiled into the executable, registered before [`main`].
-pub use horizon_mod_host::BuiltinMod;
-/// Registers a built-in mod before [`main`] starts the game.
-pub use horizon_mod_host::register_builtin as register_builtin_mod;
 
 /// Establish the executable main thread stack before initialization.
 pub use horizon_guest_stack::prepare_main as prepare_main_stack;
