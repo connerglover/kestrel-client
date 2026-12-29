@@ -271,7 +271,7 @@ impl Inside {
         if self.host.is_none() {
             self.begin(&lent)?;
             // A world can be open before the first picture.
-            for news in self.book.again() {
+            if let Some(news) = self.book.again() {
                 self.note(&news);
             }
         }

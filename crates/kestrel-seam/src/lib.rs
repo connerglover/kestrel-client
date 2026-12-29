@@ -235,6 +235,12 @@ pub struct Here {
     pub difficulty: i32,
     pub seed: Option<i64>,
     pub cheats: bool,
+    /// The difficulty can't change any more.
+    pub locked: bool,
+    /// Where others on the network can join, if the world is open to them.
+    pub port: Option<u16>,
+    /// The game rules by name, as the game writes them.
+    pub rules: Vec<(String, String)>,
     pub players: i32,
     pub ping: i32,
     pub death: Option<Words>,
@@ -331,8 +337,12 @@ pub enum Ask {
     /// Change to another profile, in the words of Kestrel's menu. The options file changes in
     /// between.
     Profile(String),
-    /// Something to run in the open world, without the slash.
-    Command(String),
+    /// The difficulty of the open world by the game's name for it.
+    Level(String),
+    /// A game rule of the open world and its new value.
+    Rule(&'static str, &'static str),
+    /// Let people on the same network join the open world.
+    Open,
 }
 #[derive(Clone, Debug, Default)]
 pub struct Create {

@@ -892,9 +892,33 @@ impl Game<'_> {
         ];
         tell(News::Options(all.join("\n")));
     }
+    /// Change the player's own world, which the server thread has.
+    fn kestrel_server(&self, change: impl FnOnce(&mut Game<'_>) + Send + 'static) {
+        if let Some(server) = &self.integrated {
+            server.call(change);
+        }
+        self.kestrel_here();
+    }
     pub(in crate::game) fn kestrel_here(&self) {
         let here = (self.title.is_none() && self.player.is_some()).then(|| {
             let away = self.remote.as_ref().filter(|r| r.external_server);
+            // The world is the server thread's, and only that one knows these.
+            let own = self.integrated.as_ref().and_then(|server| {
+                server.call(|g| {
+                    let rules = g.ui.rules.available_rules();
+                    let rules = rules.filter_map(|r| Some((r.name.clone(), g.ui.rules.get(&r.name)?)));
+                    let rules = rules.map(|(name, value)| {
+                        let name = name.trim_start_matches("minecraft:").to_owned();
+                        (name, value.to_string())
+                    });
+                    (g.server_options(), g.level.seed, rules.collect::<Vec<_>>())
+                })
+            });
+            let (own, seed, rules) = match own {
+                Some((own, seed, rules)) => (Some(own), Some(seed), rules),
+                None => (None, None, Vec::new()),
+            };
+            let kept = { rules.iter() }.any(|(name, value)| name == "keep_inventory" && value == "true");
             let [name, address] = state(|s| s.server.clone());
             Here {
                 name: if away.is_some() {
@@ -909,9 +933,12 @@ impl Game<'_> {
                 },
                 mode: self.mode.id(),
                 hardcore: self.level.hardcore,
-                difficulty: self.level.difficulty_id().into(),
-                seed: away.is_none().then_some(self.level.seed),
-                cheats: self.allow_commands(),
+                difficulty: own.as_ref().map_or(0, |o| o.difficulty.into()),
+                seed,
+                cheats: own.as_ref().is_some_and(|o| o.cheats),
+                locked: own.as_ref().is_some_and(|o| o.difficulty_locked),
+                port: own.as_ref().and_then(|o| o.port),
+                rules,
                 players: away.map_or(1, |r| r.listed_player_count()) as i32,
                 ping: away.and_then(|_| self.own_latency()).unwrap_or(0),
                 death: (self.screen == Screen::Dead).then(|| {
@@ -928,12 +955,8 @@ impl Game<'_> {
                     .as_ref()
                     .filter(|_| away.is_none())
                     .and_then(|p| {
-                        let keeps = matches!(
-                            self.game_rule("keep_inventory"),
-                            Ok(horizon_client_core::gamerules::Value::Bool(true))
-                        );
                         let gone = p.position.y < f64::from(self.world.bottom_y());
-                        (keeps || !gone).then_some(keeps)
+                        (kept || !gone).then_some(kept)
                     }),
             }
         });
@@ -1153,9 +1176,25 @@ impl Game<'_> {
                 }
                 self.kestrel_options();
             }
-            Ask::Command(line) => {
-                self.run_command(&line);
-                self.kestrel_here();
+            Ask::Level(name) => {
+                self.kestrel_server(move |g| {
+                    g.as_console(|g| g.run_command(&format!("difficulty {name}")));
+                });
+            }
+            Ask::Rule(name, value) => {
+                self.kestrel_server(move |g| {
+                    if g.allow_commands() {
+                        g.as_console(|g| g.run_command(&format!("gamerule {name} {value}")));
+                    }
+                });
+            }
+            Ask::Open => {
+                use horizon_gameplay::commands::publish::PublishHost;
+                self.kestrel_server(|g| {
+                    if g.lan_port().is_none() {
+                        g.open_to_lan(horizon_client::lan::available_port(), false);
+                    }
+                });
             }
         }
         Ok(())

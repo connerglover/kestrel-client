@@ -351,6 +351,15 @@ fn ago(time: i64) -> String {
     }
 }
 const MODES: [&str; 4] = ["Survival", "Creative", "Adventure", "Spectator"];
+/// The game rules in the menu, and what each is when it's off and on.
+const RULES: [(&str, &str, [&str; 2]); 6] = [
+    ("keep_inventory", "Keep items after dying", ["false", "true"]),
+    ("advance_time", "Time passes", ["false", "true"]),
+    ("spawn_mobs", "Creatures appear", ["false", "true"]),
+    ("mob_griefing", "Creatures can change blocks", ["false", "true"]),
+    ("fire_spread_radius_around_player", "Fire spreads", ["0", "128"]),
+    ("natural_health_regeneration", "Health comes back over time", ["false", "true"]),
+];
 const LEVELS: [&str; 4] = ["Peaceful", "Easy", "Normal", "Hard"];
 fn mode(id: i32, hardcore: bool) -> &'static str {
     if hardcore {
@@ -638,8 +647,12 @@ impl Menus {
         } else {
             json!({
                 "level": LEVELS.get(h.difficulty as usize).unwrap_or(&""),
-                // The game changes the difficulty with a command.
-                "fixed": h.hardcore || !h.cheats, "cheats": h.cheats, "port": "", "rules": [],
+                "fixed": h.hardcore || h.locked, "cheats": h.cheats,
+                "port": h.port.map_or(String::new(), |p| p.to_string()),
+                "rules": RULES.iter().filter_map(|&(id, label, _)| {
+                    let (_, value) = h.rules.iter().find(|(name, _)| name == id)?;
+                    Some(json!({"id": id, "label": label, "on": value != "false" && value != "0"}))
+                }).collect::<Vec<_>>(),
                 "seed": h.seed.map_or(String::new(), |s| s.to_string()),
             })
         };
@@ -832,7 +845,13 @@ impl Menus {
                 ));
             }
             "language_use" => asks.push(Ask::Option("lang".into(), first)),
-            "here_level" => asks.push(Ask::Command(format!("difficulty {}", first.to_lowercase()))),
+            "here_level" if LEVELS.contains(&&*first) => asks.push(Ask::Level(first.to_lowercase())),
+            "here_rule" => {
+                if let Some(&(id, _, [off, on])) = RULES.iter().find(|r| r.0 == first) {
+                    asks.push(Ask::Rule(id, if ask[2] == true { on } else { off }));
+                }
+            }
+            "here_open" => asks.push(Ask::Open),
             "here_delete" => {
                 if !self.open.is_empty() {
                     self.leaving = Some((self.open.clone(), ask[1] == true));
