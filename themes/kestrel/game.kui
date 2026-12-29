@@ -3642,6 +3642,8 @@ part Worn() {
     box {
       width: floor(cell * 3.1)  height: 4 * (cell + seam) - seam  radius: 2  clip: true  fill: night  piece: "figure 0"
     }
+    // Newer games have a slot for the other hand.
+    if view.shield { column { self: end  Slot(view.shield) } }
   }
 }
 part Guard() { row { height: 24  gap: 6  align: center  color: soft  label: "Armor, " + view.guard + " of 20"  Glyph(i_shield, 16)  Name(view.guard + " armor") } }
@@ -4101,7 +4103,7 @@ part Say() {
       gap: 6
       row {
         height: 42  radius: 2  align: center  grow: 1  fill: night  piece: "window"
-        input { bind: said  autofocus: true  caret: "end"  limit: 100  grow: 1  height: 42  padding: [0, 12]  radius: 2  label: "Message"  placeholder: "Message everyone, or type / for commands"  on change { view_text("said", said) }  on submit { set searching = false  view_send(said) } }
+        input { bind: said  autofocus: true  caret: "end"  limit: view.limit ? view.limit : 100  grow: 1  height: 42  padding: [0, 12]  radius: 2  label: "Message"  placeholder: "Message everyone, or type / for commands"  on change { view_text("said", said) }  on submit { set searching = false  view_send(said) } }
       }
       if chat_log {
         row {

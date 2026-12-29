@@ -810,17 +810,12 @@ fn casts(to_sun: &[[f32; 4]; 4], low: [f32; 3], high: [f32; 3]) -> bool {
 }
 /// Whether any of a box could be in the picture.
 pub fn seen(to_clip: &[[f32; 4]; 4], low: [f32; 3], high: [f32; 3]) -> bool {
-    let mut out = [true; 5];
-    for i in 0..8 {
-        let p = [0, 1, 2].map(|a| if i >> a & 1 == 0 { low[a] } else { high[a] });
-        let [x, y, _, w]: [f32; 4] = std::array::from_fn(|r| {
-            (0..3).map(|c| to_clip[c][r] * p[c]).sum::<f32>() + to_clip[3][r]
-        });
-        for (o, v) in out.iter_mut().zip([x + w, w - x, y + w, w - y, w]) {
-            *o &= v < 0.;
-        }
-    }
-    !out.contains(&true)
+    // Left, right, bottom, top and behind. A box is out if even its best corner is.
+    let edges = to_clip.map(|[x, y, _, w]| [x + w, w - x, y + w, w - y, w]);
+    (0..5).all(|e| {
+        let best = |c: usize| (edges[c][e] * low[c]).max(edges[c][e] * high[c]);
+        best(0) + best(1) + best(2) + edges[3][e] >= 0.
+    })
 }
 
 /// The room that a section takes. Plants and fluids reach slightly past it.
@@ -1026,6 +1021,10 @@ impl World {
                             if used >> i & 1 == 0 {
                                 forget(&mut self.tracer, part);
                             }
+                        }
+                        // Every frame goes through all sections, and most of a tall world is air.
+                        if parts.iter().all(Vec::is_empty) {
+                            self.sections.remove(&at);
                         }
                     }
                 }
@@ -1438,6 +1437,36 @@ impl World {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_box_is_seen_if_any_corner_could_be() {
+        let mut seed = 7_u32;
+        let mut random = move || {
+            seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            (seed >> 16) as f32 / 32768. - 1.
+        };
+        let mut seen_ones = 0;
+        for _ in 0..2000 {
+            let to_clip: [[f32; 4]; 4] =
+                std::array::from_fn(|c| std::array::from_fn(|_| random() * [1., 20.][c / 3]));
+            let low: [f32; 3] = std::array::from_fn(|_| random() * 40.);
+            let high = low.map(|n| n + 18.);
+            let mut out = [true; 5];
+            for i in 0..8 {
+                let p = [0, 1, 2].map(|a| [low, high][i >> a & 1][a]);
+                let [x, y, _, w]: [f32; 4] = std::array::from_fn(|r| {
+                    (0..3).map(|c| to_clip[c][r] * p[c]).sum::<f32>() + to_clip[3][r]
+                });
+                for (o, v) in out.iter_mut().zip([x + w, w - x, y + w, w - y, w]) {
+                    *o &= v < 0.;
+                }
+            }
+            let any = !out.contains(&true);
+            assert_eq!(seen(&to_clip, low, high), any);
+            seen_ones += usize::from(any);
+        }
+        assert!((200..1800).contains(&seen_ones), "{seen_ones}");
+    }
 
     #[test]
     fn light_survives_packing() {

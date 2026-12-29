@@ -157,7 +157,13 @@ The owner wants 0.2.0 to come with the 1.8.9 Rust port and with 26.4.1 and its S
 
 ### After the 1.8.9 Rust port is complete
 
-- [ ] The owner plans to fork Horizon for Minecraft 26.4.1, for Hypixel SkyBlock and SMP (2026-12-26). It gets everything Kestrel has and Kestrel's renderer, then mods for 1.9+ PvP, SkyBlock and the like. Look at Horizon's license first.
+- [ ] Minecraft 26.4.1 through a fork of Horizon, for Hypixel SkyBlock and SMP. The owner approved the plan on 2026-12-28.
+  - [x] Kestrel's renderer, HUD, menus, settings and plugins run in it, Horizon's mod loader is out, and the launcher downloads, prepares and starts it ([how and what was tried](docs/minecraft-26.md)).
+  - [ ] Try a real sign-in and an online server, sounds, the Nether and the End, Mac and Linux.
+  - [ ] The [known limits](docs/minecraft-26.md#known-limits), first what plugins change that 26.4.1 doesn't carry out yet.
+  - [ ] Fewer draws in Kestrel's three looks: one buffer for all sections.
+  - [ ] Mods for 1.9+ PvP and SkyBlock.
+- [x] wgpu 31 in the client (2026-12-28). Open: the private port still has wgpu 30, and the build on Mac and Linux wasn't run since.
 
 ## Still open
 

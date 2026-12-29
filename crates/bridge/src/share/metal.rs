@@ -1,5 +1,6 @@
 //! With Metal, through surfaces that belong to the system (IOSurface).
-use super::{Gl, Kind, Picture, Which, text};
+use super::{Gl, Kind, Picture, text};
+pub use crate::card::which;
 use objc2_core_foundation::{CFDictionary, CFNumber, CFString};
 use objc2_io_surface::{
     IOSurfaceRef, kIOSurfaceBytesPerElement, kIOSurfaceHeight, kIOSurfacePixelFormat,
@@ -33,14 +34,6 @@ pub fn open(_: &Gl) -> Result<(wgpu::Device, wgpu::Queue), String> {
     let mut wants = kestrel_render::wants(&adapter, true);
     wants.required_features |= crate::plain::LISTS & adapter.features();
     pollster::block_on(adapter.request_device(&wants)).map_err(text)
-}
-
-/// Which card this is. A Mac doesn't say how busy it is.
-pub fn which(device: &wgpu::Device) -> Option<Which> {
-    Some(Which {
-        name: device.adapter_info().name,
-        ..Default::default()
-    })
 }
 
 /// Both sides take turns: OpenGL sends its work before Metal's, and `settle` sees to

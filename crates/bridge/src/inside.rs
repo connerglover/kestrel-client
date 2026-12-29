@@ -1,7 +1,10 @@
 //! Kestrel inside a game that draws with wgpu itself. Both use one device, so nothing has to
 //! be shared: the game lends its commands and its picture for a while, see [`Lent`]. Takes the
 //! place of `share.rs`, with the same calls.
-use crate::{card::Which, world::Things};
+use crate::{
+    card::{Which, which},
+    world::Things,
+};
 use kestrel_render::{Clock, Part, clock::Times};
 use wgpu as g;
 
@@ -122,12 +125,10 @@ impl Share {
     pub fn open(device: g::Device, queue: g::Queue) -> Self {
         let info = device.adapter_info();
         Self {
-            // shortcut: only its name, so the plugin about the card shows no load. Ask the
-            // system for its number once someone misses that.
-            card: Some(Which {
+            card: which(&device).or(Some(Which {
                 name: info.name,
                 ..Which::default()
-            }),
+            })),
             clock: Clock::new(&device, &queue),
             strong: info.device_type == g::DeviceType::DiscreteGpu,
             device,
@@ -159,7 +160,11 @@ impl Share {
         self.clock.frame(next && self.clock.knows_card())
     }
     pub fn answers(&self) -> [Vec<(u64, Times)>; 2] {
-        [Vec::new(), self.clock.answers()]
+        // shortcut: nobody measures what the card spends on the game's own drawing, so that
+        // counts as nothing. Take the game's own times once it lends them.
+        let own = self.clock.answers();
+        let game = own.iter().map(|(frame, _)| (*frame, Times::default()));
+        [game.collect(), own]
     }
 
     fn picture(&self, size: [u32; 2], format: g::TextureFormat) -> g::TextureView {
