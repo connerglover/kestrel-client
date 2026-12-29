@@ -433,7 +433,8 @@ mod tests {
             assert!(about.motion && about.has & 1 << 16 != 0 && about.make.len() == 32);
             assert!(about.id == id.0 && !about.all.is_empty());
             SDL_DetachVirtualJoystick(id);
-            assert!(!pads.step(true, [0.; 2]).here);
+            // A real controller may be connected too, and takes over.
+            assert_eq!(pads.step(true, [0.; 2]).here, about.all.len() > 1);
         }
     }
 
