@@ -1,0 +1,136 @@
+#!/usr/bin/env python3
+"""Generate crates/horizon-protocol/src/adapter/v<OLD>.rs: how an older release numbers the packets of each
+connection state against the pinned one, from both versions' data generator packets reports.
+
+    generate_packet_id_adapter.py --old ~/code/horizon-parity/versions/26.2 \
+        --rename minecraft:hello=minecraft:key --rename minecraft:login_compression=minecraft:setup_compression
+
+(26.4 renamed the clientbound login hello and compression packets; the serverbound hello and key kept theirs.)
+
+`--old` (and `--new`, the pinned version in .local by default) is a directory `tools/version_port.py prepare
+VERSION --download` made: `jars/client.jar` and `datagen/reports/packets.json`.
+Packets are matched by name, as both reports list them; a packet only one version has maps to `None`.
+"""
+
+import argparse
+import json
+from pathlib import Path
+
+try:
+    from . import lab
+    from .generate_packet_ids import DIRECTIONS, STATES, validate_report
+except ImportError:
+    import lab
+    from generate_packet_ids import DIRECTIONS, STATES, validate_report
+
+ROOT = Path(__file__).resolve().parents[1]
+PER_LINE = 12
+
+
+def ids(report, state, direction):
+    return {name: entry["protocol_id"] for name, entry in report[state].get(direction, {}).items()}
+
+
+def checked_renames(parser, specs, direction, old, new):
+    renames = {}
+    for spec in specs:
+        source, sep, target = spec.partition("=")
+        if source in renames or (direction == "serverbound" and target in renames.values()):
+            parser.error(f"duplicate {direction} rename: {spec}")
+        # Serverbound tables are indexed by the new protocol, so check every use of the target there.
+        if direction == "serverbound":
+            states = [state for state in STATES if target in new[state][direction]]
+            valid = states and all(source in old[state][direction] for state in states)
+        else:
+            states = [state for state in STATES if source in old[state].get(direction, {})]
+            valid = states and all(target in new[state][direction] for state in states)
+        if not sep or not valid:
+            parser.error(f"{direction} rename is absent from the reports: {spec}")
+        renames[source] = target
+    return renames
+
+
+def table(source, target, renames=None):
+    """For each id of `source` (in order), the id `target` gives the same packet (or the one it was renamed
+    to), or None."""
+    renames = renames or {}
+    by_id = sorted(source.items(), key=lambda kv: kv[1])
+    return [target.get(renames.get(name, name)) for name, _ in by_id]
+
+
+def rust_table(name, values):
+    cells = ["None" if v is None else f"Some({v})" for v in values]
+    lines = [f"const {name}: &[Option<u8>] = &["]
+    for i in range(0, len(cells), PER_LINE):
+        lines.append("    " + ", ".join(cells[i:i + PER_LINE]) + ",")
+    lines.append("];")
+    return lines
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--old", type=Path, required=True, help="the older version's prepared directory")
+    parser.add_argument("--new", type=Path, help="the pinned version's prepared directory (default: .local)")
+    parser.add_argument("--out", type=Path)
+    parser.add_argument("--rename", action="append", default=[], metavar="OLD=NEW",
+                        help="a clientbound packet the pinned version knows by another name, e.g. "
+                             "minecraft:horse_screen_open=minecraft:mount_screen_open (names repeat across "
+                             "directions, so a rename applies to one direction only)")
+    parser.add_argument("--serverbound-rename", action="append", default=[], metavar="OLD=NEW",
+                        help="as --rename, for a serverbound packet")
+    args = parser.parse_args()
+    old = json.loads((args.old / "datagen/reports/packets.json").read_text())
+    old_info = lab.version_info(args.old / "jars/client.jar")
+    if args.new:
+        new = json.loads((args.new / "datagen/reports/packets.json").read_text())
+        info = lab.version_info(args.new / "jars/client.jar")
+    else:
+        new = json.loads((ROOT / ".local/datagen/out/reports/packets.json").read_text())
+        info = lab.version_info()
+    validate_report(old)
+    validate_report(new)
+    forward = checked_renames(parser, args.rename, "clientbound", old, new)
+    serverbound = checked_renames(parser, args.serverbound_rename, "serverbound", old, new)
+    backward = {target: source for source, target in serverbound.items()}
+    old_version, old_protocol = old_info["id"], old_info["protocol_version"]
+    module = "v" + old_version.replace(".", "_")
+    out = args.out or ROOT / f"crates/horizon-protocol/src/adapter/{module}.rs"
+    lines = [
+        f"//! Packet ids of protocol {old_protocol} ({old_version}) against the pinned"
+        f" {info['protocol_version']} ({info['name']}).",
+        "//! Generated by tools/generate_packet_id_adapter.py from both versions' packets reports;",
+        "//! do not edit by hand.",
+        "use crate::State;",
+        "",
+        f"pub const PROTOCOL: i32 = {old_protocol};",
+        f'pub const NAME: &str = "{old_version}";',
+        "",
+    ]
+    for state in STATES:
+        for direction in DIRECTIONS:
+            o, n = ids(old, state, direction), ids(new, state, direction)
+            # Clientbound: indexed by the old server's id. Serverbound: indexed by Horizon's id.
+            values = table(o, n, forward) if direction == "clientbound" else table(n, o, backward)
+            if any(v is not None and v >= 256 for v in values):
+                parser.error(f"packet id does not fit u8 for {state} {direction}")
+            lines.append("#[rustfmt::skip]")
+            lines.extend(rust_table(f"{state.upper()}_{direction.upper()}", values))
+    for direction, doc in [
+        ("clientbound", f"For each id a {old_version} server sends in `state`, the pinned version's id"
+                        " of that packet."),
+        ("serverbound", f"For each pinned-version id Horizon sends in `state`, the id a {old_version}"
+                        " server knows it by."),
+    ]:
+        lines.append(f"/// {doc}")
+        lines.append(f"pub fn {direction}(state: State) -> &'static [Option<u8>] {{")
+        lines.append("    match state {")
+        for state in STATES:
+            lines.append(f"        State::{state.capitalize()} => {state.upper()}_{direction.upper()},")
+        lines.append("    }")
+        lines.append("}")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text("\n".join(lines) + "\n")
+
+
+if __name__ == "__main__":
+    main()
