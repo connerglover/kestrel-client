@@ -1016,7 +1016,11 @@ impl Host {
             ("sys_clock", clock),
             (
                 "sys_api",
-                format!("{} (world and HUD), OpenGL (the rest)", share::NAME),
+                if cfg!(feature = "opengl") {
+                    format!("{} (world and HUD), OpenGL (the rest)", share::NAME)
+                } else {
+                    share::NAME.into()
+                },
             ),
         ];
         own.extend(self.speed.facts());
