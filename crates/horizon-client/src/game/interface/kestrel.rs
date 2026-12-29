@@ -58,6 +58,8 @@ struct State {
     /// How often a totem saved the player, and others that they saw: who, and their name.
     saved: i32,
     others: Vec<(i32, String, i32)>,
+    /// What SkyBlock wrote last, and when Kestrel looked.
+    sky: Option<(Instant, seam::Sky)>,
     /// What the game uses and what the computer has, in megabytes, and when it was asked.
     memory: Option<(Instant, [i32; 2])>,
 }
@@ -490,6 +492,7 @@ impl Game<'_> {
         }
         seam::with(|k| k.now(now));
         self.kestrel_place(plays);
+        self.kestrel_sky(plays);
         // Files that Kestrel's look needs from the resource pack.
         for name in seam::answer(|a| std::mem::take(&mut a.art)) {
             let file = self
@@ -727,6 +730,42 @@ impl Game<'_> {
             words
         };
         lines.take(MOST).map(grey).collect()
+    }
+    /// Hypixel SkyBlock says everything as text. Kestrel reads it a few times in a second.
+    fn kestrel_sky(&mut self, plays: bool) {
+        use horizon_client::tab_list;
+        let late = |s: &mut State| s.sky.as_ref().is_none_or(|(at, _)| at.elapsed().as_millis() >= 250);
+        if !state(late) {
+            return;
+        }
+        let plain = |text: &Text| text.spans.iter().map(|s| &*s.text).collect::<String>();
+        let board = self.sidebar_objective().filter(|_| plays).map(|o| {
+            let (title, lines) = horizon_client::hud_overlays::sidebar_contents(&self.score.board, o);
+            (plain(&title), lines.iter().map(|l| plain(&l.name)).collect())
+        });
+        let mut now = seam::Sky::default();
+        if let Some((title, board)) = board.filter(|b| b.0.to_uppercase().contains("SKYBLOCK")) {
+            (now.title, now.board) = (title, board);
+            if let Some((players, ..)) = self.remote_tab_players() {
+                let board = &self.score.board;
+                let all = tab_list::ordered_players(&players, board).into_iter();
+                now.tab = all.map(|p| plain(&tab_list::name_for_display(p, board))).collect();
+            }
+            if let Some(below) = &self.tab_list.footer {
+                now.below = plain(below).split('\n').map(Into::into).collect();
+            }
+            let t = &self.titles;
+            if let Some(text) = t.overlay.as_ref().filter(|_| t.overlay_time > 0) {
+                now.action = plain(text);
+            }
+        }
+        let new = state(|s| {
+            let was = s.sky.replace((Instant::now(), now.clone()));
+            was.map_or(!now.title.is_empty(), |w| w.1 != now)
+        });
+        if new {
+            tell(News::Sky(now));
+        }
     }
     fn kestrel_hud(&self) -> Hud {
         let Some(p) = &self.player else {

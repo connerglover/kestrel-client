@@ -612,6 +612,9 @@ impl Kestrel for Inside {
                     ));
                 }
             }
+            News::Sky(s) => {
+                self.note(&book::sky(s));
+            }
             News::Arrived => {
                 self.note(&book::about("arrived"));
             }
@@ -726,6 +729,7 @@ mod tests {
         g.places.put(&mut |b| own += b.len());
         g.news.put(&mut |b| own += b.len());
         g.pressed.put(&mut |b| own += b.len());
+        g.sky.put(&mut |b| own += b.len());
         let mut names = 0;
         [Named::EMPTY; 16].put(&mut |b| names += b.len());
         // Five counters and the wheel, which `whole` has already.

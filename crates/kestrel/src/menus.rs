@@ -511,7 +511,12 @@ impl Menus {
             News::Loading(name) => self.tell("loading", name),
             News::Say(text) => self.say(text),
             // These aren't about a menu.
-            News::Players(_) | News::Place(_) | News::Arrived | News::View(_) | News::Tip(_) => {}
+            News::Players(_)
+            | News::Place(_)
+            | News::Sky(_)
+            | News::Arrived
+            | News::View(_)
+            | News::Tip(_) => {}
         }
     }
     /// One of the game's own screens, and words for the look's own fields.

@@ -327,6 +327,18 @@ pub struct Place {
     pub name: String,
 }
 
+/// What Hypixel SkyBlock writes around the picture. All of it is empty anywhere else.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Sky {
+    /// Over the lines beside the picture.
+    pub title: String,
+    pub board: Vec<String>,
+    /// The list of players and what is below it.
+    pub tab: Vec<String>,
+    pub below: Vec<String>,
+    /// Above the hotbar.
+    pub action: String,
+}
 /// What menus list. It comes when a menu opens and after a change.
 #[derive(Clone, Debug)]
 pub enum News {
@@ -346,6 +358,8 @@ pub enum News {
     Players(Option<Players>),
     /// The player joined, or left.
     Place(Option<Place>),
+    /// Hypixel SkyBlock's words around the picture, as often as they change.
+    Sky(Sky),
     /// A server put the player into another world.
     Arrived,
     /// One of the game's own screens that Kestrel draws, as JSON the way its look reads it.

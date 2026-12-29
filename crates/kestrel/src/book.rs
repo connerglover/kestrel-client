@@ -2,7 +2,7 @@
 //! is there, as `mod/src/kestrel/{Book,Players,Talk}.java` tell it for 1.8.9.
 use crate::hud::spans;
 use chrono::Local;
-use kestrel_seam::{Hud, Listed, Place, Players, Said, Words};
+use kestrel_seam::{Hud, Listed, Place, Players, Said, Sky, Words};
 use serde_json::{Value, json};
 
 /// The library's answers: leave a message out, and change to a profile.
@@ -14,6 +14,17 @@ const FACES: usize = 500;
 
 pub fn about(what: &str) -> Value {
     json!({"book": what, "today": Local::now().format("%Y-%m-%d").to_string()})
+}
+/// What SkyBlock writes: over and beside the picture, in the list of players and below it, and
+/// above the hotbar.
+pub fn sky(s: &Sky) -> Value {
+    let mut news = about("skyblock");
+    news["title"] = json!(s.title);
+    news["side"] = json!(s.board);
+    news["tab"] = json!(s.tab);
+    news["under"] = json!(s.below);
+    news["over"] = json!(s.action);
+    news
 }
 fn plain(words: &Words) -> String {
     words.runs.iter().map(|r| &*r.text).collect()
@@ -170,6 +181,7 @@ mod tests {
         // The library looks for this first word.
         assert!(news.to_string().starts_with("{\"book\""));
         assert_eq!(news["text"], "<Wren> hi");
+        assert!(sky(&Sky::default()).to_string().starts_with("{\"book\""));
         assert_eq!(news["face"], 1000);
         assert_eq!(book.head(1000), Some(7));
         assert!(book.said(&Said::default(), "", false).is_none());
