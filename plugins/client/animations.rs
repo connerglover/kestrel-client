@@ -13,7 +13,7 @@ kestrel_sdk::plugin!(
     {"id": "rods", "label": "Fishing rods", "kind": "toggle", "default": true},
     {"id": "food", "label": "Food", "kind": "toggle", "default": true},
     {"id": "potions", "label": "Potions", "kind": "toggle", "default": true},
-    {"id": "carpets", "label": "Carpets", "note": "1.7 held them so low that you hardly saw them.", "kind": "toggle", "default": false},
+    {"id": "carpets", "label": "Carpets", "note": "1.7 held them so low that you hardly saw them.", "kind": "toggle", "default": false, "versions": ["1.8.9"]},
     {"id": "others", "label": "Other flat items", "kind": "toggle", "default": true}
 ]}"##,
     () = (),

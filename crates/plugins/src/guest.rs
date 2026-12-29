@@ -2,7 +2,7 @@
 use crate::{
     About, Result,
     about::CHANGES,
-    live::{BAD, Game, ROOM, Wire},
+    live::{BAD, Game, LONG, ROOM, SHORT, Wire},
     run::{Row, Shown},
 };
 use std::collections::BTreeSet;
@@ -57,6 +57,15 @@ pub struct Guest {
     pub ignored: BTreeSet<String>,
 }
 
+/// How much of the game fits into a plugin.
+fn room(about: &About) -> usize {
+    if about.reads.iter().any(|r| r == LONG) {
+        ROOM
+    } else {
+        SHORT
+    }
+}
+
 impl Guest {
     pub fn new(about: About, bytes: &[u8]) -> Result<Self> {
         inspect(bytes)?;
@@ -103,7 +112,7 @@ impl Guest {
         let update = instance
             .get_typed_func(&store, "kestrel_update_v2")
             .map_err(|_| other(()))?;
-        if input + ROOM > memory.data_size(&store) {
+        if input + room(&about) > memory.data_size(&store) {
             return Err(other(()));
         }
         Ok(Self {
@@ -148,12 +157,14 @@ impl Guest {
                 "sounds" => seen.heard = game.heard,
                 "block" => seen.block = game.block,
                 "creatures" => seen.around = game.around,
+                "duel" => seen.duel = game.duel,
                 _ => {}
             }
         }
+        let room = room(&self.about);
         let mut bytes = Vec::with_capacity(ROOM);
         seen.put(&mut |b| bytes.extend_from_slice(b));
-        bytes.truncate(ROOM);
+        bytes.truncate(room);
         let stopped = |e: wasmi::Error| match e.as_trap_code() {
             Some(wasmi::TrapCode::OutOfFuel) => "It took too long.".to_string(),
             _ => "It ran into a mistake of its own.".to_string(),

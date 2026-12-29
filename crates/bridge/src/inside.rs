@@ -43,6 +43,8 @@ pub struct Share {
     pub queue: g::Queue,
     pub card: Option<Which>,
     pub clock: Clock,
+    /// How long the card took for a whole frame lately, in milliseconds.
+    pub whole: f32,
     pub strong: bool,
     pair: Option<Pair>,
     lay: Option<Lay>,
@@ -130,6 +132,7 @@ impl Share {
                 ..Which::default()
             })),
             clock: Clock::new(&device, &queue),
+            whole: 0.,
             strong: info.device_type == g::DeviceType::DiscreteGpu,
             device,
             queue,
@@ -160,10 +163,13 @@ impl Share {
         self.clock.frame(next && self.clock.knows_card())
     }
     pub fn answers(&self) -> [Vec<(u64, Times)>; 2] {
-        // shortcut: nobody measures what the card spends on the game's own drawing, so that
-        // counts as nothing. Take the game's own times once it lends them.
         let own = self.clock.answers();
-        let game = own.iter().map(|(frame, _)| (*frame, Times::default()));
+        // The game says how long the card took for all of a frame, and the rest of it is its own.
+        let game = own.iter().map(|(frame, own)| {
+            let mut times = Times::default();
+            times[Part::Game as usize] = (self.whole - own.iter().sum::<f32>()).max(0.);
+            (*frame, times)
+        });
         [game.collect(), own]
     }
 

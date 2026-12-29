@@ -24,7 +24,8 @@ Horizon's mod loader, its Mods pages, cosmetics, friends and online services are
 - Home has the version above Play since 2026-12-29, and the choice stays. The launcher finds the build by itself in the folder `26.4.1` beside it. Cards with pictures are a preview that awaits the owner's word.
 - The work stays on the branch `minecraft-26.4.1` until it is complete.
 - Then in this order: bugs, PvP plugins, SkyBlock plugins.
-- A plugin says which versions it is for (`versions` in [plugins](plugins.md#description)). One that is obsolete in 26.4.1 isn't there. So far these are only for 1.8.9: Item cooldowns, since 26.4.1 has and shows its own, and Replays, which has no recorder there.
+- A plugin says which versions it is for (`versions` in [plugins](plugins.md#description)), and so can a single setting. One that is obsolete in 26.4.1 isn't there. Only for 1.8.9: Replays, which has no recorder in 26.4.1, the old cooldowns, and the settings for tilting towards a hit and for carpets.
+- Seven plugins for the newer way to fight are only in 26.4.1: attack charge, shield, totems (yours and those that others used up), item cooldowns, mace, elytra and off hand position. On servers with strict rules, such as Hypixel, what others used up stays empty.
 
 ## How it fits together
 
@@ -46,6 +47,8 @@ All on 2026-12-28 on Windows with an RTX 5070 Ti, off-screen, with commands that
 
 - On 2026-12-29, the plugins that change the world, with pictures: names, their size, back and shadow, the timer over TNT, waypoints, hitboxes, dropped items, the color of hits, size of creatures, hidden heads, arms while eating, holding a map or compass, climbing, riding and rowing, blur, help for color blindness, the F3 screen, statistics, item details, hidden names, moving items by dragging and with the wheel. This found and fixed three faults: all worlds of your own shared one page of notes, the Journal opened the advancements, and names were gray in Kestrel's three looks.
 
+- On 2026-12-29, the first known limits and the PvP plugins, with pictures: shadows of creatures, chests and dropped items, light from a held torch, a burning zombie and a blaze, Sort and Take all, choosing in a bundle with the wheel, what is wrong with a command, a crosshair drawn by hand, a free camera with nine places that stops at real shapes, moving items by dragging in a chest, hidden settings, wait of a pearl and a wind charge, shield up and down, a used totem, a falling mace and gliding with a rocket. This found one fault: the charge read the server's clock and stayed near 0.
+
 ### Speed
 
 1600 by 900, 24 chunks, the same place in a meadow, release build unless noted.
@@ -61,16 +64,15 @@ Enhanced ran at 72 in the quick build before empty parts of the world were left 
 
 ## Not tried
 
-Plugins: capes (no player had one), sparks and swirls, a selection from a real WorldEdit, skins of others, the free camera's second view, springs of the hotbar in motion.
+Speed page: the time of the card with Horizon's part in it. Totems that others used up. Plugins: capes (no player had one), sparks and swirls, a selection from a real WorldEdit, skins of others, the free camera's second view, springs of the hotbar in motion.
 
 Real sign-in, an online server, sounds, resource packs changed while playing, the Nether and the End with Kestrel's renderer, caves, long sessions, Mac and Linux.
 
 ## Known limits
 
-- Chests have no Sort and Take all. Commands don't show how they are used or what is wrong with them. The wheel doesn't choose in a bundle.
-- In Kestrel's three looks: creatures cast no shadows and carry no light, moving pictures don't fade between steps, and one picture with 64 pixels makes all blocks that large.
-- Plugins do in 26.4.1 what they do in 1.8.9, except: a map in third person is held but not drawn larger, items in the left hand keep the new pose with Old animations, its switch for carpets does nothing, and the switch for tilting towards the hit does nothing because Minecraft does that itself.
-- Items can be swept in the inventory, not in the creative one or in chests. Screenshots have the colors of the help for color blindness in them.
+- In Kestrel's three looks, one picture with 64 pixels makes all blocks that large, campfire smoke is too large, fire of souls is orange, and lightning and torch ends don't reach the renderer.
+- Plugins do in 26.4.1 what they do in 1.8.9, except: a map in third person is held but not drawn larger, and items in the left hand keep the new pose with Old animations.
+- Items can be swept in the inventory and in chests, not in the creative one.
 - Kestrel's page about progress opens Minecraft's own screen of advancements.
-- A crosshair drawn by hand shows as a cross. The free camera stops at whole blocks and lacks the tripod.
-- The speed page counts what the graphics card does for Horizon as nothing.
+- The contrast colors of the crosshair invert the picture instead.
+

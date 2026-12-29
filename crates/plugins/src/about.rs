@@ -34,6 +34,7 @@ pub const READS: &[(&str, &str)] = &[
     ("sounds", "which sounds you hear"),
     ("block", "the block in front of you"),
     ("creatures", "which kinds of creatures you see"),
+    ("duel", "your attack charge, shield, totems and item waits"),
 ];
 /// Everything a plugin can change, and the lowest and highest value.
 /// Nothing here moves, aims or acts for the player beyond holding the sprint
@@ -222,6 +223,10 @@ pub const CHANGES: &[(&str, f32, f32)] = &[
     ("hand_y", -50., 50.),
     ("hand_size", 0.4, 1.5),
     ("hand_swords", 0., 1.),
+    // The other hand, since Minecraft 1.9.
+    ("other_x", -50., 50.),
+    ("other_y", -50., 50.),
+    ("other_size", 0.4, 1.5),
     ("crosshair_tint", 0., 16777215.),
     ("crosshair_grow", 1., 2.),
     ("crosshair_spread", 0., 12.),
@@ -299,6 +304,12 @@ pub struct Setting {
     /// choices count. A switch has to be on.
     #[serde(default)]
     pub needs: Vec<String>,
+    /// As for the whole plugin.
+    #[serde(default)]
+    pub versions: Vec<String>,
+    /// It isn't for the version of Minecraft that runs, see [`About::fit`].
+    #[serde(skip)]
+    pub hidden: bool,
 }
 /// A screen of a plugin's own. It always has Kestrel's frame, with the plugin's
 /// name on it, so that nothing can pose as Kestrel or as the game.
@@ -608,6 +619,12 @@ impl About {
     pub fn suits(&self, game: &str) -> bool {
         self.versions.is_empty() || self.versions.iter().any(|v| v == game)
     }
+    /// Hide what does nothing in this version of Minecraft.
+    pub fn fit(&mut self, game: &str) {
+        for s in &mut self.settings {
+            s.hidden = !s.versions.is_empty() && !s.versions.iter().any(|v| v == game);
+        }
+    }
     fn check(&self) -> Result<()> {
         listed(&self.id, &self.name, &self.note, &self.reads, &self.changes)?;
         if !plain(&self.group, 24) {
@@ -620,7 +637,10 @@ impl About {
         if !fits(&self.version, 24) || !fits(&self.author, 40) {
             return Err("Its version or its author's name is too long.".into());
         }
-        if !self.versions.iter().all(|v| GAMES.contains(&v.as_str())) {
+        let mut named = { self.settings.iter() }
+            .flat_map(|s| &s.versions)
+            .chain(&self.versions);
+        if !named.all(|v| GAMES.contains(&v.as_str())) {
             return Err(format!(
                 "It can only be for Minecraft {}.",
                 GAMES.join(" or ")
@@ -966,6 +986,17 @@ mod tests {
         assert!(old.check().is_ok() && old.suits("1.8.9") && !old.suits("26.4.1"));
         assert!(GAMES.iter().all(|g| about("").suits(g)));
         assert!(about(r#","versions":["1.7"]"#).check().is_err());
+        let setting = |version: &str| {
+            about(&format!(
+                r#","settings":[{{"id":"b","label":"B","kind":"toggle","default":false,"versions":["{version}"]}}]"#
+            ))
+        };
+        let mut part = setting("1.8.9");
+        assert!(part.check().is_ok() && setting("1.7").check().is_err());
+        part.fit("26.4.1");
+        assert!(part.settings[0].hidden);
+        part.fit("1.8.9");
+        assert!(!part.settings[0].hidden);
     }
 
     #[test]

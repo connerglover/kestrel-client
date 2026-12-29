@@ -214,6 +214,7 @@ fn plugin(
     let settings: Vec<_> = about
         .settings
         .iter()
+        .filter(|s| !s.hidden)
         .map(|s| {
             let value = choices.value(about, &s.id);
             any |= value != s.default;
@@ -224,7 +225,7 @@ fn plugin(
         .collect();
     let sees = about::sees(&about.reads, &about.changes);
     let mut find = format!("{} {} {}", about.name, about.note, about.words);
-    for s in &about.settings {
+    for s in about.settings.iter().filter(|s| !s.hidden) {
         find = format!("{find} {}", s.label);
     }
     let screen = about.screen.as_ref().map(|s| {

@@ -289,6 +289,36 @@ groups! {
         /// Points of experience collected since the game started.
         points: i32,
     }
+    /// An item that can't be used for a while.
+    Wait {
+        id: i32, kind: i32,
+        /// In seconds.
+        left: f32, whole: f32,
+    }
+    /// `duel`: what fights go by since Minecraft 1.9. All of it stays 0 in 1.8.9.
+    Duel {
+        /// How strong the next hit is, up to 1.
+        charge: f32,
+        /// It would be a critical one.
+        critical: u8,
+        /// The shield in either hand. Its `id` is 0 without one.
+        shield: Slot,
+        raised: u8,
+        /// Every totem the player carries, and how many saved them since the game started.
+        totems: Slot,
+        saved: i32,
+        /// Totems that saved players the player saw, since they last died. Empty on
+        /// servers that forbid such help.
+        others: [Kind; 4],
+        /// How far the player fell so far, in blocks.
+        fell: f32,
+        /// How much more a hit with the mace does for it. 0 without a mace.
+        smash: f32,
+        /// They wear an elytra, and glide with it.
+        wings: u8, gliding: u8,
+        rockets: Slot,
+        waits: [Wait; 8],
+    }
     Game {
         settings: [f32; SETTINGS],
         /// Whether each key that belongs to a setting is held.
@@ -314,6 +344,7 @@ groups! {
         around: Around,
         land: Land,
         got: Got,
+        duel: Duel,
     }
 }
 
@@ -415,7 +446,11 @@ impl fmt::Display for Clock {
     }
 }
 
-pub const ROOM: usize = 4096;
+/// What a plugin's description has to ask for to get `ROOM` bytes.
+pub const LONG: &str = "duel";
+/// Plugins that don't may be older, and were built with room for this many.
+pub const SHORT: usize = 4096;
+pub const ROOM: usize = 2 * SHORT;
 /// Collects a plugin's answer. Each call adds one line. Whatever doesn't fit is left out.
 pub struct Out {
     bytes: [u8; ROOM],

@@ -164,7 +164,8 @@ The owner wants 0.2.0 to come with the 1.8.9 Rust port and with 26.4.1 and its S
   - [ ] Fewer draws in Kestrel's three looks: one buffer for all sections.
   - [ ] Pick the version in the launcher, with cards on the home page and credit to Horizon. The preview from 2026-12-29 waits for the owner.
   - [x] Plugins say which versions of Minecraft they are for.
-  - [ ] After the bugs: plugins for 1.9+ PvP, then for SkyBlock.
+  - [x] Seven plugins for 1.9+ PvP (2026-12-29). Totems of others weren't tried, since that needs a second player.
+  - [ ] Plugins for SkyBlock.
 - [x] wgpu 31 in the client (2026-12-28). Open: the private port still has wgpu 30, and the build on Mac and Linux wasn't run since.
 
 ## Still open

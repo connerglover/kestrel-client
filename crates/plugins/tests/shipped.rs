@@ -882,6 +882,31 @@ fn play(game: &mut Game, dice: &mut Dice) {
     for held in &mut game.held {
         *held = dice.yes().into();
     }
+    // Their own, so that what comes before stays as it was.
+    let dice = &mut Dice(game.always.now as u64 ^ 0x9e37_79b9_7f4a_7c15);
+    let d = &mut game.duel;
+    d.charge = if dice.of(4) == 0 {
+        0.
+    } else {
+        (d.charge + 0.1).min(1.)
+    };
+    (d.critical, d.raised) = (dice.of(2) as u8, dice.of(2) as u8);
+    (d.gliding, d.wings) = (dice.of(2) as u8, dice.of(2) as u8);
+    (d.fell, d.smash) = (dice.part() * 20., dice.of(2) as f32 * 14.);
+    d.saved = dice.of(3);
+    let mut some = |id: i32| Slot {
+        id: id * dice.of(2),
+        kind: 0,
+        count: dice.of(5),
+    };
+    (d.shield, d.totems, d.rockets) = (some(5001), some(5002), some(401));
+    for (i, one) in d.others.iter_mut().enumerate() {
+        (one.count, one.name) = (dice.of(3), Text::new(["Ada", "Bo", "Cy", "Di"][i]));
+    }
+    for (i, one) in d.waits.iter_mut().enumerate() {
+        (one.id, one.whole) = (5001 + i as i32, 5.);
+        one.left = dice.of(2) as f32 * dice.part() * 5.;
+    }
 }
 
 /// Settings that the plugin itself doesn't use, because the theme or Kestrel reads them.
@@ -1077,9 +1102,52 @@ fn every_change_reaches_the_game() {
     code += &std::fs::read_to_string(root.join(HOST)).unwrap();
     for (name, ..) in kestrel_plugins::about::CHANGES {
         // Kestrel reads whether a plugin speaks from its description alone.
-        let known = *name == "speaks" || code.contains(&format!("\"{name}\""));
+        // Only 26.4.1 has another hand, and its own code reads these.
+        let known = *name == "speaks"
+            || name.starts_with("other_")
+            || code.contains(&format!("\"{name}\""));
         assert!(known, "Nothing carries out {name}.");
     }
+}
+
+#[test]
+fn plugins_for_newer_fights_say_what_counts() {
+    let Some(mut all) = all() else { return };
+    let mut game = Game::default();
+    game.duel.charge = 0.42;
+    assert_eq!(texts(&run(&mut all, "attack_charge", &game)), ["42"]);
+    (game.duel.charge, game.duel.critical) = (1., 1);
+    let full = run(&mut all, "attack_charge", &game);
+    assert_eq!(texts(&full), ["100", "Critical"]);
+
+    // Without one there is nothing to say.
+    assert!(run(&mut all, "shield", &game).rows.is_empty());
+    game.duel.shield = Slot {
+        id: 442,
+        kind: 0,
+        count: 1,
+    };
+    assert_eq!(texts(&run(&mut all, "shield", &game)), ["Ready"]);
+    let wait = &mut game.duel.waits[0];
+    (wait.id, wait.left, wait.whole) = (442, 2.5, 5.);
+    assert_eq!(texts(&run(&mut all, "shield", &game)), ["2.5"]);
+    assert_eq!(texts(&run(&mut all, "waits", &game)), ["2.5"]);
+
+    assert!(run(&mut all, "totems", &game).rows.is_empty());
+    game.duel.totems = Slot {
+        id: 449,
+        kind: 0,
+        count: 3,
+    };
+    (game.duel.others[0].name, game.duel.others[0].count) = (Text::new("Ada"), 2);
+    assert_eq!(texts(&run(&mut all, "totems", &game)), ["3", "2"]);
+
+    game.duel.fell = 6.;
+    assert!(run(&mut all, "mace", &game).rows.is_empty());
+    game.duel.smash = 18.;
+    assert_eq!(texts(&run(&mut all, "mace", &game)), ["6.0", "18.0"]);
+    game.duel.gliding = 1;
+    assert!(run(&mut all, "mace", &game).rows.is_empty());
 }
 
 /// Every number is written the same way: a name, the number and its unit, each by itself.

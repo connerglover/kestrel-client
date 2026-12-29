@@ -262,6 +262,7 @@ impl Book {
                 game.act.creature = 0;
                 game.fight.reach = 0.;
                 game.around = Around::default();
+                game.duel.others = Default::default();
                 game.land.map = 0;
                 game.heard
                     .list

@@ -35,8 +35,8 @@ use kestrel_plugins::{
     about::{self, CHANGES, Found, PAUSE},
     choices::{self, THEME},
     live::{
-        Act, Around, Block as Seeing, Card, Extra as More, FRAMES, Frames, Game, Got, Heard, Land,
-        Named, News, Places, Pressed, SETTINGS, Text, Wheel, Wire,
+        Act, Around, Block as Seeing, Card, Duel, Extra as More, FRAMES, Frames, Game, Got, Heard,
+        Land, Named, News, Places, Pressed, SETTINGS, Text, Wheel, Wire,
     },
     panel,
 };
@@ -200,6 +200,7 @@ const GAME: &str = about::GAMES[if cfg!(feature = "opengl") { 0 } else { 1 }];
 fn gather(own: &Path, added: &Path) -> Found {
     let mut found = about::gather(own, added);
     found.all.retain(|p| p.0.suits(GAME));
+    found.all.iter_mut().for_each(|p| p.0.fit(GAME));
     found
 }
 
@@ -276,7 +277,8 @@ fn game(block: &mut Block) -> Result<Game, String> {
         + long::<More>()
         + long::<Around>()
         + long::<Land>()
-        + long::<Got>();
+        + long::<Got>()
+        + long::<Duel>();
     let whole = long::<Game>();
     let mut bytes = vec![0; own];
     bytes.extend_from_slice(block.bytes(whole - own - later)?);
@@ -2486,6 +2488,10 @@ impl Host {
             game.around = Around::take(&mut block.bytes(long::<Around>())?);
             game.land = Land::take(&mut block.bytes(long::<Land>())?);
             game.got = Got::take(&mut block.bytes(long::<Got>())?);
+            #[cfg(not(feature = "opengl"))]
+            {
+                game.duel = Duel::take(&mut block.bytes(long::<Duel>())?);
+            }
             self.names = Wire::take(&mut block.bytes(long::<[Named; GOT]>())?);
             game.frames = Frames {
                 count: self.frames,

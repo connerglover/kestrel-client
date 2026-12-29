@@ -4099,6 +4099,13 @@ part Say() {
         if view.more > 0 { text { text: view.more + " more"  size: 12.5  color: soft  margin: [4, 10] } }
       }
     }
+    // How the command goes on, or what is wrong with it.
+    if len(view.usage) {
+      column {
+        padding: [8, 12]  gap: 4  radius: 4  fill: night  piece: "window"
+        each u in view.usage { text { text: u.text  size: 14  wrap: true  color: u.wrong ? bad_ink : soft } }
+      }
+    }
     row {
       gap: 6
       row {

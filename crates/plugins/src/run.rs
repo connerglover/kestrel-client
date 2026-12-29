@@ -628,6 +628,10 @@ mod tests {
         let mut bytes = Vec::new();
         game.put(&mut |b| bytes.extend_from_slice(b));
         assert!(bytes.len() <= crate::live::ROOM, "{} bytes", bytes.len());
+        // What older plugins know has to fit into their smaller room.
+        let mut new = 0;
+        game.duel.put(&mut |b| new += b.len());
+        assert!(bytes.len() - new <= crate::live::SHORT);
         assert_eq!(Game::take(&mut &bytes[..]), game);
         // A plugin made for a newer Kestrel sees zeros at the end.
         assert_eq!(Game::take(&mut &bytes[..100]).fight.reach, 0.);

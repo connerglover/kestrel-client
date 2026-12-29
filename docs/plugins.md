@@ -89,7 +89,7 @@ The plugin is also added and turned on, so an open game follows along. When a ne
 | `name` `note` `group` | Its name, one sentence about it and the heading it is listed under |
 | `words` | Optional. What else people call it, so that the search finds it by those names too, such as `media music spotify` |
 | `version` `author` | Optional. Shown when adding it and in the list of earlier versions |
-| `versions` | Optional. The versions of Minecraft it is for, such as `["1.8.9"]`. In the others it isn't there. Without it, the plugin is for `1.8.9` and `26.4.1` |
+| `versions` | Optional. The versions of Minecraft it is for, such as `["1.8.9"]`. In the others it isn't there. Without it, the plugin is for `1.8.9` and `26.4.1`. A setting can have it too, and is only shown there |
 | `reads` | What it needs to see. The rest stays 0 |
 | `changes` | What it can change. Other changes are ignored |
 | `settings` | Up to 160, in the order the code counts them. The code gets the first 24. The rest are for what Kestrel itself draws |
@@ -141,6 +141,7 @@ A theme reads every setting of a plugin in `plugins.ID.opt`, such as `plugins.ke
 | `sounds` | `g.heard` | Up to 8 sounds you could hear in the last ten seconds, with the side they came from. On Hypixel without the side |
 | `block` | `g.block` | The block you look at, whether your tool can harvest it and how far it is broken |
 | `creatures` | `g.around` | How many of each kind of creature you see. No players |
+| `duel` | `g.duel` | What fights go by since Minecraft 1.9: attack charge, shield, totems, how far you fell and which items have to wait. All 0 in 1.8.9 |
 | `news` | `g.news` | The last short message from Kestrel, such as the totals after a match |
 
 It never learns who other players are or where they are. `aim` is a yes or no about the player under your crosshair, within your own reach and not invisible.
