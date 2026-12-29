@@ -371,7 +371,8 @@ part Home() {
           on outside { set pop = "" }
           row { radius: 2  label: "Start without plugins"  on click { set pop = ""  play_safe() }  Entry("Without plugins", "For this game only. Your choices stay as they are.", false) }
           if client == "java" { row { radius: 2  label: "Start with the Rust client"  on click { set pop = ""  play_with("rust") }  Entry("With the Rust client", "Still in the making. Parts of the game are missing.", false) } }
-          else { row { radius: 2  label: "Start with the Java client"  on click { set pop = ""  play_with("java") }  Entry("With Minecraft 1.8.9", "The original game with Kestrel in it.", false) } }
+          if newer and client != "newer" { row { radius: 2  label: "Start Minecraft 26.4.1"  on click { set pop = ""  play_with("newer") }  Entry("With Minecraft 26.4.1", "The newest version, with its own worlds. Still in the making.", false) } }
+          if client != "java" { row { radius: 2  label: "Start with the Java client"  on click { set pop = ""  play_with("java") }  Entry("With Minecraft 1.8.9", "The original game with Kestrel in it.", false) } }
         }
       }
       if pop == "profiles" {

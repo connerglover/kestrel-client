@@ -60,9 +60,13 @@ impl Build {
             .is_some_and(|n| n == "mc189-client");
         cfg!(feature = "port") && !self.official && named
     }
+    /// The Rust build of Minecraft 26.4.1.
+    pub fn newer(&self) -> bool {
+        !self.official && kestrel_stock::is_newer(&self.program)
+    }
     /// Whether it needs Minecraft's files and someone who is signed in.
     pub fn signed(&self) -> bool {
-        self.official || self.port()
+        self.official || self.port() || self.newer()
     }
 }
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -689,6 +693,10 @@ impl Library {
     /// The Rust port's worlds and options, apart from those of the original game.
     pub fn port_folder(&self) -> PathBuf {
         self.game_folder().join("port")
+    }
+    /// The worlds and options of Minecraft 26.4.1, which other versions can't read.
+    pub fn newer_folder(&self) -> PathBuf {
+        self.game_folder().join("26.4.1")
     }
     /// The selected profile's own files.
     pub fn own_folder(&self) -> PathBuf {
@@ -1403,12 +1411,12 @@ impl Library {
         let id = self.saved.build?;
         self.saved.builds.iter().find(|b| b.id == id)
     }
-    /// Which client Play starts: Mojang's Java game, or a build of the Rust one.
+    /// Which client Play starts: Mojang's Java game, 26.4.1, or a build of the Rust one.
     pub fn client(&self) -> &'static str {
-        if self.build().is_some_and(|b| b.official) {
-            "java"
-        } else {
-            "rust"
+        match self.build() {
+            Some(b) if b.official => "java",
+            Some(b) if b.newer() => "newer",
+            _ => "rust",
         }
     }
     /// Select a build, and remember the Rust one that was in use.
@@ -1425,8 +1433,12 @@ impl Library {
         let mut builds = self.saved.builds.iter();
         let id = match client {
             "java" => builds.find(|b| b.official).map(|b| b.id),
+            "newer" => match builds.find(|b| b.newer()) {
+                Some(b) => Some(b.id),
+                None => return Err("Add the build of Minecraft 26.4.1 first.".into()),
+            },
             "rust" => {
-                let mut own = builds.filter(|b| !b.official);
+                let mut own = builds.filter(|b| !b.official && !b.newer());
                 let first = own.clone().next();
                 own.find(|b| Some(b.id) == self.saved.rust)
                     .or(first)
@@ -1459,7 +1471,10 @@ impl Library {
             self.saved.build = Some(b.id);
             return self.save();
         }
-        let stem = program.file_stem().unwrap_or_default().to_string_lossy();
+        let stem = match kestrel_stock::is_newer(program) {
+            true => "Minecraft 26.4.1".into(),
+            false => program.file_stem().unwrap_or_default().to_string_lossy(),
+        };
         let name = clean_name(&stem.chars().take(40).collect::<String>())?;
         let id = self.id();
         self.saved.builds.push(Build {
@@ -1915,6 +1930,7 @@ impl Library {
                 ]),
             ),
             ("client", self.client().into()),
+            ("newer", s.builds.iter().any(Build::newer).into()),
             ("build", self.build().map(build).unwrap_or_default()),
             ("builds", s.builds.iter().map(build).collect()),
             (

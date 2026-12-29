@@ -53,7 +53,7 @@ enum Event {
     Progress(u8, [bool; 2]),
     /// The skin of an account arrived.
     Face,
-    Got(launch::Checked, Result<kestrel_stock::Game>),
+    Got(launch::Checked, Result<launch::Ready>),
     Signed(Stop, kestrel_account::Result<Account>),
     ThemeEdited,
     News(Result<Vec<kestrel_stock::Story>>),
@@ -792,7 +792,7 @@ impl App {
                     }
                 }
                 Ask::Started => self.started(events, &window),
-                Ask::Get(folder, account) => self.get(folder, account),
+                Ask::Get(folder, account, tools) => self.get(folder, account, tools),
                 Ask::SignIn(stop) => {
                     let scene = self.desk.scene();
                     let events = self.events.clone();
@@ -858,13 +858,13 @@ impl App {
         }
     }
 
-    fn get(&self, folder: PathBuf, account: Option<Account>) {
+    fn get(&self, folder: PathBuf, account: Option<Account>, tools: Option<PathBuf>) {
         let events = self.events.clone();
         let root = self.desk.library.root.clone();
         thread::spawn(move || {
             let checked = launch::check(account.as_ref());
             let shown = Mutex::new((0, [false; 2], events.clone()));
-            let game = kestrel_stock::install(&folder, &|p| {
+            let tell = |p: kestrel_stock::Progress| {
                 let percent = (p.done * 100 / p.total.max(1)).min(100) as u8;
                 if let Ok(mut shown) = shown.lock() {
                     let from = [p.online | shown.1[0], p.apple | shown.1[1]];
@@ -874,7 +874,13 @@ impl App {
                     (shown.0, shown.1) = (percent.max(shown.0), from);
                     let _ = shown.2.send_event(Event::Progress(shown.0, shown.1));
                 }
-            });
+            };
+            let game = match tools {
+                Some(tools) => {
+                    kestrel_stock::install_newer(&folder, &tools, &tell).map(launch::Ready::Newer)
+                }
+                None => kestrel_stock::install(&folder, &tell).map(launch::Ready::Old),
+            };
             let who = match &checked {
                 launch::Checked::Renewed(who) => Some(who.clone()),
                 _ => None,

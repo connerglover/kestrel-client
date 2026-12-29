@@ -36,8 +36,10 @@ fn told(e: kestrel_store::Error) -> String {
 impl Profiles {
     /// Without a launcher that gave each profile its own files, there are none.
     pub fn open(home: &Path, game: &Path, here: u64) -> Option<Self> {
+        let mut own = Own::at(home, game)?;
+        own.other = !cfg!(feature = "opengl");
         Some(Self {
-            own: Own::at(home, game)?,
+            own,
             home: home.into(),
             here,
             all: Vec::new(),

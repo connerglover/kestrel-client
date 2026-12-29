@@ -7,7 +7,7 @@ use crate::{
     flight::{self, Flight, Moment, Start},
     home::{self, Home},
     last::Now,
-    launch::{self, Checked, Running, Way},
+    launch::{self, Checked, Ready, Running, Way},
     library::{Library, Result, Taken},
     making::{self, Making},
     shortcut, sources,
@@ -70,7 +70,11 @@ pub enum Ask {
     Fetch(sources::Job),
     Started,
     /// Check the sign-in and the original game's files, then call `got`.
-    Get(std::path::PathBuf, Option<Account>),
+    Get(
+        std::path::PathBuf,
+        Option<Account>,
+        Option<std::path::PathBuf>,
+    ),
     /// Sign in with the browser, then call `signed`.
     SignIn(Stop),
     Open(std::path::PathBuf),
@@ -1212,7 +1216,7 @@ impl Desk {
         }
     }
     /// The original game is ready, or could not be prepared. Returns whether it started.
-    pub fn got(&mut self, checked: Checked, game: Result<kestrel_stock::Game>) -> bool {
+    pub fn got(&mut self, checked: Checked, game: Result<Ready>) -> bool {
         let Some(g) = self.getting.take() else {
             return false;
         };
@@ -1249,15 +1253,26 @@ impl Desk {
             let list = &self.library.saved.builds;
             let build = list.iter().find(|b| b.id == g.build);
             let build = build.cloned().ok_or("That build was removed.")?;
-            let port = build.port();
-            let program = if port { &build.program } else { &game.java };
+            let program = match &game {
+                Ready::Old(game) if build.official => &game.java,
+                _ => &build.program,
+            };
             if self.library.saved.start.tell_windows(program) {
                 self.library.save()?;
             }
-            if port {
-                return launch::start_port(&self.library, &build, &game, &g.way);
+            match game {
+                Ready::Newer(game) if build.newer() => {
+                    launch::start_newer(&self.library, &build, &game, &g.way)
+                }
+                Ready::Old(game) if build.port() => {
+                    launch::start_port(&self.library, &build, &game, &g.way)
+                }
+                Ready::Old(game) if build.official => {
+                    launch::start_official(&self.library, &build, &game, &g.way)
+                }
+                // Another version was chosen while the files of this one were on their way.
+                _ => Err("The files of the other version are ready now. Press Play again.".into()),
             }
-            launch::start_official(&self.library, &build, &game, &g.way)
         });
         match started {
             Ok(run) => {
@@ -1639,7 +1654,11 @@ impl Desk {
                         online: [false; 2],
                         stopped: false,
                     });
-                    asks.push(Ask::Get(self.library.game_folder(), account));
+                    let list = &self.library.saved.builds;
+                    let newer = list.iter().find(|b| b.id == build && b.newer());
+                    // The program that prepares the files is beside the game.
+                    let tools = newer.and_then(|b| b.program.parent()).map(Into::into);
+                    asks.push(Ask::Get(self.library.game_folder(), account, tools));
                 } else {
                     let run = launch::start(&self.library, &way)?;
                     let build = self.library.build().map_or(0, |b| b.id);

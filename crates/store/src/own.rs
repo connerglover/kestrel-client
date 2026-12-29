@@ -322,6 +322,9 @@ impl Checked {
 pub struct Own {
     root: PathBuf,
     game: PathBuf,
+    /// The game is another version. Its options have other names and values than those that
+    /// profiles keep, so neither side may take over the other's.
+    pub other: bool,
     /// How many of its own backups Kestrel keeps for a profile.
     pub keep: usize,
 }
@@ -417,6 +420,7 @@ impl Own {
         let own = Self {
             root: root.into(),
             game: game.into(),
+            other: false,
             keep: AUTOMATIC,
         };
         let all = root.join(FOLDER);
@@ -561,9 +565,12 @@ impl Own {
     pub fn at(root: &Path, game: &Path) -> Option<Self> {
         let (root, game) = (root.to_path_buf(), game.to_path_buf());
         let keep = AUTOMATIC;
-        root.join(FOLDER)
-            .is_dir()
-            .then_some(Self { root, game, keep })
+        root.join(FOLDER).is_dir().then_some(Self {
+            root,
+            game,
+            other: false,
+            keep,
+        })
     }
     pub fn facts(&self, id: u64) -> Result<Facts> {
         Ok(facts(&self.files(id)?))
@@ -731,6 +738,9 @@ impl Own {
     }
     /// The profile whose settings are in the game's folder.
     pub fn live(&self) -> Option<u64> {
+        if self.other {
+            return None;
+        }
         let text = fs::read_to_string(self.game.join(MARK)).ok()?;
         text.trim().parse().ok()
     }
@@ -759,6 +769,9 @@ impl Own {
         self.put_live(id)
     }
     fn put_live(&self, id: u64) -> Result<()> {
+        if self.other {
+            return Ok(());
+        }
         fs::create_dir_all(&self.game)?;
         let path = self.game.join(MINECRAFT);
         let live = read(&path)?.unwrap_or_default();
@@ -1028,6 +1041,27 @@ mod tests {
         let kept = fs::read(own.folder(2).join(MINECRAFT)).unwrap();
         let kept = String::from_utf8_lossy(&kept);
         assert!(kept.contains("fov:0.2\n") && kept.contains("key_key.jump:57\n"));
+    }
+
+    #[test]
+    fn another_version_keeps_its_own_options() {
+        let dir = tempfile::tempdir().unwrap();
+        let (root, game) = (dir.path().join("root"), dir.path().join("other"));
+        fs::create_dir_all(root.join(FOLDER)).unwrap();
+        fs::create_dir_all(&game).unwrap();
+        let theirs = "key_key.jump:key.keyboard.space\n";
+        fs::write(game.join(MINECRAFT), theirs).unwrap();
+        // Even a mark from somewhere else changes nothing.
+        fs::write(game.join(MARK), "1").unwrap();
+        let mut own = Own::at(&root, &game).unwrap();
+        own.other = true;
+        for id in [1, 2] {
+            own.fresh(id, &Look::new("kestrel", false)).unwrap();
+            own.check_out(id).unwrap();
+        }
+        own.settle().unwrap();
+        assert_eq!(fs::read_to_string(game.join(MINECRAFT)).unwrap(), theirs);
+        assert!(!own.folder(1).join(MINECRAFT).exists());
     }
 
     #[test]

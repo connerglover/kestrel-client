@@ -8,9 +8,9 @@ use std::{
 /// Who plays. Without the `unsigned` feature, only a signed-in player can.
 #[derive(Clone)]
 pub struct Session {
-    name: String,
-    id: Option<String>,
-    token: String,
+    pub(crate) name: String,
+    pub(crate) id: Option<String>,
+    pub(crate) token: String,
     kind: &'static str,
 }
 impl Session {
@@ -117,7 +117,7 @@ impl Game {
         }
     }
 }
-fn begin(program: &Path, launch: &Launch) -> Result<Command> {
+pub(crate) fn begin(program: &Path, launch: &Launch) -> Result<Command> {
     fs::create_dir_all(launch.folder)
         .map_err(|e| format!("Could not prepare the game folder. {e}"))?;
     let mut command = Command::new(program);

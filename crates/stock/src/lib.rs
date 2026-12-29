@@ -4,14 +4,17 @@
 //! checksums and stays unmodified on disk. The add-on changes classes in
 //! memory while the game starts.
 mod fetch;
+mod newer;
 mod news;
 mod run;
 
 pub use fetch::{page, share_log};
+pub use newer::{Newer, install_newer, is_newer};
 pub use news::{Story, news, old_news};
 pub use run::{Launch, Session};
 
 use fetch::{Job, fetch, get, sha1_of};
+use run::begin;
 use serde::Deserialize;
 use std::{
     collections::BTreeMap,
@@ -263,6 +266,49 @@ pub fn install(root: &Path, progress: &(dyn Fn(Progress) + Sync)) -> Result<Game
 
     let assets = root.join("assets");
     let index = &version.assets;
+    sounds(&assets, index, &mut jobs)?;
+    // This file also closes a known hole in the logging library of old versions.
+    let log = &version.logging.client.file;
+    let logging = inside(&assets.join("log_configs"), &log.id)?;
+    jobs.push(Job::new(logging.clone(), &log.file));
+
+    let home = root.join("java");
+    let zip = home.join(format!("{APPLE_JAVA}.zip"));
+    let java = if APPLE {
+        jobs.push(Job::new(zip.clone(), &apple_java()));
+        home.join(APPLE_JAVA).join("Contents/Home/bin/java")
+    } else {
+        // Without a terminal of its own.
+        let program = if cfg!(windows) { "javaw" } else { "java" };
+        runtime(&home, "jre-legacy", program, &mut jobs)?
+    };
+    jobs.sort_by(|a, b| a.path.cmp(&b.path));
+    jobs.dedup_by(|a, b| a.path == b.path);
+    fetch(&jobs, root, &others(), progress)?;
+
+    if APPLE {
+        unpack(&zip, &home)?;
+    }
+    // Java made for the other processor can't use these.
+    let natives = if APPLE { "1.8.9-arm64" } else { VERSION };
+    let natives = root.join("natives").join(natives);
+    for file in packed {
+        unpack(&file, &natives)?;
+    }
+    runnable(&java)?;
+    let logging = quiet(&logging, root)?;
+    Ok(Game {
+        java,
+        classpath,
+        natives,
+        assets,
+        index: index.id.clone(),
+        logging,
+    })
+}
+
+/// The game's sounds and languages, which every version names in a list.
+fn sounds(assets: &Path, index: &AssetIndex, jobs: &mut Vec<Job>) -> Result<()> {
     let place = inside(&assets.join("indexes"), &format!("{}.json", index.id))?;
     let objects: Assets = parse(&list(&place, &index.file)?)?;
     for asset in objects.objects.values() {
@@ -279,46 +325,7 @@ pub fn install(root: &Path, progress: &(dyn Fn(Progress) + Sync)) -> Result<Game
         };
         jobs.push(Job::new(assets.join("objects").join(&file.path), &file));
     }
-    // This file also closes a known hole in the logging library of old versions.
-    let log = &version.logging.client.file;
-    let logging = inside(&assets.join("log_configs"), &log.id)?;
-    jobs.push(Job::new(logging.clone(), &log.file));
-
-    let home = root.join("java");
-    let zip = home.join(format!("{APPLE_JAVA}.zip"));
-    let java = if APPLE {
-        jobs.push(Job::new(zip.clone(), &apple_java()));
-        home.join(APPLE_JAVA).join("Contents/Home/bin/java")
-    } else {
-        runtime(&home, &mut jobs)?
-    };
-    jobs.sort_by(|a, b| a.path.cmp(&b.path));
-    jobs.dedup_by(|a, b| a.path == b.path);
-    fetch(&jobs, root, &others(), progress)?;
-
-    if APPLE {
-        unpack(&zip, &home)?;
-    }
-    // Java made for the other processor can't use these.
-    let natives = if APPLE { "1.8.9-arm64" } else { VERSION };
-    let natives = root.join("natives").join(natives);
-    for file in packed {
-        unpack(&file, &natives)?;
-    }
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        fs::set_permissions(&java, fs::Permissions::from_mode(0o755)).map_err(|e| e.to_string())?;
-    }
-    let logging = quiet(&logging, root)?;
-    Ok(Game {
-        java,
-        classpath,
-        natives,
-        assets,
-        index: index.id.clone(),
-        logging,
-    })
+    Ok(())
 }
 
 /// This version writes the player's session to its log, where anyone who gets the
@@ -370,17 +377,28 @@ fn others() -> Vec<PathBuf> {
     vec![base.join(own), base.join("PrismLauncher")]
 }
 
-/// Mojang's build of Java 8, which this version of the game was made for.
-fn runtime(home: &Path, jobs: &mut Vec<Job>) -> Result<PathBuf> {
+/// A downloaded file isn't a program yet on a Mac and on Linux.
+#[cfg_attr(windows, allow(unused_variables, clippy::unnecessary_wraps))]
+fn runnable(program: &Path) -> Result<()> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(program, fs::Permissions::from_mode(0o755))
+            .map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+/// Mojang's build of the Java that a version of the game was made for. `program` is the file in
+/// its `bin` to find.
+fn runtime(home: &Path, component: &str, program: &str, jobs: &mut Vec<Job>) -> Result<PathBuf> {
     let known = home.join("runtime.json");
     let find = || -> Result<Download> {
         let mut all: BTreeMap<String, BTreeMap<String, Vec<Runtime>>> =
             parse(&get(RUNTIMES, 4 << 20)?)?;
-        let list = all.remove(RUNTIME).and_then(|mut r| r.remove("jre-legacy"));
+        let list = all.remove(RUNTIME).and_then(|mut r| r.remove(component));
         let first = list.and_then(|l| l.into_iter().next());
-        Ok(first
-            .ok_or("Mojang has no Java 8 for this system.")?
-            .manifest)
+        Ok(first.ok_or("Mojang has no Java for this system.")?.manifest)
     };
     // The manifest on disk still works offline, once every file was fetched.
     let bytes = match find() {
@@ -388,11 +406,7 @@ fn runtime(home: &Path, jobs: &mut Vec<Job>) -> Result<PathBuf> {
         Err(e) => fs::read(&known).map_err(|_| e)?,
     };
     let files: RuntimeFiles = parse(&bytes)?;
-    let end = if cfg!(windows) {
-        "bin/javaw.exe"
-    } else {
-        "bin/java"
-    };
+    let end = format!("bin/{program}{}", std::env::consts::EXE_SUFFIX);
     let mut java = None;
     for (path, file) in &files.files {
         if file.kind != "file" {
@@ -402,7 +416,7 @@ fn runtime(home: &Path, jobs: &mut Vec<Job>) -> Result<PathBuf> {
             continue;
         };
         let place = inside(home, path)?;
-        if path.ends_with(end)
+        if path.ends_with(&end)
             && java
                 .as_ref()
                 .is_none_or(|j: &PathBuf| j.as_os_str().len() > place.as_os_str().len())

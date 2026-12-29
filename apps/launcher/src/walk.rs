@@ -1,7 +1,7 @@
 //! Uses the shipped themes the way a person would, without a window.
 use crate::{
     desk::{Ask, Desk},
-    launch::Checked,
+    launch::{Checked, Ready},
     themes,
 };
 use kestrel_interface::{
@@ -540,7 +540,7 @@ fn the_original_game_comes_with_every_launcher() {
         return;
     }
     let asks = w.click("Play");
-    assert_eq!(asks, [Ask::Get(dir.path().join("minecraft"), None)]);
+    assert_eq!(asks, [Ask::Get(dir.path().join("minecraft"), None, None)]);
     w.desk.progress(43, [true, false]);
     w.wait();
     assert!(w.sees("Step 2 of 6") && w.sees("43%"));
@@ -575,7 +575,7 @@ fn a_signed_in_player_plays_until_the_sign_in_ends() {
     w.wait();
     assert!(w.sees("Robin_1") && !w.sees("Sign out"));
     let folder = dir.path().join("minecraft");
-    let play = [Ask::Get(folder, Some(robin()))];
+    let play = [Ask::Get(folder, Some(robin()), None)];
     let stopped = || Err("No files.".to_string());
 
     assert_eq!(w.click("Play"), play);
@@ -1119,10 +1119,10 @@ impl Real {
         let (how, what) = how.split_once(' ').unwrap_or((how, ""));
         let what = (!what.is_empty()).then(|| what.into());
         let asks = self.act(desk, how, what.as_slice());
-        let Some(Ask::Get(place, _)) = asks.first() else {
+        let Some(Ask::Get(place, ..)) = asks.first() else {
             panic!("{asks:?}");
         };
-        let ready = kestrel_stock::install(place, &|_| ());
+        let ready = kestrel_stock::install(place, &|_| ()).map(Ready::Old);
         assert!(desk.got(Checked::Same, ready), "{}", desk.notice);
         let mut child = desk.running.as_mut().unwrap().child.take().unwrap();
         let start = std::time::Instant::now();
@@ -1552,7 +1552,7 @@ fn home_opens_worlds_and_servers_and_tells_what_went_out() {
     assert!(w.sees("To sign you in") && w.sees("Your name and skin"));
 
     let asks = w.click("Open Birch hill");
-    assert!(matches!(&asks[..], [Ask::Get(_, Some(_))]));
+    assert!(matches!(&asks[..], [Ask::Get(_, Some(_), None)]));
     assert!(w.sees("Starting Minecraft"));
 }
 
@@ -1884,11 +1884,14 @@ fn the_rust_port_starts_with_the_players_account() {
     let someone = serde_json::from_value(someone).unwrap();
     w.desk.library.sign_in(someone).unwrap();
     w.desk.act(&play, &mut asks).unwrap();
-    assert!(matches!(&asks[..], [Ask::Get(_, Some(_))]), "{asks:?}");
+    assert!(
+        matches!(&asks[..], [Ask::Get(_, Some(_), None)]),
+        "{asks:?}"
+    );
     let own = w.desk.library.port_folder();
     fs::create_dir_all(&own).unwrap();
     fs::write(own.join("options.txt"), "soundCategory_master:0.0\n").unwrap();
-    let ready = kestrel_stock::install(&of("KESTREL_FILES"), &|_| ());
+    let ready = kestrel_stock::install(&of("KESTREL_FILES"), &|_| ()).map(Ready::Old);
     assert!(w.desk.got(Checked::Same, ready), "{}", w.desk.notice);
     let run = w.desk.running.as_mut().unwrap();
     let mut child = run.child.take().unwrap();
@@ -1901,4 +1904,113 @@ fn the_rust_port_starts_with_the_players_account() {
     assert!(over.is_none(), "It closed with {over:?}");
     assert!(!log.contains(secret) && !run.command.contains(secret));
     assert!(!w.desk.library.play_folder().exists());
+}
+
+#[test]
+fn the_newer_minecraft_is_one_of_the_versions() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut w = Walk::new(dir.path(), "kestrel");
+    let program = dir.path().join("kestrel-26.4.1.exe");
+    fs::write(&program, "").unwrap();
+    w.desk.library.add_build(&program).unwrap();
+    w.desk.library.sign_in(robin()).unwrap();
+    w.desk.refresh();
+    let build = w.desk.library.build().unwrap().clone();
+    assert_eq!(build.name, "Minecraft 26.4.1");
+    let play = |name: &str, args: &[&str]| kestrel_interface::Command {
+        name: name.into(),
+        args: args.iter().map(|a| (*a).into()).collect(),
+    };
+    let folder = dir.path().join("minecraft");
+    let tools = Some(dir.path().into());
+    let mut asks = Vec::new();
+    w.desk.act(&play("play", &[]), &mut asks).unwrap();
+    assert_eq!(
+        asks,
+        [Ask::Get(folder.clone(), Some(robin()), tools.clone())]
+    );
+    // Files of one version never start another.
+    let id = (build.id as f64).into();
+    w.desk
+        .library
+        .apply("client_use", &["java".into()])
+        .unwrap();
+    assert_eq!(w.desk.library.client(), "java");
+    w.desk.library.apply("build_use", &[id]).unwrap();
+    assert!(!w.desk.got(Checked::Same, Err("No connection.".into())));
+    // From the original game, it can start once without being chosen.
+    w.desk
+        .library
+        .apply("client_use", &["java".into()])
+        .unwrap();
+    asks.clear();
+    w.desk
+        .act(&play("play_with", &["newer"]), &mut asks)
+        .unwrap();
+    assert_eq!(asks, [Ask::Get(folder, Some(robin()), tools)]);
+    assert_eq!(w.desk.library.client(), "java");
+    // Neither is it taken for the Rust client of 1.8.9.
+    let refused = w.desk.library.apply("client_use", &["rust".into()]);
+    assert!(refused.is_ok() && w.desk.library.client() == "rust");
+    assert!(w.desk.library.build().is_none());
+}
+
+/// Set KESTREL_NEWER to the program of Minecraft 26.4.1, KESTREL_FILES to a folder for
+/// Minecraft's files, and KESTREL_OPTIONS to its options, such as `--offscreen`. It downloads and
+/// prepares what is missing and plays for KESTREL_SECONDS.
+#[cfg(feature = "unsigned")]
+#[test]
+#[ignore = "needs the Rust build of 26.4.1"]
+fn the_newer_minecraft_starts_with_the_players_account() {
+    let of = |name: &str| std::env::var(name).unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let mut w = Walk::new(dir.path(), "kestrel");
+    let program = std::path::PathBuf::from(of("KESTREL_NEWER"));
+    w.desk.library.add_build(&program).unwrap();
+    let id = w.desk.library.build().unwrap().id as f64;
+    let options = of("KESTREL_OPTIONS");
+    w.desk
+        .library
+        .apply("build_options", &[id.into(), options.as_str().into()])
+        .unwrap();
+    let secret = "not-a-real-session";
+    let someone = serde_json::json!({
+        "name": "Robin_1", "id": "0".repeat(32), "session": secret, "until": 1, "refresh": "r",
+    });
+    let someone = serde_json::from_value(someone).unwrap();
+    w.desk.library.sign_in(someone).unwrap();
+    let play = kestrel_interface::Command {
+        name: "play".into(),
+        args: [].into(),
+    };
+    let mut asks = Vec::new();
+    w.desk.act(&play, &mut asks).unwrap();
+    let Some(Ask::Get(_, _, Some(tools))) = asks.first() else {
+        panic!("{asks:?}");
+    };
+    let own = w.desk.library.newer_folder();
+    fs::create_dir_all(&own).unwrap();
+    fs::write(own.join("options.txt"), "soundCategory_master:0.0\n").unwrap();
+    let last = std::sync::Mutex::new(101);
+    let files = std::path::PathBuf::from(of("KESTREL_FILES"));
+    let ready = kestrel_stock::install_newer(&files, tools, &|p| {
+        let percent = p.done * 100 / p.total.max(1);
+        if std::mem::replace(&mut *last.lock().unwrap(), percent) != percent {
+            println!("{percent}%");
+        }
+    });
+    let ready = ready.map(Ready::Newer);
+    assert!(w.desk.got(Checked::Same, ready), "{}", w.desk.notice);
+    let run = w.desk.running.as_mut().unwrap();
+    let mut child = run.child.take().unwrap();
+    println!("process {}\n{}", child.id(), run.command);
+    let seconds = of("KESTREL_SECONDS").parse().unwrap();
+    std::thread::sleep(std::time::Duration::from_secs(seconds));
+    let over = child.try_wait().unwrap();
+    let _ = child.kill();
+    let log = fs::read_to_string(&run.log).unwrap();
+    println!("{log}");
+    assert!(!log.contains(secret) && !run.command.contains(secret));
+    assert!(over.is_none_or(|o| o.success()), "It closed with {over:?}");
+    assert!(own.join("plugins.json").exists() || !w.desk.library.play_folder().exists());
 }

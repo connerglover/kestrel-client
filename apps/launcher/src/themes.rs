@@ -26,6 +26,7 @@ pub const CONTRACT: Contract = Contract {
         "listening",
         "servers",
         "client",
+        "newer",
         "build",
         "builds",
         "settings",

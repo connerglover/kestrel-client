@@ -7,13 +7,19 @@ use crate::{
     library::{Build, Library, Result, check_program, write_whole},
 };
 use kestrel_account::{Account, Online, Problem};
-use kestrel_stock::{Game, Launch, Session};
+use kestrel_stock::{Game, Launch, Newer, Session};
 use std::{
     fs,
     io::Write,
     path::PathBuf,
     process::{Child, Command, Stdio},
 };
+
+/// Minecraft's files, complete and checked.
+pub enum Ready {
+    Old(Game),
+    Newer(Newer),
+}
 
 /// How a game starts.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -107,7 +113,7 @@ pub fn session(library: &Library) -> Result<Session> {
     #[cfg(feature = "unsigned")]
     return Ok(Session::unsigned(&library.saved.player));
     #[cfg(not(feature = "unsigned"))]
-    Err("Sign in with Microsoft to play Minecraft 1.8.9.".into())
+    Err("Sign in with Microsoft to play Minecraft.".into())
 }
 
 /// What became of the saved sign-in just before playing.
@@ -197,6 +203,28 @@ pub fn start_port(library: &Library, build: &Build, game: &Game, way: &Way) -> R
             java: Vec::new(),
             size: library.saved.start.size,
         },
+    )?;
+    command.args(options(library, build, way)?);
+    let command = library.saved.start.dress(command)?;
+    begin(library, build, command, way, Some(token))
+}
+
+/// Start Minecraft 26.4.1 after its files were downloaded and prepared.
+pub fn start_newer(library: &Library, build: &Build, game: &Newer, way: &Way) -> Result<Running> {
+    check_program(&build.program)?;
+    let address = way.server.and_then(|id| library.server(id));
+    let addon = addon()?.parent().map(Into::into);
+    let (mut command, token) = game.command(
+        &build.program,
+        &Launch {
+            folder: &library.newer_folder(),
+            addon,
+            session: session(library)?,
+            server: address.map(|s| &*s.address),
+            java: Vec::new(),
+            size: library.saved.start.size,
+        },
+        way.world.as_deref(),
     )?;
     command.args(options(library, build, way)?);
     let command = library.saved.start.dress(command)?;
