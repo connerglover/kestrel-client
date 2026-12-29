@@ -16,7 +16,14 @@ The owner's order: Kestrel's code comes first. Horizon does what Kestrel has no 
 |Chat, inventory, creative items, chest, furnace, crafting, hopper, dispenser|Kestrel|
 |Other stations, signs, books, server dialogs|Horizon, with Minecraft's look|
 
-Horizon's mod loader, its Mods pages, cosmetics, friends and online services are left out. The places where mods could join in are still in its code and do nothing.
+Horizon's mod loader, its Mods pages, cosmetics, friends and online services are left out. `horizon-game/src/start.rs` starts the engine with an empty list of mods and never looks into the game's folder for any. The places where mods could join in are still in its code and do nothing.
+
+## How the owner wants it (2026-12-29)
+
+- 26.4.1 is a version you pick in Kestrel's launcher, not a separate program. Horizon gets full credit there and in the licenses.
+- The work stays on the branch `minecraft-26.4.1` until it is complete.
+- Then in this order: bugs, PvP plugins, SkyBlock plugins.
+- A plugin says which versions it is for (`versions` in [plugins](plugins.md#description)). One that is obsolete in 26.4.1 isn't there. So far these are only for 1.8.9: Item cooldowns, since 26.4.1 has and shows its own, and Replays, which has no recorder there.
 
 ## How it fits together
 
@@ -36,6 +43,8 @@ All on 2026-12-28 on Windows with an RTX 5070 Ti, off-screen, with commands that
 - Chat: messages, completing a command, a message with a hint and a command to click.
 - All five shaders in a meadow at day, Competitive and Classic also at night in rain.
 
+- On 2026-12-29, the plugins that change the world, with pictures: names, their size, back and shadow, the timer over TNT, waypoints, hitboxes, dropped items, the color of hits, size of creatures, hidden heads, arms while eating, holding a map or compass, climbing, riding and rowing, blur, help for color blindness, the F3 screen, statistics, item details, hidden names, moving items by dragging and with the wheel. This found and fixed three faults: all worlds of your own shared one page of notes, the Journal opened the advancements, and names were gray in Kestrel's three looks.
+
 ### Speed
 
 1600 by 900, 24 chunks, the same place in a meadow, release build unless noted.
@@ -51,12 +60,16 @@ Enhanced ran at 72 in the quick build before empty parts of the world were left 
 
 ## Not tried
 
+Plugins: capes (no player had one), sparks and swirls, a selection from a real WorldEdit, skins of others, the free camera's second view, springs of the hotbar in motion.
+
 Real sign-in, an online server, sounds, resource packs changed while playing, the Nether and the End with Kestrel's renderer, caves, long sessions, Mac and Linux.
 
 ## Known limits
 
-- Chests have no Sort and Take all. Sweeping items with the wheel is missing. Commands don't show how they are used or what is wrong with them. The wheel doesn't choose in a bundle.
+- Chests have no Sort and Take all. Commands don't show how they are used or what is wrong with them. The wheel doesn't choose in a bundle.
 - In Kestrel's three looks: creatures cast no shadows and carry no light, moving pictures don't fade between steps, and one picture with 64 pixels makes all blocks that large.
-- Plugins whose changes 26.4.1 doesn't carry out yet: moving hotbar, limbs, old third person, blur, particles, creature size, capes, how items drop, TNT timer, marks and waypoints in the world, hiding things, the far view, size and background of names, parts and colors of hitboxes, side tilt, red edge, mounts, colors for color blindness, quick items.
+- Plugins do in 26.4.1 what they do in 1.8.9, except: a map in third person is held but not drawn larger, items in the left hand keep the new pose with Old animations, its switch for carpets does nothing, and the switch for tilting towards the hit does nothing because Minecraft does that itself.
+- Items can be swept in the inventory, not in the creative one or in chests. Screenshots have the colors of the help for color blindness in them.
+- Kestrel's page about progress opens Minecraft's own screen of advancements.
 - A crosshair drawn by hand shows as a cross. The free camera stops at whole blocks and lacks the tripod.
 - The speed page counts what the graphics card does for Horizon as nothing.

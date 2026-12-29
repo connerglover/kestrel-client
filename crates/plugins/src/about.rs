@@ -331,6 +331,9 @@ pub struct About {
     pub version: String,
     #[serde(default)]
     pub author: String,
+    /// The versions of Minecraft it is for. All of them if it names none.
+    #[serde(default)]
+    pub versions: Vec<String>,
     #[serde(default)]
     pub reads: Vec<String>,
     #[serde(default)]
@@ -379,6 +382,8 @@ pub const ICONS: [&str; 16] = [
     "plugin", "check", "chest", "clock", "eye", "heart", "map", "music", "note", "play", "player",
     "shield", "star", "stats", "trophy", "world",
 ];
+/// The versions of Minecraft that Kestrel has.
+pub const GAMES: [&str; 2] = ["1.8.9", "26.4.1"];
 /// The group of plugins that show in the pause menu instead of on the HUD.
 pub const PAUSE: &str = "Pause menu";
 /// Sizes there: small, two beside each other, and two by two.
@@ -599,6 +604,10 @@ impl About {
         about.check()?;
         Ok(about)
     }
+    /// Whether it is for this version of Minecraft.
+    pub fn suits(&self, game: &str) -> bool {
+        self.versions.is_empty() || self.versions.iter().any(|v| v == game)
+    }
     fn check(&self) -> Result<()> {
         listed(&self.id, &self.name, &self.note, &self.reads, &self.changes)?;
         if !plain(&self.group, 24) {
@@ -610,6 +619,12 @@ impl About {
         }
         if !fits(&self.version, 24) || !fits(&self.author, 40) {
             return Err("Its version or its author's name is too long.".into());
+        }
+        if !self.versions.iter().all(|v| GAMES.contains(&v.as_str())) {
+            return Err(format!(
+                "It can only be for Minecraft {}.",
+                GAMES.join(" or ")
+            ));
         }
         let ids: BTreeSet<_> = self.settings.iter().map(|s| &s.id).collect();
         if self.settings.len() > MOST || ids.len() != self.settings.len() {
@@ -940,6 +955,18 @@ pub fn stamp(folder: &Path) -> Vec<(PathBuf, Option<SystemTime>, u64)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_plugin_is_only_there_in_the_versions_it_names() {
+        let about = |more: &str| {
+            let text = format!(r#"{{"id":"a","name":"A","note":"A test","group":"HUD"{more}}}"#);
+            serde_json::from_str::<About>(&text).unwrap()
+        };
+        let old = about(r#","versions":["1.8.9"]"#);
+        assert!(old.check().is_ok() && old.suits("1.8.9") && !old.suits("26.4.1"));
+        assert!(GAMES.iter().all(|g| about("").suits(g)));
+        assert!(about(r#","versions":["1.7"]"#).check().is_err());
+    }
 
     #[test]
     fn a_screen_has_to_fit_and_questions_say_what_is_new() {

@@ -1259,7 +1259,7 @@ part Widget(w, wide, high) {
       let next = progress ? filter(filter(progress.achievements, "open", true), "done", false) : []
       Sort(w.name)
       box { grow: 1 }
-      if not progress { text { text: "Looking it up"  size: 13  color: soft } }
+      if not progress { text { text: here.apart ? "Progress" : "Looking it up"  size: 13  color: soft } }
       else if len(next) == 0 { Name("Everything is done") }
       else { each a in next { if index == 0 { row { gap: 12  align: center
         if w.size == "wide" { box { width: 32  height: 32  shrink: 0  piece: "item " + a.item + " " + a.data + " 1" } }
@@ -1323,7 +1323,7 @@ part OldMain() {
       row { To("Singleplayer", "worlds") }
       row { To("Multiplayer", "servers") }
       row { gap: 9  if len(profiles) > 0 { To("Profiles", "profile") }  if len(plugins) > 0 { To("Plugins", "plugins") } }
-      if shots { row { gap: 9  To("Screenshots", "shots")  To("Replays", "replays")  To("PvP stats", "stats") } }
+      if shots { row { gap: 9  To("Screenshots", "shots")  if not here.apart { To("Replays", "replays") }  To("PvP stats", "stats") } }
       row { gap: 9  margin: [short ? 6 : 14, 0, 0, 0]  To("Options", "options")  row { grow: 1  width: 0  radius: 2  on click { set asking = "exit" }  Slab("Quit game") } }
     }
   }
@@ -1423,7 +1423,7 @@ part Frame() {
         if not slim { text { text: journal ? "Journal" : "Settings"  font: big  size: 27  weight: 400  line: 1.1  margin: [0, 10, short ? 4 : 10, 10]  shrink: 0 } }
         if journal {
           if here { Entry("progress", "Progress", i_progress) }
-          if shots { Entry("shots", "Screenshots", i_shots)  Entry("replays", "Replays", i_play)  Entry("notes", "Notes", i_note)  Entry("stats", "PvP stats", i_stats) }
+          if shots { Entry("shots", "Screenshots", i_shots)  if not here.apart { Entry("replays", "Replays", i_play) }  Entry("notes", "Notes", i_note)  Entry("stats", "PvP stats", i_stats) }
         } else {
           Entry("hud", "HUD", i_hud)
           Entry("look", "Graphics", i_eye)
@@ -1441,7 +1441,7 @@ part Frame() {
         }
         box { grow: 1 }
         if journal { Gap()  Entry("look", "Settings", i_general) }
-        else if here { Gap()  Entry("progress", "Journal", i_note) }
+        else if here { Gap()  Entry(here.apart ? "notes" : "progress", "Journal", i_note) }
         else if shots { Gap()  Entry("shots", "Journal", i_note) }
       }
       column {

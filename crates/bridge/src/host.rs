@@ -194,6 +194,15 @@ pub struct Host {
 }
 
 /// What the launcher passed on.
+/// The Minecraft that this library is made for.
+const GAME: &str = about::GAMES[if cfg!(feature = "opengl") { 0 } else { 1 }];
+/// The plugins for it.
+fn gather(own: &Path, added: &Path) -> Found {
+    let mut found = about::gather(own, added);
+    found.all.retain(|p| p.0.suits(GAME));
+    found
+}
+
 /// Send the plugins again whenever one of the player's own files changes. Ends
 /// with whoever holds the other end of `alive`.
 fn watch_plugins(
@@ -211,7 +220,7 @@ fn watch_plugins(
                 continue;
             }
             last = now;
-            if send.send(about::gather(&own, &added)).is_err() {
+            if send.send(gather(&own, &added)).is_err() {
                 return;
             }
         }
@@ -476,7 +485,7 @@ impl Host {
         }
         let (own, added) = (addon.join("plugins"), home.join("plugins"));
         let files = about::stamp(&added);
-        let found = about::gather(&own, &added);
+        let found = gather(&own, &added);
         notices.extend(found.problems);
         let (choices, problem) = Choices::open(&home.join(choices::FILE), launch.profile);
         notices.extend(problem);
@@ -2845,7 +2854,7 @@ impl Host {
             self.show_book();
             self.show_speed();
             if kind == 2 && widgets::has(self.options.widgets(false), "goal") {
-                self.menu.request("progress_check", Vec::new());
+                self.menu.request("progress_check", vec!["look".into()]);
             }
             if let Some((id, when)) = self.opening.take()
                 && now - when < OPENING

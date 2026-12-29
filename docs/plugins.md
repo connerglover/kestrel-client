@@ -89,6 +89,7 @@ The plugin is also added and turned on, so an open game follows along. When a ne
 | `name` `note` `group` | Its name, one sentence about it and the heading it is listed under |
 | `words` | Optional. What else people call it, so that the search finds it by those names too, such as `media music spotify` |
 | `version` `author` | Optional. Shown when adding it and in the list of earlier versions |
+| `versions` | Optional. The versions of Minecraft it is for, such as `["1.8.9"]`. In the others it isn't there. Without it, the plugin is for `1.8.9` and `26.4.1` |
 | `reads` | What it needs to see. The rest stays 0 |
 | `changes` | What it can change. Other changes are ignored |
 | `settings` | Up to 160, in the order the code counts them. The code gets the first 24. The rest are for what Kestrel itself draws |
