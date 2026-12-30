@@ -69,7 +69,7 @@ public final class Agent implements ClassFileTransformer {
         CALLS.put("avf", 2); // MouseInput
         CALLS.put("bct", 3); // ModelPart
         CALLS.put("bbr", 6); // PlayerEntityModel
-        CALLS.put("avn", 2); // TextRenderer
+        CALLS.put("avn", 2 + 25); // TextRenderer, and its letters
         CALLS.put("bpx", 2); // SoundSystem
         CALLS.put(ARMOR, 7);
         CALLS.put(CLIENT, 16);
@@ -327,6 +327,10 @@ public final class Agent implements ClassFileTransformer {
         CALLS.put("avf", CALLS.get("avf") + 1);
     }
 
+    private static final String LETTER = "kestrel/Letters";
+    /** TextRenderer: renderDefaultChar, renderUnicodeChar, bindGlyphPage and renderStringAtPos. */
+    private static final java.util.List<String> LETTERS =
+            Arrays.asList("avn.a(IZ)F", "avn.b(CZ)F", "avn.b(I)V", "avn.a(Ljava/lang/String;Z)V");
     private static final String HOOKS = "kestrel/Hooks";
     private static final String WORLD = "kestrel/World";
     private static final String PLUGINS = "kestrel/Plugins";
@@ -990,6 +994,29 @@ public final class Agent implements ClassFileTransformer {
         @Override
         public void visitMethodInsn(int code, String owner, String name, String type, boolean shared) {
             String to = owner + "." + name + type;
+            if (id.startsWith("avn.") && LETTERS.contains(id)) {
+                switch (to) {
+                    case "bmj.a(Ljy;)V": // bindTexture
+                        call(LETTER, "bind", "(Ljava/lang/Object;Ljava/lang/Object;)V");
+                        return;
+                    case "org/lwjgl/opengl/GL11.glBegin(I)V":
+                        call(LETTER, "begin", type);
+                        return;
+                    case "org/lwjgl/opengl/GL11.glTexCoord2f(FF)V":
+                        call(LETTER, "on", type);
+                        return;
+                    case "org/lwjgl/opengl/GL11.glVertex3f(FFF)V":
+                        call(LETTER, "at", type);
+                        return;
+                    case "org/lwjgl/opengl/GL11.glEnd()V":
+                        made[0]++;
+                        return;
+                    case "bfx.a()Lbfx;": // The lines under and through letters
+                        call(LETTER, "end", "()V");
+                        break;
+                    default:
+                }
+            }
             for (String[] swap : SWAPS) {
                 if (id.equals(swap[0]) && to.equals(swap[1])) {
                     call(FIXES, swap[2], swap[3]);
@@ -1202,6 +1229,9 @@ public final class Agent implements ClassFileTransformer {
                 super.visitInsn(Opcodes.DUP);
                 super.visitVarInsn(Opcodes.ILOAD, 1);
                 call(TINTS, "particle", "(Ljava/lang/Object;I)V");
+            }
+            if (code == Opcodes.RETURN && id.equals("avn.a(Ljava/lang/String;Z)V")) { // renderStringAtPos
+                call(LETTER, "end", "()V");
             }
             if (code == Opcodes.RETURN && id.equals("bdn.t_()V")) { // BlockLeakParticle.tick
                 super.visitVarInsn(Opcodes.ALOAD, 0);
