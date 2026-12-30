@@ -129,7 +129,7 @@ impl Game<'_> {
     /// after it; the server corrects anything it sees differently. A menu the
     /// engine doesn't model sends the clicks unpredicted. False when a click's
     /// slot isn't one of the menu's.
-    pub(super) fn remote_menu_ops_body(&mut self, ops: &[(Option<usize>, i32, Input)]) -> bool {
+    pub(in crate::game) fn remote_menu_ops_body(&mut self, ops: &[(Option<usize>, i32, Input)]) -> bool {
         if self.detached_menu().is_some() {
             // The menu the shown mod screen was over is closed: its slot
             // sends are refused, so a kept screen cannot act on it.

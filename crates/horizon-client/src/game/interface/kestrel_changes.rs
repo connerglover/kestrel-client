@@ -103,7 +103,7 @@ pub(super) fn leave_pointer(at: [f32; 2]) {
 }
 /// Where the pointer goes back to if one screen follows another.
 pub(super) fn left_pointer() -> Option<[f32; 2]> {
-    let left = state(|s| s.left).filter(|_| on("keep_cursor"));
+    let left = state(|s| s.left).filter(|_| on("keep_cursor") || super::kestrel_skyblock::still());
     left.filter(|l| l.1.elapsed().as_secs_f32() < 1.).map(|l| l.0)
 }
 /// How much each cause widens the view, as `Extras.widen` does it.

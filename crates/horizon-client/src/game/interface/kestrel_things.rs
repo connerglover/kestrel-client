@@ -44,6 +44,16 @@ pub(super) fn unseen(join: JoinSeq) -> bool {
     LEFT.read().is_ok_and(|l| l.as_ref().is_some_and(|l| l.1.contains(&join)))
 }
 
+/// A place with a label or a beam of light.
+pub(super) struct Flag {
+    pub at: [f64; 3],
+    pub name: String,
+    pub color: u32,
+    pub beam: bool,
+    /// The player marked it, so it also says how far it is.
+    pub own: bool,
+}
+
 /// Names of players that the player doesn't want to see.
 #[derive(Default)]
 struct Names {
@@ -206,9 +216,11 @@ impl Game<'_> {
             most * most
         });
         let early = on("hide_early");
-        if !early && far == [f64::MAX; 3] && change("hide_things").is_none_or(|n| n == 0.) {
+        let sky = super::kestrel_skyblock::hidden();
+        if !early && far == [f64::MAX; 3] && change("hide_things").is_none_or(|n| n == 0.) && sky.is_none() {
             return None;
         }
+        let sky = sky.unwrap_or_default();
         let eye = self.camera_view(1.)?.0;
         let mut ids = HashSet::new();
         let mut joins = HashSet::new();
@@ -216,7 +228,7 @@ impl Game<'_> {
             eye.distance_squared(glam::DVec3::new(x, y, z))
         };
         let mut look = |id: u32, join: JoinSeq, hidden: bool| {
-            if hidden && Some(id) != self.riding {
+            if (hidden || sky.contains(&id)) && Some(id) != self.riding {
                 joins.insert(join);
                 if id != 0 {
                     ids.insert(id);
@@ -260,7 +272,7 @@ impl Game<'_> {
                 }
             )*};
         }
-        if far[2] < f64::MAX {
+        if far[2] < f64::MAX || !sky.is_empty() {
             rest!(self.dropped, self.orbs, self.tnts, self.boats, self.carts, self.rockets, self.falling);
         }
         Some((ids, joins))
@@ -316,15 +328,17 @@ impl Game<'_> {
         solid: &mut Vec<Vertex>,
         out: &mut Vec<Vertex>,
     ) {
-        if !on("marks") || self.ui.hide_gui {
+        let mut marks = Vec::new();
+        if on("marks") && !self.ui.hide_gui {
+            let color = change("marks_color").unwrap_or(16765562.) as u32;
+            let own = |(at, name)| Flag { at, name, color, beam: on("marks_beam"), own: true };
+            marks.extend(seam::answer(|a| a.marks.clone()).into_iter().map(own));
+        }
+        self.kestrel_flags(&mut marks);
+        let sides = self.kestrel_sides();
+        if marks.is_empty() && sides.is_empty() {
             return;
         }
-        let marks = seam::answer(|a| a.marks.clone());
-        if marks.is_empty() {
-            return;
-        }
-        let rgb = change("marks_color").unwrap_or(16765562.) as u32;
-        let [_, r, g, b] = rgb.to_be_bytes();
         let most = change("marks_far").filter(|n| *n > 0.).map_or(f64::MAX, f64::from);
         let size = f64::from(change("marks_size").unwrap_or(1.));
         // Farther ones are drawn at this distance, in the same direction and size.
@@ -335,17 +349,30 @@ impl Game<'_> {
         let mut patches = Vec::new();
         let mut far_first = marks;
         far_first.sort_by(|a, b| {
-            let far = |m: &([f64; 3], String)| camera.distance_squared(m.0.into());
+            let far = |m: &Flag| camera.distance_squared(m.at.into());
             far(b).total_cmp(&far(a))
         });
-        for (at, name) in far_first {
+        for (corners, color) in sides {
+            out.extend(corners.map(|at| Vertex {
+                pos: (glam::DVec3::from(at) - camera).as_vec3().to_array(),
+                uv: white,
+                layer: 2,
+                color,
+                light: 0,
+                normal: [0; 4],
+                glint_uv: [0.; 2],
+            }));
+        }
+        for Flag { at, name, color, beam, own } in far_first {
+            let [_, r, g, b] = color.to_be_bytes();
             let base = glam::DVec3::from(at) - camera;
-            let to = base + glam::DVec3::Y * 1.5;
+            // The player's own stand on the ground, and those of plugins are where they say.
+            let to = base + glam::DVec3::Y * if own { 1.5 } else { 0. };
             let far = to.length();
-            if far > most {
+            if own && far > most {
                 continue;
             }
-            if on("marks_beam") {
+            if beam {
                 let flat = base.x.hypot(base.z);
                 let near = if flat > end { end / flat } else { 1. };
                 let wide = (flat * near * 0.004).max(0.12);
@@ -367,6 +394,9 @@ impl Game<'_> {
                     glint_uv: [0.; 2],
                 }));
             }
+            if !own && beam {
+                continue;
+            }
             let near = if far > end { end / far } else { 1. };
             // Kestrel's renderer needs a distance for letters, and what has one can be hidden.
             // So there they are right in front of the eye, just as large.
@@ -382,14 +412,19 @@ impl Game<'_> {
             } else {
                 format!("{:.1} km", far / 1000.)
             };
-            let lines = [(Text::literal(name), -10., !0), (Text::literal(blocks), 1., 0xffc8_d0e0)];
+            let mut lines = vec![(Text::literal(name), -10., !0)];
+            if own {
+                lines.push((Text::literal(blocks), 1., 0xffc8_d0e0));
+            }
+            // A label of one line is as high as its line.
+            let low = if own { 11. } else { 0. };
             let atlas = &self.gui.atlas;
             let mut batch = HudBatch::new([1, 1], GuiScale { requested: 1, unicode: false });
             let wide = lines.iter().map(|l| atlas.font.width_text(&l.0)).fold(0., f32::max);
             let half = (wide / 2.).ceil() + 3.;
             let color = |a, r, g, b| horizon_client::hud::rgba(r, g, b, a);
-            batch.fill(atlas, -half, -12., half * 2., 23., color(153, 13, 18, 31));
-            batch.fill(atlas, -half, 11., half * 2., 1., color(255, r, g, b));
+            batch.fill(atlas, -half, -12., half * 2., low + 12., color(153, 13, 18, 31));
+            batch.fill(atlas, -half, low, half * 2., 1., color(255, r, g, b));
             let mut quads = std::mem::take(&mut batch.vertices);
             for (text, y, color) in &lines {
                 batch.name_tag(atlas, text, *y, *color, 0);
@@ -458,7 +493,7 @@ impl Game<'_> {
         });
         true
     }
-    fn own(&self, id: u32) -> bool {
+    pub(super) fn own(&self, id: u32) -> bool {
         id == super::wire_entity_id_to_u32(self.own_entity_id())
     }
 }

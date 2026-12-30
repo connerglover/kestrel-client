@@ -628,7 +628,7 @@ impl Game<'_> {
         let (yaw, pitch) = (self.yaw, self.pitch);
         let main = self.inventory[self.selected].clone();
         let off = self.offhand.as_ref().map(|s| s.item.clone());
-        let armor = self.armor.clone();
+        let armor = self.kestrel_worn();
         let riding = self.riding.is_some();
         let hurt = p.health.hurt_animation_time;
         let dead_or_dying = p.health.dead_or_dying();
@@ -815,7 +815,7 @@ impl Game<'_> {
         if mod_api::__private::listened(mod_api::HookId::PlayerTurn) {
             self.native_player_turn(&mut xo, &mut yo, &mut cancel);
         }
-        if cancel {
+        if cancel || super::kestrel_skyblock::locked() {
             return;
         }
         let pitch_o = self.player_model.as_ref().map(|m| m.previous_head_pitch);

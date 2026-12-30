@@ -72,6 +72,10 @@ fn state<T>(work: impl FnOnce(&mut State) -> T) -> T {
 fn tell(news: News) {
     seam::with(|k| k.news(news));
 }
+/// A line in the open menu.
+pub(super) fn say(text: String) {
+    tell(News::Say(text));
+}
 
 /// The number that LWJGL, and so Kestrel, has for a key.
 fn number(key: KeyCode) -> i32 {
@@ -262,13 +266,20 @@ impl Game<'_> {
             runs: text.spans.iter().map(kestrel_run).collect(),
         }
     }
-    /// A message came. True if the player hides messages like it.
-    pub(in crate::game) fn kestrel_said(&self, text: &Text) -> bool {
+    /// A message came. True if the player hides messages like it. Plugins may color it.
+    pub(in crate::game) fn kestrel_said(&self, text: &mut Text) -> bool {
         use horizon_client::text::ClickEvent;
         if !seam::on() {
             return false;
         }
-        let text = text.resolve_legacy();
+        let mut read = text.resolve_legacy();
+        if self.kestrel_sky_said(&mut read, "") {
+            return true;
+        }
+        if super::kestrel_skyblock::here() {
+            text.clone_from(&read);
+        }
+        let text = read;
         super::kestrel_views::said(&text);
         let mut said = Said::default();
         for span in &text.spans {
@@ -493,6 +504,7 @@ impl Game<'_> {
         seam::with(|k| k.now(now));
         self.kestrel_place(plays);
         self.kestrel_sky(plays);
+        self.kestrel_skyblock(plays);
         // Files that Kestrel's look needs from the resource pack.
         for name in seam::answer(|a| std::mem::take(&mut a.art)) {
             let file = self
@@ -703,7 +715,7 @@ impl Game<'_> {
             now.hud = Some(hud);
         }
     }
-    fn kestrel_down(&self, code: i32) -> bool {
+    pub(super) fn kestrel_down(&self, code: i32) -> bool {
         if code < 0 {
             self.physical_buttons
                 .iter()
@@ -840,6 +852,12 @@ impl Game<'_> {
         if !seam::on() {
             return;
         }
+        if !menu {
+            self.kestrel_tint(batch);
+        }
+        if menu == (self.screen != Screen::Playing) {
+            self.kestrel_alert(batch);
+        }
         let all = seam::answer(|a| {
             if menu {
                 a.on_menu.clone()
@@ -852,6 +870,10 @@ impl Game<'_> {
                 continue;
             }
             let [x, y, w, _] = one.at.map(|n| n / batch.scale);
+            if let What::Sky(which) = one.what {
+                self.kestrel_paint(batch, which, [x, y], w);
+                continue;
+            }
             let stack = |name: &str, count: i32| {
                 let known = self.items().get(name).is_some();
                 known.then(|| ItemStack::new(name, count.max(1) as u32))

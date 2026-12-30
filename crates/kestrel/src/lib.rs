@@ -193,6 +193,7 @@ fn pictures(
             5 => Some(What::Figure),
             6 => Some(What::Line(id as u32, kind.max(0) as usize)),
             7 => Some(What::Window),
+            12 => usize::try_from(id).ok().map(What::Sky),
             _ => None,
         };
         Ok(what.map(|what| Drawn {
@@ -455,6 +456,9 @@ fn is_open(menu: Menu) -> bool {
 }
 
 impl Kestrel for Inside {
+    fn sky(&mut self) -> Option<&mut kestrel_seam::sky::Sky> {
+        self.host.as_mut().map(|h| &mut h.sky)
+    }
     fn now(&mut self, mut now: Now) {
         // The game tells this once in each frame, so the one before is over. What comes
         // now is the game's own until Kestrel draws.

@@ -34,7 +34,8 @@ impl Game<'_> {
             self.native_item_icon_draw(stack, [x, y], slot, carried, batch, &mut canceled);
         }
         if !canceled {
-            self.draw_item_model(batch, stack, x, y);
+            let other = self.kestrel_other(stack);
+            self.draw_item_model(batch, other.as_ref().unwrap_or(stack), x, y);
         }
     }
     /// `extractSlot` of slot `slot` holding `stack` at (x, y): during a quick
@@ -64,6 +65,10 @@ impl Game<'_> {
             }
             None => (stack.as_ref(), false),
         };
+        let atlas = &self.gui.atlas;
+        if super::kestrel_skyblock::below(batch, atlas, slot, x, y) {
+            return;
+        }
         if let Some(stack) = shown {
             self.draw_item_icon(batch, stack, x, y, i32::try_from(slot).unwrap_or(-1), false);
             let text = capped.then(|| format!("\u{a7}e{}", stack.count));
@@ -73,6 +78,7 @@ impl Game<'_> {
         {
             batch.sprite_scaled(&self.gui.atlas, icon, x, y, 16.0, 16.0, u32::MAX);
         }
+        super::kestrel_skyblock::above(batch, atlas, slot, x, y);
     }
     /// `extractCarriedItem`: the carried stack at the cursor, showing what a
     /// quick craft drag over several slots leaves in hand.

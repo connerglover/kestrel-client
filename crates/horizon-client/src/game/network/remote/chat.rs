@@ -17,7 +17,7 @@ impl Game<'_> {
     /// deletion (`GuiMessage.signature`).
     pub(super) fn signed_chat_line_body(
         &mut self,
-        content: horizon_client::text::Text,
+        mut content: horizon_client::text::Text,
         source: horizon_client::chat::ChatSource,
         signature: Option<Signature>,
         trust: ChatTrust,
@@ -26,7 +26,7 @@ impl Game<'_> {
             return false;
         }
         let text = content.plain();
-        if self.kestrel_said(&content) {
+        if self.kestrel_said(&mut content) {
             self.record_received_chat(text);
             return true;
         }

@@ -27,6 +27,7 @@ impl Game<'_> {
             {
                 self.remote_send_carried();
             }
+            self.kestrel_does(&packet);
             self.send_play(packet);
         }
     }

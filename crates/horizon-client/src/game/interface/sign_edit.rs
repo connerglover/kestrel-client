@@ -628,8 +628,9 @@ impl Game<'_> {
     /// wrote (ServerboundSignUpdatePacket); the window's own world keeps it
     /// and sends it to its guests (`sendBlockUpdated`).
     pub(in crate::game) fn close_sign_editor(&mut self) {
-        if let Some(edit) = self.sign_edit.take() {
+        if let Some(mut edit) = self.sign_edit.take() {
             if self.remote.is_some() {
+                super::kestrel_skyblock::sign(&mut edit.lines);
                 self.send(S::SignUpdate(play::SignUpdate {
                     pos: [edit.pos.0, edit.pos.1, edit.pos.2],
                     lines: edit.lines,

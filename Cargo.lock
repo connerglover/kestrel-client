@@ -4386,6 +4386,7 @@ dependencies = [
  "kestrel-overlay",
  "kestrel-plugins",
  "kestrel-render",
+ "kestrel-sky",
  "kestrel-store",
  "libloading",
  "objc2-core-foundation",
@@ -4480,7 +4481,21 @@ name = "kestrel-seam"
 version = "0.1.0"
 dependencies = [
  "kestrel-sdk",
+ "kestrel-sky",
  "wgpu",
+]
+
+[[package]]
+name = "kestrel-sky"
+version = "0.1.0-dev.1"
+dependencies = [
+ "flate2",
+ "kestrel-plugins",
+ "kestrel-store",
+ "serde",
+ "serde_json",
+ "ureq 3.6.1",
+ "zip",
 ]
 
 [[package]]
@@ -8361,6 +8376,7 @@ checksum = "b019e091c7f0b7d69ff216293c10bfaffc2073516b55ee4bb38e897fbed17559"
 dependencies = [
  "base64 0.23.1",
  "der 0.8.3",
+ "flate2",
  "log",
  "native-tls",
  "percent-encoding",

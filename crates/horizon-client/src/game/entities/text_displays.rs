@@ -62,6 +62,14 @@ pub(super) struct RemoteTextDisplay {
     spawned: u64,
 }
 
+impl RemoteTextDisplay {
+    /// Where the text itself is, apart from its place above a mob.
+    pub(super) fn kestrel_at(&self) -> [f64; 3] {
+        let [x, y, z] = self.data.translation.map(f64::from);
+        (self.position + glam::DVec3::new(x, y, z)).to_array()
+    }
+}
+
 /// The order displays were added in (`RemoteTextDisplay::spawned`).
 static SPAWNED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 

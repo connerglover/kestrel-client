@@ -285,7 +285,9 @@ impl Game<'_> {
                 let all = drop_whole_stack(self.modifiers)
                     || (self.agent.drop_press == Some(true))
                     || self.input_takes_stack_drop();
-                self.drop_held(all);
+                if !self.kestrel_keeps() {
+                    self.drop_held(all);
+                }
             }
             KeyCode::Digit1
             | KeyCode::Digit2

@@ -409,13 +409,14 @@ impl Game<'_> {
     /// `HumanoidArmorLayer` for the player: (model, texture rect, colour,
     /// overlay) of each worn piece, head to feet.
     pub(in crate::game) fn player_armor_layers(&self) -> Vec<(&Part, [f32; 4], u32, u32, bool)> {
-        self.stack_armor_layers(&self.armor)
+        self.stack_armor_layers(&self.kestrel_worn())
     }
     /// First-person armor with the helmet slot omitted before resolving its textures.
     pub(in crate::game) fn player_armor_layers_without_helmet(
         &self,
     ) -> Vec<(&Part, [f32; 4], u32, u32, bool)> {
-        let [_, chest, legs, feet] = self.armor.each_ref();
+        let worn = self.kestrel_worn();
+        let [_, chest, legs, feet] = worn.each_ref();
         self.armor_layers(
             [None, chest.as_ref(), legs.as_ref(), feet.as_ref()]
                 .map(|stack| stack.map(|s| (&*s.item, Some(s)))),
@@ -630,8 +631,8 @@ impl Game<'_> {
                 }
             }
         }
-        let stacks = self
-            .armor
+        let worn = self.kestrel_worn();
+        let stacks = worn
             .iter()
             .chain(guests.flat_map(|g| g.armor.iter()))
             .map(Option::as_ref)

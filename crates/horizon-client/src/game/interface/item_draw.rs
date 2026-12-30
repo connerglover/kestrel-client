@@ -583,6 +583,8 @@ impl Game<'_> {
         seed: i32,
         hand: CitHand,
     ) -> ItemRenderState {
+        let other = self.kestrel_other(stack);
+        let stack = other.as_ref().unwrap_or(stack);
         let renderer = &self.pack.item_renderer;
         if let Some(cached) = renderer.resolve_static_stack(stack, display) {
             let mut state = cached.state.clone();

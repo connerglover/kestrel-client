@@ -1726,7 +1726,9 @@ impl Game<'_> {
         &self,
         stack: &ItemStack,
     ) -> Vec<(horizon_client::text::Text, u32)> {
-        self.stack_tooltip_lines(stack, false, false)
+        let mut lines = self.stack_tooltip_lines(stack, false, false);
+        self.kestrel_lore(stack, &mut lines);
+        lines
     }
     /// `ItemStack.getRarity`'s colour for the name line and a `[name]` link.
     fn rarity_color(&self, stack: &ItemStack) -> u32 {
@@ -1779,6 +1781,14 @@ impl Game<'_> {
     /// `ItemStack.getStyledHoverName`: the custom name in italics, a part's
     /// `item_name` with its own style, else vanilla's styled hover name.
     pub(in crate::game) fn styled_stack_name(
+        &self,
+        stack: &ItemStack,
+    ) -> horizon_client::text::Text {
+        let name = self.real_stack_name(stack);
+        self.kestrel_renamed(stack, &name).unwrap_or(name)
+    }
+    /// The same without what the player calls it.
+    pub(in crate::game) fn real_stack_name(
         &self,
         stack: &ItemStack,
     ) -> horizon_client::text::Text {

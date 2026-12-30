@@ -3,6 +3,8 @@
 use std::cell::{Cell, RefCell};
 
 pub use kestrel_sdk::live;
+/// What the plugins for SkyBlock see and show. They run where Kestrel is.
+pub use kestrel_sky as sky;
 
 /// The game's commands and picture, while Kestrel draws.
 pub struct Lent<'a> {
@@ -494,6 +496,8 @@ pub enum What {
     Window,
     /// Nothing to draw either: the message below the pointer, and which of its runs.
     Line(u32, usize),
+    /// What a SkyBlock plugin draws itself, by its place in `sky::DRAWN`.
+    Sky(usize),
 }
 #[derive(Clone, Debug, PartialEq)]
 pub struct Drawn {
@@ -587,6 +591,8 @@ pub trait Kestrel {
     /// An empty one has only the sky's light.
     fn cells(&mut self, at: [i32; 3], blocks: Result<(&[u32; 4096], &[u8; 4096]), u8>);
     fn eye(&mut self, eye: Eye);
+    /// The plugins for SkyBlock, once Kestrel runs.
+    fn sky(&mut self) -> Option<&mut sky::Sky>;
     fn world(&mut self, lent: Lent<'_>, scene: Scene<'_>, answer: &mut Answer);
 }
 

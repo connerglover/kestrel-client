@@ -7,4 +7,5 @@ description = "What Horizon and Kestrel know of each other"
 
 [dependencies]
 kestrel-sdk = { path = "../../kestrel/crates/sdk" }
+kestrel-sky = { path = "../../kestrel/crates/sky" }
 wgpu = { version = "31.0.1", default-features = false }

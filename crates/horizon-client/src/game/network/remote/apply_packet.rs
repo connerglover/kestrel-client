@@ -508,6 +508,7 @@ impl Game<'_> {
                         f64::from(p.y) / 8.0,
                         f64::from(p.z) / 8.0,
                     ];
+                    self.kestrel_sound(&name, at, p.volume, p.pitch);
                     let mut sound = LevelSound::new(&name, at, p.volume, p.pitch);
                     if let Ok(source) = usize::try_from(p.source)
                         && let Some(source) = mod_api::SoundSource::ALL.get(source)
@@ -695,6 +696,7 @@ impl Game<'_> {
                         r.general_entities.remove(id);
                     }
                 }
+                self.kestrel_gone(&p.ids);
                 self.remove_entities(&p.ids);
             }
             C::MoveEntityPos(play::MoveEntityPos(m))
@@ -2552,8 +2554,16 @@ impl Game<'_> {
             // setSubtitleText, setTitlesAnimation and handleTitlesClear.
             C::BossEvent(p) => self.apply_boss_event(&p),
             C::SetActionBarText(p) => self.titles.set_overlay(remote_text(&p.text), false),
-            C::SetTitleText(p) => self.titles.set_title(remote_text(&p.text)),
-            C::SetSubtitleText(p) => self.titles.set_subtitle(remote_text(&p.text)),
+            C::SetTitleText(p) => {
+                let text = remote_text(&p.text);
+                self.kestrel_title(&text);
+                self.titles.set_title(text);
+            }
+            C::SetSubtitleText(p) => {
+                let text = remote_text(&p.text);
+                self.kestrel_title(&text);
+                self.titles.set_subtitle(text);
+            }
             C::SetTitlesAnimation(p) => self.titles.set_times(p.fade_in, p.stay, p.fade_out),
             // ClientCommonPacketListenerImpl.handleShowDialog / handleClearDialog.
             C::ShowDialog(p) => self.show_play_dialog(&p.dialog),

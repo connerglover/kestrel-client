@@ -1109,6 +1109,7 @@ impl Game<'_> {
         self.bounding_box_gizmos(camera, &mut g);
         self.debug_renderer_gizmos(&mut g);
         super::kestrel_cut::draw(&mut g);
+        self.kestrel_lines(alpha, camera, &mut g);
         if self.debug_entry("chunk_borders")
             && let Some(p) = &self.player
         {

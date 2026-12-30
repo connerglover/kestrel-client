@@ -36,6 +36,12 @@ def main():
     shutil.copy2(built / f"horizon-prepare{end}", out / f"horizon-prepare{end}")
     for name in ["research-lock.json", "LICENSE"]:
         shutil.copy2(ROOT / name, out / name)
+    # Kestrel's part is under the GPL, Horizon's under the LGPL, and both build on others.
+    shutil.rmtree(out / "licenses", ignore_errors=True)
+    shutil.copytree(ROOT / "LICENSES", out / "licenses")
+    shutil.copy2(ROOT / "THIRD_PARTY_NOTICES.md", out / "licenses")
+    shutil.copy2(ROOT / "kestrel/LICENSES/GPL-3.0-only.txt", out / "licenses")
+    shutil.copy2(ROOT / "kestrel/crates/sky/data/LICENSE-Odin", out / "licenses/Odin.txt")
     for name in ["server", "client"]:
         shutil.rmtree(out / "exporters" / name, ignore_errors=True)
         shutil.copytree(bundle / name, out / "exporters" / name)

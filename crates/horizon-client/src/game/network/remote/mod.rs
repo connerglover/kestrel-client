@@ -1797,7 +1797,7 @@ impl Game<'_> {
         self.remote_menu_body()
     }
     pub(super) fn remote_menu_ops(&mut self, ops: &[(Option<usize>, i32, Input)]) -> bool {
-        self.remote_menu_ops_body(ops)
+        self.kestrel_clicked(ops) || self.remote_menu_ops_body(ops)
     }
     pub(super) fn remote_quick_move_unpredicted(&mut self, internal: usize) -> bool {
         self.remote_quick_move_unpredicted_body(internal)
@@ -2726,6 +2726,9 @@ impl Remote {
     pub(in crate::game) fn kestrel_names(&self) -> Vec<(u128, String)> {
         let all = self.listed.iter().filter_map(|u| self.tab_players.get(u));
         all.map(|p| (p.uuid, p.name.clone())).collect()
+    }
+    pub(in crate::game) fn kestrel_own(&self) -> u128 {
+        self.profile
     }
     pub(in crate::game) fn kestrel_death(&self) -> Option<&horizon_client::text::Text> {
         self.death_message.as_ref()
