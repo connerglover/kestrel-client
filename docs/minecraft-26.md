@@ -63,8 +63,9 @@ On 2026-12-29 all 48 plugins of [SkyBlock](skyblock.md) were built. These were s
 - Another picture, color, name and armor trim for your own items, in the hand, in the inventory and worn.
 - Colors in the chat, hidden messages, and a mark where someone in the party said they are.
 - Keys for the list of warps and for the page of the item under the mouse.
+- The sets of a wardrobe on the player, the first place to dig for a fossil, the round menu, the map of all islands, stats in one line, and a resource pack with a picture for a SkyBlock item. Larger tooltips that the wheel rolls through.
 
-This found and fixed: worn armor kept its real look, a trim only showed beside a real one, and names on the map covered each other.
+This found and fixed: worn armor kept its real look, a trim only showed beside a real one, and names on the map covered each other. Later the same day: berberis, living metal, wooden buttons, wool in the dojo, glowing mushrooms, Jerry's ice and party chests were looked for in the wrong part of a block's name and could never be found, the size of tooltips did nothing, and the wheel rolled the list behind a tooltip.
 
 Everything else is only tested with text written after Hypixel's format: puzzles, terminals, dungeon bosses, Kuudra, Diana, the Rift, chocolate, minigames, garden, mines, seasons, bazaar, auctions, party and scams. Three things need a server, so they were never seen at work: sending the answer of a sum on a sign, the pointer that stays between menus, and the middle button in menus. Profiles need Kestrel's server.
 

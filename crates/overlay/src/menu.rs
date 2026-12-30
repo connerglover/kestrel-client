@@ -762,6 +762,9 @@ impl Menu {
             .flatten()
         {
             self.ui.set_state(name, value(to));
+            if let Some((above, _)) = &mut self.above {
+                above.set_state(name, value(to));
+            }
         }
         for name in FACTS {
             if let Some(fact) = news.get(*name) {

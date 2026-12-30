@@ -292,6 +292,9 @@ fn said(row: &Row) -> String {
         Row::Button { name, .. } => format!("A button called {name}"),
         Row::Chart(name, all) => format!("{name}, {} bars", all.len()),
         Row::Tab { name, on } => format!("A page called {name}{}", if *on { ", open" } else { "" }),
+        Row::Spot { name, on, .. } => {
+            format!("A place called {name}{}", if *on { ", chosen" } else { "" })
+        }
         Row::Cells { all, .. } => all.join(", "),
         Row::Check { name, on, .. } => format!("{name}, {}", if *on { "done" } else { "not done" }),
         Row::Field { hint, button } => format!("A text field that says {hint}, with {button}"),

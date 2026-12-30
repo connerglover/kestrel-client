@@ -15,6 +15,7 @@ kestrel_sdk::plugin!(
     {"id": "fetchur", "label": "What Fetchur wants", "kind": "toggle", "default": true},
     {"id": "puzzler", "label": "Answer of the Puzzler", "note": "Hypixel doesn't clearly allow solvers.", "kind": "toggle", "default": false},
     {"id": "detector", "label": "Treasure of the metal detector", "note": "Found from the distances it tells you. Hypixel doesn't clearly allow solvers.", "kind": "toggle", "default": false},
+    {"id": "fossils", "label": "Where to dig for a fossil", "note": "Hypixel doesn't clearly allow solvers.", "kind": "toggle", "default": false},
     {"id": "tree", "label": "Powder to the highest level", "note": "In the heart of the mountain", "kind": "toggle", "default": true},
     {"id": "timing", "label": "Say when a block is done", "note": "Earlier with a slow connection. It needs your mining speed in the player list.", "kind": "toggle", "default": false},
     {"id": "route", "label": "Show your route", "kind": "toggle", "default": true},

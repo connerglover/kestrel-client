@@ -13,6 +13,9 @@ state dropped = ""     // The setting whose list of choices is open
 state show_on = "All"  // Which plugins the page with every plugin shows
 state theme_name = ""  // The name of the HUD's theme while it is typed
 state font_find = ""   // The search in the list of fonts
+state tip_size = 1     // A plugin can set these three for tooltips
+state tip_rolls = false
+state tip_from = 0     // How far the wheel rolled
 state app = ""         // The plugin whose own screen shows
 state app_from = ""    // The page behind it, or "key" for the game
 state app_typed = ""
@@ -1898,6 +1901,13 @@ part Piece(k, p, room, mid) {
     row { gap: 2  wrap: true  width: (one + 2) * 9  shrink: 0  margin: [0, 0, 10, 0]
       each r in k.items { box { width: one  height: one  radius: 2  clip: true  align: center  justify: center  fill: slot  Hole()  if r.picture { box { width: one - 10  height: one - 10  piece: r.picture } } } } }
   }
+  // Places on a map, or in a circle.
+  if k.kind == "spots" {
+    box {
+      width: room  height: floor(room * 0.62)  shrink: 0  radius: 2  fill: sunk  margin: [0, 0, 14, 0]
+      each r in k.items { row { absolute: true  left: floor(r.x * room)  top: floor(r.y * room * 0.62)  x: -50%  y: -50%  radius: 2  label: r.name + (r.on ? ", chosen" : "")  on click { app_press(p.id, r.name, "") }  Btn(r.name, r.on) } }
+    }
+  }
   if k.kind == "table" { each r in k.items {
     row { min_height: 40  gap: 10  align: center  shrink: 0
       each t in r.cells { row { grow: 1  width: 0  min_width: 0  justify: index == 0 ? "start" : "end"  color: r.head ? soft : r.tint and index > 0 ? r.tint : ink
@@ -3603,7 +3613,7 @@ part Ask(name, about, go) {
 
 let kind = view ? view.kind : ""
 let boxed = contains(["inventory", "creative", "crafting", "chest", "dispenser", "hopper", "furnace", "brewing", "enchanting", "anvil", "beacon", "trading", "horse"], kind)
-let rows = kind == "chest" ? floor((len(view.slots) + 8) / 9) + 4.6 : kind == "hopper" ? 6 : kind == "creative" and style.creative == "Items" ? 9.4 : 8.4
+let rows = kind == "chest" ? floor((len(view.slots) + 8) / 9) + (view.dress ? 7 : 4.6) : kind == "hopper" ? 6 : kind == "creative" and style.creative == "Items" ? 9.4 : 8.4
 // How the creative inventory is divided, and how many slots stand beside each other.
 let divided = style.creative
 let across = kind != "creative" ? 9 : divided == "Items" ? 14 : divided == "Split" ? 18.8 : 9
@@ -3767,6 +3777,8 @@ part Creative() {
 }
 // A chest and everything else that only holds items. Sorting is for the player's own worlds.
 part Store(n) {
+  // The wardrobe shows each set on the player, above its things.
+  if view.dress { row { gap: seam  justify: center  margin: [10, 0, -8, 0]  each c in range(9) { box { width: cell  height: floor(cell * 2.3)  radius: 2  clip: true  shrink: 0  fill: night  piece: "figure " + (c + 10) } } } }
   if n == 9 { row { justify: center  margin: [12, 0, 0, 0]  Slots(view.slots, n) } }
   else { row { radius: 2  fill: led  padding: 14  margin: [10, 0, 0, 0]  min_height: cell * 2  align: center  justify: center  Slots(view.slots, n) } }
   BagName()
@@ -4579,16 +4591,20 @@ screen over {
   if status == "view" { PadLine()  PadTyping() }
   if tip {
     // Long ones move up until they end in the window, and get smaller if they still don't fit.
-    let tall = 20 + 19 * len(tip)
-    let fit = min(1, (height - 16) / tall)
+    // With a plugin for that, they have another size and the wheel rolls through them.
+    let most = max(4, floor((height - 40) / 19 / tip_size))
+    let over = tip_rolls ? max(0, len(tip) - most) : 0
+    let from = clamp(tip_from, 0, over)
+    let tall = (20 + 19 * (len(tip) - over)) * tip_size
+    let fit = min(1, (height - 16) / tall) * tip_size
     let above = pointer.y > height * 0.62 and pointer.y + 12 > tall
     column {
-      absolute: true  padding: [8, 12]  radius: 2  fill: night  border: 2  border_color: lit  max_width: 420
+      absolute: true  padding: [8, 12]  radius: 2  fill: night  border: 2  border_color: lit  max_width: 420 * tip_size
       left: pointer.x + (pointer.x > width - 330 ? -12 : 16)  x: pointer.x > width - 330 ? -100% : 0
-      top: above ? pointer.y + 12 : max(8, min(pointer.y - 10, height - 8 - tall * fit))  y: above ? -100% : 0
+      top: above ? pointer.y + 12 : max(8, min(pointer.y - 10, height - 8 - tall * fit / tip_size))  y: above ? -100% : 0
       each l in tip {
         let top_line = index == 0
-        row { min_height: 19 * fit  each w in l { text { text: w.text  own: true  color: w.color  font: top_line ? px : ""  size: (top_line ? 18.667 : 13.5) * fit  weight: top_line ? 400 : w.bold ? 760 : 540  line: top_line ? 1.1 : 1.4 } } }
+        if top_line or index > from and index < len(tip) - over + from { row { min_height: 19 * fit  each w in l { text { text: w.text  own: true  color: w.color  font: top_line ? px : ""  size: (top_line ? 18.667 : 13.5) * fit  weight: top_line ? 400 : w.bold ? 760 : 540  line: top_line ? 1.1 : 1.4 } } } }
       }
     }
   }

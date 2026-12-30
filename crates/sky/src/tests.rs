@@ -144,6 +144,7 @@ fn said(rows: &[Row]) -> Vec<String> {
         Row::Text { label, value, .. } => format!("{label}: {value}"),
         Row::Cells { all, .. } => all.join(" | "),
         Row::Button { name, .. } | Row::Tab { name, .. } | Row::Nothing(name) => name.clone(),
+        Row::Spot { name, on, .. } => format!("{name}{}", if *on { ", on" } else { "" }),
         Row::Mark { kind, name, .. } => format!("{kind}: {name}"),
         other => format!("{other:?}"),
     };

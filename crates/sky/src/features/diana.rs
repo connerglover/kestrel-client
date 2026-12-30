@@ -10,6 +10,76 @@ pub struct Diana {
     used: f64,
     guess: Option<Place>,
     dug: Option<Cell>,
+    /// Dots of an arrow above a burrow that was dug, their color, and when the last one came.
+    dots: Vec<Place>,
+    reach: [f64; 2],
+    dotted: f64,
+    /// When the game said that the player dug a burrow.
+    told: f64,
+}
+/// How far away the next burrow is, by the color of the arrow.
+const REACH: &[([f32; 3], [f64; 2])] = &[
+    ([0., 128., 0.], [0., 117.]),
+    ([255., 255., 0.], [112., 282.]),
+    ([255., 0., 0.], [281., 600.]),
+];
+/// The arrow among these dots, as its lower end and the direction it points to. Its shaft has 20
+/// dots in a line, and its head has two more beside the second dot from the tip.
+fn arrow(dots: &[Place]) -> Option<(Place, Place)> {
+    let off = |a: Place, b: Place| [0, 1, 2].map(|i| b[i] - a[i]);
+    for a in dots {
+        for b in dots {
+            let way = off(*a, *b);
+            let long = far(*a, *b);
+            // 19 steps of about 0.1.
+            if !(1.4..2.4).contains(&long) {
+                continue;
+            }
+            let on = |p: &&Place| {
+                let to = off(*a, **p);
+                let t = (0..3).map(|i| to[i] * way[i]).sum::<f64>() / long / long;
+                (-0.001..1.001).contains(&t)
+                    && far([0, 1, 2].map(|i| to[i] - way[i] * t), [0.; 3]) < 0.001
+            };
+            if dots.iter().filter(on).count() != 20 {
+                continue;
+            }
+            let near = |from: Place, to: Place| {
+                let second = [0, 1, 2].map(|i| from[i] + (to[i] - from[i]) / 19.);
+                let close = |p: &&Place| (0.01..0.125).contains(&far(**p, second));
+                dots.iter().filter(close).count()
+            };
+            if near(*b, *a) > near(*a, *b) {
+                return Some((*a, way.map(|n| n / long)));
+            }
+        }
+    }
+    None
+}
+/// The block that an arrow points to. It starts above the middle of one block and points to the
+/// middle of another, so it is the one that the line meets best.
+fn pointed(world: &dyn World, from: Place, way: Place, [least, most]: [f64; 2]) -> Option<Cell> {
+    // Each whole step along the slowest direction can meet the middle of a block.
+    let slow = (0..3)
+        .filter(|i| (way[*i] * most).abs() > 0.9)
+        .min_by(|a, b| way[*a].abs().total_cmp(&way[*b].abs()))?;
+    let steps = (way[slow].abs() * most) as i32;
+    let mut best: Option<(f64, Cell)> = None;
+    for i in 1..=steps {
+        let t = f64::from(i) / way[slow].abs();
+        let at = [0, 1, 2].map(|a| from[a] + way[a] * t);
+        let block = cell(at);
+        let there = world.block(block);
+        // Nothing is known of what is too far away.
+        if t < least || !(there.name.is_empty() || there.name == "grass_block") {
+            continue;
+        }
+        let miss = far(middle(block), at) / t;
+        if best.is_none_or(|b| miss < b.0 * 0.99 - 1e-9) {
+            best = Some((miss, block));
+        }
+    }
+    best.map(|b| b.1)
 }
 /// Fit a curve of the third degree through places that follow each other: its four parts.
 fn curve(all: &[Place]) -> Option<[[f64; 4]; 3]> {
@@ -97,6 +167,18 @@ impl Feature for Diana {
             };
             c.place(*at, what, color);
         }
+        if c.now - self.dotted > 2. {
+            self.dots.clear();
+        } else if c.now - self.told < 2.
+            && let Some((from, way)) = arrow(&self.dots)
+        {
+            self.dots.clear();
+            // It floats a block above the middle of the burrow.
+            let from = [from[0], from[1] - 1.5, from[2]];
+            if let Some([x, y, z]) = pointed(c.world, from, way, self.reach) {
+                self.guess = Some([f64::from(x) + 0.5, f64::from(y) + 1., f64::from(z) + 0.5]);
+            }
+        }
         // Once a burrow is close to the guess, the guess is not needed any more.
         if let Some(to) = self.guess {
             let flat = |at: &Cell| (f64::from(at[0]) - to[0]).hypot(f64::from(at[2]) - to[2]);
@@ -152,8 +234,21 @@ impl Feature for Diana {
                 at,
                 count,
                 speed,
-                ..
+                spread,
             } => {
+                if kind == "dust" && *count == 0 && *speed == 1. {
+                    // The server puts the color where other particles have how far they spread.
+                    let reach = REACH.iter().find(|r| r.0 == *spread);
+                    if let Some((_, reach)) = reach.filter(|_| c.on("guess"))
+                        && far(*at, c.seen.me.at) < 6.
+                        && !self.dots.contains(at)
+                        && self.dots.len() < 200
+                    {
+                        self.dots.push(*at);
+                        (self.reach, self.dotted) = (*reach, c.now);
+                    }
+                    return;
+                }
                 let [x, y, z] = *at;
                 let here = cell([x, y - 0.5, z]);
                 // They come out of the middle of a block's upper side.
@@ -207,6 +302,7 @@ impl Feature for Diana {
             || text.starts_with("You finished the Griffin burrow chain!")
         {
             c.times("Burrows");
+            self.told = c.now;
             if let Some(at) = self.dug {
                 self.burrows.remove(&at);
             }
@@ -269,7 +365,34 @@ impl Feature for Diana {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::tests::Blocks;
 
+    #[test]
+    fn an_arrow_points_to_a_block() {
+        // From above the middle of one block to the middle of another one.
+        let (from, to) = ([10.5, 71.5, 20.5], [73, 64, -30]);
+        let goal = middle(to);
+        let start = [from[0], from[1] + 1.5, from[2]];
+        let long = far(from, goal);
+        let way = [0, 1, 2].map(|i| (goal[i] - from[i]) / long);
+        let at = |n: f64| [0, 1, 2].map(|i| start[i] + way[i] * n * 0.1);
+        let mut dots: Vec<Place> = (0..20).map(|n| at(f64::from(n))).collect();
+        assert_eq!(arrow(&dots), None);
+        let side = [
+            way[2] / way[0].hypot(way[2]),
+            0.,
+            -way[0] / way[0].hypot(way[2]),
+        ];
+        for s in [-0.08, 0.08] {
+            let second = at(18.);
+            dots.push([0, 1, 2].map(|i| second[i] + side[i] * s));
+        }
+        dots.reverse();
+        let (base, found) = arrow(&dots).unwrap();
+        assert!(far(base, start) < 1e-6 && far(found, way) < 1e-6);
+        let world = Blocks(BTreeMap::new());
+        assert_eq!(pointed(&world, from, found, [0., 117.]), Some(to));
+    }
     #[test]
     fn a_trail_leads_to_its_end() {
         // A Bezier curve as the spade draws it, straight ahead.

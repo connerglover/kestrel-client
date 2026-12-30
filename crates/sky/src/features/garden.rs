@@ -106,6 +106,52 @@ impl Garden {
         (wants, copper)
     }
 }
+/// What a trade for medals brings, and that for each bronze one.
+fn medals(c: &Ctx, t: &Thing) -> Option<(f64, f64)> {
+    // The count stands behind or in front: `Enchanted Hay Bale x4`, `2 Gold medals`.
+    let part = |line: &str| {
+        let line = line.trim();
+        let (name, n) = match (line.rsplit_once(" x"), line.split_once(' ')) {
+            (Some((name, n)), _) if n.parse::<f64>().is_ok() => (name, text::num(n)),
+            (_, Some((n, name))) if n.starts_with(|c: char| c.is_ascii_digit()) => {
+                (name, text::num(n))
+            }
+            _ => (line, None),
+        };
+        (name.to_string(), n.unwrap_or(1.))
+    };
+    let from = t.lore.iter().position(|l| l.trim() == "Cost")?;
+    let (mut bronze, mut cost) = (0., 0.);
+    for line in t.lore[from + 1..]
+        .iter()
+        .take_while(|l| !l.trim().is_empty())
+    {
+        let (name, n) = part(line);
+        let low = name.to_lowercase();
+        let medal = [
+            ("gold medal", 8.),
+            ("silver medal", 2.),
+            ("bronze medal", 1.),
+        ];
+        if let Some((_, worth)) = medal.iter().find(|m| low.contains(m.0)) {
+            bronze += worth * n;
+        } else if low.starts_with("coin") {
+            cost += n;
+        } else {
+            // Without a price for a part of it, any sum would be wrong.
+            cost += c.prices.cost(c.facts.find(&name)?)? * n;
+        }
+    }
+    let (name, n) = part(&t.name);
+    let id = t.id();
+    let id = if id.is_empty() {
+        c.facts.find(&name)?.into()
+    } else {
+        id
+    };
+    let gain = c.worth(&id)? * n.max(f64::from(t.count)) - cost;
+    (bronze > 0.).then(|| (gain, gain / bronze))
+}
 impl Feature for Garden {
     fn id(&self) -> &'static str {
         "sky_garden"
@@ -233,6 +279,20 @@ impl Feature for Garden {
         }
     }
     fn tip(&mut self, c: &mut Ctx, t: &Thing, out: &mut Vec<Line>) {
+        let anita = c.seen.menu.as_ref().is_some_and(|m| m.title == "Anita");
+        if anita && c.on("medals") {
+            if let Some((all, one)) = medals(c, t) {
+                let color = if one > 0. { GOOD } else { BAD };
+                for (label, n) in [("Profit", all), ("For each bronze medal", one)] {
+                    out.push(Line {
+                        label: label.into(),
+                        value: short(n),
+                        color,
+                    });
+                }
+            }
+            return;
+        }
         if t.name != "Accept Offer" || !c.on("list") {
             return;
         }
@@ -399,6 +459,29 @@ mod tests {
     use super::*;
     use crate::{live::Text, tests::*};
 
+    #[test]
+    fn medals_are_worth_what_they_bring() {
+        let mut t = Try::new(&["sky_garden"]);
+        t.price(&[("SWORD", 100.), ("HAY", 10.)]);
+        let hay = thing(
+            "Sword x4",
+            json!({}),
+            &[
+                "Nice.",
+                "",
+                "Cost",
+                "2 Silver medals",
+                "Hay x6",
+                "20 Coins",
+                "",
+                "Click!",
+            ],
+        );
+        t.menu("Anita", 54, &[(10, hay.clone())]);
+        let lines = t.sky.tip(&hay, &crate::Nowhere);
+        let lines: Vec<_> = lines.iter().map(|l| &*l.value).collect();
+        assert_eq!(lines, ["320", "80"]);
+    }
     #[test]
     fn visitors_make_a_shopping_list() {
         let mut t = Try::new(&["sky_garden"]);

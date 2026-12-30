@@ -1,7 +1,8 @@
 //! Secrets of the Catacombs: what was taken, and the player's own places and routes.
 //!
-//! No list of secrets comes with Kestrel, because none is free to use. It learns each room from
-//! what the player finds in it, and keeps that for the next time.
+//! No list of secrets comes with Kestrel. It learns each room from what the player finds in it, and
+//! keeps that for the next time. Someone who wants to know them all lets their computer get the
+//! notes of Skyblocker's people about a room when they come into it.
 use super::pre::*;
 
 #[derive(Default)]
@@ -15,6 +16,119 @@ pub struct Secrets {
     way: Option<Vec<Cell>>,
     items: BTreeMap<u32, Cell>,
     bats: BTreeMap<u32, Cell>,
+    /// Everything that is known about this room, in the world.
+    known: Vec<Known>,
+    /// What was done of it, for each room: single steps and whole secrets.
+    done: BTreeMap<String, BTreeSet<(bool, usize)>>,
+    /// The secret that was taken last, in case its chest was locked.
+    last: Option<usize>,
+}
+/// One step to a secret.
+#[derive(Debug, PartialEq)]
+struct Known {
+    /// It can belong to several of them.
+    numbers: Vec<usize>,
+    name: String,
+    sort: String,
+    at: Cell,
+}
+/// Rooms whose file has another name than the room, or another number of secrets.
+const FILES: &[(&str, &str)] = &[
+    ("Dino Site", "l-shape/dino-dig-site-4"),
+    ("Higher Blaze", "puzzle/blaze-room-1-high"),
+    ("Lava Pit", "1x1/lava-pool-3"),
+    ("Lower Blaze", "puzzle/blaze-room-1-low"),
+    ("Mines", "2x2/mithril-cave-10"),
+    ("New Trap", "trap/trap-very-hard-3"),
+    ("Old Trap", "trap/trap-hard-4"),
+    ("Pipes", "1x4/sewer-7"),
+    ("Pirate", "l-shape/draw-bridge-6"),
+    ("Rail Track", "1x1/mini-rail-track-3"),
+    ("Rails", "2x2/rail-track-9"),
+    ("Rare Pillars", "1x1/pillars-1"),
+    ("Redstone Crypt", "1x1/redstone-skull-3"),
+    ("Silver Sword", "1x1/silvers-sword-1"),
+    ("Small Waterfall", "1x1/waterfall-2"),
+    ("Staircase", "1x1/double-stair-3"),
+    ("Supertall", "2x2/super-tall-6"),
+    ("Tic Tac Toe", "puzzle/tic-tac-toe-1"),
+    ("Withermancer", "l-shape/withermancers-4"),
+];
+fn file(about: &crate::rooms::About) -> Option<String> {
+    if let Some(one) = FILES.iter().find(|f| f.0 == about.name) {
+        return Some(one.1.into());
+    }
+    if about.max_secrets == 0 {
+        return None;
+    }
+    let shape = if about.shape == "L" {
+        "l-shape"
+    } else {
+        &about.shape
+    };
+    let words = about.name.to_lowercase();
+    let words: Vec<_> = { words.split(|c: char| !c.is_alphanumeric()) }
+        .filter(|w| !w.is_empty())
+        .collect();
+    Some(format!("{shape}/{}-{}", words.join("-"), about.max_secrets))
+}
+/// The notes about a room as places in the world. They count from one of the room's corners, and
+/// it is that corner where chests, levers and heads are where the notes have them.
+fn known(notes: &Value, cells: &[[i32; 2]], world: &dyn World) -> Option<Vec<Known>> {
+    let edge = |axis: usize| {
+        let all = || cells.iter().map(|c| c[axis] * 32 - 200);
+        Some((all().min()?, all().max()? + 30))
+    };
+    let ((west, east), (north, south)) = (edge(0)?, edge(1)?);
+    let turned = |turn: usize, [x, y, z]: Cell| match turn {
+        0 => [west + x, y, north + z],
+        1 => [east - z, y, north + x],
+        2 => [west + z, y, south - x],
+        _ => [east - x, y, south - z],
+    };
+    let all: Vec<_> = { notes["secrets"].as_array()?.iter() }
+        .filter_map(|s| {
+            let name = s["secretName"].as_str()?;
+            let (numbers, name) = name.split_once(" - ").unwrap_or(("", name));
+            let at = |axis: &str| Some(s[axis].as_i64()? as i32);
+            Some(Known {
+                numbers: { numbers.split('/') }
+                    .filter_map(|n| n.trim().parse().ok())
+                    .collect(),
+                name: name.into(),
+                sort: s["category"].as_str()?.into(),
+                at: [at("x")?, at("y")?, at("z")?],
+            })
+        })
+        .collect();
+    let fits = |turn: usize| {
+        let right = |k: &&Known| {
+            let block = world.block(turned(turn, k.at));
+            match &*k.sort {
+                "chest" => block.is("chest"),
+                "lever" => block.is("lever"),
+                _ => block.is("head") || block.is("skull"),
+            }
+        };
+        let sure = |k: &&Known| ["chest", "lever", "wither"].contains(&&*k.sort);
+        let count = all.iter().filter(sure).count();
+        (all.iter().filter(sure).filter(right).count(), count)
+    };
+    let mut best: Vec<_> = (0..4).map(|t| (fits(t), t)).collect();
+    best.sort_unstable();
+    let ((most, count), turn) = best[3];
+    // Another corner that fits as well would be a guess.
+    if most == 0 || most * 2 < count || best[2].0.0 == most {
+        return None;
+    }
+    Some(
+        all.into_iter()
+            .map(|k| Known {
+                at: turned(turn, k.at),
+                ..k
+            })
+            .collect(),
+    )
 }
 /// Things that count as a secret when they are picked up.
 const ITEMS: &[&str] = &[
@@ -41,6 +155,27 @@ impl Secrets {
         self.fresh.push((at, c.now, false));
         if c.on("sound") {
             c.alert_with("", WHITE, "entity.experience_orb.pickup");
+        }
+        // Things and bats aren't always where the notes have them.
+        let (sort, most) = match kind {
+            "Chest" => ("chest", 0.5),
+            "Lever" => ("lever", 0.5),
+            "Essence" => ("wither", 0.5),
+            "Bat" => ("bat", 16.),
+            _ => ("item", 6.),
+        };
+        let done = self.done.entry(self.room.clone()).or_default();
+        let off = |k: &Known| far(k.at.map(f64::from), at.map(f64::from));
+        let near = { self.known.iter().enumerate() }
+            .filter(|(i, k)| k.sort == sort && off(k) < most && !done.contains(&(false, *i)))
+            .min_by(|a, b| off(a.1).total_cmp(&off(b.1)));
+        self.last = None;
+        if let Some((i, k)) = near {
+            done.insert((false, i));
+            if sort != "lever" {
+                done.extend(k.numbers.iter().map(|n| (true, *n)));
+                self.last = Some(i);
+            }
         }
         let rooms = c.rooms;
         let Some((name, own)) = rooms
@@ -115,7 +250,40 @@ impl Feature for Secrets {
         if self.room != *name {
             self.room = name.clone();
             self.taken.clear();
+            self.known.clear();
             self.way = None;
+        }
+        if !c.on("all") {
+            self.known.clear();
+        } else if self.known.is_empty()
+            && let Some(file) = file(&room.about)
+        {
+            match c.prices.rooms.get(&file) {
+                Some(notes) if notes.is_object() => {
+                    if c.once("notes", 1.) {
+                        self.known = known(notes, &room.cells, c.world).unwrap_or_default();
+                    }
+                }
+                _ => c.net.room(&file, c.now),
+            }
+        }
+        let done = self.done.get(name);
+        for (i, k) in self.known.iter().enumerate() {
+            let had = |one| done.is_some_and(|d| d.contains(&one));
+            if had((false, i)) || !k.numbers.is_empty() && k.numbers.iter().all(|n| had((true, *n)))
+            {
+                continue;
+            }
+            let color = match &*k.sort {
+                "chest" | "item" | "bat" | "wither" => WARN,
+                "fairysoul" => PURPLE,
+                _ => BLUE,
+            };
+            c.cube(k.at, color, true);
+            let [x, y, z] = middle(k.at);
+            let numbers: Vec<_> = k.numbers.iter().map(ToString::to_string).collect();
+            let label = format!("{} {}", numbers.join(" and "), k.name);
+            c.label([x, y + 1., z], label.trim(), color);
         }
         let Some(here) = room.within(cell(seen.me.at)) else {
             return;
@@ -217,6 +385,14 @@ impl Feature for Secrets {
             && let Some(last) = self.fresh.last_mut()
         {
             last.2 = true;
+            if let Some(i) = self.last.take()
+                && let Some(done) = self.done.get_mut(&self.room)
+            {
+                done.remove(&(false, i));
+                for n in &self.known[i].numbers {
+                    done.remove(&(true, *n));
+                }
+            }
             let at = c.rooms.room().and_then(|r| r.within(last.0));
             self.taken.retain(|t| Some(*t) != at);
         }
@@ -267,5 +443,42 @@ impl Feature for Secrets {
             }
             _ => {}
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::tests::{Blocks, block};
+
+    #[test]
+    fn notes_turn_with_the_room() {
+        let secret = |name: &str, sort: &str, at: Cell| json!({"secretName": name, "category": sort, "x": at[0], "y": at[1], "z": at[2]});
+        let notes = json!({"secrets": [
+            secret("1/2 - Superboom", "superboom", [3, 71, 20]),
+            secret("1 - Wither Essence", "wither", [6, 69, 22]),
+            secret("2 - Chest", "chest", [1, 69, 28]),
+        ]});
+        let cells = [[1, 0], [1, 1]];
+        // West to east is -168 to -138 and north to south -200 to -138.
+        for (essence, chest) in [
+            ([-162, 69, -178], [-167, 69, -172]),
+            ([-160, 69, -194], [-166, 69, -199]),
+            ([-146, 69, -144], [-140, 69, -139]),
+            ([-144, 69, -160], [-139, 69, -166]),
+        ] {
+            let mut world = Blocks(BTreeMap::new());
+            assert_eq!(known(&notes, &cells, &world), None);
+            world.0.insert(essence, block("player_head"));
+            world.0.insert(chest, block("trapped_chest"));
+            let all = known(&notes, &cells, &world).unwrap();
+            assert_eq!((all[1].at, all[2].at), (essence, chest));
+            assert_eq!((&*all[0].name, &all[0].numbers), ("Superboom", &vec![1, 2]));
+        }
+        let about = json!({"name": "Criss-Cross", "shape": "1x1", "maxSecrets": 1});
+        let mut about: crate::rooms::About = serde_json::from_value(about).unwrap();
+        assert_eq!(file(&about).unwrap(), "1x1/criss-cross-1");
+        about.name = "Pipes".into();
+        assert_eq!(file(&about).unwrap(), "1x4/sewer-7");
     }
 }

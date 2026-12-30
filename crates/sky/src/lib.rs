@@ -262,6 +262,7 @@ impl Sky {
         self.out.shown.looks.clear();
         (self.out.shown.locked, self.out.shown.tint) = (false, 0);
         (self.out.shown.still, self.out.shown.clone) = (false, false);
+        (self.out.shown.dress, self.out.shown.tips) = (false, None);
         self.out.shown.paints.clear();
         self.out.lines.clear();
         self.each(world, |f, c| {

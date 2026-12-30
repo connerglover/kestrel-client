@@ -12,6 +12,8 @@ kestrel_sdk::plugin!(
     {"id": "race", "label": "Way of the race", "kind": "toggle", "default": false},
     {"id": "berberis", "label": "Next wilted berberis", "kind": "toggle", "default": false},
     {"id": "metal", "label": "Living metal", "kind": "toggle", "default": true},
+    {"id": "timite", "label": "Time of timite and its panes", "kind": "toggle", "default": true},
+    {"id": "snakes", "label": "Snakes of the Living Cave", "kind": "toggle", "default": true},
     {"id": "vermin", "label": "Vermin", "kind": "toggle", "default": true},
     {"id": "span", "label": "Count", "kind": "choice", "default": "This session", "choices": ["This session", "In total"], "needs": ["vermin"]},
     {"id": "lines", "label": "Things listed", "kind": "slider", "default": 3.0, "min": 0.0, "max": 20.0, "step": 1.0, "needs": ["vermin"]},

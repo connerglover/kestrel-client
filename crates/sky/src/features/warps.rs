@@ -10,7 +10,31 @@ pub struct Warps {
     goal: Option<(String, String, Cell)>,
     way: Vec<Cell>,
     at: f64,
+    /// The island on the map whose warps show.
+    island: String,
 }
+/// Where islands lie on the map of all of them, about as SkyBlock's own menu has them. The first
+/// name is the one in the collection.
+const MAP: &[(&str, &str, [f32; 2])] = &[
+    ("Hub", "Hub", [0.5, 0.52]),
+    ("The Garden", "Garden", [0.3, 0.92]),
+    ("The Farming Islands", "Farming Islands", [0.66, 0.72]),
+    ("Backwater Bayou", "Backwater Bayou", [0.54, 0.92]),
+    ("Lotus Atoll", "Lotus Atoll", [0.85, 0.92]),
+    ("The Park", "The Park", [0.3, 0.52]),
+    ("Moonglade Marsh", "Galatea", [0.1, 0.52]),
+    ("Torrhus Canyon", "Torrhus Canyon", [0.17, 0.72]),
+    ("Golemforge", "Gold Mine", [0.53, 0.37]),
+    ("Deep Caverns", "Deep Caverns", [0.5, 0.22]),
+    ("Dwarven Mines", "Dwarven Mines", [0.42, 0.08]),
+    ("Crystal Hollows", "Crystal Hollows", [0.74, 0.08]),
+    ("Spider's Den", "Spider's Den", [0.31, 0.37]),
+    ("The End", "The End", [0.1, 0.37]),
+    ("Crimson Isle", "Crimson Isle", [0.17, 0.22]),
+    ("Dungeon Hub", "Dungeon Hub", [0.77, 0.37]),
+    ("Jerry's Workshop", "Jerry's Workshop", [0.82, 0.22]),
+    ("Rift", "Rift", [0.74, 0.52]),
+];
 /// The warp that is closest to a place, and how far it is from there.
 pub fn warp(c: &Ctx, island: &str, to: Place) -> Option<(String, f64)> {
     let table = c.facts.table("neu/islands");
@@ -180,7 +204,19 @@ impl Feature for Warps {
         if by.is_empty() {
             nothing(out, "The list of places is still on its way.");
         }
+        let here = c.seen.island();
+        // Until one is chosen, it is the island that the player is on.
+        let chosen = { MAP.iter() }
+            .find(|m| self.island == m.1 || self.island.is_empty() && here.contains(m.1))
+            .map(|m| m.0)
+            .filter(|m| by.contains_key(m));
+        for (key, name, at) in MAP.iter().filter(|m| by.contains_key(m.0)) {
+            spot(out, name, *at, chosen == Some(*key));
+        }
+        // Those that the map doesn't know yet stay in the list.
+        by.retain(|k, _| chosen == Some(*k) || !MAP.iter().any(|m| m.0 == *k));
         for (island, warps) in by {
+            let island = MAP.iter().find(|m| m.0 == island).map_or(island, |m| m.1);
             head(out, &[island]);
             for warp in warps {
                 button(out, &format!("Warp {warp}"));
@@ -190,6 +226,8 @@ impl Feature for Warps {
     fn press(&mut self, c: &mut Ctx, button: &str, typed: &str) {
         if let Some(name) = button.strip_prefix("Warp ") {
             c.run(format!("/warp {name}"));
+        } else if MAP.iter().any(|m| m.1 == button) {
+            self.island = button.into();
         } else if button == "Stop" {
             self.goal = None;
         } else if button == "Find" {

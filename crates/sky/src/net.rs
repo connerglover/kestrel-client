@@ -34,6 +34,9 @@ const PEOPLE: Option<&str> = option_env!("KESTREL_PROFILES");
 pub const PEOPLE_KNOWN: bool = PEOPLE.is_some();
 /// The most that one answer may have.
 const MOST: u64 = 96 << 20;
+/// What people of Skyblocker wrote down about each room of the Catacombs. Only the rooms that the
+/// player comes into are looked at, one by one, and it stays on their computer.
+const ROOMS: &str = "https://raw.githubusercontent.com/SkyblockerMod/Skyblocker/main/src/main/resources/assets/skyblocker/dungeons/catacombs/";
 /// Changes with the shape of the kept file.
 const KEPT: &str = "facts-1.json";
 const DAY: f64 = 86400.;
@@ -88,6 +91,7 @@ enum New {
     Sales(Vec<Sale>),
     History(History),
     Person(String, Value),
+    Room(String, Value),
     Failed(Want),
 }
 pub struct Net {
@@ -103,6 +107,8 @@ pub struct Net {
     send: Sender<New>,
     /// Who was looked up, and when.
     people: HashMap<String, f64>,
+    /// The same for rooms of the Catacombs.
+    rooms: HashMap<String, f64>,
     /// Not everything could be reached.
     pub failed: bool,
 }
@@ -128,6 +134,7 @@ impl Net {
             folder: own,
             send: back,
             people: HashMap::new(),
+            rooms: HashMap::new(),
             failed: false,
         }
     }
@@ -184,18 +191,46 @@ impl Net {
             return;
         }
         self.people.insert(name.into(), now);
-        let (send, folder, name) = (self.send.clone(), self.folder.clone(), name.to_string());
+        let name = name.to_string();
         let url = format!("{server}/v1/player/{name}");
-        // The other thread can be busy with the auction house for a while.
+        self.aside(move |web| {
+            let all = web.json(&url, &format!("player-{name}.json"));
+            New::Person(name, all.unwrap_or(Value::Null))
+        });
+    }
+    /// Ask where the secrets of a room are, by the name of its file such as `1x1/andesite-2`.
+    pub fn room(&mut self, name: &str, now: f64) {
+        if self.rooms.get(name).is_some_and(|at| now - at < 300.) {
+            return;
+        }
+        self.rooms.insert(name.into(), now);
+        let name = name.to_string();
+        self.aside(move |web| {
+            let plain = format!("{}.json", name.replace('/', "-"));
+            let file = web.folder.join("rooms").join(&plain);
+            let kept = fs::read(&file).ok().filter(|_| young(&file, 30. * DAY));
+            let kept = kept.and_then(|b| serde_json::from_slice(&b).ok());
+            let all = kept.or_else(|| {
+                let bytes = web.bytes(&format!("{ROOMS}{name}.json"), &plain)?;
+                let all = serde_json::from_slice(&bytes).ok()?;
+                let _ = fs::create_dir_all(file.parent()?);
+                let _ = kestrel_store::write_whole(&file, &bytes);
+                Some(all)
+            });
+            New::Room(name, all.unwrap_or(Value::Null))
+        });
+    }
+    /// The other thread can be busy with the auction house for a while.
+    fn aside(&self, work: impl FnOnce(&Web) -> New + Send + 'static) {
+        let (send, folder) = (self.send.clone(), self.folder.clone());
         let _ = std::thread::Builder::new()
-            .name("kestrel-player".into())
+            .name("kestrel-aside".into())
             .spawn(move || {
                 let web = Web {
                     agent: agent(),
                     folder,
                 };
-                let all = web.json(&url, &format!("player-{name}.json"));
-                let _ = send.send(New::Person(name, all.unwrap_or(Value::Null)));
+                let _ = send.send(work(&web));
             });
     }
     pub fn facts(&mut self) -> Option<Facts> {
@@ -219,6 +254,7 @@ impl Net {
                 }
                 New::History(all) => to.history = all,
                 New::Person(name, all) => _ = to.people.insert(name, all),
+                New::Room(name, all) => _ = to.rooms.insert(name, all),
                 New::Facts(_) | New::Failed(_) => {}
             }
         }
@@ -267,6 +303,13 @@ impl Web {
     fn json(&self, url: &str, made_up: &str) -> Option<Value> {
         serde_json::from_slice(&self.bytes(url, made_up)?).ok()
     }
+}
+
+/// Whether a file was written less than so many seconds ago.
+fn young(file: &Path, most: f64) -> bool {
+    let at = fs::metadata(file).and_then(|m| m.modified()).ok();
+    at.and_then(|t| t.elapsed().ok())
+        .is_some_and(|d| d.as_secs_f64() < most)
 }
 
 fn work(folder: &Path, wanted: &Receiver<(Want, HashMap<String, String>)>, send: &Sender<New>) {
@@ -337,12 +380,8 @@ fn sales(web: &Web) -> Option<Vec<Sale>> {
 fn facts(web: &Web, send: &Sender<New>) -> Option<New> {
     let file = web.folder.join(KEPT);
     let load = || serde_json::from_slice::<Facts>(&fs::read(&file).ok()?).ok();
-    let age = fs::metadata(&file).and_then(|m| m.modified()).ok();
-    let age = age
-        .and_then(|t| t.elapsed().ok())
-        .map_or(f64::MAX, |d| d.as_secs_f64());
     let old = load();
-    if age < 3. * DAY
+    if young(&file, 3. * DAY)
         && let Some(old) = old
     {
         return Some(New::Facts(Box::new(old.ready())));

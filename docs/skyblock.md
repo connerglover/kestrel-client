@@ -34,11 +34,11 @@ A plugin's file in `plugins/client/sky_*.rs` has only its name, its words and it
 - **SkyBlock abilities**: seconds on the items, masks and Phoenix, Gyrokinetic Wand, Etherwarp, Fire Veil, summoned souls.
 
 ### Items and menus
-- **Item prices**, **Item guard**, **Item marks**, **Tooltips**, **Storage**, **Menu buttons**.
+- **Item prices**, **Item guard**, **Item marks**, **Tooltips**, **Storage**, **Menu buttons** with a round menu and the sets of the wardrobe on the player.
 - **SkyBlock items**: search, recipes, uses, favorites, a calculator, and sums on signs that ask for a number.
 - **Craft helper**: a tree of what is missing from everything you own, and what minions earn.
-- **Item look**: another name, picture, color, armor trim and shine, only for you.
-- **Warps and map**: every warp, a map of the island, and the way to a place or person.
+- **Item look**: another name, picture, color, armor trim and shine, only for you. The picture can be one of Minecraft's items or one of SkyBlock's heads. Resource packs made for Catharsis and Firmament work for items.
+- **Warps and map**: every warp, a map of all islands to click on, a map of the island you are on, and the way to a place or person.
 
 ### Money
 - **Bazaar**: orders, beaten and filled, best way to sell, order book, daily limit, what is left of a cancelled order.
@@ -51,13 +51,13 @@ A plugin's file in `plugins/client/sky_*.rs` has only its name, its words and it
 ### Dungeons
 - **Dungeon**, **Dungeon map**, **Dungeon loot**, **Dungeon bosses**.
 - **Dungeon puzzles**: ten puzzles, the terminals and three devices of floor 7, with practice.
-- **Dungeon secrets**: remembers what you found in each room, and routes that you record.
+- **Dungeon secrets**: remembers what you found in each room, routes that you record, and all secrets of a room from the notes of Skyblocker's people. The player's computer gets those from GitHub, one room at a time, and Kestrel has none of them in it.
 
 ### Gathering
-- **Garden**, **Mines**, **Fishing**, **Foraging**, **Things to find**.
+- **Garden** with medals of Jacob's contests, **Mines** with where to dig for a fossil, **Fishing**, **Foraging** with the desert temple, the pitch of the Moonglade Beacon and what fusing shards is worth, **Things to find**.
 
 ### Events and the Rift
-- **Diana**, **Rift helper**, **Chocolate Factory**, **SkyBlock minigames**, **Seasons**.
+- **Diana** with the arrows, **Rift helper** with timite and the snakes of the Living Cave, **Chocolate Factory**, **SkyBlock minigames**, **Seasons**.
 
 ### Chat and people
 - **SkyBlock chat**, **SkyBlock party**, **Scam warnings**, **Discord status** with place, purse and slayer.
@@ -69,14 +69,12 @@ Waypoints, clean chat, copy and search, item cooldowns, picked up items, hide cl
 
 ## Not built
 
-Found in some mod, and not in Kestrel:
-
-- **Dungeons and Rift:** a ready list of secrets, since none is free to use. Laser and lava puzzles and timite in the Rift.
-- **Gathering:** fossils, temples of the Starborn, combining shards, medals of Jacob's contests, the pitch of the Moonglade Beacon as a sound.
-- **Events:** games on the Abiphone, "follow the arrows" of Diana.
-- **Menus:** a round menu, a full screen for the wardrobe, a map of all islands to click on (there is a list with search and a map on the HUD), scrolling and scaling tooltips, icons for stats in them.
-- **Looks:** another skin or model for an item than one of Minecraft's own, and resource packs made for Catharsis and Firmament.
+- **Player profiles** are built, but the server isn't running. It needs a key for applications from Hypixel and an account at Cloudflare, and only the owner can get those.
 - **Party Finder:** stats of everyone at once. A key looks up the leader, because Hypixel forbids lookups that nobody asked for.
+- **Snake on the Abiphone.** The mods that help there press the buttons for the player.
+- **The laser puzzle of the Rift and the Starborn's temple on Galatea.** None of the mods that were read solves them. The one temple that they solve, in the desert, is built, and so are the ways through the lava maze.
+- **Secrets in nine rooms of the Catacombs.** They have no chest, lever or head to tell how the notes are turned, so nothing shows there.
+- **Resource packs for Catharsis and Firmament** change the look of SkyBlock's items. What else they can change, and pictures with Catharsis's own conditions, stay as in the game.
 
 From memory, so check these first when something is wrong: the dance of the Mirrorverse, berberis, living metal, times in the dojo, the weight in Player profiles, and what the profile server gets from Hypixel.
 

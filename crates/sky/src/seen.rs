@@ -13,8 +13,11 @@ pub struct Block {
     pub state: String,
 }
 impl Block {
+    /// Its name, with or without a color or another word in front, or how it stands.
     pub fn is(&self, part: &str) -> bool {
-        self.state.split(',').any(|s| s == part)
+        let front = self.name.strip_suffix(part);
+        front.is_some_and(|f| f.is_empty() || f.ends_with('_'))
+            || self.state.split(',').any(|s| s == part)
     }
     pub fn none(&self) -> bool {
         self.name.is_empty() || self.name.ends_with("air")

@@ -10,6 +10,14 @@ pub struct Rift {
     berberis: Option<(Place, f64)>,
     metal: Option<(Cell, f64)>,
     race: Option<f64>,
+    /// The pane that the time gun is held on, since when, and how long it takes.
+    gun: Option<(Cell, f64, f64)>,
+    /// When it was used last.
+    shot: f64,
+    /// Panes on the mountain that will vanish, and since when.
+    panes: BTreeMap<Cell, f64>,
+    /// Creatures of lapis from the head to the tail, and when each moved last.
+    snakes: Vec<(Vec<Cell>, f64)>,
 }
 /// Ways that never change.
 const WAYS: &[&str] = &[
@@ -121,6 +129,39 @@ impl Feature for Rift {
             c.cube(at, BLUE, false);
             c.label(middle(at), "Living metal", BLUE);
         }
+        if let Some((at, from, takes)) = self.gun {
+            // The game says it again and again while the button is down.
+            if c.now - self.shot > 0.4 {
+                self.gun = None;
+            } else if c.on("timite") && c.now - from < takes {
+                c.label(middle(at), format!("{:.1}", takes - (c.now - from)), BLUE);
+            }
+        }
+        let world = c.world;
+        self.panes
+            .retain(|at, _| world.block(*at).name == "blue_stained_glass_pane");
+        for (at, from) in &self.panes {
+            let left = 31. - (c.now - from);
+            if left < 6. && c.on("timite") {
+                c.label(middle(*at), format!("{:.0} s", left.max(0.)), BAD);
+            }
+        }
+        self.snakes
+            .retain(|s| world.block(s.0[0]).name == "lapis_block");
+        let snakes = c.on("snakes");
+        for (snake, moved) in self.snakes.iter().filter(|_| snakes) {
+            let calm = c.now - moved > 0.2;
+            let [head, .., tail] = snake[..] else {
+                continue;
+            };
+            c.cube(head, if calm { GOOD } else { WARN }, false);
+            if calm {
+                c.cube(tail, BLUE, false);
+                c.label(middle(tail), "Break here", BLUE);
+            } else {
+                c.label(middle(head), "Calm it here", WARN);
+            }
+        }
         let vacuum = seen.held().is_some_and(|t| t.plain_id().contains("VACUUM"));
         for b in &seen.beings {
             match &*b.kind {
@@ -168,7 +209,23 @@ impl Feature for Rift {
             }
             Event::Use {
                 block: Some(at), ..
-            } if c.world.block(*at).is("button") => _ = self.pressed.insert(*at),
+            } => {
+                let block = c.world.block(*at);
+                if block.is("button") {
+                    self.pressed.insert(*at);
+                }
+                let step = match &*block.name {
+                    "blue_stained_glass_pane" => 1.8,
+                    "light_blue_stained_glass_pane" => 2.,
+                    _ => return,
+                };
+                if c.seen.held().is_some_and(|t| t.plain_id() == "TIME_GUN") {
+                    if self.gun.is_none_or(|g| g.0 != *at || g.2 != step) {
+                        self.gun = Some((*at, c.now, step));
+                    }
+                    self.shot = c.now;
+                }
+            }
             Event::Particle { kind, at, .. } if kind == "firework" || kind == "witch" => {
                 let bush = c.world.block(cell(*at)).is("dead_bush")
                     || c.world
@@ -177,6 +234,30 @@ impl Feature for Rift {
                 if bush && c.seen.area().contains("Dreadfarm") {
                     self.berberis = Some((*at, c.now));
                 }
+            }
+            Event::Changed { at, to, .. } if to.name == "blue_stained_glass_pane" => {
+                self.panes.insert(*at, c.now);
+            }
+            Event::Changed { at, to, .. }
+                if to.name == "lapis_block" && c.seen.area().contains("Living") =>
+            {
+                // It grows at its head, and loses blocks at its tail.
+                let near = |s: &&mut (Vec<Cell>, f64)| far(middle(s.0[0]), middle(*at)) < 1.74;
+                match self.snakes.iter_mut().find(near) {
+                    Some(snake) => {
+                        if !snake.0.contains(at) {
+                            snake.0.insert(0, *at);
+                        }
+                        snake.1 = c.now;
+                    }
+                    None => self.snakes.push((vec![*at], c.now)),
+                }
+            }
+            Event::Changed { at, from, .. } if from.name == "lapis_block" => {
+                for snake in &mut self.snakes {
+                    snake.0.retain(|b| b != at);
+                }
+                self.snakes.retain(|s| !s.0.is_empty());
             }
             Event::Changed { at, to, .. }
                 if to.is("lapis_ore")
@@ -245,5 +326,67 @@ impl Feature for Rift {
         if let Some(at) = self.race {
             row(out, "Race", format!("{:.1} s", c.now - at));
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::tests::{Try, block, thing};
+    use std::sync::Arc;
+
+    fn there(area: &str) -> Try {
+        let mut t = Try::new(&["sky_rift"]);
+        let sky = &mut t.sky.seen().sky;
+        sky.island = kestrel_plugins::live::Text::new("The Rift");
+        sky.area = kestrel_plugins::live::Text::new(area);
+        t
+    }
+    fn became(t: &mut Try, at: Cell, from: &str, to: &str) {
+        t.world.0.insert(at, block(to));
+        t.hear(Event::Changed {
+            at,
+            from: block(from),
+            to: block(to),
+        });
+    }
+    #[test]
+    fn a_snake_breaks_at_its_tail() {
+        let mut t = there("Living Cave");
+        for x in 0..3 {
+            became(&mut t, [x, 64, 0], "stone", "lapis_block");
+        }
+        assert_eq!(t.tick().labels(), ["Calm it here"]);
+        assert_eq!(t.wait(1.).labels(), ["Break here"]);
+        let tail = Shape::Cube([[0., 64., 0.], [1., 65., 1.]], 0.25);
+        assert!(t.sky.shown().marks.iter().any(|m| m.shape == tail));
+        // Without its tail there are two blocks left, and then only the head.
+        became(&mut t, [0, 64, 0], "lapis_block", "stone");
+        became(&mut t, [1, 64, 0], "lapis_block", "stone");
+        assert!(t.wait(1.).labels().is_empty());
+    }
+    #[test]
+    fn panes_say_when_they_are_done() {
+        let mut t = there("Mountaintop");
+        let gun = thing("Time Gun", json!({"id": "TIME_GUN"}), &[]);
+        t.sky.seen().bag[0] = Some(Arc::new(gun));
+        let at = [3, 64, 0];
+        t.world.0.insert(at, block("light_blue_stained_glass_pane"));
+        for _ in 0..3 {
+            t.hear(Event::Use {
+                block: Some(at),
+                being: None,
+            });
+            t.wait(0.2);
+        }
+        assert_eq!(t.labels(), ["1.2"]);
+        became(
+            &mut t,
+            at,
+            "light_blue_stained_glass_pane",
+            "blue_stained_glass_pane",
+        );
+        assert!(t.wait(20.).labels().is_empty());
+        assert_eq!(t.wait(7.).labels(), ["4 s"]);
     }
 }

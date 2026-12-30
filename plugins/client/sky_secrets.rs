@@ -8,6 +8,7 @@ kestrel_sdk::plugin!(
     {"id": "sound", "label": "Sound for each secret", "kind": "toggle", "default": true},
     {"id": "learn", "label": "Remember places of secrets", "kind": "toggle", "default": true},
     {"id": "places", "label": "Show remembered places", "note": "Also through walls, but only what you found yourself. Hypixel doesn't clearly allow that.", "kind": "toggle", "default": false},
+    {"id": "all", "label": "Show all secrets of a room", "note": "From the notes of Skyblocker's people, also through walls. Hypixel doesn't clearly allow that.", "kind": "toggle", "default": false},
     {"id": "route", "label": "Show your route", "note": "Also through walls.", "kind": "toggle", "default": false},
     {"id": "record", "label": "Start and end a recording", "kind": "key", "default": 0}
 ]}"##,

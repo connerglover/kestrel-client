@@ -80,6 +80,8 @@ pub struct Prices {
     pub history: History,
     /// Players that were looked up, by their name in small letters.
     pub people: BTreeMap<String, Value>,
+    /// Rooms of the Catacombs by the name of their file.
+    pub rooms: BTreeMap<String, Value>,
     /// The mayor and the election, as Hypixel says it.
     pub election: Value,
     /// Things count as much as someone gets for them at once.

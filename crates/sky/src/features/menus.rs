@@ -22,6 +22,8 @@ const WAYS: &[(&str, &str, &str)] = &[
     ("home", "To your island", "/is"),
     ("garden", "To your garden", "/warp garden"),
 ];
+/// The most that fit into the round menu.
+const ROUND: usize = 12;
 impl Feature for Menus {
     fn id(&self) -> &'static str {
         "sky_menus"
@@ -31,6 +33,9 @@ impl Feature for Menus {
             if c.hit(key) {
                 c.run(*command);
             }
+        }
+        if c.hit("open") {
+            c.open();
         }
         c.out.shown.still = c.on("still");
         c.out.shown.clone = c.on("clone");
@@ -45,6 +50,7 @@ impl Feature for Menus {
             c.kept()["worn"] = worn.into();
         }
         if let Some(l) = like(&menu.title, "(*/*) Armor Sets") {
+            c.out.shown.dress = c.on("dress");
             let page = l[0].parse::<usize>().unwrap_or(1).max(1);
             for column in 0..9 {
                 let set: Vec<Value> = (0..4)
@@ -74,6 +80,18 @@ impl Feature for Menus {
         }
     }
     fn screen(&mut self, c: &mut Ctx, out: &mut Vec<Row>) {
+        // Those that the player wants most stand in a circle, the first one at the top.
+        let round = c.word("round").to_string();
+        let round: Vec<&str> = { round.split([',', ';']) }
+            .map(str::trim)
+            .filter(|r| r.starts_with('/') || WAYS.iter().any(|w| w.1.eq_ignore_ascii_case(r)))
+            .take(ROUND)
+            .collect();
+        for (i, name) in round.iter().enumerate() {
+            let turn = i as f32 / round.len() as f32 * std::f32::consts::TAU;
+            let at = [0.5 + 0.35 * turn.sin(), 0.5 - 0.42 * turn.cos()];
+            spot(out, name, at, false);
+        }
         for (_, name, _) in WAYS {
             button(out, name);
         }
@@ -100,7 +118,7 @@ impl Feature for Menus {
         }
     }
     fn press(&mut self, c: &mut Ctx, button: &str, _: &str) {
-        match WAYS.iter().find(|w| w.1 == button) {
+        match WAYS.iter().find(|w| w.1.eq_ignore_ascii_case(button)) {
             Some(way) => c.run(way.2),
             None if button.starts_with('/') => c.run(button),
             None => c.run(format!("/{button}")),

@@ -14,6 +14,11 @@ pub struct Mines {
     worm: f64,
     next: usize,
     ability: bool,
+    /// The percentage of a fossil's first part, and the chisels at the start.
+    fossil: Option<String>,
+    chisels: i32,
+    /// Fossils that it can be, for this tick.
+    kinds: Vec<&'static str>,
 }
 const ISLANDS: &[&str] = &[
     "Dwarven Mines",
@@ -207,6 +212,7 @@ impl Feature for Mines {
     }
     fn tick(&mut self, c: &mut Ctx) {
         let seen = c.seen;
+        self.kinds.clear();
         if c.hit("add") {
             let mut all = Self::routes(c);
             let [x, y, z] = cell(seen.me.at);
@@ -429,6 +435,49 @@ impl Feature for Mines {
             c.times("Corpses");
         }
     }
+    fn menu(&mut self, c: &mut Ctx, menu: &Menu) {
+        if menu.title != "Fossil Excavator" || !c.on("fossils") {
+            return;
+        }
+        let named = |name: &str| -> BTreeSet<usize> {
+            menu.all()
+                .filter(|t| t.1.name == name)
+                .map(|t| t.0)
+                .collect()
+        };
+        let (dirt, parts) = (named("Dirt"), named("Fossil"));
+        let left = menu
+            .all()
+            .find_map(|(_, t)| t.line("Chisel Charges Remaining: "));
+        let left = left.and_then(text::num).map_or(0, |n| n as i32);
+        if dirt.len() == 54 {
+            self.chisels = left;
+        }
+        match parts.len() {
+            0 => self.fossil = None,
+            // With more than one, the percentage is of all of them.
+            1 => {
+                let of = |t: &Thing| t.line("Fossil Excavation Progress: ").map(Into::into);
+                self.fossil = menu.all().find_map(|(_, t)| of(t)).or(self.fossil.take());
+            }
+            _ => {}
+        }
+        // Before the start and after the end there is nothing to dig.
+        if dirt.is_empty() || left == 0 && !parts.is_empty() {
+            return;
+        }
+        let site = super::fossils::Site {
+            dirt: &dirt,
+            parts: &parts,
+            first: self.fossil.as_deref(),
+            chisels: self.chisels.max(left),
+        };
+        if let Some((at, part, names)) = super::fossils::next(&site) {
+            c.paint(MENU + at, GOOD);
+            c.slot(MENU + at).text = format!("{:.0}%", part * 100.);
+            self.kinds = names;
+        }
+    }
     fn tip(&mut self, c: &mut Ctx, t: &Thing, out: &mut Vec<Line>) {
         if c.on("tree")
             && c.seen
@@ -441,6 +490,9 @@ impl Feature for Mines {
     }
     fn rows(&mut self, c: &mut Ctx, out: &mut Vec<Row>) {
         let seen = c.seen;
+        if !self.kinds.is_empty() && self.kinds.len() < 4 {
+            row(out, "Fossil", self.kinds.join(" or "));
+        }
         if !ISLANDS.contains(&seen.island()) {
             return;
         }

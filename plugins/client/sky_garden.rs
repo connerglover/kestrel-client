@@ -28,6 +28,7 @@ kestrel_sdk::plugin!(
     {"id": "spray", "label": "Spray", "kind": "toggle", "default": true},
     {"id": "traps", "label": "Traps", "kind": "toggle", "default": true},
     {"id": "bracket", "label": "Place in the contest", "kind": "toggle", "default": true},
+    {"id": "medals", "label": "What medals bring at Anita", "kind": "toggle", "default": true},
     {"id": "greenhouse", "label": "Greenhouse", "note": "Open the crop diagnostics once", "kind": "toggle", "default": true},
     {"id": "profit", "label": "Rare drops and profit", "kind": "toggle", "default": true},
     {"id": "span", "label": "Count", "kind": "choice", "default": "This session", "choices": ["This session", "In total"], "needs": ["profit"]},

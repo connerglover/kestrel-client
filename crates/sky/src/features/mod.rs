@@ -13,6 +13,7 @@ mod dungeon;
 mod fights;
 mod fishing;
 mod foraging;
+mod fossils;
 mod games;
 mod garden;
 mod guard;

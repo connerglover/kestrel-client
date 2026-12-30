@@ -220,6 +220,7 @@ pub fn screen(all: &[Row], paint: &Paint) -> Value {
         Row::Check { .. } => "checks",
         Row::Button { .. } => "buttons",
         Row::Tab { .. } => "tabs",
+        Row::Spot { .. } => "spots",
         Row::Bars(_) | Row::Chart(..) => "chart",
         Row::Field { .. } => "field",
         Row::Huge(_) => "huge",
@@ -384,6 +385,13 @@ fn row(row: &Row, paint: &Paint) -> Value {
         Row::Tab { name, on } => Value::map([
             ("kind", "tab".into()),
             ("name", name.as_str().into()),
+            ("on", (*on).into()),
+        ]),
+        Row::Spot { name, at, on } => Value::map([
+            ("kind", "spot".into()),
+            ("name", name.as_str().into()),
+            ("x", f64::from(at[0]).into()),
+            ("y", f64::from(at[1]).into()),
             ("on", (*on).into()),
         ]),
         Row::Cells { head, all, tint } => Value::map([

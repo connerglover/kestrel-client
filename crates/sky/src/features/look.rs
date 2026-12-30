@@ -59,6 +59,7 @@ impl Feature for Looks {
                 name: word("name"),
                 color: one["color"].as_u64().map(|n| n as u32),
                 kind: word("kind"),
+                skin: word("skin"),
                 shines: one["shines"].as_bool(),
                 trim: trim(&word("trim")),
             };
@@ -80,7 +81,11 @@ impl Feature for Looks {
         let now = c.room("looks").get(&id).cloned().unwrap_or_default();
         row(out, "In your hand", name);
         field(out, "Another name", "Name");
-        field(out, "Looks like, such as diamond_sword", "Picture");
+        field(
+            out,
+            "Looks like, such as diamond_sword or Necron's Helmet",
+            "Picture",
+        );
         field(out, "Color of leather, such as #3366ff", "Color");
         field(out, "Armor trim, such as silence gold", "Trim");
         button(
@@ -106,7 +111,23 @@ impl Feature for Looks {
         let typed = typed.trim();
         let (part, value): (_, Value) = match button {
             "Name" => ("name", typed.chars().take(80).collect::<String>().into()),
+            // One of SkyBlock's own items can be a head with a picture.
+            "Picture" if c.facts.find(typed).is_some() => {
+                let one = { c.facts.find(typed) }.and_then(|id| c.facts.item(id));
+                let (mut kind, skin) = one
+                    .map(|i| (i.kind.clone(), i.skin.clone()))
+                    .unwrap_or_default();
+                if !skin.is_empty() {
+                    kind = "player_head".into();
+                }
+                let looks = c.room("looks").entry(id).or_insert_with(|| json!({}));
+                (looks["kind"], looks["skin"]) = (kind.into(), skin.into());
+                return;
+            }
             "Picture" => {
+                if let Some(one) = c.room("looks").get_mut(&id) {
+                    one["skin"] = "".into();
+                }
                 let kind = typed.to_lowercase().replace(' ', "_");
                 let kind = kind.trim_start_matches("minecraft:");
                 if !kind.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
@@ -161,6 +182,21 @@ mod tests {
             ..Look::default()
         };
         assert_eq!(t.sky.shown().looks["u"], want);
+        let hat = crate::facts::Item {
+            kind: "skull".into(),
+            skin: "abc".into(),
+            ..Default::default()
+        };
+        t.sky.facts.items.insert("HAT".into(), hat);
+        t.sky.facts.names.insert("old hat".into(), "HAT".into());
+        t.sky.press("sky_look", "Picture", "Old Hat");
+        t.tick();
+        let look = &t.sky.shown().looks["u"];
+        assert_eq!((&*look.kind, &*look.skin), ("player_head", "abc"));
+        t.sky.press("sky_look", "Picture", "Diamond sword");
+        t.tick();
+        let look = &t.sky.shown().looks["u"];
+        assert_eq!((&*look.kind, &*look.skin), ("diamond_sword", ""));
         t.sky.press("sky_look", "As it was", "");
         assert!(t.tick().sky.shown().looks.is_empty());
     }

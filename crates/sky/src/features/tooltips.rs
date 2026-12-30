@@ -26,6 +26,34 @@ const COUNTS: &[(&str, &str)] = &[
     ("raider_kills", "Raider kills"),
     ("winning_bid", "Paid for it"),
 ];
+/// The signs that SkyBlock's own menus have for stats.
+const SIGNS: &[(&str, &str)] = &[
+    ("Damage", "Damage"),
+    ("Health", "❤"),
+    ("Defense", "❈"),
+    ("Strength", "❁"),
+    ("Speed", "✦"),
+    ("Crit Chance", "☣"),
+    ("Crit Damage", "☠"),
+    ("Intelligence", "✎"),
+    ("Bonus Attack Speed", "⚔"),
+    ("Attack Speed", "⚔"),
+    ("Ability Damage", "๑"),
+    ("True Defense", "❂"),
+    ("Ferocity", "⫽"),
+    ("Magic Find", "✯"),
+    ("Pet Luck", "♣"),
+    ("Sea Creature Chance", "α"),
+    ("Fishing Speed", "☂"),
+    ("Mining Speed", "⸕"),
+    ("Mining Fortune", "Mining ☘"),
+    ("Farming Fortune", "Farming ☘"),
+    ("Foraging Fortune", "Foraging ☘"),
+    ("Health Regen", "❣"),
+    ("Vitality", "♨"),
+    ("Mending", "☄"),
+    ("Gear Score", "Gear score"),
+];
 /// The enchantment as the collections name it, with its own list.
 fn about<'a>(c: &'a Ctx, id: &str) -> Option<&'a Value> {
     let all = c.facts.table("sh/Enchants");
@@ -68,10 +96,31 @@ impl Feature for Tooltips {
     fn id(&self) -> &'static str {
         "sky_tooltips"
     }
+    fn tick(&mut self, c: &mut Ctx) {
+        c.out.shown.tips = Some((c.num("size") as f32 / 100., c.on("roll")));
+    }
     fn tip(&mut self, c: &mut Ctx, t: &Thing, out: &mut Vec<Line>) {
         let id = t.plain_id().to_string();
         if id.is_empty() {
             return;
+        }
+        if c.on("stats") {
+            let mut all = Vec::new();
+            for (i, l) in t.lore.iter().enumerate() {
+                let Some((name, value)) = l.trim().split_once(": ") else {
+                    continue;
+                };
+                // Behind the value stands where it comes from, such as (+20).
+                let value = value.split(' ').next().unwrap_or("");
+                let plain = value.trim_start_matches(['+', '-']).trim_end_matches('%');
+                if let Some((_, sign)) = SIGNS.iter().find(|s| s.0 == name)
+                    && text::num(plain).is_some()
+                {
+                    all.push(format!("{sign} {}", value.trim_start_matches('+')));
+                    c.out.shown.cut.insert(i);
+                }
+            }
+            listed(out, "Stats", &all, WHITE);
         }
         let mut enchants: Vec<(&str, i32)> = t.enchants().collect();
         enchants.sort_unstable();
@@ -196,5 +245,35 @@ impl Feature for Tooltips {
                 c.room("museum").insert(id, true.into());
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{
+        Nowhere,
+        tests::{Try, thing},
+    };
+
+    #[test]
+    fn stats_fit_into_one_line() {
+        let mut t = Try::new(&["sky_tooltips"]);
+        t.set("sky_tooltips", "stats", true.into());
+        let lore = [
+            "Damage: +260 (+20)",
+            "Crit Chance: +5%",
+            "",
+            "Ability: Leap",
+            "Cost: 5",
+        ];
+        let lines = t
+            .sky
+            .tip(&thing("Sword", json!({"id": "SWORD"}), &lore), &Nowhere);
+        assert_eq!(
+            (&*lines[0].label, &*lines[0].value),
+            ("Stats", "Damage 260, ☣ 5%")
+        );
+        assert_eq!(t.sky.shown().cut, BTreeSet::from([0, 1]));
     }
 }

@@ -73,6 +73,12 @@ pub enum Row {
         name: String,
         on: bool,
     },
+    /// One of several places to press, such as an island on a map: from 0 to 1 across and down.
+    Spot {
+        name: String,
+        at: [f32; 2],
+        on: bool,
+    },
     /// A line of a table, or the names of its columns.
     Cells {
         head: bool,

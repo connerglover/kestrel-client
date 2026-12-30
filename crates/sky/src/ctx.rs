@@ -106,6 +106,10 @@ pub struct Shown {
     pub still: bool,
     /// The left button counts as the middle one in the server's menus.
     pub clone: bool,
+    /// The wardrobe shows each set on the player.
+    pub dress: bool,
+    /// How large tooltips are, and whether the wheel rolls through long ones.
+    pub tips: Option<(f32, bool)>,
     /// The plugin whose screen should open, because the player pressed a key for it.
     pub open: Option<&'static str>,
 }
@@ -126,6 +130,8 @@ pub struct Look {
     pub color: Option<u32>,
     /// Another item's picture.
     pub kind: String,
+    /// The picture of a head, if it looks like one.
+    pub skin: String,
     pub shines: Option<bool>,
     /// Pattern and material of an armor trim.
     pub trim: Option<(&'static str, &'static str)>,
@@ -410,6 +416,14 @@ pub fn button(out: &mut Vec<Row>, name: &str) {
 pub fn tab(out: &mut Vec<Row>, name: &str, on: bool) {
     out.push(Row::Tab {
         name: name.into(),
+        on,
+    });
+}
+/// A button at a place on a map, from 0 to 1 across and down.
+pub fn spot(out: &mut Vec<Row>, name: &str, at: [f32; 2], on: bool) {
+    out.push(Row::Spot {
+        name: name.into(),
+        at,
         on,
     });
 }
