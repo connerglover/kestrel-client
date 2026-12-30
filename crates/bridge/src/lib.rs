@@ -95,6 +95,8 @@ mod entry {
     #[unsafe(no_mangle)]
     pub extern "system" fn Java_kestrel_Native_mark(_: *mut c_void, _: *mut c_void, part: i32) {
         let _ = catch_unwind(AssertUnwindSafe(|| {
+            #[cfg(windows)]
+            crate::shown::look();
             with(|host| {
                 host.mark(part);
                 Ok(0)
@@ -333,6 +335,8 @@ mod entry {
         size: i32,
         water: i32,
     ) -> i32 {
+        #[cfg(windows)]
+        let _ = catch_unwind(crate::shown::look);
         call(at, size, |block| {
             under(Part::Terrain, |host| host.flat(block, water != 0))
         })

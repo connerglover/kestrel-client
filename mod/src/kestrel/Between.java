@@ -178,13 +178,16 @@ public final class Between {
         }
         GL11.glPushAttrib(GL11.GL_ALL_ATTRIB_BITS);
         GL11.glCallList(lists + CLEAR);
+        World.look(client, (Entity) eye, part);
+        // The sky only goes where no blocks are, which is as far away as anything can be.
+        GL11.glDepthRange(1, 1);
         GL11.glCallList(lists + SKY);
+        GL11.glDepthRange(0, 1);
         Eye.load();
         Eye.leave();
         // Everything was placed as seen from where the camera was then.
         GL11.glTranslated(x - at[0], y - at[1], z - at[2]);
         GL11.glCallList(lists + THINGS);
-        World.look(client, (Entity) eye, part);
         GL11.glCallList(lists + SOLID);
         Crowd.draw();
         GL11.glCallList(lists + NAMES);
