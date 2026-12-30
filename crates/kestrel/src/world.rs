@@ -197,8 +197,8 @@ fn put_look(out: &mut Out, eye: &Eye, scene: &Scene<'_>, held: &str, items: bool
     for ([x, y, z], stage) in cracks {
         out.int(*x).int(*y).int(*z).int(*stage);
     }
-    // The library draws the rain. Bolts, what happened, torches in the hand and burning
-    // creatures don't come yet.
+    // The library draws the rain. What happened, torches in the hand and burning creatures
+    // don't come yet.
     out.text(held).on(true);
     let lights = || eye.lights.iter().filter(|l| items || !l.item).take(LIGHTS);
     out.int(lights().count() as i32);
@@ -215,7 +215,21 @@ fn put_look(out: &mut Out, eye: &Eye, scene: &Scene<'_>, held: &str, items: bool
         }
     }
     out.num(eye.storm);
-    out.int(0).int(0).int(0).int(0);
+    let bolts = &eye.bolts[..eye.bolts.len().min(8)];
+    out.int(bolts.len() as i32);
+    for (at, age) in bolts {
+        for n in at {
+            out.int(n.floor() as i32);
+        }
+        for n in at {
+            out.num((n - n.floor()) as f32);
+        }
+        // Every place has its own shape.
+        let [x, y, z] = at.map(|n| n.floor() as i32);
+        let seed = x.wrapping_mul(7919) ^ z.wrapping_mul(104_729) ^ y;
+        out.num(*age).int(seed);
+    }
+    out.int(0).int(0).int(0);
 }
 
 impl Inside {
@@ -382,10 +396,13 @@ impl Inside {
         let mut lens = Block::new(&mut lens);
         if let Some(host) = &mut self.host {
             host.lens(&mut lens)?;
+            host.floor = self.eye.floor;
         }
         lens.rewind();
-        // The last of twelve says whether torches in hands and on the ground shine.
+        // The last of twelve says whether torches in hands and on the ground shine, and the
+        // next one how bright lightning is.
         let items = (0..12).map(|_| lens.num()).last() == Some(Ok(1.));
+        shared::BOLTS.set(lens.num().is_ok_and(|n| n > 0.).into());
         put_look(&mut look, &self.eye, scene, &held, items);
         // It answers with a matrix.
         look.0.resize(look.0.len().max(256), 0);

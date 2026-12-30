@@ -9945,7 +9945,8 @@ impl Game<'_> {
         let fishing_end = fishing.len();
         lines.splice(0..0, fishing);
         pr.lap("pr_entities");
-        let bolts = if title {
+        let kestrel = kestrel_seam::world() && kestrel_seam::shared::BOLTS.get() == 1;
+        let bolts = if title || kestrel {
             Vec::new()
         } else {
             self.drawn_bolts(camera)

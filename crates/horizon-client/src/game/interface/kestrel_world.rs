@@ -30,6 +30,8 @@ struct Known {
 }
 thread_local! {
     static KNOWN: RefCell<Known> = RefCell::default();
+    /// Where lightning struck, and when. No two do so in the same place at once.
+    static STRUCK: RefCell<Vec<([f64; 3], Instant)>> = RefCell::default();
 }
 fn place(x: i32, z: i32) -> usize {
     ((z * WIDE + x) * HIGH) as usize
@@ -189,6 +191,7 @@ impl Game<'_> {
         let effect = |name| self.potions.effects.get(name).is_some();
         let eye = seam::Eye {
             at: [camera.x, camera.y - f64::from(floor), camera.z],
+            floor,
             sun: (sun / 360.).rem_euclid(1.),
             fluid: match self.camera_submersion(camera.to_array()) {
                 FogType::Water => 1,
@@ -215,8 +218,26 @@ impl Game<'_> {
                 .map(|([x, y, z], stage)| ([x, y - floor, z], stage as i32))
                 .collect(),
             lights: self.kestrel_lights(camera, partial, f64::from(floor)),
+            bolts: self.kestrel_bolts(f64::from(floor)),
         };
         seam::with(|k| k.eye(eye));
+    }
+
+    /// The game forgets a bolt after a few ticks. Its light takes a little longer to fade.
+    fn kestrel_bolts(&self, floor: f64) -> Vec<([f64; 3], f32)> {
+        STRUCK.with_borrow_mut(|struck| {
+            let there = |at: &[f64; 3]| self.bolts.iter().any(|b| b.at == *at);
+            struck.retain(|(at, when)| there(at) || when.elapsed().as_secs_f32() < 1.2);
+            for b in &self.bolts {
+                if struck.iter().all(|(at, _)| *at != b.at) {
+                    struck.push((b.at, Instant::now()));
+                }
+            }
+            let shown = struck.iter().map(|&([x, y, z], when)| {
+                ([x, y - floor, z], when.elapsed().as_secs_f32())
+            });
+            shown.filter(|(_, age)| *age < 1.2).collect()
+        })
     }
 
     /// What lights up its surroundings, nearest first, as `lights` in `World.java`.

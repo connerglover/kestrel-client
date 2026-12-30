@@ -49,6 +49,8 @@ pub struct Mesh<'a> {
 #[derive(Clone, Debug, Default)]
 pub struct Eye {
     pub at: [f64; 3],
+    /// The height of the world's floor.
+    pub floor: i32,
     /// How far the sun has turned since noon, where 1 is a whole day.
     pub sun: f32,
     /// What the eye is in: 1 for water, 2 for lava and 3 for a solid block.
@@ -64,6 +66,8 @@ pub struct Eye {
     pub cracks: Vec<([i32; 3], i32)>,
     /// The nearest first.
     pub lights: Vec<Shine>,
+    /// Where lightning struck and how many seconds ago.
+    pub bolts: Vec<([f64; 3], f32)>,
 }
 /// Something that lights up what is around it.
 #[derive(Clone, Copy, Debug)]
@@ -877,6 +881,8 @@ pub mod shared {
     pub static CARD: Number = Number::new(0);
     /// 1 while Kestrel's renderer has creatures cast shadows.
     pub static CASTS: Number = Number::new(0);
+    /// 1 while it draws lightning too.
+    pub static BOLTS: Number = Number::new(0);
     /// The creature that the player rides, and how much of it shows.
     pub static MOUNT: Number = Number::new(u32::MAX);
     pub static FAINT: Number = Number::new(1f32.to_bits());
