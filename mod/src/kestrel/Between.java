@@ -6,6 +6,7 @@ import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.reflect.Method;
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.gui.DrawableHelper;
 import net.minecraft.client.render.GameRenderer;
 import net.minecraft.entity.Entity;
 import org.lwjgl.opengl.Display;
@@ -24,9 +25,11 @@ public final class Between {
     static final int SOLID = 3;
     static final int CLOSE = 4;
     static final int GAME_HUD = 5;
-    static final int ITEMS = 6;
+    static final int CROSS = 6;
+    static final int REST = 7;
+    static final int ITEMS = 8;
     private static final int WORLD = (1 << CLOSE + 1) - 1;
-    private static final int HUD = 1 << GAME_HUD | 1 << ITEMS;
+    private static final int HUD = (1 << ITEMS + 1) - (1 << GAME_HUD);
     /** Creatures move at least this often a second, even if the screen is slower. */
     private static final int LEAST = 240;
 
@@ -41,9 +44,18 @@ public final class Between {
     private static int kept;
     private static boolean keeps;
     private static boolean huds;
+    /** The crosshair turns around what is behind it. */
+    static boolean inverts;
     static boolean between;
+    /** This frame is drawn into the window, and not into the game's picture. */
+    static boolean window;
 
     private static long since;
+    // The game drew its HUD then. Kestrel's own doesn't change more often than this either.
+    private static final long STAYS = 8000000;
+    private static long hudSince;
+    private static int hudTick;
+    private static int hudSize;
     private static int used;
     private static long pace;
     // What a frame in between has to have in common with the one before.
@@ -74,6 +86,7 @@ public final class Between {
     /** The game is about to draw its world. Answers whether that is done already. */
     public static boolean world(Object renderer, float part) {
         between = false;
+        window = false;
         huds = false;
         stop();
         keeps = false;
@@ -91,7 +104,6 @@ public final class Between {
                     between = true;
                     used++;
                     count++;
-                    Plugins.ran = true;
                     return true;
                 }
             } catch (Throwable problem) {
@@ -102,7 +114,7 @@ public final class Between {
         // Without a frame that comes early there is nothing to keep it for.
         keeps = early || used > 0;
         used = 0;
-        kept = 0;
+        kept &= HUD;
         since = time;
         pace = 1000000000L / Math.max(LEAST, Display.getDisplayMode().getFrequency());
         world = client.world;
@@ -135,6 +147,11 @@ public final class Between {
             return false;
         }
         settle(0.5f);
+        if (!Colors.on()) {
+            // Nothing is done to the picture before it goes to the window, so it doesn't need one of its own.
+            window = true;
+            GLX.advancedBindFramebuffer(GLX.framebuffer, 0);
+        }
         GL11.glPushAttrib(GL11.GL_ALL_ATTRIB_BITS);
         GL11.glCallList(lists + CLEAR);
         GL11.glCallList(lists + SKY);
@@ -203,11 +220,17 @@ public final class Between {
         }
     }
 
-    /** Drawing into something else than the game's picture isn't kept. */
-    public static void bound(Object to) {
-        if (now >= 0 && to != MinecraftClient.getInstance().getFramebuffer()) {
+    /**
+     * Drawing into something else than the game's picture isn't kept. The game's own is in use already while something is
+     * kept, and choosing it again would end up in the list. A frame that goes to the window doesn't use it at all.
+     * Answers whether to leave that out.
+     */
+    public static boolean bound(Object to) {
+        boolean own = to == MinecraftClient.getInstance().getFramebuffer();
+        if (!own) {
             spoil();
         }
+        return own && (now >= 0 || window);
     }
 
     /** In place of glNewList, which can't be inside of another one. */
@@ -216,11 +239,72 @@ public final class Between {
         GL11.glNewList(name, how);
     }
 
+    /** The crosshair may turn around what is behind it, so it is a part of its own. */
+    static void cross() {
+        if (now == GAME_HUD) {
+            stop();
+            inverts = false;
+            // Black or white is chosen as often as the HUD is drawn, so copying the picture isn't a part of the list.
+            Plugins.behind();
+            next(CROSS);
+        }
+    }
+
+    /** From the crosshair on. The game doesn't repeat what it set before, and now it could be missing. */
+    static void next(int part) {
+        stop();
+        settle(0.1f);
+        keep(part);
+        MinecraftClient.getInstance().getTextureManager().bindTexture(DrawableHelper.GUI_ICONS_TEXTURE);
+        GlStateManager.enableBlend();
+    }
+
+    /** GlStateManager.blendFuncSeparate and blendFunc */
+    public static void blends(int from, int to) {
+        if (now == CROSS && !Plugins.crosses && from == GL11.GL_SRC_ALPHA) {
+            // The game does this right after its own crosshair.
+            next(REST);
+        }
+        // Only 0, 1, and parts of what is drawn can be laid over something else later.
+        if (now >= GAME_HUD && (from == GL11.GL_DST_COLOR || from == GL11.GL_ONE_MINUS_DST_COLOR
+                || from == GL11.GL_DST_ALPHA || from == GL11.GL_ONE_MINUS_DST_ALPHA
+                || to == GL11.GL_DST_ALPHA || to == GL11.GL_ONE_MINUS_DST_ALPHA)) {
+            inverts |= now == CROSS;
+            Overlay.sees |= now != CROSS;
+        }
+    }
+
+    /** Everything of the HUD, as it was kept. */
+    static void all(boolean cross) {
+        hud(GAME_HUD);
+        if (cross) {
+            hud(CROSS);
+        }
+        settle(0.1f);
+        GL11.glPushAttrib(GL11.GL_ALL_ATTRIB_BITS);
+        GL11.glCallList(lists + REST);
+        Native.laid();
+        GL11.glCallList(lists + ITEMS);
+        GL11.glPopAttrib();
+    }
+
+    private static void hud(int part) {
+        settle(0.1f);
+        GL11.glPushAttrib(GL11.GL_ALL_ATTRIB_BITS);
+        GL11.glCallList(lists + part);
+        GL11.glPopAttrib();
+    }
+
     /** The game is about to draw its HUD. Answers whether that is done already. */
     public static boolean hud() {
-        if (!between) {
+        boolean stays = keeps && since - hudSince < STAYS && tick == hudTick && size == hudSize;
+        if (!between && !(stays && (kept & HUD) == HUD)) {
             if (keeps) {
                 huds = true;
+                Overlay.ready = Overlay.sees = false;
+                hudSince = since;
+                hudTick = tick;
+                hudSize = size;
                 settle(0.1f);
                 keep(GAME_HUD);
             }
@@ -229,12 +313,18 @@ public final class Between {
         if ((kept & HUD) != HUD) {
             return false;
         }
-        settle(0.1f);
-        GL11.glPushAttrib(GL11.GL_ALL_ATTRIB_BITS);
-        GL11.glCallList(lists + GAME_HUD);
-        Native.laid();
-        GL11.glCallList(lists + ITEMS);
-        GL11.glPopAttrib();
+        Plugins.ran = true;
+        if (Overlay.ready) {
+            if (inverts) {
+                // shortcut: a pumpkin or a portal goes over it here, but below it in the game. Needs a second picture.
+                MinecraftClient.getInstance().gameRenderer.setupHudMatrixMode();
+                hud(CROSS);
+            }
+            settle(0.1f);
+            Overlay.lay();
+        } else {
+            all(true);
+        }
         return true;
     }
 
@@ -251,6 +341,9 @@ public final class Between {
     /** The HUD is done. */
     static void done() {
         stop();
+        if (huds && keeps && (kept & HUD) == HUD) {
+            Overlay.take(size >> 16, size & 0xffff);
+        }
         huds = false;
     }
 

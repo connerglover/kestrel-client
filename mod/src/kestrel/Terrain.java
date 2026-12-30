@@ -170,7 +170,7 @@ public final class Terrain {
 
         Set<BuiltChunk> waiting = get(of, "l");
         BlockPos head = new BlockPos(x, y + entity.getEyeHeight(), z);
-        boolean look = found == null || get(of, "m") != found || Terrain.<Boolean>get(of, "ac") || !waiting.isEmpty()
+        boolean look = found == null || get(of, "m") != found || opened
                 || (World.flat ? !head.equals(from) || !covers(5, 0.5, new double[] {x, y, z})
                 : entity.x != Terrain.<Double>get(of, "I") || entity.y != Terrain.<Double>get(of, "J")
                 || entity.z != Terrain.<Double>get(of, "K") || entity.pitch != Terrain.<Double>get(of, "L")
@@ -183,20 +183,24 @@ public final class Terrain {
         int[] at = {MathHelper.floor(x / 16), MathHelper.floor(y / 16), MathHelper.floor(z / 16)};
         if (look) {
             from = head;
+            opened = false;
             search(client, renderer, chunks, entity, part, view, spectator, head, at);
             Reach.set(of, IN, "m", found);
         }
 
         ChunkBuilder builder = get(of, "N");
         builder.clear();
+        if (!look && !dirty && waiting.isEmpty()) {
+            // Thousands of sections, and none of them waits.
+            return true;
+        }
+        dirty = false;
         Set<BuiltChunk> next = new LinkedHashSet<BuiltChunk>();
-        boolean again = false;
         for (int i = 0; i < count; i++) {
             BuiltChunk chunk = chunks.chunks[queue[i]];
             if (!chunk.method_10173() && (waiting.isEmpty() || !waiting.contains(chunk))) {
                 continue;
             }
-            again = true;
             BlockPos pos = chunk.getPos();
             if (Math.abs(at[0] * 16 - pos.getX()) <= 16 && Math.abs(at[1] * 16 - pos.getY()) <= 16
                     && Math.abs(at[2] * 16 - pos.getZ()) <= 16) {
@@ -208,7 +212,7 @@ public final class Terrain {
         }
         next.addAll(waiting);
         Reach.set(of, IN, "l", next);
-        Reach.set(of, IN, "ac", again);
+        Reach.set(of, IN, "ac", false);
         return true;
     }
 
@@ -216,6 +220,40 @@ public final class Terrain {
     private static final double SIDE = Math.tan(Math.toRadians(10));
     private static final double ROOM = 1;
     private static BlockPos from;
+    /** Whether a section changed since all of them were asked. */
+    private static volatile boolean dirty;
+
+    /**
+     * Whether a section can be seen through differently since the last search, or the game wants a new one. It also asks
+     * for one after each section it built, which changes nothing about where the others are.
+     */
+    private static volatile boolean opened;
+
+    public static void look() {
+        opened = true;
+    }
+
+    /** A section was built. An empty one says nothing else to the game. */
+    public static void built(Object section, Object made) {
+        BuiltChunk chunk = (BuiltChunk) section;
+        ChunkAssemblyHelper old = chunk.method_10170();
+        ChunkAssemblyHelper now = (ChunkAssemblyHelper) made;
+        // The game does this next, but the search must not come in between.
+        chunk.field_11070 = now;
+        for (Direction from : SIDES) {
+            for (Direction to : SIDES) {
+                if (old.isVisibleThrough(from, to) != now.isVisibleThrough(from, to)) {
+                    opened = true;
+                    return;
+                }
+            }
+        }
+    }
+
+    public static void dirty() {
+        dirty = true;
+    }
+
     /** The camera of the last search: its view, lens and place. */
     private static final float[] sight = new float[18];
     private static final double[] stood = new double[3];

@@ -147,7 +147,7 @@ public final class Trial implements Runnable {
             if (now - turned > 200000000L) {
                 turn = (turn + 1) % mix.length;
                 turned = now;
-                Between.on = mix[turn] == 0;
+                Between.on = (mix[turn] & 1) == 0;
             }
         }
         last = now;
@@ -620,7 +620,7 @@ public final class Trial implements Runnable {
                     }
                     turn = 0;
                     turned = System.nanoTime();
-                    Between.on = mix[0] == 0;
+                    Between.on = (mix[0] & 1) == 0;
                 }
                 if (seconds < Double.parseDouble(words[1])) {
                     return;

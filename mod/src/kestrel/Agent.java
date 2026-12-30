@@ -210,7 +210,13 @@ public final class Agent implements ClassFileTransformer {
         CALLS.put("ym", 1); // BannerItem
         head("bfk.b(FJ)V", BETWEEN + " world", "(Ljava/lang/Object;F)Z", "A0F1"); // renderWorld
         head("avo.a(F)V", BETWEEN + " hud", "()Z", ""); // InGameHud.render
-        head("bfw.a(Z)V", BETWEEN + " bound", "(Ljava/lang/Object;)V", "A0"); // Framebuffer.bind
+        head("bfl.a(IIII)V", BETWEEN + " blends", "(II)V", "I0I1"); // GlStateManager.blendFuncSeparate and blendFunc
+        head("bfl.b(II)V", BETWEEN + " blends", "(II)V", "I0I1");
+        head("bht.a(Lbhq;)V", "kestrel/Terrain built", "(Ljava/lang/Object;Ljava/lang/Object;)V", "A0A1"); // BuiltChunk.setCompiledChunk
+        head("bfr.a()V", "kestrel/Terrain look", "()V", ""); // WorldRenderer.reload and scheduleTerrainUpdate
+        head("bfr.m()V", "kestrel/Terrain look", "()V", "");
+        head("bht.a(Z)V", "kestrel/Terrain dirty", "()V", ""); // BuiltChunk.setNeedsUpdate
+        head("bfw.a(Z)V", BETWEEN + " bound", "(Ljava/lang/Object;)Z", "A0"); // Framebuffer.bind
         CALLS.put(GAME_RENDERER, CALLS.get(GAME_RENDERER) + 45); // Eye, and the steps of the world
         CALLS.put("auz", 3); // Camera.update
         CALLS.put("bib", 2); // Frustum

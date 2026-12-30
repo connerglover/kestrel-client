@@ -71,7 +71,7 @@ final class Native {
     /** While the world and the HUD are drawn, the game uses the picture of its window. */
     private static void known(boolean known) {
         Framebuffer all = MinecraftClient.getInstance().getFramebuffer();
-        target(!known || all == null ? -1 : GLX.supportsFbo() ? all.fbo : 0);
+        target(!known || all == null ? -1 : GLX.supportsFbo() && !Between.window ? all.fbo : 0);
     }
 
     /**

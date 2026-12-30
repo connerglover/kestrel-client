@@ -1142,7 +1142,26 @@ public final class Plugins {
 
     // The crosshair
 
+    /** Kestrel draws its crosshair now. */
+    static boolean crosses;
+
     public static boolean crosshair(boolean usual) {
+        Between.cross();
+        crosses = true;
+        boolean games = cross(usual);
+        crosses = false;
+        // The game goes on with the same blending as before, whether it draws its own or not.
+        return games;
+    }
+
+    /** The game is about to draw the crosshair. */
+    static void behind() {
+        if (on(crossContrast)) {
+            Reticle.copy(client());
+        }
+    }
+
+    private static boolean cross(boolean usual) {
         // It is only gone for the axes that F3 shows.
         usual |= client().options.debugEnabled && !client().interactionManager.isSpectator() && Facts.keeps();
         if (get(cross, NONE) != get(cross, NONE)) {
