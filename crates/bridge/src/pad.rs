@@ -9,7 +9,7 @@ use std::{
     time::Instant,
 };
 
-#[cfg(feature = "opengl")]
+#[cfg(feature = "pads")]
 mod device;
 mod held;
 
@@ -143,6 +143,8 @@ pub struct Pad {
     /// What was chosen in it, and since when.
     chosen: Option<(usize, Instant)>,
     warned: bool,
+    /// The buttons and sticks of a test, instead of a real controller.
+    pub pretend: Option<(u32, [[f32; 2]; 2])>,
 }
 #[derive(Default)]
 struct Set {
@@ -254,7 +256,7 @@ impl Pad {
         }
         let now = Instant::now();
         let motors = self.feel(now, &side.felt);
-        let held = {
+        let mut held = {
             let shared = self.shared.get_or_insert_with(held::shared);
             let mut shared = shared.lock().ok()?;
             shared.asked = Some(now);
@@ -266,6 +268,19 @@ impl Pad {
             shared.held.take()
         };
         let passed = { self.last.replace(now) }.map_or(0., |t| (now - t).as_secs_f32().min(0.1));
+        if let Some((buttons, sticks)) = self.pretend {
+            held = Held {
+                here: true,
+                buttons,
+                down: buttons,
+                sticks,
+                ..Held::default()
+            };
+            self.about = Some(About {
+                name: "Test controller".into(),
+                ..About::default()
+            });
+        }
         if !held.here {
             return None;
         }

@@ -2336,6 +2336,11 @@ impl Host {
         Ok(())
     }
 
+    /// Take these buttons and sticks for a controller's, for a test.
+    #[cfg(not(feature = "opengl"))]
+    pub fn pretend(&mut self, held: Option<(u32, [[f32; 2]; 2])>) {
+        self.pad.pretend = held;
+    }
     /// What the player does with a controller. 0 while there is none.
     pub fn sticks(&mut self, block: &mut Block) -> Result<i32, String> {
         let flags = block.int()?;

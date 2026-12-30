@@ -76,8 +76,7 @@ pub fn shared() -> Arc<Mutex<Shared>> {
     static ALL: OnceLock<Arc<Mutex<Shared>>> = OnceLock::new();
     let shared = ALL.get_or_init(|| {
         let shared = Arc::<Mutex<Shared>>::default();
-        // Another game has controllers of its own.
-        #[cfg(feature = "opengl")]
+        #[cfg(feature = "pads")]
         {
             let to = shared.clone();
             let _ = std::thread::Builder::new()

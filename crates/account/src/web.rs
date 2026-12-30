@@ -76,6 +76,52 @@ pub fn picture(url: &str) -> Option<Vec<u8>> {
     { read }.read_to_end(&mut bytes).ok()?;
     (answer.status().as_u16() == 200).then_some(bytes)
 }
+/// Where players and their skins are looked up.
+const PEOPLE: [&str; 3] = [
+    "https://api.mojang.com/users/profiles/minecraft/",
+    "https://sessionserver.mojang.com/session/minecraft/profile/",
+    SKINS,
+];
+fn no_answer(_: impl std::fmt::Debug) -> Problem {
+    Problem::Offline("Mojang couldn't be reached.".into())
+}
+/// What Mojang says about a player, or nothing if there is nobody.
+pub fn look_up(url: &str) -> Result<Option<Vec<u8>>> {
+    if !PEOPLE.iter().any(|p| url.starts_with(p)) {
+        return Err(Problem::Other("That isn't an address of Mojang's.".into()));
+    }
+    let mut answer = agent().get(url).call().map_err(no_answer)?;
+    match answer.status().as_u16() {
+        200 => {}
+        204 | 404 => return Ok(None),
+        code => return Err(Problem::Other(format!("Mojang answered {code}."))),
+    }
+    let mut bytes = Vec::new();
+    let read = answer.body_mut().as_reader().take(MOST);
+    { read }.read_to_end(&mut bytes).map_err(no_answer)?;
+    Ok(Some(bytes))
+}
+/// Give the owner of this session another skin. Answers with Mojang's number for how it went.
+pub fn wear(session: &str, slim: bool, file: &[u8]) -> Result<u16> {
+    const LINE: &str = "kestrel-7c1f0e52a94d";
+    let shape = if slim { "slim" } else { "classic" };
+    let mut body = format!(
+        "--{LINE}\r\nContent-Disposition: form-data; name=\"variant\"\r\n\r\n{shape}\r\n\
+         --{LINE}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"skin.png\"\r\n\
+         Content-Type: image/png\r\n\r\n"
+    )
+    .into_bytes();
+    body.extend(file);
+    body.extend(format!("\r\n--{LINE}--\r\n").bytes());
+    let ask = agent()
+        .post("https://api.minecraftservices.com/minecraft/profile/skins")
+        .header("Authorization", format!("Bearer {session}"))
+        .header(
+            "Content-Type",
+            format!("multipart/form-data; boundary={LINE}"),
+        );
+    Ok(ask.send(&body[..]).map_err(no_answer)?.status().as_u16())
+}
 impl Web for Online {
     fn send(&self, url: &'static str, body: Body) -> Result<Reply> {
         let agent = agent();

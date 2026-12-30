@@ -14,7 +14,7 @@ mod steps;
 mod web;
 
 pub use keep::face;
-pub use web::{Body, Online, Reply, Web, encode};
+pub use web::{Body, Online, Reply, SKINS, Web, encode, look_up, wear};
 
 use serde::{Deserialize, Serialize};
 use std::{

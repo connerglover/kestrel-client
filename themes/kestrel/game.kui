@@ -58,6 +58,7 @@ state seeking_deed = ""
 state part_of = "General"
 state count_by = "Everything"
 state sorted_by = "Most"
+state later = false   // The game is a newer one, without customized worlds
 state r_keep = false
 state r_day = true
 state r_mobs = true
@@ -3027,11 +3028,11 @@ part Create() {
           box { height: 2  fill: rule  shrink: 0 }
         }
         Heading("World type")
-        row { gap: 8  wrap: true  shrink: 0  each t in types { row { grow: 1  min_width: form / (form > 760 ? 5 : 3) - 8  max_width: form / (form > 760 ? 5 : 3) - 4  radius: 2  label: pick(t, 1)  on click {
+        row { gap: 8  wrap: true  shrink: 0  each t in types { if not later or pick(t, 0) != "customized" { row { grow: 1  min_width: form / (form > 760 ? 5 : 3) - 8  max_width: form / (form > 760 ? 5 : 3) - 4  radius: 2  label: pick(t, 1)  on click {
           if pick(t, 0) == "flat" { set c_code = pick(pick(flats, 0), 1)  maker_open("flat", c_code) }
           if pick(t, 0) == "customized" { set c_code = ""  maker_open("customized", "") }
           set c_type = pick(t, 0)
-        }  Card(pick(t, 1), pick(t, 2), c_type == pick(t, 0)) } } }
+        }  Card(pick(t, 1), pick(t, 2), c_type == pick(t, 0)) } } } }
         if c_type == "customized" {
           column {
             padding: [12, 14]  margin: [8, 0, 0, 0]  radius: 2  fill: sunk  shrink: 0
@@ -4704,7 +4705,8 @@ screen game {
   if status == "view" { View() }
   if status == "home" { Home()  Light() }
   if status == "view" or on_hud { }
-  else if loading { Loading() }
+  // On the way into a place, the picture is all there is.
+  else if loading { if not staged and not entering { Loading() } }
   else if page == "skin" { You() }
   else if page == "create" { Create() }
   else if playing { if replay.filming { Filming() } else { Playing() } }
