@@ -21,7 +21,7 @@ Horizon's mod loader, its Mods pages, cosmetics, friends and online services are
 ## How the owner wants it (2026-12-29)
 
 - 26.4.1 is a version you pick in Kestrel's launcher, not a separate program. Horizon gets full credit there and in the licenses.
-- Home has the version above Play since 2026-12-29, and the choice stays. The launcher finds the build by itself in the folder `26.4.1` beside it. Cards with pictures are a preview that awaits the owner's word.
+- Home has the version above Play since 2026-12-29, and the choice stays. The launcher finds the build by itself in the folder `26.4.1` beside it. Each version has a card with its own land.
 - The work stays on the branch `minecraft-26.4.1` until it is complete.
 - Then in this order: bugs, PvP plugins, SkyBlock plugins.
 - A plugin says which versions it is for (`versions` in [plugins](plugins.md#description)), and so can a single setting. One that is obsolete in 26.4.1 isn't there. Only for 1.8.9: Replays, which has no recorder in 26.4.1, the old cooldowns, and the settings for tilting towards a hit and for carpets.
@@ -53,6 +53,21 @@ All on 2026-12-28 on Windows with an RTX 5070 Ti, off-screen, with commands that
 
 - On 2026-12-29, the SkyBlock HUD in place of hearts, scoreboard and the line above the hotbar, on the same made-up scoreboard: bars with absorption, the strip, a skill, a full inventory, and lines of the scoreboard that Kestrel doesn't know. The usual HUD came back with the end of SkyBlock. This found one fault: what an ability cost never showed.
 
+### SkyBlock
+
+On 2026-12-29 all 48 plugins of [SkyBlock](skyblock.md) were built. These were seen in the game with pictures, in a world of your own with a made-up scoreboard, items, names above creatures and price lists:
+
+- Maps: the hub with your face and names that leave room for each other, and a dungeon with rooms, doors and marks.
+- Dungeon rows and score, a slayer quest with a box around the boss, a hotspot with its ring, a route, fairy souls.
+- Tooltips with prices, upgrades and short enchantments. Worth of a chest and both sides of a trade. Levels, stars and locked slots, and the alert above the open inventory.
+- Another picture, color, name and armor trim for your own items, in the hand, in the inventory and worn.
+- Colors in the chat, hidden messages, and a mark where someone in the party said they are.
+- Keys for the list of warps and for the page of the item under the mouse.
+
+This found and fixed: worn armor kept its real look, a trim only showed beside a real one, and names on the map covered each other.
+
+Everything else is only tested with text written after Hypixel's format: puzzles, terminals, dungeon bosses, Kuudra, Diana, the Rift, chocolate, minigames, garden, mines, seasons, bazaar, auctions, party and scams. Three things need a server, so they were never seen at work: sending the answer of a sum on a sign, the pointer that stays between menus, and the middle button in menus. Profiles need Kestrel's server.
+
 ### Speed
 
 1600 by 900, 24 chunks, the same place in a meadow, release build unless noted.
@@ -72,7 +87,7 @@ The same change reached 1.8.9: over the same six seconds in a new world, 1280 by
 
 Speed page: the time of the card with Horizon's part in it. Totems that others used up. Plugins: capes (no player had one), sparks and swirls, a selection from a real WorldEdit, skins of others, the free camera's second view, springs of the hotbar in motion.
 
-SkyBlock plugins on the real Hypixel. What they read from the list of players (pet, commissions, forge, garden, dungeon, events, cookie and potion) is only tested with text written after its format, not in the game.
+SkyBlock plugins on the real Hypixel.
 
 Real sign-in, an online server, sounds, resource packs changed while playing, the Nether and the End with Kestrel's renderer, caves, long sessions, Mac and Linux.
 
