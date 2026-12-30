@@ -421,6 +421,31 @@ impl SpectatorGui {
         }
         out
     }
+    /// The menu closes once it has faded, also while somebody else draws it.
+    pub fn fade(&mut self, now: i64) {
+        if self.menu.is_some() && self.alpha(now) <= 0.0 {
+            self.apply(Outcome::Exit);
+        }
+    }
+    /// The open page: which place is chosen, how much of it shows, what it says and which places
+    /// can be used.
+    pub fn page(&self, now: i64, live: &dyn LivePlayers) -> Option<(i32, f32, Text, [bool; 9])> {
+        let menu = self.menu.as_ref()?;
+        let item = menu.item(menu.selected_slot(), live);
+        let words = if item == Item::Empty { menu.prompt() } else { item.name() };
+        let on = std::array::from_fn(|n| menu.item(n as i32, live).enabled());
+        Some((menu.selected_slot(), self.alpha(now), words, on))
+    }
+    /// What is in one place, 16 wide from 0.
+    pub fn piece(&self, slot: i32, live: &dyn LivePlayers) -> Vec<GuiDraw> {
+        let mut out = Vec::new();
+        if let Some(menu) = &self.menu {
+            let item = menu.item(slot, live);
+            let light = if item.enabled() { 1.0 } else { 0.25 };
+            icon(&mut out, &item, 0, 0, light, 1.0, live);
+        }
+        out
+    }
     /// `SpectatorGui.extractAction`: the selected item's name, or the
     /// page's prompt, over the hotbar.
     pub fn action(

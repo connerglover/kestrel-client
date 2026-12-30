@@ -6,13 +6,18 @@ mod casts;
 mod files;
 mod hud;
 mod menus;
+mod maker;
 mod names;
+mod paper;
 mod sheets;
+mod skins;
+mod veil;
 mod wash;
 mod world;
 
 use kestrel_bridge::{Block, Host, Lent as Loan, Own, Share};
 use kestrel_seam::{
+    Pushed, Sticks,
     Answer, Ask, Counted, Drawn, Eye, Input, Kestrel, Lent, Menu, Mesh, News, Now, Said, Scene,
     Sheet, What,
     live::{Game, Named, Wire},
@@ -96,10 +101,17 @@ struct Inside {
     book: book::Book,
     /// Something shows beside the pointer.
     tip: bool,
+    /// Something of the controller's is above the open screen.
+    pad: bool,
     /// The last frame, while motion blurs, and when it was.
     trail: Option<wash::Wash>,
     drawn: Instant,
     colors: Option<wash::Wash>,
+    veil: Option<veil::Cloth>,
+    /// The file of the skin that the game gives the player, until it came.
+    usual: String,
+    /// The pack's portal, one picture below the other.
+    portal: image::RgbaImage,
 }
 
 /// Let Kestrel take over the HUD, menus and plugins. `addon` is the folder that a build of
@@ -113,6 +125,7 @@ pub fn install(addon: PathBuf, game: PathBuf) {
     {
         log::warn!("Could not write the first options. {problem}");
     }
+    menus::take_over(&game);
     kestrel_seam::install(Box::new(Inside {
         menus: Menus::new(game.clone()),
         folders: [addon, game],
@@ -130,7 +143,7 @@ pub fn install(addon: PathBuf, game: PathBuf) {
         board: [0.; 2],
         sheets: Sheets::default(),
         asked: BTreeSet::new(),
-        files: Sheets::wants(),
+        files: wants(),
         asks: Vec::new(),
         world: world::Sheets::default(),
         ruler: None,
@@ -140,8 +153,18 @@ pub fn install(addon: PathBuf, game: PathBuf) {
         trail: None,
         drawn: Instant::now(),
         colors: None,
+        veil: None,
+        usual: String::new(),
+        portal: image::RgbaImage::new(1, 1),
         tip: false,
+        pad: false,
     }));
+}
+
+fn wants() -> Vec<String> {
+    let mut all = Sheets::wants();
+    all.push(veil::PORTAL.into());
+    all
 }
 
 /// `game` without what Kestrel fills in itself, in the order that `Host::hud` reads.
@@ -336,8 +359,15 @@ impl Inside {
 
     /// And items as well.
     fn number_items(&mut self, view: &mut serde_json::Value) {
-        for list in ["achievements", "trees", "items", "mobs"] {
-            let all = view.pointer_mut(&format!("/progress/{list}"));
+        for list in [
+            "/progress/achievements",
+            "/progress/trees",
+            "/progress/items",
+            "/progress/mobs",
+            "/layers",
+            "/blocks",
+        ] {
+            let all = view.pointer_mut(list);
             for one in all.and_then(|a| a.as_array_mut()).into_iter().flatten() {
                 let (id, kind) = self.names.item(one["item"].as_str().unwrap_or_default());
                 one["item"] = id.into();
@@ -428,7 +458,10 @@ impl Inside {
         out.0.resize(ROOM, 0);
         self.open = n.menu;
         self.menus.catch_up(&mut self.asks);
-        let news = std::mem::take(&mut self.menus.next);
+        let mut news = std::mem::take(&mut self.menus.next);
+        if let Some(maker) = news.get_mut("maker") {
+            self.number_items(maker);
+        }
         if self.host.is_none() {
             self.begin(&lent)?;
         }
@@ -513,6 +546,9 @@ impl Kestrel for Inside {
     }
     fn under(&mut self, mut lent: Lent<'_>, answer: &mut Answer) {
         let passed = std::mem::replace(&mut self.drawn, Instant::now()).elapsed();
+        if self.now.veil.keep {
+            veil::keep(&mut self.veil, &mut lent, &self.portal);
+        }
         let plays = self.now.live.is_some() && self.now.menu == Menu::None && !self.broken;
         match answer.change("blur").filter(|n| *n > 0. && plays) {
             Some(much) => wash::trail(&mut self.trail, &mut lent, much, passed.as_secs_f32()),
@@ -525,14 +561,15 @@ impl Kestrel for Inside {
             answer.on_hud.clear();
         }
     }
-    fn over(&mut self, lent: Lent<'_>, answer: &mut Answer) {
+    fn over(&mut self, mut lent: Lent<'_>, answer: &mut Answer) {
+        veil::draw(&mut self.veil, &mut lent, &self.portal, &self.now.veil);
         // Kestrel hears once that its menu closed.
         if is_open(self.now.menu) || is_open(self.open) || self.host.is_none() {
             self.checked(answer, |k, answer| k.menu(lent, answer));
         }
     }
     fn above(&mut self, mut lent: Lent<'_>, answer: &mut Answer) {
-        if self.tip && self.now.menu == Menu::View {
+        if (self.tip || self.pad) && self.now.menu == Menu::View {
             self.checked(answer, |k, _| {
                 let n = &k.now;
                 let mut out = Out::default();
@@ -618,6 +655,50 @@ impl Kestrel for Inside {
             log::warn!("Kestrel could not take the input. {problem}");
         }
     }
+    fn sticks(&mut self, sticks: &Sticks) -> Option<Pushed> {
+        let host = self.host.as_mut().filter(|_| !self.broken)?;
+        let mut out = Out::default();
+        let flags = [sticks.aiming, sticks.menu, sticks.using, sticks.crossed];
+        out.int({ flags.iter().zip(0..) }.map(|(on, i)| i32::from(*on) << i).sum());
+        out.int(sticks.felt.len() as i32);
+        for (what, strong) in &sticks.felt {
+            out.int(*what).num(*strong);
+        }
+        out.int(sticks.hints.len() as i32);
+        for (what, text) in &sticks.hints {
+            out.int(*what).text(text);
+        }
+        out.0.resize(ROOM, 0);
+        let mut block = Block::new(&mut out.0);
+        host.pretend(sticks.pretend);
+        let mut read = || {
+            if host.sticks(&mut block)? == 0 {
+                return Ok(None);
+            }
+            block.rewind();
+            let state = block.int()?;
+            let mut now = Pushed {
+                types: state & 1 != 0,
+                snaps: state & 2 != 0,
+                buttons: block.int()? as u32,
+                actions: block.int()? as u32,
+                ..Pushed::default()
+            };
+            for pair in [&mut now.pointer, &mut now.turn, &mut now.by] {
+                *pair = [block.num()?, block.num()?];
+            }
+            for _ in 0..block.int()? {
+                now.keys.push(block.text()?);
+            }
+            Ok::<_, String>(Some(now))
+        };
+        let now = read().unwrap_or_else(|problem| {
+            log::warn!("Kestrel could not read the controller. {problem}");
+            None
+        });
+        self.pad = now.as_ref().is_some_and(|n| n.types || !sticks.hints.is_empty());
+        now
+    }
     fn news(&mut self, news: News) {
         match &news {
             News::Players(list) => {
@@ -668,6 +749,12 @@ impl Kestrel for Inside {
         let news = self.book.said(&said, &self.now.player, self.classic);
         news.is_some_and(|news| self.note(&news).0 == book::HIDE)
     }
+    fn me(&mut self, me: kestrel_seam::Me, usual: String) {
+        if self.menus.skins.me(me) {
+            self.files.push(usual.clone());
+            self.usual = usual;
+        }
+    }
     fn profile(&mut self, ask: &str) -> bool {
         let Some(host) = &mut self.host else {
             return false;
@@ -686,7 +773,21 @@ impl Kestrel for Inside {
         done == Ok(1)
     }
     fn art(&mut self, name: &str, file: Option<Vec<u8>>) {
+        if name == self.usual {
+            self.usual.clear();
+            self.menus.skins.start(file, name.contains("/slim/"));
+            return;
+        }
+        if name == veil::PORTAL {
+            let read = file.and_then(|f| image::load_from_memory(&f).ok());
+            self.portal = read.map_or_else(|| image::RgbaImage::new(1, 1), |i| i.into_rgba8());
+            self.veil = None;
+            return;
+        }
         for (sheet, picture) in self.sheets.take(name, file.as_deref()).unwrap_or_default() {
+            if sheet == "letters" {
+                self.menus.letters = image::load_from_memory(&picture).ok().map(|i| i.into_rgba8());
+            }
             self.send_file(sheet, &picture);
         }
         if self.asked.contains(name) {
@@ -698,7 +799,7 @@ impl Kestrel for Inside {
     }
     fn fresh(&mut self) {
         self.sheets.forget();
-        self.files = Sheets::wants();
+        self.files = wants();
         self.files.extend(self.asked.iter().cloned());
     }
 

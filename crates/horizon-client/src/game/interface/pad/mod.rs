@@ -521,7 +521,9 @@ impl Game<'_> {
         // source answers.
         // Touch is not a controller: play touch (part 11a) keeps this path
         // alive while it is the active input, even with controllers off.
-        if self.input_source.is_some()
+        let kestrel = kestrel_seam::on() && self.input_source.is_none() && self.pad.feed.is_none();
+        if kestrel
+            || self.input_source.is_some()
             || (!self.settings.controller.enabled && !self.touch_play_active())
         {
             let _ = self.touch_poll_state();
@@ -534,6 +536,14 @@ impl Game<'_> {
             self.pad.state = PadState::default();
             self.pad.taps_kept.reset();
             self.pad.in_use = false;
+            if kestrel && !self.scripted_run() {
+                // Kestrel reads the controllers itself.
+                let injected = self.pad.injected;
+                self.kestrel_sticks(event_loop, &injected);
+                for button in std::mem::take(&mut self.pad.taps) {
+                    self.pad.injected.set(button, false);
+                }
+            }
             // The keyboard's menu focus follows its widget all the same.
             if !self.loading_overlay_preview_active() {
                 self.pad_menu_frame(event_loop);
@@ -782,6 +792,7 @@ impl Game<'_> {
     }
 
     pub(super) fn pad_yield_input(&mut self, event_loop: &dyn EventLoopCtl) {
+        super::kestrel_pad::yields();
         self.pad_keyboard_yields();
         if self.pad.in_use {
             self.pad.in_use = false;
@@ -1243,6 +1254,7 @@ impl Game<'_> {
     /// Vibrate the active pad, when vibration is on and the pad is the one
     /// playing (a pad lying idle while the mouse plays stays still).
     pub(super) fn pad_rumble(&mut self, rumble: Rumble) {
+        super::kestrel_pad::rumbles(rumble);
         let settings = &self.settings.controller;
         if !settings.enabled || !settings.vibration || !self.pad.in_use {
             return;

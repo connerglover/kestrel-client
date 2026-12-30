@@ -119,6 +119,14 @@ impl Bars {
         if !hud.spectator {
             all.insert("hotbar".into(), json!({"slot": game.items.chosen}));
         }
+        if let Some((slot, left, text, on)) = &hud.watch {
+            let mut words = words(text, classic);
+            words["left"] = 1.into();
+            all.insert(
+                "watch".into(),
+                json!({"slot": slot, "left": (left * 10.).round() / 10., "words": words, "on": on}),
+            );
+        }
         if hud.bars {
             self.bars(&mut all, now, hud, game);
         }
@@ -196,9 +204,16 @@ impl Bars {
                 "debug".into(),
                 json!({"left": [], "right": [], "facts": facts}),
             );
+            if !hud.frames.is_empty() {
+                all["debug"]["frames"] = json!(hud.frames);
+            }
         }
         if hud.sleep > 0. {
             all.insert("overlays".into(), json!({"sleep": hud.sleep}));
+        }
+        if let Some((server, seconds, again)) = &hud.weak {
+            let weak = json!({"server": server, "seconds": seconds, "again": again});
+            all.insert("weak".into(), weak);
         }
         json!({"game": all})
     }
@@ -311,12 +326,18 @@ impl Bars {
                 icon(173 - i * 8, y, p.hunger - i * 2, "", &parts)
             });
             let icons: Vec<_> = icons.collect();
-            all.insert(
-                "food".into(),
-                json!({
-                    "value": p.hunger, "hungry": hungry, "rich": p.saturation, "icons": icons,
-                }),
-            );
+            let mut food = json!({
+                "value": p.hunger, "hungry": hungry, "rich": p.saturation, "icons": icons,
+            });
+            if let Some((full, rich)) = hud.meal.filter(|_| p.hunger < 20) {
+                let most = (p.hunger + full).min(20);
+                // It gets lighter and darker every 1.2 seconds.
+                let turn = f64::from(tick % 24) / 24. * std::f64::consts::TAU;
+                food["most"] = most.into();
+                food["richest"] = (p.saturation + rich).min(most as f32).into();
+                food["glow"] = ((6. + 3. * turn.sin()).round() / 10.).into();
+            }
+            all.insert("food".into(), food);
         }
 
         if hud.under || p.air < 300 {
@@ -441,7 +462,7 @@ pub fn number(now: &mut Now, names: &mut Names, wishes: &str) -> Vec<Named> {
         *to = live::Effect {
             id: names.effect(&from.name),
             level: from.level,
-            seconds: if from.ticks < 0 { -1 } else { from.ticks / 20 },
+            seconds: if from.ticks < 0 { i32::MAX } else { from.ticks / 20 },
             name: Text::new(&from.title),
         };
     }

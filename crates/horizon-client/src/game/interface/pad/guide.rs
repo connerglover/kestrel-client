@@ -292,7 +292,7 @@ impl Game<'_> {
         json!({ "left": column(true), "right": column(false), "view": view })
     }
 
-    fn pad_guide_facts(&mut self) -> Facts {
+    pub(in crate::game) fn pad_guide_facts(&mut self) -> Facts {
         let spectator = self.spectator();
         let sneaking = self.keys.held(Action::Sneak);
         let glider = self.glider_worn();

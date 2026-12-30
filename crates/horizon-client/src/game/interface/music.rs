@@ -37,6 +37,9 @@ impl Game<'_> {
                 .and_then(|win| win.resolved_music.clone())
                 .unwrap_or_else(|| self.situational_music())
         };
+        if super::kestrel_stage::hushed() {
+            (music, volume) = (None, 0.);
+        }
         if native {
             // A native mod's own choice of track and volume, then its layers.
             self.native_music(&mut music, &mut volume);

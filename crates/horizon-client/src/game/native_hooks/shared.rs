@@ -1233,6 +1233,17 @@ fn screen_text_hooked(text: &str, mut canceled: impl FnMut(char) -> bool) -> Opt
     Some(left)
 }
 
+/// The title of a small message and, unless that gets long, what it is about.
+fn told(title: &str, more: Option<&str>) -> String {
+    let title = title.trim();
+    let more = more.map(str::trim).filter(|m| !m.is_empty() && title.len() + m.len() < 90);
+    let Some(more) = more else {
+        return title.into();
+    };
+    let end = if title.ends_with(['.', '!', '?', ':']) { "" } else { "." };
+    format!("{title}{end} {more}")
+}
+
 /// The hook points. Each does nothing in Horizon.
 impl Game<'_> {
     /// The single admission point for all toast families. Producers decide the
@@ -1250,6 +1261,14 @@ impl Game<'_> {
         }
         let mut cancel = false;
         self.native_toast_add(kind, title, description, &mut cancel);
+        // Kestrel says it in a line of its own, without the hints for beginners.
+        if !cancel && kestrel_seam::on() {
+            if !matches!(kind, mod_api::ToastKind::Tutorial | mod_api::ToastKind::Recipe) {
+                let more = description.as_ref().map(Text::plain);
+                super::kestrel::say(told(&title.plain(), more.as_deref()));
+            }
+            return false;
+        }
         !cancel
     }
 

@@ -373,6 +373,7 @@ impl Game<'_> {
     /// keys are its own.
     fn key_focus_screen(&self) -> bool {
         self.title.is_some()
+            || self.kestrel_covers()
             || self.screen != Screen::Playing
             || self.sign_edit.is_some()
             || self.book.is_some()
@@ -469,7 +470,7 @@ impl Game<'_> {
     }
 
     pub(super) fn pad_focus_mode(&self) -> bool {
-        self.pad.menu.keyboard || self.pad_navigation_mode()
+        !self.kestrel_covers() && (self.pad.menu.keyboard || self.pad_navigation_mode())
     }
 
     /// Where focus can land: buttons drawn last frame, every registered
@@ -477,6 +478,10 @@ impl Game<'_> {
     /// and tabs of inventories (GUI pixels), on screen. The keyboard's
     /// focus skips what vanilla's keyboard can't reach (`key_targets`).
     pub(super) fn pad_targets(&self) -> Vec<Target> {
+        // Nothing of the game's own shows below Kestrel's menu.
+        if self.kestrel_covers() {
+            return Vec::new();
+        }
         if self.pad.menu.keyboard {
             self.key_targets()
         } else {

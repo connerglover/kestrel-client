@@ -328,6 +328,7 @@ impl Game<'_> {
         solid: &mut Vec<Vertex>,
         out: &mut Vec<Vertex>,
     ) {
+        self.kestrel_bird(camera, solid);
         let mut marks = Vec::new();
         if on("marks") && !self.ui.hide_gui {
             let color = change("marks_color").unwrap_or(16765562.) as u32;

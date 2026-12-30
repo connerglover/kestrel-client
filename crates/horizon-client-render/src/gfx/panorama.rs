@@ -38,6 +38,10 @@ impl Faces {
     /// falls back to the grey placeholder that an installation without the
     /// imported panorama shows.
     pub fn load(root: &ResourceSource, defaults: &ResourceSource) -> Self {
+        // Kestrel's menu has the last world behind it, and the night before that is there.
+        if std::env::var_os("KESTREL_ADDON").is_some() {
+            return Self::colour([15, 20, 27, 255]);
+        }
         Self::try_load(root, defaults).unwrap_or_else(|error| {
             log::warn!(
                 "Horizon: no title panorama ({error}); prepare the game again in the launcher \

@@ -316,8 +316,11 @@ impl Game<'_> {
     /// (`serverRenderDistance > 0`). What the border wall and the entity view
     /// scale follow; the streaming radius keeps its own one-chunk margin.
     pub(super) fn effective_render_distance(&self) -> i32 {
+        let own = self.settings.render_distance;
+        // The main menu's place ends sooner.
+        let staged = super::kestrel_stage::staged();
         effective_render_distance(
-            self.settings.render_distance,
+            if staged { own.min(super::kestrel_stage::REACH) } else { own },
             self.remote
                 .as_ref()
                 .map_or(0, |remote| remote.view_distance),

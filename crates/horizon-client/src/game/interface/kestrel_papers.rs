@@ -87,7 +87,10 @@ impl Game<'_> {
         if self.server_packs.prompt.is_some() {
             return Some("pack");
         }
-        if self.dialog_open() || self.integrated_starting.is_some() || self.pending_entry.is_some() {
+        if self.kestrel_way_kind().is_some() {
+            return Some("wait");
+        }
+        if self.dialog_open() || super::kestrel_stage::staged() {
             return None;
         }
         match self.screen {
@@ -169,7 +172,8 @@ impl Game<'_> {
             _ => self.kestrel_wait(fresh),
         };
         if now.get("home").is_none() {
-            now["home"] = (self.title.is_some() || self.player.is_none()).into();
+            let away = self.title.is_some() || self.player.is_none() || self.pending_save.is_some();
+            now["home"] = (away || super::kestrel_stage::staged()).into();
         }
         now
     }
@@ -287,7 +291,45 @@ impl Game<'_> {
         json!({"at": at, "lines": all.into_iter().map(line).collect::<Value>(), "home": false})
     }
 
+    /// The way into the player's own world or out of it, as `Way.java` calls them.
+    fn kestrel_way_kind(&self) -> Option<&'static str> {
+        match &self.pending_save {
+            Some(save) => save.leaves().then_some("leave"),
+            None if self.integrated_starting.is_some() || self.pending_entry.is_some() => Some("open"),
+            None => None,
+        }
+    }
+    /// Most worlds open and close so fast that a light would only flicker over the held picture.
+    fn kestrel_way(&self, kind: &str) -> Value {
+        const PATIENCE: u128 = 900;
+        let passed = view(|v| *v.since.get_or_insert_with(Instant::now)).elapsed().as_millis();
+        let (own, new) = super::kestrel::opening();
+        let part = self.integrated_starting.as_ref().map_or(0., |_| self.loading_progress);
+        let late = kind == "open" && passed > 6000 + PATIENCE;
+        let note = match () {
+            () if kind == "leave" => "Saving the world",
+            () if late => "Still loading. A shorter view distance makes this faster.",
+            () if part > 0. && new => "Building the land around you",
+            () if part > 0. => "Loading the land around you",
+            () if new => "Making the world",
+            () => "Opening the world",
+        };
+        let long = passed.saturating_sub(PATIENCE) as f32 / 1000.;
+        let at = match () {
+            () if kind == "leave" => long.min(0.9),
+            () if part > 0. => 0.08 + 0.62 * part,
+            () => 0.05,
+        };
+        json!({
+            "way": if new && kind == "open" { "make" } else { kind }, "title": own, "note": note,
+            "at": at, "part": 0, "late": late, "cancel": false, "done": false, "portal": false,
+            "quiet": passed < PATIENCE, "home": true,
+        })
+    }
     fn kestrel_wait(&mut self, fresh: bool) -> Value {
+        if let Some(kind) = self.kestrel_way_kind() {
+            return self.kestrel_way(kind);
+        }
         let Some(r) = &self.remote else {
             return json!({});
         };
@@ -296,6 +338,9 @@ impl Game<'_> {
         let own = self.integrated.is_some();
         let portal = r.level_load.is_active() && r.level_load.reason != Reason::Other;
         let again = r.reconfiguring.is_some();
+        if own && !portal && !again {
+            return self.kestrel_way("open");
+        }
         let cancel = match r.reconfiguring {
             Some(from) => self.ticks.saturating_sub(from) >= 600,
             None => self.player.is_none() && !r.joined && !own,
@@ -310,28 +355,33 @@ impl Game<'_> {
         } else {
             name
         };
-        let late = since.elapsed() > Duration::from_secs(15);
+        // The way to a server, in three parts.
+        let joins = !own && !portal && !again;
+        let part = match () {
+            _ if r.joined => 2,
+            _ if r.logged_in => 1,
+            _ => 0,
+        };
+        let long = if joins && part == 0 { 4 } else { 15 };
+        let late = since.elapsed() > Duration::from_secs(long);
         let note = if again {
             "The server changes its settings"
         } else if own || portal {
             "Preparing the world"
-        } else if r.joined {
-            "Loading the world"
-        } else if r.logged_in {
-            "Joining"
         } else {
-            "Asking the server"
+            ["Connecting", "Signing in", "Loading the place"][part]
         };
-        let note = if late {
+        let note = if late && joins && part == 0 {
+            "No answer yet. You can wait or cancel.".into()
+        } else if late {
             format!("{note}. This takes longer than usual.")
         } else {
             note.into()
         };
         let at = match () {
             _ if own => self.loading_progress,
-            _ if r.joined => 0.8,
-            _ if again || r.logged_in => 0.6,
-            _ => 0.25,
+            _ if again => 0.6,
+            _ => (part as f32 + 0.5) / 3.,
         };
         if fresh && !own && !r.joined {
             super::kestrel_lost::kestrel_left();
@@ -339,7 +389,8 @@ impl Game<'_> {
         json!({
             // Another dimension often comes at once.
             "quiet": self.player.is_some() && since.elapsed() < Duration::from_millis(500),
-            "way": if own || portal { "open" } else { "join" }, "portal": portal, "title": title,
+            "way": if own || portal { "open" } else { "join" }, "part": part,
+            "portal": portal || joins, "title": title,
             "note": note, "at": (at * 100.).round() / 100., "late": late, "cancel": cancel,
             "done": false, "home": !portal,
         })

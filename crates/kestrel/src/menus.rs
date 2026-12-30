@@ -1,13 +1,14 @@
 //! Kestrel's menus ask for things by name and show lists that the game sends as JSON, as
 //! `mod/src/kestrel/{News,Requests}.java` do for 1.8.9. This is the same for today's game.
-use crate::{files, hud::spans};
+use crate::{files, hud::spans, maker, maker::Maker, paper, skins::Skins};
 use chrono::{DateTime, Datelike, Local};
 use kestrel_seam::{Answer, Ask, Create, Here, Key, News, Server, World};
 use serde_json::{Map, Value, json};
 use std::{
-    collections::BTreeSet,
+    collections::{BTreeSet, HashMap},
     path::{Path, PathBuf},
     sync::mpsc::{Receiver, Sender, channel},
+    time::Instant,
 };
 
 /// The names of LWJGL's keys in the game's options, by their numbers.
@@ -317,6 +318,74 @@ fn option_ask(id: &str, to: &Value) -> Option<(String, String)> {
     Some(((*theirs).into(), value))
 }
 
+/// Says that the options of 1.8.9 were taken over.
+const MOVED: &str = "kestrel-moved.txt";
+/// The launcher keeps Minecraft 1.8.9 beside this one. What the player set there counts here
+/// too, once, and what they change afterwards stays apart.
+pub fn take_over(game: &Path) {
+    let there = game.with_file_name("game").join("options.txt");
+    if game.file_name().is_none_or(|n| n != "26.4.1") || game.join(MOVED).exists() {
+        return;
+    }
+    let Ok(old) = std::fs::read_to_string(there) else {
+        return;
+    };
+    let own = game.join("options.txt");
+    let all = taken_over(&old, &std::fs::read_to_string(&own).unwrap_or_default());
+    let done = kestrel_store::write_whole(&own, all.as_bytes());
+    let done = done.map_err(|p| p.to_string()).and_then(|()| {
+        let said = "The options of Minecraft 1.8.9 were taken over.\n";
+        std::fs::write(game.join(MOVED), said).map_err(|p| p.to_string())
+    });
+    if let Err(problem) = done {
+        log::warn!("Could not take over the options of 1.8.9. {problem}");
+    }
+}
+/// The lines of `now` with what `old`, a file of 1.8.9, says in the words of this version.
+fn taken_over(old: &str, now: &str) -> String {
+    let mut lines: Vec<(&str, String)> = now
+        .lines()
+        .filter_map(|l| l.split_once(':'))
+        .map(|(key, value)| (key, value.to_string()))
+        .collect();
+    let same = [
+        "advancedItemTooltips",
+        "bobView",
+        "hideServerAddress",
+        "pauseOnLostFocus",
+    ];
+    for (key, value) in old.lines().filter_map(|l| l.split_once(':')) {
+        let known = OPTIONS.iter().any(|o| o.1 == key) || same.contains(&key);
+        let (key, value) = match (key, value) {
+            ("ao", _) => (key, (value != "0").to_string()),
+            ("renderClouds", _) => (key, format!("\"{value}\"")),
+            ("fancyGraphics", "true") => ("graphicsPreset", "\"fancy\"".into()),
+            ("fancyGraphics", _) => ("graphicsPreset", "\"fast\"".into()),
+            ("lang", _) => (key, value.to_lowercase()),
+            _ if key.starts_with("key_key.") => match value.parse() {
+                Ok(code) => (key, key_name(code)),
+                Err(_) => continue,
+            },
+            _ if known => (key, value.into()),
+            _ => continue,
+        };
+        // Keys that only 1.8.9 has stay out.
+        match lines.iter_mut().find(|l| l.0 == key) {
+            Some(line) => line.1 = value,
+            None if key.starts_with("key_") && !BOTH.contains(&&key[8..]) => {}
+            None => lines.push((key, value)),
+        }
+    }
+    lines.iter().map(|(key, value)| format!("{key}:{value}\n")).collect()
+}
+/// The keys that both versions have.
+const BOTH: [&str; 27] = [
+    "attack", "use", "forward", "left", "back", "right", "jump", "sneak", "sprint", "drop",
+    "inventory", "chat", "playerlist", "pickItem", "command", "screenshot", "togglePerspective",
+    "fullscreen", "hotbar.1", "hotbar.2", "hotbar.3", "hotbar.4", "hotbar.5", "hotbar.6",
+    "hotbar.7", "hotbar.8", "hotbar.9",
+];
+
 const DAY: i64 = 24 * 60 * 60 * 1000;
 fn day(then: DateTime<Local>) -> String {
     let now = Local::now();
@@ -348,6 +417,25 @@ fn ago(time: i64) -> String {
         () if hours < 48 => "yesterday".into(),
         () if hours < 24 * 14 => format!("{} days ago", hours / 24),
         () => format!("on {}", when(time)[0]),
+    }
+}
+/// The number of this Minecraft's resource packs.
+const FORMAT: i64 = 104;
+/// How `kestrel-places.json` names a server.
+fn server_id(address: &str) -> String {
+    format!("server:{}", address.trim().to_lowercase())
+}
+fn bytes(size: u64) -> String {
+    match size >> 20 {
+        0 => format!("{} KB", (size >> 10).max(1)),
+        all => format!("{all} MB"),
+    }
+}
+fn lasted(seconds: f64) -> String {
+    match (seconds / 60.) as u64 {
+        0 => String::new(),
+        minutes @ 1..60 => format!("{minutes} min"),
+        minutes => format!("{} h {} min", minutes / 60, minutes % 60),
     }
 }
 const MODES: [&str; 4] = ["Survival", "Creative", "Adventure", "Spectator"];
@@ -404,42 +492,65 @@ pub struct Menus {
     language: String,
     packs: Vec<String>,
     stars: BTreeSet<String>,
+    played: files::Played,
+    /// The server the player is on, and since when that isn't counted yet.
+    on: Option<(String, Instant)>,
+    /// How large worlds are, by their folder and when they changed. None while it is counted.
+    sizes: HashMap<String, Option<u64>>,
+    /// What packs say about themselves, by their file and when it changed.
+    said: HashMap<String, (String, Option<PathBuf>, bool)>,
+    /// Pictures of servers, by their address.
+    icons: HashMap<String, String>,
     /// The control that waits for a key.
     pub listening: String,
     /// Which place the first screen shows.
     spot: String,
+    /// All of those, the last one first.
+    places: Vec<String>,
     /// The folder of the open world.
     open: String,
     /// The world to delete once the game has left it, and whether for good.
     leaving: Option<(String, bool)>,
     /// The server that was removed last, and where it was.
     gone: Option<(usize, Server)>,
+    pub skins: Skins,
+    /// The new flat world's layers, while the menu shows them.
+    maker: Option<Maker>,
+    /// The game's letters, for pictures of the chat.
+    pub letters: Option<image::RgbaImage>,
     done: (Sender<String>, Receiver<String>),
+    measured: (Sender<(String, u64)>, Receiver<(String, u64)>),
 }
 impl Menus {
     pub fn new(game: PathBuf) -> Self {
-        let stars = std::fs::read(game.join(files::PLACES)).ok();
-        let stars = stars.and_then(|s| serde_json::from_slice::<Value>(&s).ok());
-        let stars = stars.and_then(|s| {
-            let all = s["favorites"].as_array()?.iter();
-            Some(all.filter_map(|s| Some(s.as_str()?.into())).collect())
-        });
+        let (stars, played) = files::read_places(&game);
         Self {
-            game,
-            next: Map::new(),
+            // This game has no customized worlds.
+            next: Map::from_iter([("set".into(), json!({"later": true}))]),
             worlds: Vec::new(),
             servers: Vec::new(),
             keys: Vec::new(),
             languages: Vec::new(),
             language: String::new(),
             packs: Vec::new(),
-            stars: stars.unwrap_or_default(),
+            stars,
+            played,
+            on: None,
+            sizes: HashMap::new(),
+            said: HashMap::new(),
+            icons: HashMap::new(),
             listening: String::new(),
             spot: String::new(),
+            places: Vec::new(),
             open: String::new(),
             leaving: None,
             gone: None,
+            skins: Skins::new(&game),
+            maker: None,
+            letters: None,
             done: channel(),
+            measured: channel(),
+            game,
         }
     }
     fn saves(&self) -> PathBuf {
@@ -458,6 +569,43 @@ impl Menus {
         while let Ok(said) = self.done.1.try_recv() {
             self.say(said);
             asks.push(Ask::News);
+        }
+        if let Some(skins) = self.skins.catch_up(false, asks) {
+            self.tell("skins", skins);
+        }
+        let mut more = false;
+        while let Ok((key, size)) = self.measured.1.try_recv() {
+            self.sizes.insert(key, Some(size));
+            more = true;
+        }
+        if more {
+            self.tell_worlds();
+        }
+        if self.on.as_ref().is_some_and(|o| o.1.elapsed().as_secs() >= 60) {
+            self.count();
+        }
+    }
+    /// Add the time on this server to what is known.
+    fn count(&mut self) {
+        let Some((id, since)) = &mut self.on else {
+            return;
+        };
+        // A computer that slept wasn't playing.
+        *self.played.entry(id.clone()).or_default() += since.elapsed().as_secs_f64().min(65.);
+        *since = Instant::now();
+        files::keep_places(&self.game, &self.stars, &self.played);
+    }
+    /// How large a world is. It is counted beside the game, and empty until then.
+    fn size(&mut self, folder: PathBuf) -> String {
+        let key = picture(folder.join("level.dat"));
+        match self.sizes.get(&key) {
+            Some(size) => size.map_or_else(String::new, bytes),
+            None => {
+                self.sizes.insert(key.clone(), None);
+                let to = self.measured.0.clone();
+                std::thread::spawn(move || to.send((key, files::measure(&folder))));
+                String::new()
+            }
         }
     }
     fn aside(&self, work: impl FnOnce() -> Result<String, String> + Send + 'static) {
@@ -496,10 +644,17 @@ impl Menus {
                     asks.push(Ask::News);
                 }
                 self.tell_worlds();
+                self.first(asks);
             }
             News::Servers(servers) => {
+                let same = self.servers.len() == servers.len()
+                    && self.servers.iter().zip(&servers).all(|(a, b)| a.address == b.address);
                 self.servers = servers;
                 self.tell_servers();
+                if !same {
+                    self.tell_worlds();
+                    self.first(asks);
+                }
             }
             News::Here(here) => {
                 if here.is_some() {
@@ -510,9 +665,13 @@ impl Menus {
             }
             News::Loading(name) => self.tell("loading", name),
             News::Say(text) => self.say(text),
+            News::Place(place) => {
+                self.count();
+                let at = place.filter(|p| !p.address.is_empty());
+                self.on = at.map(|p| (server_id(&p.address), Instant::now()));
+            }
             // These aren't about a menu.
             News::Players(_)
-            | News::Place(_)
             | News::Sky(_)
             | News::Arrived
             | News::Clip(_)
@@ -525,6 +684,9 @@ impl Menus {
     pub fn view(&mut self, news: Value) {
         let Value::Object(news) = news else { return };
         for (what, value) in news {
+            if what == "stage" {
+                self.spot = value["id"].as_str().unwrap_or_default().into();
+            }
             match (self.next.get_mut(&what), value) {
                 (Some(Value::Object(before)), Value::Object(more)) if what == "set" => {
                     before.extend(more);
@@ -534,6 +696,12 @@ impl Menus {
         }
     }
 
+    /// The menu starts where the player was last.
+    fn first(&self, asks: &mut Vec<Ask>) {
+        if let Some(first) = self.places.first() {
+            asks.push(Ask::Home(vec!["first".into(), first.clone()]));
+        }
+    }
     fn star(&self, id: &str) -> bool {
         self.stars.contains(id)
     }
@@ -541,21 +709,31 @@ impl Menus {
         let mut list = Vec::new();
         let mut places = Vec::new();
         self.worlds.sort_by_key(|w| -w.played);
-        for w in &self.worlds {
+        for w in &self.worlds.clone() {
             let id = format!("world:{}", w.folder);
             let [day, clock] = when(w.played);
             let about = files::Level::read(&self.saves().join(&w.folder));
             let level = LEVELS.get(about.difficulty).unwrap_or(&"");
             let picture = picture(self.saves().join(&w.folder).join("icon.png"));
+            let more = files::more(&self.saves().join(&w.folder));
+            let size = self.size(self.saves().join(&w.folder));
             let mode = if w.broken {
                 "Damaged"
             } else {
                 mode(w.mode, w.hardcore)
             };
             list.push(json!({
-                "id": w.folder, "name": w.name, "mode": mode, "level": level, "type": "",
-                "kind": "", "code": "", "cheats": w.cheats, "day": day, "when": clock,
-                "size": "", "seed": "", "star": self.star(&id), "played": "",
+                "id": w.folder, "name": w.name, "mode": mode, "level": level,
+                "type": match more.kind {
+                    "flat" => "Superflat",
+                    "largeBiomes" => "Large biomes",
+                    "amplified" => "Amplified",
+                    "" => "",
+                    _ => "Default",
+                },
+                "kind": more.kind, "code": "", "cheats": w.cheats, "day": day, "when": clock,
+                "size": size, "seed": more.seed, "star": self.star(&id),
+                "played": lasted(more.seconds),
                 "newest": list.is_empty(), "picture": picture,
             }));
             places.push((
@@ -570,25 +748,49 @@ impl Menus {
         // Favorites first, and otherwise as they are.
         list.sort_by_key(|w| w["star"] != true);
         self.tell("worlds", list);
+        for s in &self.servers {
+            let time = self.left(&s.address);
+            if time > 0 {
+                let [day, _] = when(time);
+                places.push((
+                    time,
+                    json!({
+                        "id": format!("server:{}", s.address), "name": s.name, "picture": "",
+                        "note": s.address, "when": format!("You left {}", ago(time)), "day": day,
+                    }),
+                ));
+            }
+        }
         places.sort_by_key(|p| -p.0);
         let places: Vec<_> = places.into_iter().map(|p| p.1).collect();
-        if !places.iter().any(|p| p["id"] == *self.spot) {
-            let first = places.first().and_then(|p| p["id"].as_str());
-            self.spot = first.unwrap_or_default().into();
-        }
+        let ids = places.iter().filter_map(|p| Some(p["id"].as_str()?.into()));
+        self.places = ids.collect();
         self.tell("places", places);
-        self.tell_stage();
         let gone = files::trash(&self.game).into_iter();
-        let gone =
-            gone.map(|(id, name, left)| json!({"id": id, "name": name, "size": "", "left": left}));
-        self.tell("trash", gone.collect::<Value>());
+        let gone = gone.map(|(id, name, left)| {
+            let size = self.size(self.game.join(files::TRASH).join(&id));
+            json!({"id": id, "name": name, "size": size, "left": left})
+        });
+        let gone: Value = gone.collect();
+        self.tell("trash", gone);
     }
-    /// The game's own picture turns behind the first screen.
-    fn tell_stage(&mut self) {
-        let stage = json!({"on": true, "id": self.spot, "state": "", "veil": ""});
-        self.tell("stage", stage);
+    /// When the player left a server, or 0. That is as old as what they saw there.
+    fn left(&self, address: &str) -> i64 {
+        let file = self.game.join(kestrel_seam::place_file(&format!("server:{address}")));
+        let time = std::fs::metadata(file).and_then(|m| m.modified()).ok();
+        let time = time.and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok());
+        time.map_or(0, |t| t.as_millis() as i64)
     }
     fn tell_servers(&mut self) {
+        for s in &self.servers {
+            let icon = s.state.as_ref().and_then(Option::as_ref);
+            let Some(png) = icon.and_then(|a| a.icon.as_ref()) else { continue };
+            if !self.icons.contains_key(&s.address) {
+                let file = files::small_picture(&self.game, &s.address, png);
+                let file = file.map_or_else(String::new, picture);
+                self.icons.insert(s.address.clone(), file);
+            }
+        }
         let one = |(at, s): (usize, &Server)| {
             let answered = s.state.as_ref().and_then(Option::as_ref);
             let state = match &s.state {
@@ -601,15 +803,19 @@ impl Menus {
             let note = lines.first().map(|l| l.runs.iter().map(|r| &*r.text));
             let note: String = note.into_iter().flatten().collect();
             let players = answered.and_then(|a| a.players);
+            let time = self.left(&s.address);
+            let [day, clock] = when(time);
+            let seconds = self.played.get(&server_id(&s.address));
             json!({
                 "id": at, "name": s.name, "address": s.address, "state": state,
                 "note": note.trim(), "lines": lines.iter().map(spans).collect::<Value>(),
-                "icon": "", "picture": "", "day": "", "when": "", "played": "",
+                "icon": self.icons.get(&s.address).map_or("", |i| i), "picture": "",
+                "day": day, "when": clock, "played": lasted(seconds.copied().unwrap_or(0.)),
                 "star": self.star(&format!("server:{}", s.address)),
                 "find": format!("{} {}", s.name, s.address),
                 "count": players.map_or(String::new(), |p| p[0].to_string()),
                 "now": players.map_or(String::new(), |p| format!("{} of {}", p[0], p[1])),
-                "ping": answered.map_or(-1, |a| a.ping), "packs": "Ask",
+                "ping": answered.map_or(-1, |a| a.ping), "packs": packs(s.packs),
             })
         };
         let mut all: Vec<_> = self.servers.iter().enumerate().map(one).collect();
@@ -649,11 +855,21 @@ impl Menus {
     }
     fn tell_packs(&mut self) {
         let there = files::packs(&self.game);
+        for id in &there {
+            let name = id.strip_prefix("file/").unwrap_or(id);
+            let key = picture(self.game.join("resourcepacks").join(name));
+            let about = || files::pack(&self.game, id, FORMAT);
+            let about = self.said.get(&key).cloned().unwrap_or_else(about);
+            self.said.insert(key, about.clone());
+            self.said.insert(id.clone(), about);
+        }
         let one = |id: &str, on: bool| {
             let name = id.strip_prefix("file/").unwrap_or(id);
+            let (note, file, warn) = self.said.get(id).cloned().unwrap_or_default();
             json!({
-                "id": id, "name": name.trim_end_matches(".zip"), "note": "", "folder": "",
-                "picture": "", "on": on, "warn": false, "fixed": false,
+                "id": id, "name": name.trim_end_matches(".zip"), "note": note, "folder": "",
+                "picture": file.map_or_else(String::new, picture), "on": on, "warn": warn,
+                "fixed": false,
             })
         };
         let used = |id: &&String| self.packs.contains(id);
@@ -676,7 +892,7 @@ impl Menus {
         });
         let more = if away {
             json!({
-                "address": h.address, "players": h.players.to_string(), "packs": "Ask",
+                "address": h.address, "players": h.players.to_string(), "packs": packs(h.packs),
                 "ping": if h.ping > 0 { format!("{} ms", h.ping) } else { String::new() },
             })
         } else {
@@ -756,6 +972,7 @@ impl Menus {
                 // Presets also set options that only the other game has.
                 None => log::debug!("Kestrel's option {first} has no place in this game."),
             },
+            "sound_use" => asks.push(Ask::Option("soundDevice".into(), first)),
             "exit" => answer.quit = true,
             "copy" => {
                 asks.push(Ask::Copy(first));
@@ -770,22 +987,32 @@ impl Menus {
                 if !self.stars.remove(&first) {
                     self.stars.insert(first);
                 }
-                files::keep_stars(&self.game, &self.stars);
+                files::keep_places(&self.game, &self.stars, &self.played);
                 self.tell_worlds();
                 self.tell_servers();
             }
-            "home_go" => {
-                self.spot = first;
-                self.tell_stage();
-            }
+            name if name.starts_with("skin_") => self.skins.ask(name, &first, asks),
+            "account" => asks.push(Ask::Become(kestrel_seam::Me {
+                name: first,
+                id: word(2),
+                session: word(3),
+            })),
             "home_step" => {
-                let all = &self.worlds;
-                let is = |w: &World| self.spot.strip_prefix("world:") == Some(&w.folder);
-                if let Some(at) = all.iter().position(is) {
+                let all = &self.places;
+                if let Some(at) = all.iter().position(|p| *p == self.spot) {
                     let to = (at as i64 + number(1) as i64).rem_euclid(all.len() as i64);
-                    self.spot = format!("world:{}", all[to as usize].folder);
+                    asks.push(Ask::Home(vec!["go".into(), all[to as usize].clone()]));
                 }
-                self.tell_stage();
+            }
+            "home_go" | "home_sound" | "home_choice" | "home_look" => {
+                let words = ask.as_array().into_iter().flatten().skip(1);
+                let words = words.map(|w| w.as_str().map_or_else(|| w.to_string(), Into::into));
+                let what = word(0).trim_start_matches("home_").to_string();
+                // Nobody walks away in a skin they only tried on.
+                if what == "look" && first != "you" {
+                    self.skins.undo(asks);
+                }
+                asks.push(Ask::Home(std::iter::once(what).chain(words).collect()));
             }
             "home_play" => match first.split_once(':') {
                 Some(("world", folder)) => self.play(folder, asks),
@@ -821,7 +1048,41 @@ impl Menus {
                     structures: ask[7] == true,
                     chest: ask[8] == true,
                     cheats: ask[9] == true,
+                    flat: (word(4) == "flat").then(|| Maker::read(&word(5)).flat()),
+                    rules: maker::rules(&word(10)),
                 })));
+            }
+            "maker_open" => {
+                let maker = (first == "flat").then(|| Maker::read(&word(2)));
+                self.tell("maker", maker.as_ref().map_or(json!({}), Maker::view));
+                self.maker = maker;
+            }
+            name if name.starts_with("maker_") => {
+                if let Some(maker) = &mut self.maker {
+                    let code = maker.change(name, number(1).max(0.) as usize, number(2));
+                    let view = maker.view();
+                    self.tell("maker", view);
+                    self.view(json!({"set": {"c_code": code}}));
+                }
+            }
+            "shot_copy" => {
+                let read = std::fs::read(&first).map_err(|e| e.to_string());
+                let read = read.and_then(|f| image::load_from_memory(&f).map_err(|e| e.to_string()));
+                match read {
+                    Ok(picture) => copy(picture.into_rgba8(), asks),
+                    Err(problem) => {
+                        log::error!("Could not read a screenshot to copy it. {problem}");
+                        self.say("The picture couldn't be copied.");
+                    }
+                }
+            }
+            "chat_picture" => {
+                let all = ask.as_array().into_iter().flatten().skip(1);
+                let all: Vec<_> = all.filter_map(|m| Some(m.as_str()?.to_owned())).collect();
+                match &self.letters {
+                    Some(letters) => copy(paper::draw(&all, letters), asks),
+                    None => self.say("The picture couldn't be copied."),
+                }
             }
             "world_rename" => {
                 let to = word(2);
@@ -906,6 +1167,7 @@ impl Menus {
                     asks.push(Ask::Rule(id, if ask[2] == true { on } else { off }));
                 }
             }
+            "here_packs" => asks.push(Ask::Packs(allowed(&first))),
             "here_open" => asks.push(Ask::Open),
             "here_delete" => {
                 if !self.open.is_empty() {
@@ -915,9 +1177,8 @@ impl Menus {
             }
             name if name.starts_with("profile_") => asks.push(Ask::Profile(ask.to_string())),
             "progress_check" => asks.push(Ask::Screen("progress")),
-            // The game does these itself: sounds of the menu and what the launcher sets.
-            "home_sound" | "home_view" | "home_choice" | "home_look" | "home_sounds"
-            | "dropped" => {}
+            // Only the other game's menu has these.
+            "home_view" | "home_sounds" | "dropped" => {}
             other => {
                 log::warn!("Kestrel's menu asked for {other}, which isn't there yet.");
                 self.say("That isn't in Kestrel for 26.4.1 yet.");
@@ -979,6 +1240,7 @@ impl Menus {
                 self.servers.push(Server {
                     name: first.into(),
                     address: first.into(),
+                    packs: None,
                     state: None,
                 });
                 self.say(format!("Saved {first}."));
@@ -1005,6 +1267,7 @@ impl Menus {
                     server.address = address;
                 }
             }
+            "server_packs" => self.servers[at].packs = allowed(&text(2)),
             "server_move" => {
                 let to = at as i64 + ask[2].as_f64().unwrap_or(0.) as i64;
                 if (0..self.servers.len() as i64).contains(&to) {
@@ -1016,10 +1279,18 @@ impl Menus {
                 return;
             }
         }
-        let all = self.servers.iter();
-        let all = all.map(|s| [s.name.clone(), s.address.clone()]);
-        asks.push(Ask::Servers(all.collect()));
+        asks.push(Ask::Servers(self.servers.clone()));
     }
+}
+fn packs(allowed: Option<bool>) -> &'static str {
+    allowed.map_or("Ask", |a| if a { "Always" } else { "Never" })
+}
+fn allowed(word: &str) -> Option<bool> {
+    (word != "Ask").then_some(word == "Always")
+}
+fn copy(picture: image::RgbaImage, asks: &mut Vec<Ask>) {
+    let size = [picture.width() as usize, picture.height() as usize];
+    asks.push(Ask::Picture(size, picture.into_raw()));
 }
 fn bind(id: &str, key: &str) -> Ask {
     Ask::Option(format!("key_{id}"), key.into())
@@ -1078,6 +1349,33 @@ mod tests {
             );
         }
         assert_eq!(option_ask("touch", &json!(true)), None);
+    }
+
+    #[test]
+    fn options_of_1_8_9_are_taken_over_once() {
+        let old = "fullscreen:true\nfov:0.65\nao:0\nrenderClouds:false\nfancyGraphics:false\n\
+                   lang:en_US\nkey_key.jump:57\nkey_key.attack:-100\nkey_key.streamToggleMic:0\n\
+                   key_Quick menu:54\nresourcePacks:[\"a\"]\nstreamKbps:0.5\nguiScale:2\n";
+        let now = "version:5141\nfullscreen:false\nfov:0.0\nmainHand:\"right\"\n\
+                   key_key.jump:key.keyboard.j\n";
+        let all = "version:5141\nfullscreen:true\nfov:0.65\nmainHand:\"right\"\n\
+                   key_key.jump:key.keyboard.space\nao:false\nrenderClouds:\"false\"\n\
+                   graphicsPreset:\"fast\"\nlang:en_us\nkey_key.attack:key.mouse.left\nguiScale:2\n";
+        assert_eq!(taken_over(old, now), all);
+
+        let dir = tempfile::tempdir().unwrap();
+        let [game, newer] = ["game", "26.4.1"].map(|n| dir.path().join(n));
+        for (folder, text) in [(&game, old), (&newer, now)] {
+            std::fs::create_dir(folder).unwrap();
+            std::fs::write(folder.join("options.txt"), text).unwrap();
+        }
+        let own = newer.join("options.txt");
+        take_over(&newer);
+        assert_eq!(std::fs::read_to_string(&own).unwrap(), all);
+        std::fs::write(&own, now).unwrap();
+        take_over(&newer);
+        assert_eq!(std::fs::read_to_string(&own).unwrap(), now);
+        assert_eq!(std::fs::read_to_string(game.join("options.txt")).unwrap(), old);
     }
 
     #[test]

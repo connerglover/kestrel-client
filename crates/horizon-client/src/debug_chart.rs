@@ -57,7 +57,7 @@ impl SampleLogger {
     pub fn latest_sample(&self) -> Option<[i64; 4]> {
         self.samples.back().copied()
     }
-    fn get(&self, index: usize, dimension: usize) -> i64 {
+    pub fn get(&self, index: usize, dimension: usize) -> i64 {
         self.samples[index][dimension]
     }
 }

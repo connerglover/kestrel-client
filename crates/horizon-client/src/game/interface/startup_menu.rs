@@ -1240,6 +1240,22 @@ impl Loading {
         if let WindowEvent::KeyboardInput { event, .. } = &event {
             self.menu_narrator_hotkey(event);
         }
+        // Only the logo shows, so there is nothing to click or type.
+        let wide = matches!(&event, WindowEvent::KeyboardInput { event, .. }
+            if event.physical_key == PhysicalKey::Code(KeyCode::F11));
+        if kestrel_seam::on()
+            && self.menu.win.is_none()
+            && !wide
+            && !matches!(
+                event,
+                WindowEvent::CloseRequested
+                    | WindowEvent::Resized(_)
+                    | WindowEvent::RedrawRequested
+                    | WindowEvent::ModifiersChanged(_)
+            )
+        {
+            return Ok(());
+        }
         // The real mouse takes the pointer back from the keyboard's focus.
         let synthetic = self.menu.key_synthetic;
         if !synthetic {
@@ -1507,6 +1523,13 @@ impl Loading {
             }
             return;
         };
+        // Kestrel's own menu comes with the game, which is still loading.
+        if kestrel_seam::on() && self.menu.win.is_none() {
+            horizon_client::ui_theme::draw_logo(&gui.atlas, batch);
+            let (bars, lines) = super::startup_progress::shown();
+            horizon_client::level_loading::draw_mod_progress(batch, &gui.atlas, &bars, &lines);
+            return;
+        }
         // Players can also take over after a mouse tab switch, before another key.
         if !self.menu.options_open
             && self.menu.win.is_none()
@@ -1531,14 +1554,7 @@ impl Loading {
             }
         }
         if self.menu.pending.is_some() {
-            Game::draw_native_loading_overlay(
-                batch,
-                &gui.atlas,
-                self.progress.line(),
-                self.progress.fraction(),
-                self.settings.file.bool("darkMojangStudiosBackground"),
-                mod_api::LoadingOverlayPhase::Startup,
-            );
+            horizon_client::ui_theme::draw_logo(&gui.atlas, batch);
             let (bars, lines) = super::startup_progress::shown();
             horizon_client::level_loading::draw_mod_progress(batch, &gui.atlas, &bars, &lines);
         } else if let Some((win, frame)) = &mut self.menu.win {

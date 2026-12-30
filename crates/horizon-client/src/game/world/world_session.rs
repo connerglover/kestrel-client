@@ -311,6 +311,7 @@ impl Game<'_> {
     }
 
     pub(super) fn close_world(&mut self) -> Result<()> {
+        self.kestrel_keeps_place();
         self.land_residents();
         self.interrupt_export_for_world_exit("export interrupted because the world closed");
         self.destroying.clear();

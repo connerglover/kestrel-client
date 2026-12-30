@@ -1,6 +1,7 @@
 //! Kestrel's place in the client: once a frame it hears how the game is, it takes the input
 //! while one of its menus is open, and the game carries out what it asks for.
 use super::{EventLoopCtl, Game, Screen};
+use serde_json::json;
 use horizon_client::{
     actions::Action,
     hud::HudBatch,
@@ -15,7 +16,7 @@ use kestrel_seam::{
     live::{self, Wire as _},
 };
 use std::{
-    cell::RefCell,
+    cell::{Cell, RefCell},
     collections::HashMap,
     path::PathBuf,
     sync::mpsc::{Receiver, Sender, channel},
@@ -48,6 +49,7 @@ struct State {
     /// The server that the player joined, by name and address.
     server: [String; 2],
     loading: bool,
+    opening: (String, bool),
     place: Option<Place>,
     players: Option<Players>,
     pings: HashMap<String, Option<Answered>>,
@@ -68,6 +70,31 @@ thread_local! {
 }
 fn state<T>(work: impl FnOnce(&mut State) -> T) -> T {
     STATE.with_borrow_mut(work)
+}
+/// Which place the player is in, as Kestrel's menu calls it.
+pub(super) fn place_id() -> Option<String> {
+    let place = state(|s| s.place.clone())?;
+    Some(if place.address.is_empty() {
+        format!("world:{}", place.world)
+    } else {
+        format!("server:{}", place.address)
+    })
+}
+pub(super) fn last_menu() -> Menu {
+    state(|s| s.menu)
+}
+thread_local! {
+    /// When something came from the server last, and until when nothing did.
+    static HEARD: Cell<Option<Instant>> = const { Cell::new(None) };
+    static QUIET: Cell<Option<Instant>> = const { Cell::new(None) };
+}
+/// Something came from the server.
+pub(super) fn heard() {
+    HEARD.set(Some(Instant::now()));
+}
+/// What the world is called that opens or closes, and whether it is a new one.
+pub(super) fn opening() -> (String, bool) {
+    state(|s| s.opening.clone())
 }
 fn tell(news: News) {
     seam::with(|k| k.news(news));
@@ -216,7 +243,10 @@ impl Game<'_> {
         if self.dialog_open() {
             return Menu::None;
         }
-        if self.integrated_starting.is_some() || self.pending_entry.is_some() {
+        if super::kestrel_stage::staged()
+            || self.integrated_starting.is_some()
+            || self.pending_entry.is_some()
+        {
             return Menu::Home;
         }
         if let Some(title) = &self.title {
@@ -248,6 +278,9 @@ impl Game<'_> {
     pub(in crate::game) fn kestrel_hides(&self, layer: &str) -> bool {
         if !seam::on() {
             return false;
+        }
+        if super::kestrel_stage::staged() {
+            return true;
         }
         let covers = self.kestrel_covers();
         seam::answer(|a| match layer {
@@ -418,6 +451,7 @@ impl Game<'_> {
     /// A server put the player into another world.
     pub(in crate::game) fn kestrel_arrived(&self) {
         super::kestrel_lost::kestrel_joined();
+        self.kestrel_hops();
         tell(News::Arrived);
     }
     /// Where the player is now.
@@ -447,6 +481,7 @@ impl Game<'_> {
         // Loading another world isn't leaving this one until its first frame.
         if state(|s| s.place != now) {
             state(|s| s.place.clone_from(&now));
+            QUIET.set(None);
             tell(News::Place(now));
         }
     }
@@ -482,7 +517,7 @@ impl Game<'_> {
         else {
             return;
         };
-        if self.title.is_some() {
+        if self.title.is_some() || super::kestrel_stage::staged() {
             self.kestrel_tapes();
         }
         self.kestrel_blocks();
@@ -495,8 +530,26 @@ impl Game<'_> {
         if menu != was && !matches!(menu, Menu::None | Menu::View) {
             self.kestrel_news();
         }
+        if let Some(mut all) = SPEAKERS.lock().unwrap().take() {
+            let wanted = &self.settings.sound_device;
+            if !wanted.is_empty() && !all.contains(wanted) {
+                all.push(wanted.clone());
+            }
+            all.dedup();
+            all.insert(0, String::new());
+            let one = |id: &String| {
+                let name = if id.is_empty() { "The computer's choice" } else { id };
+                json!({ "id": id, "name": name, "on": id == wanted })
+            };
+            let all: Vec<_> = all.iter().map(one).collect();
+            tell(News::View(json!({ "speakers": all }).to_string()));
+        }
         self.kestrel_views(menu);
-        let plays = self.title.is_none() && self.player.is_some() && menu != Menu::Home;
+        let plays = self.title.is_none()
+            && self.player.is_some()
+            && menu != Menu::Home
+            && self.pending_save.is_none();
+        let veil = self.kestrel_veil(menu, plays);
         let chat = |key: &str| self.settings.file.double(key) as f32;
         let mut now = Now {
             size,
@@ -507,6 +560,7 @@ impl Game<'_> {
                 && !self.remote_screen_up()
                 && !self.kestrel_watching(),
             menu,
+            veil,
             player: self.options.player_name(),
             mode: self.mode.name().into(),
             chat: seam::Chat {
@@ -526,6 +580,7 @@ impl Game<'_> {
         }
         seam::with(|k| k.now(now));
         self.kestrel_place(plays);
+        self.kestrel_stays(plays);
         self.kestrel_sky(plays);
         self.kestrel_skyblock(plays);
         // Files that Kestrel's look needs from the resource pack.
@@ -735,6 +790,9 @@ impl Game<'_> {
         if state(|s| s.told.replace(fresh)) != Some(fresh) {
             let mut hud = self.kestrel_hud();
             hud.pinned = self.kestrel_pinned();
+            if let Some((slot, left, words, on)) = self.kestrel_watch() {
+                hud.watch = Some((slot, left, self.kestrel_words(&words), on));
+            }
             now.hud = Some(hud);
         }
     }
@@ -823,6 +881,17 @@ impl Game<'_> {
             }),
             jump: (!spectator && self.jumpable_mount()).then_some(self.mount.jump_scale),
             pinned: Vec::new(),
+            meal: self.inventory.get(self.selected).and_then(Option::as_ref).and_then(|s| {
+                let usual = self.items().get(&s.item).and_then(|i| i.food);
+                let (full, rich) = horizon_client::item_sync::food(s, usual)?;
+                Some((full as i32, rich))
+            }),
+            frames: if self.debug && self.debug_charts.fps {
+                let all = &self.debug_charts.frame_times;
+                (0..all.len()).map(|n| (all.get(n, 0) as f32 / 1e5).round() / 10.).collect()
+            } else {
+                Vec::new()
+            },
             level_wide: self
                 .gui
                 .atlas
@@ -867,7 +936,29 @@ impl Game<'_> {
                 n if n <= 100 => n as f32 / 100.,
                 n => (1. - (n - 100) as f32 / 10.).max(0.),
             },
+            weak: self.kestrel_weak(),
+            watch: None,
         }
+    }
+
+    /// Servers say something every second. Without a word for three, the player hears of it.
+    fn kestrel_weak(&self) -> Option<(String, u64, bool)> {
+        let away = self.remote.as_ref().is_some_and(|r| r.external_server);
+        let still = HEARD.get().filter(|_| away)?.elapsed();
+        let again = if still.as_secs() >= 3 {
+            QUIET.set(Some(Instant::now()));
+            false
+        } else {
+            let quiet = QUIET.get()?;
+            if quiet.elapsed().as_millis() > 2200 {
+                QUIET.set(None);
+                return None;
+            }
+            true
+        };
+        let [name, address] = self.kestrel_server_name();
+        let name = if name.is_empty() { address } else { name };
+        Some((name, if again { 0 } else { still.as_secs() }, again))
     }
 
     /// What only the game can draw, where Kestrel left room for it in its last frame.
@@ -921,6 +1012,13 @@ impl Game<'_> {
                     });
                     continue;
                 }
+                What::Place(slot) if self.spectator_gui.is_menu_active() => {
+                    let draws = self.kestrel_watch_piece(*slot);
+                    batch.draw_transformed([0.; 2], w / 16., [x, y], |batch| {
+                        horizon_client::hud_layout::paint(batch, &self.gui.atlas, &draws);
+                    });
+                    continue;
+                }
                 What::Place(slot) => self.inventory.get(*slot).cloned().flatten(),
                 What::Effect(name) => {
                     let sprite = format!("mob_effect/{name}");
@@ -932,10 +1030,12 @@ impl Game<'_> {
                 _ => continue,
             };
             if let Some(stack) = draw {
+                let start = batch.vertices.len();
                 batch.draw_transformed([0.; 2], w / 16., [x, y], |batch| {
                     self.draw_item_icon(batch, &stack, 0., 0., -1, false);
                     self.draw_item_decorations(batch, &stack, 0., 0., None);
                 });
+                super::kestrel_views::cut(batch, start, &one);
             }
         }
         if menu {
@@ -1105,7 +1205,7 @@ impl Game<'_> {
             _ => {}
         }
     }
-    fn kestrel_quick(&mut self) {
+    pub(super) fn kestrel_quick(&mut self) {
         self.keys.clear();
         self.set_screen(QUICK);
         self.capture(false);
@@ -1117,11 +1217,41 @@ impl Game<'_> {
         let languages = languages.into_iter().map(|l| [l.label(), l.code]);
         tell(News::Languages(languages.map(|[a, b]| [b, a]).collect()));
         self.kestrel_options();
-        if self.title.is_some() {
+        self.kestrel_stage_forgets();
+        self.kestrel_me();
+        kestrel_speakers();
+        if self.title.is_some() || super::kestrel_stage::staged() {
             tell(News::Worlds(kestrel_worlds()));
             self.kestrel_servers();
         }
         self.kestrel_here();
+    }
+    /// Who plays, for the page with the skins.
+    fn kestrel_me(&self) {
+        let auth = horizon_client::auth::current();
+        let name = self.options.player_name();
+        let uuid = match &auth {
+            Some(a) => a.uuid,
+            None => horizon_protocol::crypto::offline_uuid(&name),
+        };
+        let me = seam::Me {
+            name,
+            id: auth.as_ref().map_or_else(String::new, |a| format!("{:032x}", a.uuid)),
+            session: auth.map_or_else(String::new, |a| a.access_token().into()),
+        };
+        let usual = horizon_client::tab_list::default_skin(uuid);
+        seam::with(|k| k.me(me, format!("textures/{usual}.png")));
+    }
+    fn kestrel_becomes(&mut self, me: &seam::Me) {
+        use horizon_client::auth;
+        let Some(uuid) = auth::parse_uuid(&me.id) else {
+            return;
+        };
+        auth::set_current(auth::AuthSession::new(&me.name, uuid, &me.session));
+        auth::prepare_chat_keys(true);
+        self.options.player_name = Some(me.name.clone());
+        horizon_client::telemetry::note_player(&me.name);
+        self.kestrel_me();
     }
     fn kestrel_options(&self) {
         // Horizon's friends and emotes are services that this build leaves out.
@@ -1150,7 +1280,8 @@ impl Game<'_> {
         self.kestrel_here();
     }
     pub(in crate::game) fn kestrel_here(&self) {
-        let here = (self.title.is_none() && self.player.is_some()).then(|| {
+        let plays = self.title.is_none() && !super::kestrel_stage::staged();
+        let here = (plays && self.player.is_some()).then(|| {
             let away = self.remote.as_ref().filter(|r| r.external_server);
             // The world is the server thread's, and only that one knows these.
             let own = self.integrated.as_ref().and_then(|server| {
@@ -1192,6 +1323,13 @@ impl Game<'_> {
                 locked: own.as_ref().is_some_and(|o| o.difficulty_locked),
                 port: own.as_ref().and_then(|o| o.port),
                 rules,
+                packs: away.and_then(|_| {
+                    let file = horizon_client::multiplayer::servers_file(&kestrel_saves());
+                    let (shown, hidden) = horizon_protocol::servers::load_all(&file);
+                    let mut all = shown.into_iter().chain(hidden);
+                    let address = state(|s| s.server[1].clone());
+                    all.find(|s| s.ip == address)?.accept_textures
+                }),
                 players: away.map_or(1, |r| r.listed_player_count()) as i32,
                 ping: away.and_then(|_| self.own_latency()).unwrap_or(0),
                 death: (self.screen == Screen::Dead).then(|| {
@@ -1221,6 +1359,7 @@ impl Game<'_> {
         ));
         let all = saved.into_iter().map(|s| Server {
             state: state(|t| t.pings.get(&s.ip).cloned()),
+            packs: s.accept_textures,
             name: s.name,
             address: s.ip,
         });
@@ -1287,6 +1426,7 @@ impl Game<'_> {
         }
         if quit {
             // Out of the world, or out of the game from the first screen.
+            self.kestrel_strikes();
             done = if self.title.is_some() {
                 self.title_action(event_loop, title::Action::Quit)
             } else {
@@ -1303,6 +1443,11 @@ impl Game<'_> {
             if done.is_ok() {
                 done = self.kestrel_ask(event_loop, ask);
             }
+        }
+        if let Some(ask) = self.kestrel_arrives()
+            && done.is_ok()
+        {
+            done = self.kestrel_ask_now(event_loop, ask);
         }
         if let Err(problem) = done {
             log::warn!("Kestrel's menu asked for something that failed. {problem:#}");
@@ -1321,6 +1466,12 @@ impl Game<'_> {
     }
 
     pub(super) fn kestrel_ask(&mut self, event_loop: &dyn EventLoopCtl, ask: Ask) -> super::Result<()> {
+        match self.kestrel_goes(ask) {
+            Some(ask) => self.kestrel_ask_now(event_loop, ask),
+            None => Ok(()),
+        }
+    }
+    fn kestrel_ask_now(&mut self, event_loop: &dyn EventLoopCtl, ask: Ask) -> super::Result<()> {
         use horizon_client::clipboard::Clipboard;
         match ask {
             Ask::News => self.kestrel_news(),
@@ -1338,14 +1489,49 @@ impl Game<'_> {
                     self.apply_client_option(&key, &value)?;
                 }
                 self.kestrel_options();
+                if key == "soundDevice" {
+                    kestrel_speakers();
+                }
             }
             Ask::Copy(text) => self.clipboard.set(&text),
+            Ask::Picture(size, pixels) => {
+                let done = self.clipboard.set_picture(size, pixels);
+                if let Err(problem) = &done {
+                    log::error!("Kestrel: could not copy a picture. {problem}");
+                }
+                tell(News::Say(
+                    match done {
+                        Ok(()) => "Copied the picture.",
+                        Err(_) => "The picture couldn't be copied.",
+                    }
+                    .into(),
+                ));
+            }
+            Ask::Packs(packs) => {
+                use horizon_protocol::servers::{ServerList, lock};
+                let file = horizon_client::multiplayer::servers_file(&kestrel_saves());
+                let address = state(|s| s.server[1].clone());
+                {
+                    let _guard = lock();
+                    let mut list = ServerList::load_for_update(&file)?;
+                    for one in list.shown.iter_mut().chain(&mut list.hidden) {
+                        if one.ip == address {
+                            one.accept_textures = packs;
+                        }
+                    }
+                    list.save()?;
+                }
+                self.kestrel_servers();
+                self.kestrel_here();
+            }
             Ask::Paste => {
                 let text = self.clipboard.get();
                 seam::with(|k| k.input(Input::Text(text)));
             }
             Ask::Play(folder) => {
-                state(|s| s.loading = true);
+                let name = { kestrel_worlds().into_iter() }.find(|w| w.folder == folder);
+                let name = name.map_or_else(|| folder.clone(), |w| w.name);
+                state(|s| (s.loading, s.opening) = (true, (name, false)));
                 match &mut self.title {
                     Some(title) => {
                         let action = title.kestrel_play(&folder);
@@ -1355,7 +1541,22 @@ impl Game<'_> {
                 }
             }
             Ask::Create(new) => {
-                state(|s| s.loading = true);
+                let mut blocks = new.flat.iter().flat_map(|f| &f.layers);
+                if let Some((_, block)) =
+                    blocks.find(|(_, b)| self.pack.assets.registry.default_state(b).is_none())
+                {
+                    let name = block.trim_start_matches("minecraft:");
+                    tell(News::Say(format!("This game has no block called {name}.")));
+                    tell(News::Loading(String::new()));
+                    return Ok(());
+                }
+                let mut rules = title::WorldOptions::default().rules;
+                for (name, value) in &new.rules {
+                    if !rules.set_string(name, value) {
+                        log::warn!("Kestrel: the game rule {name} can't be {value}.");
+                    }
+                }
+                state(|s| (s.loading, s.opening) = (true, (new.name.clone(), true)));
                 let options = title::WorldOptions {
                     hardcore: new.hardcore,
                     difficulty: new.difficulty,
@@ -1368,6 +1569,19 @@ impl Game<'_> {
                     },
                     structures: new.structures,
                     bonus_chest: new.chest,
+                    rules,
+                    flat_settings: new.flat.as_ref().map(|f| title::FlatSettings {
+                        biome: f.biome.clone(),
+                        features: f.grown,
+                        lakes: f.lakes,
+                        layers: { f.layers.iter() }
+                            .map(|(height, block)| title::FlatLayer {
+                                block: block.clone(),
+                                height: *height,
+                            })
+                            .collect(),
+                        structure_overrides: Some(f.places.clone()),
+                    }),
                     ..Default::default()
                 };
                 self.open_world(
@@ -1394,11 +1608,11 @@ impl Game<'_> {
                 let before = load(&file);
                 let all: Vec<_> = all
                     .into_iter()
-                    .map(|[name, ip]| {
+                    .map(|seam::Server { name, address: ip, packs, .. }| {
                         // Icons and accepted rules stay with their server.
                         let known = before.iter().find(|s| s.ip == ip).cloned();
                         let mut one = known.unwrap_or_else(|| ServerEntry::new(&name, &ip));
-                        (one.name, one.ip) = (name, ip);
+                        (one.name, one.ip, one.accept_textures) = (name, ip, packs);
                         one
                     })
                     .collect();
@@ -1438,6 +1652,9 @@ impl Game<'_> {
                 self.kestrel_options();
             }
             Ask::View(ask) => self.kestrel_view_ask(event_loop, ask)?,
+            Ask::Home(words) => self.kestrel_home(&words),
+            Ask::Skin(skin, turns) => self.kestrel_wears(skin, turns),
+            Ask::Become(me) => self.kestrel_becomes(&me),
             Ask::Level(name) => {
                 self.kestrel_server(move |g| {
                     g.as_console(|g| g.run_command(&format!("difficulty {name}")));
@@ -1461,6 +1678,15 @@ impl Game<'_> {
         }
         Ok(())
     }
+}
+
+/// The computer's sound devices. Asking for them takes a while.
+static SPEAKERS: std::sync::Mutex<Option<Vec<String>>> = std::sync::Mutex::new(None);
+fn kestrel_speakers() {
+    std::thread::spawn(|| {
+        let all = horizon_client::audio::output_devices();
+        *SPEAKERS.lock().unwrap() = Some(all);
+    });
 }
 
 pub(super) fn kestrel_run(s: &horizon_client::text::Span) -> Run {
@@ -1564,7 +1790,11 @@ fn answered(json: &serde_json::Value, ping: u128) -> Answered {
     }
     lines.truncate(2);
     let count = |key: &str| json["players"][key].as_i64();
+    let icon = json["favicon"].as_str().filter(|i| i.len() < 1 << 18);
+    let icon = icon.and_then(|i| i.strip_prefix("data:image/png;base64,"));
+    let icon = icon.map(|i| i.split_whitespace().collect::<String>());
     Answered {
+        icon: icon.and_then(|i| horizon_client::skins::base64_decode(&i)),
         lines,
         players: count("online").zip(count("max")).map(|(a, b)| [a, b]),
         ping: ping as i32,

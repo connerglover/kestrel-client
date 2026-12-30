@@ -172,6 +172,22 @@ impl SystemClipboard {
             }
         }
     }
+    /// A picture: how wide and high, and its pixels with red, green, blue and alpha.
+    pub fn set_picture(&self, [width, height]: [usize; 2], rgba: Vec<u8>) -> Result<(), String> {
+        #[cfg(not(any(target_os = "android", target_os = "ios")))]
+        return match self.system().as_mut() {
+            Some(system) => system
+                .set_image(arboard::ImageData {
+                    width,
+                    height,
+                    bytes: rgba.into(),
+                })
+                .map_err(|e| e.to_string()),
+            None => Err("There is no clipboard.".into()),
+        };
+        #[cfg(any(target_os = "android", target_os = "ios"))]
+        Err("There is no clipboard for pictures.".into())
+    }
     /// `KeyboardHandler.setClipboard`: empty text is not copied.
     pub fn set_text(&self, text: &str) {
         if text.is_empty() {

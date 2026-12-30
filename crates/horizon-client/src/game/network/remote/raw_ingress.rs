@@ -177,6 +177,9 @@ impl Game<'_> {
         let is_local = r.session.address == "local";
         let mut events = std::mem::take(&mut r.backlog);
         r.receive_credited_backlog(&mut events);
+        if !events.is_empty() {
+            crate::game::kestrel::heard();
+        }
         let cutoff = match gate.map(|gate| prepare_export_ingress(&mut events, gate)) {
             Some(Ok(cutoff)) => cutoff,
             Some(Err(())) => {

@@ -349,6 +349,35 @@ impl Game<'_> {
             slim.retain(|uuid| *uuid == local);
             capes.retain(|uuid, _| *uuid == local);
         }
+        // The player in the main menu has on what they chose there.
+        if let Some((n, worn)) = crate::game::kestrel_stage::worn() {
+            use horizon_client::skins::{read_cape, read_skin};
+            let parts = [
+                (format!("skins/kestrel-{n}"), Some(&worn.file), read_skin as fn(&[u8]) -> _),
+                (format!("capes/kestrel-{n}"), worn.cape.as_ref(), read_cape),
+            ];
+            for (at, (name, file, read)) in parts.into_iter().enumerate() {
+                let has = self.skin_slots.contains(&name) && self.gui.atlas.sprites.contains_key(&name);
+                match (file, has) {
+                    (Some(file), false) => match read(file) {
+                        Some(rgba) => self.store_skin(name.clone(), rgba),
+                        None => continue,
+                    },
+                    (None, _) => continue,
+                    _ => {}
+                }
+                if at == 1 {
+                    capes.insert(local, name);
+                    continue;
+                }
+                resolved.retain(|(u, _)| *u != local);
+                resolved.push((local, name));
+                slim.remove(&local);
+                if worn.slim {
+                    slim.insert(local);
+                }
+            }
+        }
         // PlayerInfo.getSkin: the downloaded skin and its model, else the
         // profile's default skin (DefaultPlayerSkin.get), slim or wide.
         let skin_of = |skins: &HashMap<u128, String>, uuid: u128| match skins.get(&uuid) {

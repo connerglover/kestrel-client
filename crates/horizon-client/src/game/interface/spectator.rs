@@ -112,6 +112,27 @@ impl Game<'_> {
         );
         self.spectator_gui.on_mouse_scrolled(wheel, now, &live);
     }
+    /// The same menu in Kestrel's look.
+    pub(super) fn kestrel_watch(&mut self) -> Option<(i32, f32, Text, [bool; 9])> {
+        let now = self.spectator_now();
+        self.spectator_gui.fade(now);
+        let live = Self::spectator_live_parts(
+            self.remote.as_ref(),
+            &self.skin_downloads,
+            &self.skin_slots,
+            &self.gui.atlas,
+        );
+        self.spectator_gui.page(now, &live)
+    }
+    pub(super) fn kestrel_watch_piece(&self, slot: usize) -> Vec<hud_layout::GuiDraw> {
+        let live = Self::spectator_live_parts(
+            self.remote.as_ref(),
+            &self.skin_downloads,
+            &self.skin_slots,
+            &self.gui.atlas,
+        );
+        self.spectator_gui.piece(slot as i32, &live)
+    }
     /// `Hud.extractHotbar` for a spectator.
     pub(super) fn draw_spectator_hotbar(&mut self, batch: &mut HudBatch) {
         let (w, h) = (batch.width as i32, batch.height as i32);

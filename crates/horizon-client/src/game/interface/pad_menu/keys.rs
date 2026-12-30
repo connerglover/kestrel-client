@@ -407,7 +407,7 @@ impl Game<'_> {
         event_loop: &dyn EventLoopCtl,
         event: &WindowEvent,
     ) -> bool {
-        if self.pad.menu.synthetic {
+        if self.pad.menu.synthetic || super::super::kestrel_pad::echoes(event) {
             return false;
         }
         if let WindowEvent::CursorMoved { position, .. } = event

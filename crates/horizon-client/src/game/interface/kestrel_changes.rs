@@ -125,7 +125,10 @@ fn widen(p: &FovPlayer, usual: f32, by: [f32; 4], effect: f32, sprints: bool) ->
 
 impl Game<'_> {
     fn kestrel_plays_now(&self) -> bool {
-        self.screen == Screen::Playing && self.title.is_none() && self.player.is_some()
+        self.screen == Screen::Playing
+            && self.title.is_none()
+            && self.player.is_some()
+            && !super::kestrel_stage::staged()
     }
     /// With every frame, after the game's own look was set.
     pub(in crate::game) fn kestrel_look(&self) {
@@ -133,7 +136,9 @@ impl Game<'_> {
             return;
         }
         self.set_look(|look: &mut Look| {
-            if let Some(time) = change("time") {
+            if let Some(time) = super::kestrel_stage::hour() {
+                look.time_of_day = Some(time);
+            } else if let Some(time) = change("time") {
                 look.time_of_day = Some(time as i64);
             }
             match change("rain") {
@@ -184,7 +189,7 @@ impl Game<'_> {
         if free {
             1.
         } else {
-            change("bright").unwrap_or(0.)
+            change("bright").unwrap_or(0.).max(super::kestrel_stage::lit() * 0.4)
         }
     }
     /// The player only watches through a camera that is somewhere else.
@@ -275,7 +280,9 @@ impl Game<'_> {
 
     /// F3 opens by itself in a new world, and its charts with it.
     fn kestrel_facts(&mut self) {
-        let here = self.title.is_none() && self.player.is_some();
+        let here = self.title.is_none()
+            && self.player.is_some()
+            && !super::kestrel_stage::staged();
         let opens = state(|s| {
             if here && !std::mem::replace(&mut s.here, here) {
                 (s.fresh, s.asked, s.tripods) = (60, None, Default::default());
@@ -303,6 +310,9 @@ impl Game<'_> {
     /// The free camera leaves the player out. From inside the own head there is nothing to see
     /// but its back.
     pub(super) fn kestrel_bodiless(&self) -> bool {
+        if super::kestrel_stage::hidden() {
+            return true;
+        }
         let Some([x, y, z]) = state(|s| s.free.as_ref().map(|f| f.at)) else {
             return false;
         };

@@ -1298,6 +1298,14 @@ impl Game<'_> {
         &self,
         recorder: &horizon_client::studio::StudioRecorder,
     ) {
+        self.dump_near_snapshot_to_recorder(recorder, None);
+    }
+    /// The same with only the columns that are this near to the player.
+    pub(super) fn dump_near_snapshot_to_recorder(
+        &self,
+        recorder: &horizon_client::studio::StudioRecorder,
+        reach: Option<i32>,
+    ) {
         use horizon_protocol::packets::play;
         let Some(r) = self.remote.as_ref() else {
             return;
@@ -1435,7 +1443,11 @@ impl Game<'_> {
 
         // In view first: no two of those share a cache slot, so playback keeps a column outside
         // the view that shares one with a column inside.
-        let mut chunks: Vec<_> = self.world.chunks.iter().collect();
+        let middle = [pos.x, pos.z].map(|n| (n / 16.).floor() as i32);
+        let near = |&(&(x, z), _): &(&(i32, i32), _)| {
+            reach.is_none_or(|r| (x - middle[0]).abs().max((z - middle[1]).abs()) <= r)
+        };
+        let mut chunks: Vec<_> = self.world.chunks.iter().filter(near).collect();
         chunks.sort_unstable_by_key(|&(&(x, z), _)| {
             let inside = Self::chunk_inside_remote_range(r.chunk_center, r.view_distance, x, z);
             (!inside, x, z)

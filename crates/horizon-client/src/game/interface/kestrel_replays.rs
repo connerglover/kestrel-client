@@ -486,7 +486,8 @@ impl Game<'_> {
 
     /// Whether a replay runs that Kestrel shows.
     pub(in crate::game) fn kestrel_watching(&self) -> bool {
-        self.replay.playing() && state(|s| s.show.is_some())
+        self.replay.playing()
+            && (super::kestrel_stage::staged() || state(|s| s.show.is_some()))
     }
     /// The mouse turned the view. True if a replay runs, where only the free camera follows it.
     pub(super) fn kestrel_replay_turns(&self, x: f64, y: f64) -> bool {
@@ -575,6 +576,9 @@ impl Game<'_> {
 
     /// With every frame, before the camera is placed. False if no replay runs.
     pub(super) fn kestrel_watches(&mut self, passed: f64) -> bool {
+        if self.kestrel_stage(passed) {
+            return true;
+        }
         if !self.replay.playing() {
             if state(|s| s.show.take()).is_some() {
                 self.control_camera = None;

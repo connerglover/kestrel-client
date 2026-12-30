@@ -88,7 +88,7 @@ impl Game<'_> {
     /// send it (marked, so it isn't taken for the real mouse). Over a mod's
     /// own screen the pad's reach the mouse hooks, and so does the release of
     /// a press that reached them, wherever the screen has gone since.
-    pub(super) fn pad_synthetic_event(
+    pub(in crate::game) fn pad_synthetic_event(
         &mut self,
         event_loop: &dyn EventLoopCtl,
         id: WindowId,
@@ -250,7 +250,7 @@ impl Game<'_> {
     /// screens read as well as the physical keys, then put both back. The
     /// pad's only way to send Shift or Ctrl, so it can't fall out of step
     /// with what the keyboard sends.
-    pub(super) fn pad_with_modifier<T>(
+    pub(in crate::game) fn pad_with_modifier<T>(
         &mut self,
         key: KeyCode,
         f: impl FnOnce(&mut Self) -> T,

@@ -23,7 +23,7 @@ horizon-winit-ios = { path = "../../ios/rust/winit" }
 
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 # Neither has an arboard backend (clipboard.rs keeps the game's own clipboard there).
-arboard = { version = "3.6.1", default-features = false, features = ["wayland-data-control"] }
+arboard = { version = "3.6.1", default-features = false, features = ["wayland-data-control", "image-data"] }
 
 [dev-dependencies]
 # The window icon test decodes Horizon's icon.

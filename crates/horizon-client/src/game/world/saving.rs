@@ -20,6 +20,12 @@ pub(super) struct ClosingSave {
     stage: Stage,
     disconnect_reason: Option<Text>,
 }
+impl ClosingSave {
+    /// The player goes back to the main menu.
+    pub(super) fn leaves(&self) -> bool {
+        self.close && !self.quit
+    }
+}
 /// Snapshots of the `owed` columns are saved as not lit. The level's own chunks are left as
 /// they are.
 fn unlit(
@@ -294,6 +300,11 @@ impl Game<'_> {
         }
     }
     pub(super) fn begin_closing_save(&mut self, quit: bool) -> Result<()> {
+        self.kestrel_keeps_place();
+        if quit {
+            self.kestrel_strikes();
+            Self::kestrel_wait_for_place();
+        }
         if quit {
             self.cancel_export_on_quit();
             self.client_quit.set(ClientQuit::ShuttingDown);
@@ -639,6 +650,7 @@ impl Game<'_> {
     }
 
     pub(super) fn render_closing_save(&mut self) -> Result<()> {
+        self.kestrel_now();
         let Some(save) = &self.pending_save else {
             return Ok(());
         };

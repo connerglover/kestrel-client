@@ -2,11 +2,12 @@
 use crate::menus::{KEPT, ONE_DAY, is_below};
 use chrono::Local;
 use kestrel_store::nbt::Nbt;
-use serde_json::json;
+use serde_json::{Value, json};
 use std::{
-    collections::BTreeSet,
+    collections::{BTreeMap, BTreeSet},
     fs,
-    io::{Read, Write},
+    hash::{Hash, Hasher},
+    io::{self, Read, Write},
     path::{Path, PathBuf},
 };
 
@@ -244,10 +245,137 @@ pub fn backup(game: &Path, id: &str) -> Done<String> {
     Ok(format!("Backed up {} to the backups folder.", name(&world)))
 }
 
-pub fn keep_stars(game: &Path, stars: &BTreeSet<String>) {
-    let all = json!({"favorites": stars}).to_string();
+/// Seconds on each server, by its id. Worlds have that in the game's statistics.
+pub type Played = BTreeMap<String, f64>;
+pub fn read_places(game: &Path) -> (BTreeSet<String>, Played) {
+    let all = fs::read(game.join(PLACES)).ok();
+    let all = all.and_then(|s| serde_json::from_slice::<Value>(&s).ok());
+    let all = all.unwrap_or_default();
+    let stars = all["favorites"].as_array().into_iter().flatten();
+    let played = all["played"].as_object().into_iter().flatten();
+    (
+        stars.filter_map(|s| Some(s.as_str()?.into())).collect(),
+        played.filter_map(|(id, s)| Some((id.clone(), s.as_f64()?))).collect(),
+    )
+}
+pub fn keep_places(game: &Path, stars: &BTreeSet<String>, played: &Played) {
+    let all = json!({"favorites": stars, "played": played}).to_string();
     if let Err(problem) = kestrel_store::write_whole(&game.join(PLACES), all.as_bytes()) {
         log::warn!("Could not keep the favorites. {problem}");
+    }
+}
+/// What a world's other files say: its seed, the kind of its land and the time played there.
+#[derive(Default)]
+pub struct More {
+    pub seed: String,
+    pub kind: &'static str,
+    pub seconds: f64,
+}
+pub fn more(world: &Path) -> More {
+    let file = fs::File::open(world.join("data/minecraft/world_gen_settings.dat"));
+    let mut all = Vec::new();
+    if let Ok(file) = file {
+        let _ = flate2::read::GzDecoder::new(file).take(LIMIT).read_to_end(&mut all);
+    }
+    let find = |what: &[u8]| all.windows(what.len()).position(|w| w == what);
+    let mark = b"\x04\0\x04seed";
+    let seed = find(mark).and_then(|at| all.get(at + mark.len()..)?.first_chunk());
+    let kinds: [(&[u8], &str); 3] = [
+        (b"minecraft:flat", "flat"),
+        (b"minecraft:large_biomes", "largeBiomes"),
+        (b"minecraft:amplified", "amplified"),
+    ];
+    let stats = fs::read_dir(world.join("players/stats"));
+    let ticks = stats.into_iter().flatten().flatten().filter_map(|s| {
+        let all: Value = serde_json::from_slice(&fs::read(s.path()).ok()?).ok()?;
+        all["stats"]["minecraft:custom"]["minecraft:play_time"].as_f64()
+    });
+    More {
+        seed: seed.map_or(String::new(), |s| i64::from_be_bytes(*s).to_string()),
+        kind: { kinds.iter() }
+            .find(|k| find(k.0).is_some())
+            .map_or(if all.is_empty() { "" } else { "default" }, |k| k.1),
+        // The most anyone played, which is the owner in a world of one's own.
+        seconds: ticks.fold(0., f64::max) / 20.,
+    }
+}
+/// How large everything in a folder is.
+pub fn measure(folder: &Path) -> u64 {
+    let mut all = 0;
+    let _ = each(folder, &mut |file, _| {
+        all += fs::metadata(file).map_or(0, |m| m.len());
+        Ok(())
+    });
+    all
+}
+/// Keep a small picture as a file that looks can read.
+pub fn small_picture(game: &Path, name: &str, png: &[u8]) -> Option<PathBuf> {
+    let mut from = image::ImageReader::with_format(io::Cursor::new(png), image::ImageFormat::Png);
+    let mut limits = image::Limits::default();
+    (limits.max_image_width, limits.max_image_height) = (Some(1024), Some(1024));
+    from.limits(limits);
+    let image = from.decode().ok()?.thumbnail_exact(64, 64);
+    let folder = game.join("kestrel pictures");
+    fs::create_dir_all(&folder).ok()?;
+    let mut hash = std::hash::DefaultHasher::new();
+    (name, png).hash(&mut hash);
+    let file = folder.join(format!("{:016x}.png", hash.finish()));
+    if !file.is_file() {
+        image.save(&file).ok()?;
+    }
+    Some(file)
+}
+/// What a pack says about itself, its picture, and whether it was made for another Minecraft.
+pub fn pack(game: &Path, id: &str, format: i64) -> (String, Option<PathBuf>, bool) {
+    let path = { game.join("resourcepacks") }.join(id.strip_prefix("file/").unwrap_or(id));
+    let read = |name: &str| -> Option<Vec<u8>> {
+        let mut all = Vec::new();
+        if path.is_dir() {
+            fs::File::open(path.join(name)).ok()?.take(LIMIT).read_to_end(&mut all).ok()?;
+        } else {
+            let mut zip = zip::ZipArchive::new(fs::File::open(&path).ok()?).ok()?;
+            zip.by_name(name).ok()?.take(LIMIT).read_to_end(&mut all).ok()?;
+        }
+        Some(all)
+    };
+    let about = read("pack.mcmeta").unwrap_or_default();
+    let about = about.strip_prefix(b"\xef\xbb\xbf").unwrap_or(&about);
+    let about: Value = serde_json::from_slice(about).unwrap_or_default();
+    let about = &about["pack"];
+    let major = |v: &Value| v.as_i64().or_else(|| v.get(0)?.as_i64());
+    let range = &about["supported_formats"];
+    let usual = major(&about["pack_format"]);
+    let low = { major(&about["min_format"]).or_else(|| major(&range["min_inclusive"])) }
+        .or_else(|| major(range))
+        .or(usual);
+    let high = { major(&about["max_format"]).or_else(|| major(&range["max_inclusive"])) }
+        .or_else(|| range.get(1)?.as_i64())
+        .or(low);
+    let fits = low.zip(high).is_some_and(|(l, h)| (l..=h).contains(&format));
+    let mut note = String::new();
+    plain(&about["description"], &mut note);
+    let picture = read("pack.png").and_then(|p| small_picture(game, id, &p));
+    (note.replace('\n', " ").trim().into(), picture, !fits)
+}
+/// Words of a text the way Minecraft writes them, without colors.
+fn plain(text: &Value, to: &mut String) {
+    match text {
+        Value::String(s) => {
+            let mut letters = s.chars();
+            while let Some(c) = letters.next() {
+                if c == '\u{a7}' {
+                    letters.next();
+                } else {
+                    to.push(c);
+                }
+            }
+        }
+        Value::Array(all) => all.iter().for_each(|t| plain(t, to)),
+        Value::Object(o) => {
+            let word = ["text", "fallback", "translate"].iter().find_map(|k| o.get(*k));
+            word.into_iter().chain(o.get("extra")).for_each(|t| plain(t, to));
+        }
+        _ => {}
     }
 }
 /// The packs in the game's folder, as its options name them.
@@ -331,6 +459,33 @@ mod tests {
             assert!(delete(game, bad).is_err(), "{bad}");
         }
         assert!(saves.is_dir());
+    }
+
+    #[test]
+    fn packs_say_what_they_are_and_places_stay() {
+        let game = tempfile::tempdir().unwrap();
+        let game = game.path();
+        let packs = game.join("resourcepacks");
+        for (name, about, note, warn) in [
+            ("Old", r#"{"pack":{"pack_format":1,"description":"\u00a7aFor\n1.8"}}"#, "For 1.8", true),
+            (
+                "New",
+                r#"{"pack":{"min_format":[80,0],"max_format":110,"description":["a",{"text":"b","extra":["c"]}]}}"#,
+                "abc",
+                false,
+            ),
+            ("Wide", r#"{"pack":{"pack_format":9,"supported_formats":[9,104]}}"#, "", false),
+            ("Bad", "{", "", true),
+        ] {
+            fs::create_dir_all(packs.join(name)).unwrap();
+            fs::write(packs.join(name).join("pack.mcmeta"), about).unwrap();
+            let is = pack(game, &format!("file/{name}"), 104);
+            assert_eq!(is, (note.into(), None, warn), "{name}");
+        }
+        let stars = BTreeSet::from(["world:A".to_string()]);
+        let played = Played::from([("server:b".to_string(), 90.)]);
+        keep_places(game, &stars, &played);
+        assert_eq!(read_places(game), (stars, played));
     }
 
     #[test]

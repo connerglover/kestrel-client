@@ -86,6 +86,22 @@ fn over([x, y]: [f32; 2], fits: impl Fn(&What) -> bool) -> Option<What> {
         Some(one.what.clone())
     })
 }
+/// Where the slots and goods of the open screen are, for a controller.
+pub(super) fn slots() -> Vec<[f32; 4]> {
+    let goods = view(|v| v.goods);
+    let slot = |w: &What| match w {
+        What::Slot(_) => true,
+        What::Icon(at) => *at < goods,
+        _ => false,
+    };
+    seam::answer(|a| {
+        let shows = |d: &&seam::Drawn| {
+            let ([_, t, _, h], [_, top, _, high]) = (d.at, d.clip);
+            slot(&d.what) && t + h / 2. >= top && t + h / 2. < top + high
+        };
+        a.on_menu.iter().filter(shows).map(|d| d.at).collect()
+    })
+}
 /// How many pixels one of an item's is wide in a slot. Only whole steps look right.
 fn step(wide: f32) -> f32 {
     let most = ((wide - 2.) / 16.).floor();
@@ -136,6 +152,15 @@ fn pointed() -> Option<Style> {
     })
 }
 
+/// Leave out what of the vertices since `start` is beyond the part of the menu that shows.
+pub(super) fn cut(batch: &mut HudBatch, start: usize, one: &seam::Drawn) {
+    let ([x, y, w, h], [l, t, wide, high]) = (one.at, one.clip);
+    if x < l || y < t || x + w > l + wide || y + h > t + high {
+        let [l, t, wide, high] = one.clip.map(|n| n / batch.scale);
+        batch.clip_since(start, l, t, l + wide, t + high);
+    }
+}
+
 impl Game<'_> {
     /// Which of Kestrel's looks fits the open screen. All others look like Minecraft.
     pub(super) fn kestrel_view_kind(&self) -> Option<&'static str> {
@@ -181,7 +206,7 @@ impl Game<'_> {
             _ => None,
         }
     }
-    fn kestrel_viewed(&self) -> Option<&'static str> {
+    pub(in crate::game) fn kestrel_viewed(&self) -> Option<&'static str> {
         (seam::on() && self.kestrel_menu() == Menu::View).then(|| view(|v| v.kind))
     }
     /// The slot below the pointer if Kestrel says where slots are.
@@ -197,6 +222,14 @@ impl Game<'_> {
     pub(super) fn kestrel_outside(&self) -> Option<bool> {
         self.kestrel_viewed()?;
         Some(over(self.kestrel_pointer(), |_| true).is_none())
+    }
+    /// Whether something lies in the slot at the pointer, if it is over one.
+    pub(super) fn kestrel_over(&self) -> Option<bool> {
+        let slot = |w: &What| matches!(w, What::Slot(n) if *n != BIN);
+        match over(self.kestrel_pointer(), slot) {
+            Some(What::Slot(n)) => Some(self.slot_view(n).is_some()),
+            _ => self.kestrel_good().map(|_| true),
+        }
     }
     /// Whether the pointer is over the slot that destroys things.
     pub(super) fn kestrel_bin(&self) -> Option<bool> {
@@ -561,11 +594,7 @@ impl Game<'_> {
             }
             _ => return false,
         }
-        let [l, t, wide, high] = one.clip;
-        if x < l || y < t || x + w > l + wide || y + h > t + high {
-            let [l, t, wide, high] = one.clip.map(|n| n / scale);
-            batch.clip_since(start, l, t, l + wide, t + high);
-        }
+        cut(batch, start, one);
         true
     }
     /// What the player holds, above everything else in the screen.

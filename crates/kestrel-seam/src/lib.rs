@@ -225,6 +225,15 @@ pub struct Hud {
     pub debug: bool,
     /// How dark it is while falling asleep.
     pub sleep: f32,
+    /// The server has said nothing for this many seconds, or answers again after that.
+    pub weak: Option<(String, u64, bool)>,
+    /// The menu of a spectator: the chosen place, how much of it shows, what it says and which
+    /// places can be used.
+    pub watch: Option<(i32, f32, Words, [bool; 9])>,
+    /// How much hunger and saturation the food in the hand gives back.
+    pub meal: Option<(i32, f32)>,
+    /// How long the last frames took in milliseconds, while F3 shows that.
+    pub frames: Vec<f32>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -244,6 +253,8 @@ pub struct World {
 pub struct Server {
     pub name: String,
     pub address: String,
+    /// Whether its resource pack is used, or None to ask each time.
+    pub packs: Option<bool>,
     /// None before it answered, and then its answer.
     pub state: Option<Option<Answered>>,
 }
@@ -252,6 +263,8 @@ pub struct Answered {
     pub lines: Vec<Words>,
     pub players: Option<[i64; 2]>,
     pub ping: i32,
+    /// Its picture, as a PNG file.
+    pub icon: Option<Vec<u8>>,
 }
 /// One of the game's own controls. Keys are named as in its options, such as key.keyboard.w.
 #[derive(Clone, Debug, Default)]
@@ -279,6 +292,8 @@ pub struct Here {
     pub port: Option<u16>,
     /// The game rules by name, as the game writes them.
     pub rules: Vec<(String, String)>,
+    /// What happens with the server's resource pack, see `Server`.
+    pub packs: Option<bool>,
     pub players: i32,
     pub ping: i32,
     pub death: Option<Words>,
@@ -374,6 +389,32 @@ pub enum News {
     /// There is another replay in the folder.
     Taped,
 }
+/// Whoever plays.
+#[derive(Clone, Default)]
+pub struct Me {
+    pub name: String,
+    /// Without dashes. Empty without an account, as the session is then.
+    pub id: String,
+    pub session: String,
+}
+impl std::fmt::Debug for Me {
+    // The session never belongs in a log.
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.name)
+    }
+}
+/// What the player in the main menu has on. Both files are PNGs.
+#[derive(Clone)]
+pub struct Skin {
+    pub file: Vec<u8>,
+    pub slim: bool,
+    pub cape: Option<Vec<u8>>,
+}
+impl std::fmt::Debug for Skin {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "a skin of {} bytes", self.file.len())
+    }
+}
 /// What the player asks for in a menu.
 #[derive(Clone, Debug)]
 pub enum Ask {
@@ -390,7 +431,11 @@ pub enum Ask {
         address: String,
     },
     /// The whole list of servers.
-    Servers(Vec<[String; 2]>),
+    Servers(Vec<Server>),
+    /// Whether the resource pack of the open server is used from now on, or None to ask.
+    Packs(Option<bool>),
+    /// Copy a picture: how wide and high, and its pixels with red, green, blue and alpha.
+    Picture([usize; 2], Vec<u8>),
     /// Ask the servers how they are.
     Check,
     /// One of the game's own screens by name.
@@ -406,6 +451,12 @@ pub enum Ask {
     Open,
     /// Something in one of the game's own screens: what it is, and two words about it.
     View([String; 3]),
+    /// Something about the place behind the main menu, in the words of Kestrel's menu.
+    Home(Vec<String>),
+    /// Another skin for the player there, and whether they turn around for it.
+    Skin(std::sync::Arc<Skin>, bool),
+    /// Somebody else plays from now on.
+    Become(Me),
 }
 #[derive(Clone, Debug, Default)]
 pub struct Create {
@@ -421,11 +472,49 @@ pub struct Create {
     pub structures: bool,
     pub chest: bool,
     pub cheats: bool,
+    /// The layers of a flat world.
+    pub flat: Option<Flat>,
+    /// Game rules that aren't as usual, by the names of today.
+    pub rules: Vec<(&'static str, &'static str)>,
+}
+#[derive(Clone, Debug, PartialEq)]
+pub struct Flat {
+    /// The lowest first: how many, and of which block.
+    pub layers: Vec<(i32, String)>,
+    pub biome: String,
+    /// The game's sets of structures.
+    pub places: Vec<String>,
+    /// Trees, flowers, ores and what else the biome has.
+    pub grown: bool,
+    pub lakes: bool,
+}
+
+/// What lies over the game's picture and below Kestrel's menu while the player goes somewhere.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Veil {
+    /// Remember the world as it is in this frame.
+    pub keep: bool,
+    /// How much of the remembered picture shows.
+    pub held: f32,
+    /// How far the portal is closed, and how long it has turned.
+    pub level: f32,
+    pub clock: f32,
+    /// How much shows of the logo that the game starts with.
+    pub logo: f32,
+}
+
+/// Where the land around a player is kept for the main menu, below the game's folder. An id is
+/// such as `world:FOLDER` or `server:ADDRESS`.
+pub fn place_file(id: &str) -> String {
+    let plain = |c: char| if c.is_alphanumeric() || " ._-".contains(c) { c } else { '_' };
+    let name: String = id.chars().map(plain).collect();
+    format!("kestrel places/{name}.mcpr")
 }
 
 /// The game as it is in this frame.
 #[derive(Default)]
 pub struct Now {
+    pub veil: Veil,
     /// The window, in its own pixels.
     pub size: [u32; 2],
     /// The desktop's scale.
@@ -476,6 +565,40 @@ pub enum Input {
         letter: Option<char>,
     },
     Text(String),
+}
+
+/// What the game says to controllers.
+#[derive(Clone, Debug, Default)]
+pub struct Sticks {
+    /// The player draws a bow.
+    pub aiming: bool,
+    pub menu: bool,
+    /// The controller was used last, and not the mouse or the keyboard.
+    pub using: bool,
+    /// Its cross chose the control, and not the pointer.
+    pub crossed: bool,
+    /// What can be felt, by its number in Kestrel, with how strong it is.
+    pub felt: Vec<(i32, f32)>,
+    /// What the buttons do right now.
+    pub hints: Vec<(i32, String)>,
+    /// The buttons and sticks of a test, instead of a real controller.
+    pub pretend: Option<(u32, [[f32; 2]; 2])>,
+}
+/// What the player does with one.
+#[derive(Clone, Debug, Default)]
+pub struct Pushed {
+    /// It types on the keyboard on the screen.
+    pub types: bool,
+    /// The pointer goes to the slot where it stops.
+    pub snaps: bool,
+    pub buttons: u32,
+    pub actions: u32,
+    pub pointer: [f32; 2],
+    /// Degrees each second, right and up, and degrees all at once.
+    pub turn: [f32; 2],
+    pub by: [f32; 2],
+    /// Keys of the game by their ids.
+    pub keys: Vec<String>,
 }
 
 /// Something that only the game can draw, such as an item.
@@ -574,9 +697,13 @@ pub trait Kestrel {
     /// Above the pictures that the game draws into a menu.
     fn above(&mut self, lent: Lent<'_>, answer: &mut Answer);
     fn input(&mut self, input: Input);
+    /// With every frame. Nothing while there is no controller.
+    fn sticks(&mut self, sticks: &Sticks) -> Option<Pushed>;
     fn news(&mut self, news: News);
     /// A message came. True if the player doesn't want to see it.
     fn said(&mut self, said: Said) -> bool;
+    /// Who plays, and the file of the skin that the game gives them. It may be the same one again.
+    fn me(&mut self, me: Me, usual: String);
     /// See [`Ask::Profile`]. True if the options may be other ones now.
     fn profile(&mut self, ask: &str) -> bool;
     /// A file that `Answer::art` asked for, and nothing if there is none of that name.
@@ -668,6 +795,11 @@ const LOUD: &[(&str, &[&str])] = &[
 /// How loud a sound gets that the game wants to be this loud.
 pub fn loud(name: &str, usual: f32) -> f32 {
     let name = name.trim_start_matches("minecraft:");
+    match name {
+        "entity.lightning_bolt.thunder" => shared::THUNDER.set(1),
+        "entity.item.break" => shared::SNAP.set(1),
+        _ => {}
+    }
     let own = LOUD
         .iter()
         .find(|l| l.1.iter().any(|s| name.starts_with(s)))
@@ -738,6 +870,9 @@ pub mod shared {
     pub static SHOT: Number = Number::new(0);
     /// 1 while a video of a replay is saved. It gets the picture without what lies over it.
     pub static FILM: Number = Number::new(0);
+    /// 1 once these sounds play, until controllers shook for them.
+    pub static THUNDER: Number = Number::new(0);
+    pub static SNAP: Number = Number::new(0);
     /// How long the graphics card took for a whole frame, in milliseconds.
     pub static CARD: Number = Number::new(0);
     /// 1 while Kestrel's renderer has creatures cast shadows.

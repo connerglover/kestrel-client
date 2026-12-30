@@ -137,6 +137,39 @@ impl RayWorld for VisualRays<'_, '_> {
     }
 }
 
+impl Game<'_> {
+    /// How far the first thing on the way from one place to another is that a camera can't see
+    /// through.
+    pub(super) fn kestrel_ray(&self, from: glam::DVec3, to: glam::DVec3) -> Option<f64> {
+        let context = CollisionContext::for_entity(
+            CollisionEntity {
+                identity: EntityIdentity(0),
+                kind: horizon_world::collision_context::EntityContextKind::Player,
+                y: from.y,
+                descending: false,
+                main_hand: Some(CollisionItem::EMPTY),
+            },
+            false,
+        );
+        let mut rays = VisualRays {
+            inner: super::explosion::ColliderRays {
+                scene: SceneCollisions {
+                    world: &self.world,
+                    binding: self.collision,
+                    subject: None,
+                },
+                context,
+                clip_data: None,
+            },
+            facts: self.res.facts(),
+        };
+        let [from, to] = [from, to].map(|p| Vec3::new(p.x, p.y, p.z));
+        let hit = clip_world(&mut rays, from, to, RayBlockMode::Visual, RayFluidMode::None, 4096);
+        let hit = hit.ok().filter(|h| !h.miss)?.hit.location;
+        Some((hit.x - from.x).hypot(hit.y - from.y).hypot(hit.z - from.z))
+    }
+}
+
 /// `Entity.isInvisible` for the window's player: shared flag 5 as its server
 /// sets it (`shared_flag`), with the Invisibility effect or by a plugin's
 /// `setInvisible` alone, as pose plugins hide the real body under the pose

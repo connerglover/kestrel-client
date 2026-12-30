@@ -1252,6 +1252,16 @@ pub fn offline_skin() -> Option<&'static (Vec<u8>, bool)> {
     })
     .as_ref()
 }
+/// A skin's file as it goes into the atlas.
+pub fn read_skin(bytes: &[u8]) -> Option<Vec<u8>> {
+    let (w, h, rgba) = decode_checked(bytes, true).ok()?;
+    process_legacy_skin(w, h, &rgba)
+}
+/// And a cape's.
+pub fn read_cape(bytes: &[u8]) -> Option<Vec<u8>> {
+    let (w, h, rgba) = decode_checked(bytes, false).ok()?;
+    process_cape(w, h, &rgba)
+}
 /// Atlas location shared by the launcher's offline player and GUI previews.
 pub const OFFLINE_SKIN_LOCATION: &str = "horizon/offline_skin";
 fn read_offline_skin(path: &std::path::Path, model: &str) -> Result<(Vec<u8>, bool), String> {
