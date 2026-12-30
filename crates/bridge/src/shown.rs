@@ -33,10 +33,10 @@ use windows_sys::Win32::{
     },
 };
 
-/// Pictures that are drawn, on their way, or free. The game is at most five ahead,
-/// which is less than a millisecond.
-const MANY: usize = 8;
-const AHEAD: u64 = 6;
+/// Pictures that are drawn, on their way, or free. The game is at most eleven ahead,
+/// about a millisecond. Fewer make it wait whenever another program has the card.
+const MANY: usize = 14;
+const AHEAD: u64 = 12;
 /// How often it may fail before it stays off.
 const TRIES: u32 = 3;
 /// The answer when the picture was taken, but the next goes to the window.

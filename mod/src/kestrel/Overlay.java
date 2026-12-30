@@ -9,14 +9,16 @@ import org.lwjgl.opengl.GL33;
 import org.lwjgl.opengl.GL45;
 
 /**
- * The HUD as one picture for the frames in between. It is drawn over black and over white. What it adds is the first,
- * and how much of the world shows through is the second without the first, for each color.
+ * The HUD as one picture for the frames in between, and the hand as another. Each is drawn over black and over white.
+ * What it adds is the first, and how much of the world shows through is the second without the first, for each color.
  */
 final class Overlay {
     /** The kept HUD is in the pictures. */
     static boolean ready;
     /** Something in the HUD turns around what is behind it, which can't be kept like this. */
     static boolean sees;
+    /** The hand is in its pictures. */
+    static boolean held;
 
     /** The picture goes in squares of this many pixels, and those without a HUD are left out. */
     private static final int SIDE = 32;
@@ -34,31 +36,38 @@ final class Overlay {
         + "  gl_FragColor = vec4(0.0);\n"
         + "}";
     private static final String VERTEX = "#version 330 compatibility\n"
-        + "uniform sampler2D black, used;\n"
+        + "uniform sampler2D black, used, holds;\nuniform bool hand;\n"
         + "void main() {\n"
         + "  int square = gl_VertexID / 4, corner = gl_VertexID % 4, wide = textureSize(used, 0).x;\n"
         + "  ivec2 at = ivec2(square % wide, square / wide);\n"
         + "  vec2 to = vec2(at + ivec2(corner == 1 || corner == 2, corner > 1)) * " + SIDE + ".0;\n"
-        + "  bool any = texelFetch(used, at, 0).r > 0.5;\n"
+        + "  bool any = texelFetch(used, at, 0).r > 0.5 || hand && texelFetch(holds, at, 0).r > 0.5;\n"
         + "  gl_Position = any ? vec4(to / vec2(textureSize(black, 0)) * 2.0 - 1.0, 0.0, 1.0) : vec4(0.0);\n"
         + "}";
     private static final String FRAGMENT = "#version 330 compatibility\n"
-        + "uniform sampler2D black, white;\n"
+        + "uniform sampler2D black, white, dark, light;\nuniform bool hand;\n"
         + "layout(location = 0, index = 0) out vec4 adds;\n"
         + "layout(location = 0, index = 1) out vec4 leaves;\n"
         + "void main() {\n"
-        + "  vec4 b = texelFetch(black, ivec2(gl_FragCoord.xy), 0), w = texelFetch(white, ivec2(gl_FragCoord.xy), 0);\n"
-        + "  adds = b;\n"
-        + "  leaves = vec4(w.rgb - b.rgb, 1.0);\n"
+        + "  ivec2 at = ivec2(gl_FragCoord.xy);\n"
+        + "  adds = texelFetch(black, at, 0);\n"
+        + "  leaves = vec4(texelFetch(white, at, 0).rgb - adds.rgb, 1.0);\n"
+        + "  if (hand) {\n"
+        + "    vec3 b = texelFetch(dark, at, 0).rgb;\n"
+        + "    adds.rgb += leaves.rgb * b;\n"
+        + "    leaves.rgb *= texelFetch(light, at, 0).rgb - b;\n"
+        + "  }\n"
         + "}";
     /** Neither the game nor Kestrel's blocks use these places for pictures. */
     private static final int PLACE = 4;
     /** 0 before the first use, and -1 when the graphics driver doesn't take it. */
     private static int program;
     private static int finds;
-    /** Over black, over white, and which squares are used. */
-    private static final int[] pictures = new int[3];
-    private static final int[] frames = new int[3];
+    private static int hand;
+    /** Over black, over white, and which squares are used, for the HUD and then for the hand. */
+    private static final String[] NAMES = {"black", "white", "used", "dark", "light", "holds"};
+    private static final int[] pictures = new int[6];
+    private static final int[] frames = new int[6];
     private static int depth;
     private static int wide;
     private static int tall;
@@ -78,27 +87,50 @@ final class Overlay {
             }
             for (int each : new int[] {finds, program}) {
                 GL20.glUseProgram(each);
-                GL20.glUniform1i(GL20.glGetUniformLocation(each, "black"), PLACE);
-                GL20.glUniform1i(GL20.glGetUniformLocation(each, "white"), PLACE + 1);
-                GL20.glUniform1i(GL20.glGetUniformLocation(each, "used"), PLACE + 2);
+                for (int i = 0; i < NAMES.length; i++) {
+                    GL20.glUniform1i(GL20.glGetUniformLocation(each, NAMES[i]), PLACE + i);
+                }
             }
+            hand = GL20.glGetUniformLocation(program, "hand");
             GL20.glUseProgram(0);
         }
         if (width != wide || height != tall) {
             make(width, height);
+            held = false;
         }
+        fill(0);
+        ready = true;
+    }
+
+    /** Draw the hand that was just kept into its pictures. */
+    static void hold(int width, int height) {
+        if (width == wide && height == tall) {
+            fill(3);
+            held = true;
+        }
+    }
+
+    /** The HUD from 0 on, or the hand from 3 on. */
+    private static void fill(int first) {
         for (int i = 0; i < 2; i++) {
-            GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, frames[i]);
+            GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, frames[first + i]);
             GL11.glClearColor(i, i, i, 1);
             GL11.glClear(GL11.GL_COLOR_BUFFER_BIT | GL11.GL_DEPTH_BUFFER_BIT);
             // This also sets the color back to what the game knows.
             GL11.glClearColor(0, 0, 0, 0);
-            Between.all(!Between.inverts);
+            if (first == 0) {
+                Between.all(!Between.inverts);
+            } else {
+                Between.replay();
+            }
         }
         set(true);
+        // The program that looks for used squares knows its pictures by the first two names.
+        GL45.glBindTextureUnit(PLACE, pictures[first]);
+        GL45.glBindTextureUnit(PLACE + 1, pictures[first + 1]);
         GL11.glDisable(GL11.GL_BLEND);
-        GL11.glViewport(0, 0, squares(width), squares(height));
-        GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, frames[2]);
+        GL11.glViewport(0, 0, squares(wide), squares(tall));
+        GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, frames[first + 2]);
         GL20.glUseProgram(finds);
         GL11.glBegin(GL11.GL_TRIANGLES);
         GL11.glVertex2f(-1, -1);
@@ -107,9 +139,8 @@ final class Overlay {
         GL11.glEnd();
         GL20.glUseProgram(0);
         set(false);
-        GL11.glViewport(0, 0, width, height);
+        GL11.glViewport(0, 0, wide, tall);
         MinecraftClient.getInstance().getFramebuffer().bind(false);
-        ready = true;
     }
 
     private static int squares(int length) {
@@ -125,28 +156,29 @@ final class Overlay {
         GL30.glBindRenderbuffer(GL30.GL_RENDERBUFFER, depth);
         GL30.glRenderbufferStorage(GL30.GL_RENDERBUFFER, GL14.GL_DEPTH_COMPONENT24, width, height);
         GL30.glBindRenderbuffer(GL30.GL_RENDERBUFFER, 0);
-        for (int i = 0; i < 3; i++) {
+        for (int i = 0; i < pictures.length; i++) {
             GL11.glDeleteTextures(pictures[i]);
             pictures[i] = GL45.glCreateTextures(GL11.GL_TEXTURE_2D);
-            GL45.glTextureStorage2D(pictures[i], 1, GL11.GL_RGBA8, i < 2 ? width : squares(width),
-                i < 2 ? height : squares(height));
+            GL45.glTextureStorage2D(pictures[i], 1, GL11.GL_RGBA8, i % 3 < 2 ? width : squares(width),
+                i % 3 < 2 ? height : squares(height));
             if (frames[i] == 0) {
                 frames[i] = GL30.glGenFramebuffers();
             }
             GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, frames[i]);
             GL30.glFramebufferTexture2D(GL30.GL_FRAMEBUFFER, GL30.GL_COLOR_ATTACHMENT0, GL11.GL_TEXTURE_2D, pictures[i], 0);
-            if (i == 2) {
-                break;
+            if (i % 3 == 2) {
+                continue;
             }
             GL30.glFramebufferRenderbuffer(GL30.GL_FRAMEBUFFER, GL30.GL_DEPTH_ATTACHMENT, GL30.GL_RENDERBUFFER, depth);
         }
     }
 
     /** Lay the pictures over the frame. Before and after this, OpenGL is as `Between.settle` leaves it. */
-    static void lay() {
+    static void lay(boolean both) {
         set(true);
         GL11.glBlendFunc(GL11.GL_ONE, GL33.GL_SRC1_COLOR);
         GL20.glUseProgram(program);
+        GL20.glUniform1i(hand, both ? 1 : 0);
         GL11.glDrawArrays(GL11.GL_QUADS, 0, squares(wide) * squares(tall) * 4);
         GL20.glUseProgram(0);
         GL14.glBlendFuncSeparate(770, 771, 1, 0);
@@ -155,7 +187,7 @@ final class Overlay {
 
     private static void set(boolean own) {
         if (own) {
-            for (int i = 0; i < 3; i++) {
+            for (int i = 0; i < pictures.length; i++) {
                 GL45.glBindTextureUnit(PLACE + i, pictures[i]);
             }
         }

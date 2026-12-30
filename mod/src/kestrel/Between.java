@@ -25,11 +25,12 @@ public final class Between {
     static final int SOLID = 3;
     static final int NAMES = 4;
     static final int CLOSE = 5;
-    static final int GAME_HUD = 6;
-    static final int CROSS = 7;
-    static final int REST = 8;
-    static final int ITEMS = 9;
-    private static final int WORLD = (1 << CLOSE + 1) - 1;
+    static final int HAND = 6;
+    static final int GAME_HUD = 7;
+    static final int CROSS = 8;
+    static final int REST = 9;
+    static final int ITEMS = 10;
+    private static final int WORLD = (1 << HAND + 1) - 1;
     private static final int HUD = (1 << ITEMS + 1) - (1 << GAME_HUD);
     /** Creatures move at least this often a second, even if the screen is slower. */
     private static final int LEAST = 240;
@@ -48,6 +49,8 @@ public final class Between {
     /** The crosshair turns around what is behind it. */
     static boolean inverts;
     static boolean between;
+    /** The hand is still missing in this frame. */
+    private static boolean held;
     /** This frame is drawn into the window, and not into the game's picture. */
     static boolean window;
 
@@ -187,6 +190,11 @@ public final class Between {
         GL11.glCallList(lists + NAMES);
         World.water();
         GL11.glCallList(lists + CLOSE);
+        // The hand moves with the camera, so it is the same picture as before. It goes over the world with the HUD.
+        held = Overlay.held && Overlay.ready && (kept & HUD) == HUD && !inverts && !client.options.hudHidden;
+        if (!held) {
+            GL11.glCallList(lists + HAND);
+        }
         GL11.glPopAttrib();
         return true;
     }
@@ -230,6 +238,30 @@ public final class Between {
             kept |= 1 << now;
             now = -1;
         }
+    }
+
+    /** The game draws the hand next, and that is all there is in the world. */
+    static void hand() {
+        if (now == CLOSE) {
+            stop();
+            settle(0.1f);
+            keep(HAND);
+        }
+    }
+
+    /** The world is done. */
+    static void drawn() {
+        boolean hand = now == HAND;
+        stop();
+        Overlay.held = false;
+        if (hand && Overlay.ready) {
+            Overlay.hold(size >> 16, size & 0xffff);
+        }
+    }
+
+    /** The hand alone, as it was kept. */
+    static void replay() {
+        hud(HAND);
     }
 
     /** Before the terrain, where the camera is as it was at the start. */
@@ -349,7 +381,7 @@ public final class Between {
                 hud(CROSS);
             }
             settle(0.1f);
-            Overlay.lay();
+            Overlay.lay(between && held);
         } else {
             all(true);
         }

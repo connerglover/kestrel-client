@@ -890,6 +890,7 @@ public final class World {
     /** The game drew everything but the hand. What follows goes in a layer of its own. */
     public static void keep(float part) {
         if (!drawing) {
+            Between.hand();
             return;
         }
         MinecraftClient client = MinecraftClient.getInstance();
@@ -966,7 +967,7 @@ public final class World {
 
     /** The hand is drawn too, so Kestrel can put everything together. */
     public static void finish() {
-        Between.stop();
+        Between.drawn();
         if (!drawing) {
             return;
         }
