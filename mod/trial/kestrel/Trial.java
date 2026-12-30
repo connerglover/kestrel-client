@@ -108,7 +108,19 @@ public final class Trial implements Runnable {
 
     private long work;
 
+    /** Ways to draw that take turns, so that whatever else the computer does hits all of them. */
+    private int[] mix;
+    private java.util.List<Integer>[][] mixed;
+    private int turn;
+    private long turned;
+
+    private static double middle(java.util.List<Integer> all) {
+        java.util.Collections.sort(all);
+        return all.isEmpty() ? 0 : all.get(all.size() / 2) / 1e6;
+    }
+
     private float spin;
+    private long spun;
 
     private void measure(String name) {
         long[] all = Arrays.copyOf(times, count);
@@ -127,12 +139,23 @@ public final class Trial implements Runnable {
         if (count < times.length && last != 0) {
             times[count++] = now - last;
         }
+        if (mix != null && last != 0) {
+            // Time after a change isn't counted, because the frame may be of either kind.
+            if (now - turned > 20000000L) {
+                mixed[turn][Between.between ? 1 : 0].add((int) (now - last));
+            }
+            if (now - turned > 200000000L) {
+                turn = (turn + 1) % mix.length;
+                turned = now;
+                Between.on = mix[turn] == 0;
+            }
+        }
         last = now;
         double seconds = (now - since) / 1e9;
         client.options.pauseOnLostFocus = false;
         if (spin != 0 && client.player != null) {
             // As a player who looks around all the time.
-            client.player.yaw = client.player.prevYaw = (float) (spin * now / 1e9 % 360);
+            client.player.yaw = client.player.prevYaw = (float) (spin * (now - spun) / 1e9 % 360);
         }
         if (System.getProperty("kestrel.menus") != null) {
             menus(client, seconds);
@@ -294,6 +317,37 @@ public final class Trial implements Runnable {
     private String swung;
     private java.util.List<String> steps;
     private int read;
+
+    static void swaps(String kind) throws Exception {
+        int n = 4000;
+        long[] took = new long[n];
+        long[] in = new long[n];
+        long from = System.nanoTime();
+        for (int i = 0; i < n; i++) {
+            long a = System.nanoTime();
+            if (kind.contains("clear")) {
+                GL11.glClear(GL11.GL_COLOR_BUFFER_BIT);
+            }
+            if (kind.contains("flush")) {
+                GL11.glFlush();
+            }
+            if (kind.contains("finish")) {
+                GL11.glFinish();
+            }
+            if (kind.contains("pause")) {
+                while (System.nanoTime() - a < 60000) { }
+            }
+            long b = System.nanoTime();
+            org.lwjgl.opengl.Display.swapBuffers();
+            long c = System.nanoTime();
+            took[i] = c - a;
+            in[i] = c - b;
+        }
+        double all = (System.nanoTime() - from) / 1e9;
+        Arrays.sort(took);
+        Arrays.sort(in);
+        Hooks.say(String.format("Swaps %s: %.0f a second, middle %.3f ms, in swap %.3f ms, slowest 1%% %.3f", kind, n / all, took[n / 2] / 1e6, in[n / 2] / 1e6, took[n * 99 / 100] / 1e6));
+    }
 
     /** Follow the steps in a file, one on each line. */
     private void menus(MinecraftClient client, double seconds) {
@@ -555,8 +609,49 @@ public final class Trial implements Runnable {
             } else if (words[0].equals("between")) {
                 System.out.println("[Kestrel] " + Between.count + " frames in between");
                 Between.on = words[1].equals("on");
+            } else if (words[0].equals("mix")) {
+                if (mix == null) {
+                    mix = new int[words.length - 2];
+                    mixed = new java.util.List[mix.length][2];
+                    for (int i = 0; i < mix.length; i++) {
+                        mix[i] = Integer.parseInt(words[i + 2]);
+                        mixed[i][0] = new java.util.ArrayList<Integer>();
+                        mixed[i][1] = new java.util.ArrayList<Integer>();
+                    }
+                    turn = 0;
+                    turned = System.nanoTime();
+                    Between.on = mix[0] == 0;
+                }
+                if (seconds < Double.parseDouble(words[1])) {
+                    return;
+                }
+                for (int i = 0; i < mix.length; i++) {
+                    java.util.List<Integer> whole = mixed[i][0];
+                    java.util.List<Integer> early = mixed[i][1];
+                    double sum = 0;
+                    for (int n : whole) {
+                        sum += n;
+                    }
+                    for (int n : early) {
+                        sum += n;
+                    }
+                    Hooks.say(String.format("Mix %5d: %5.0f a second, middle whole %.3f ms, in between %.3f ms, %d and %d",
+                            mix[i], (whole.size() + early.size()) / sum * 1e9, middle(whole), middle(early), whole.size(), early.size()));
+                }
+                mix = null;
+                Between.on = true;
+            } else if (words[0].equals("cover")) {
+                // As in fullscreen, but on whichever screen is there: X Y WIDTH HEIGHT.
+                System.setProperty("org.lwjgl.opengl.Window.undecorated", "true");
+                org.lwjgl.opengl.Display.setLocation(Integer.parseInt(words[1]), Integer.parseInt(words[2]));
+                special(client, new String[] {"size", words[3], words[4]});
+                org.lwjgl.opengl.Display.setResizable(true);
+                org.lwjgl.opengl.Display.setResizable(false);
+            } else if (words[0].equals("swaps")) {
+                swaps(rest);
             } else if (words[0].equals("spin")) {
                 spin = Float.parseFloat(words[1]);
+                spun = System.nanoTime();
             } else if (words[0].equals("hurt")) {
                 // What a server says after a hit.
                 client.world.getEntityById(-77).handleStatus((byte) 2);
@@ -668,6 +763,9 @@ public final class Trial implements Runnable {
                 // As many frames as it can.
                 client.options.maxFramerate = 260;
                 org.lwjgl.opengl.Display.setVSyncEnabled(false);
+                // Beside the screens the pointer can't be put back to the middle, and the camera whirls around.
+                client.options.sensitivity = -1 / 3f;
+                client.player.pitch = client.player.prevPitch = 10;
             } else if (words[0].equals("light")) {
                 if (words.length > 1) {
                     Hooks.say("Light: " + wrong(client.world, (int) client.player.x, (int) client.player.z));

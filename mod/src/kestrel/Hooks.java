@@ -19,6 +19,8 @@ import org.lwjgl.input.Keyboard;
 import org.lwjgl.input.Mouse;
 import org.lwjgl.opengl.Display;
 import org.lwjgl.opengl.GL11;
+import org.lwjgl.opengl.GLContext;
+import org.lwjgl.opengl.KHRDebug;
 
 /** The calls the game makes, on its drawing thread. */
 public final class Hooks {
@@ -58,10 +60,26 @@ public final class Hooks {
         System.out.println("[Kestrel] " + text);
     }
 
+    /**
+     * NVIDIA's driver hands what the game draws to a thread of its own, and every finished frame then waits until that
+     * thread wakes up and is done. That is longer than drawing the frame. It has to do without where messages have to
+     * come in order, so those are on with every message left out.
+     */
+    private static void direct() {
+        if (GL11.glGetString(GL11.GL_VENDOR).startsWith("NVIDIA")
+                && GLContext.getCapabilities().GL_KHR_debug) {
+            GL11.glEnable(KHRDebug.GL_DEBUG_OUTPUT);
+            GL11.glEnable(KHRDebug.GL_DEBUG_OUTPUT_SYNCHRONOUS);
+            KHRDebug.glDebugMessageControl(GL11.GL_DONT_CARE, GL11.GL_DONT_CARE,
+                    GL11.GL_DONT_CARE, null, false);
+        }
+    }
+
     private static void start() {
         tried = true;
         try {
             Native.load();
+            direct();
             scale = Math.max(1, Toolkit.getDefaultToolkit().getScreenResolution() / 96f);
             Native.begin();
             Native.text(Agent.folder.getPath());
@@ -166,7 +184,7 @@ public final class Hooks {
         // question after a picture, not in the call above. Otherwise a question
         // would only keep the game from working while the driver does.
         if (client.options.vsync) {
-            org.lwjgl.opengl.GL11.glGetInteger(org.lwjgl.opengl.GL11.GL_MATRIX_MODE);
+            GL11.glGetInteger(GL11.GL_MATRIX_MODE);
         }
         Speed.mark(Speed.GAME);
         boolean hidden = Display.isCreated() && !Display.isVisible();

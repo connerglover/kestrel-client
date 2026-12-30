@@ -173,6 +173,7 @@ public final class Between {
         if (lists == 0) {
             lists = GL11.glGenLists(ITEMS + 1);
         }
+        // Only compiling is a little faster, but the game and Kestrel ask OpenGL where they are in between.
         GL11.glNewList(lists + part, GL11.GL_COMPILE_AND_EXECUTE);
         now = part;
     }
