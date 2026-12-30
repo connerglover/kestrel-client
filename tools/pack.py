@@ -75,6 +75,7 @@ def notices(target, to):
     """The licenses of everything that is built in."""
     shutil.copytree(ROOT / "LICENSES", to)
     shutil.copy2(ROOT / "mod/ASM-LICENSE.txt", to / "ASM.txt")
+    shutil.copy2(ROOT / "crates/sky/data/LICENSE-Odin", to / "Odin.txt")
     for font in ("Jersey", "Manrope"):
         shutil.copy2(ROOT / f"branding/fonts/{font}-OFL.txt", to)
     host = re.search(r"host: (\S+)", run("rustc", "-vV", capture_output=True, text=True).stdout)[1]

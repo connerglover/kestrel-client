@@ -9,6 +9,7 @@ kestrel_sdk::plugin!(
     {"id": "range", "label": "How far you see them", "kind": "slider", "default": 100.0, "min": 20.0, "max": 500.0, "step": 20.0, "unit": "blocks"},
     {"id": "trevor", "label": "Trevor's animals", "kind": "toggle", "default": true},
     {"id": "mushrooms", "label": "Glowing mushrooms", "kind": "toggle", "default": true},
+    {"id": "told", "label": "Places that people describe", "note": "Tia, the Hungry Hiker and the Treasure Hunter", "kind": "toggle", "default": true},
     {"id": "parkour", "label": "Way down the Deep Caverns", "kind": "toggle", "default": true}
 ]}"##,
     () = (),

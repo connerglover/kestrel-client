@@ -112,6 +112,11 @@ impl Feature for Stats {
         {
             row(out, "Speed", format!("{n:.0}%"));
         }
+        let me = &seen.sky;
+        if c.on("tough") && me.health > 0 {
+            let all = f64::from(me.health) * (1. + f64::from(me.defense) / 100.);
+            row(out, "Effective health", long(all));
+        }
         if c.on("cold")
             && let Some(n) = number("Cold:").filter(|n| *n != 0.)
         {
@@ -218,4 +223,23 @@ fn live_warn() -> i32 {
 }
 fn live_good() -> i32 {
     kestrel_plugins::live::GOOD
+}
+#[cfg(test)]
+mod tests {
+    use crate::tests::*;
+    use serde_json::json;
+
+    #[test]
+    fn defense_makes_health_last_longer() {
+        let mut t = Try::new(&["sky_stats"]);
+        t.set("sky_stats", "tough", json!(true));
+        t.sky.seen().sky.health = 2000;
+        t.sky.seen().sky.defense = 400;
+        assert!(
+            t.tick()
+                .rows("sky_stats")
+                .iter()
+                .any(|l| l.contains("10,000"))
+        );
+    }
 }

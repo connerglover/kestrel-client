@@ -9,7 +9,11 @@ pub struct Islands {
     next: f64,
     mushrooms: BTreeMap<Cell, f64>,
     height: String,
+    /// What someone who sends the player around said last, with their name and when it goes.
+    told: Option<(String, String, f64)>,
 }
+/// People who describe a place or a thing in words and then wait.
+const SENDERS: [&str; 3] = ["Tia the Fairy", "Hungry Hiker", "Treasure Hunter"];
 /// Mark what isn't found yet from a list of fixed places. The closest one has its way.
 fn left(c: &mut Ctx, kind: &str, all: &[Cell], name: &str, color: u32) {
     let found = c
@@ -154,6 +158,15 @@ impl Feature for Islands {
             let all = relics(c);
             c.room("relics").insert(island, json!(all));
         }
+        if let Some((who, said)) = text.strip_prefix("[NPC] ").and_then(|t| t.split_once(": "))
+            && SENDERS.contains(&who)
+        {
+            let said = said.trim_start_matches(|c: char| !c.is_alphanumeric());
+            // Tia talks a lot, but only this says where to go.
+            if who != "Tia the Fairy" || said.contains("relay") || said.contains("Scarleton") {
+                self.told = Some((who.into(), said.into(), c.now + 1800.));
+            }
+        }
         if let Some(l) = like(text, "[NPC] Trevor: You can find your * animal near the *.") {
             self.animal = Some((l[0].into(), l[1].into()));
             self.height.clear();
@@ -177,6 +190,17 @@ impl Feature for Islands {
         }
     }
     fn rows(&mut self, c: &mut Ctx, out: &mut Vec<Row>) {
+        if let Some((who, said, _)) = self.told.as_ref().filter(|t| c.on("told") && c.now < t.2) {
+            row(out, "", who);
+            let mut line = String::new();
+            for word in said.split(' ') {
+                if line.chars().count() + word.chars().count() > 34 {
+                    row(out, &std::mem::take(&mut line), "");
+                }
+                line = format!("{line} {word}").trim().into();
+            }
+            row(out, &line, "");
+        }
         if c.seen.island().contains("Farming Islands") && c.on("trevor") {
             if let Some((rarity, area)) = &self.animal {
                 row(
@@ -214,8 +238,14 @@ impl Feature for Islands {
         );
         button(out, "I have all here");
         button(out, "Forget what I found here");
+        if let Some((who, ..)) = &self.told {
+            button(out, &format!("Done with {who}"));
+        }
     }
     fn press(&mut self, c: &mut Ctx, button: &str, _: &str) {
+        if button.starts_with("Done with ") {
+            self.told = None;
+        }
         let island = c.seen.island().to_string();
         let (souls, relics) = (souls(c), relics(c));
         for (kind, all) in [("souls", souls), ("relics", relics)] {
@@ -254,5 +284,16 @@ mod tests {
         assert_eq!(beams(&mut t), 2);
         t.chat("SOUL! You found a Fairy Soul!");
         assert_eq!(beams(&mut t), 1);
+    }
+    #[test]
+    fn a_place_in_words_stays_on_the_hud() {
+        let mut t = Try::new(&["sky_islands"]);
+        t.chat("[NPC] Tia the Fairy: ✆ The next relay is on top of the Auction House.");
+        t.chat("[NPC] Tia the Fairy: ✆ Thank you!");
+        let rows = t.tick().rows("sky_islands");
+        assert_eq!(rows[0], ": Tia the Fairy", "{rows:?}");
+        assert!(rows[1].starts_with("The next relay is on top of the") && rows.len() == 3);
+        t.sky.press("sky_islands", "Done with Tia the Fairy", "");
+        assert!(t.tick().rows("sky_islands").is_empty());
     }
 }

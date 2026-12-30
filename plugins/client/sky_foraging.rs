@@ -3,7 +3,7 @@
 #![no_std]
 
 kestrel_sdk::plugin!(
-    r##"{"id": "sky_foraging", "name": "Foraging", "note": "Trees, the Moonglade Beacon, lassos and shards.", "words": "hypixel skyblock sb galatea park tree sweep hunting shard attribute lasso beacon forest", "versions": ["26.4.1"], "group": "SkyBlock", "screen": {"icon": "chart", "width": 420, "height": 460}, "reads": ["sky"], "settings": [
+    r##"{"id": "sky_foraging", "name": "Foraging", "note": "Trees, the Moonglade Beacon, lassos and shards.", "words": "hypixel skyblock sb galatea park tree sweep hunting shard attribute lasso beacon forest", "versions": ["26.4.1"], "group": "SkyBlock", "screen": {"icon": "stats", "width": 420, "height": 460}, "reads": ["sky"], "settings": [
     {"id": "progress", "label": "How far your tree is cut", "kind": "toggle", "default": true},
     {"id": "sweep", "label": "Sweep", "kind": "toggle", "default": true},
     {"id": "phantoms", "label": "Say creatures that fall from trees", "kind": "toggle", "default": true},

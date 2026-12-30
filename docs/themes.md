@@ -394,6 +394,7 @@ A theme whose `hud.kui` uses `game` draws the whole HUD, and Minecraft leaves it
 | `debug` | `left` and `right`, the lines of the F3 screen. Each has `runs` and, in groups, `name` with its color `tint` and `value`, which are the texts before and after the colon. An empty line is the space between two groups. With Alt also `frames` (milliseconds), and with Shift `time`: `name` `whole` and `all`, each with `name` `part` `whole` `color` |
 | `weak` | While a server says nothing for more than 3 seconds, and shortly after: `server` `seconds` `again` |
 | `sky` | Only in SkyBlock, for a theme that hides the scoreboard and `action` there: `lines` of the scoreboard (each with `runs`) and the `rest` of the action that Kestrel's SkyBlock HUD doesn't show itself. The plugin `sky_hud` has the other values |
+| `drawn` | Maps of SkyBlock plugins that are on: each has its number `n` and how `wide` the player wants it. A box with the `piece` `sky 0` (dungeon), `sky 1` (Crystal Hollows) or `sky 2` (island) gets it |
 | `overlays` | What lies over the whole window, in a theme that uses it: `pumpkin` (worn on the head), `portal` (from 0 to 1) with the `frame` of its picture and how many `frames` lie below each other in it, and `sleep` (from 0 to 1). Without it Minecraft draws them |
 
 An icon has `x` and `y` in the game's pixels, `has` (0 empty, 1 half, 2 full), `kind` (`extra` for absorption) and `parts`, where its pictures are in Minecraft's `icons.png`. A part that has nothing to show is missing.

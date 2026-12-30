@@ -127,6 +127,8 @@ pub struct Look {
     /// Another item's picture.
     pub kind: String,
     pub shines: Option<bool>,
+    /// Pattern and material of an armor trim.
+    pub trim: Option<(&'static str, &'static str)>,
 }
 #[derive(Debug, Default)]
 pub(crate) struct Out {

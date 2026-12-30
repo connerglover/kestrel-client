@@ -362,6 +362,22 @@ impl Sky {
         }
         lines
     }
+    /// The answer, when a sign that asks for a number has a sum on it.
+    pub fn sign(&self, lines: &[String]) -> Option<String> {
+        let first = lines.first()?.trim();
+        let on = self.settings.get("sky_items")?.get("signs") == Some(&Value::Bool(true));
+        let asks = lines[1..].iter().any(|l| l.contains("^^^"));
+        // A minus in front is no sum.
+        let sum = first
+            .get(1..)?
+            .contains(['+', '-', '*', 'x', '/', '%', '^']);
+        if !on || !self.seen.on() || !asks || !sum {
+            return None;
+        }
+        let n = features::items::sum(first).filter(|n| (0. ..1e15).contains(n))?;
+        let text = format!("{n:.1}");
+        Some(text.strip_suffix(".0").unwrap_or(&text).into())
+    }
     /// True if the click must not go to the server.
     pub fn click(&mut self, press: &Press, world: &dyn World) -> bool {
         let mut stops = false;

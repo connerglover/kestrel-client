@@ -18,7 +18,7 @@ mod garden;
 mod guard;
 mod hud;
 mod islands;
-mod items;
+pub mod items;
 mod kuudra;
 mod look;
 mod loot;

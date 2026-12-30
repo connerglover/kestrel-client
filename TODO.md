@@ -162,14 +162,14 @@ The owner wants 0.2.0 to come with the 1.8.9 Rust port and with 26.4.1 and its S
   - [ ] Try a real sign-in and an online server, sounds, the Nether and the End, Mac and Linux.
   - [ ] The [known limits](docs/minecraft-26.md#known-limits), beginning with bugs. What plugins change is done since 2026-12-29.
   - [x] Fewer draws in Kestrel's three looks: all sections share a few buffers (2026-12-29, also in 1.8.9).
-  - [ ] Pick the version in the launcher, with cards on the home page and credit to Horizon. The preview from 2026-12-29 waits for the owner.
   - [x] Plugins say which versions of Minecraft they are for.
   - [x] Seven plugins for 1.9+ PvP (2026-12-29). Totems of others weren't tried, since that needs a second player.
   - [x] First 13 plugins for SkyBlock: stats, coins, place, pet, skill, commissions, slayer, dungeon, garden, timers, drops, abilities and drill fuel.
   - [ ] Try them on the real Hypixel. The owner has to do that, with their account.
   - [x] A SkyBlock layout like Apec, approved and built on 2026-12-29 as the plugin SkyBlock HUD. Not tried yet: air under water, the cookie and potion warnings, other themes of the HUD, and moving its parts in the editor.
   - [x] Version cards on Home, approved and built on 2026-12-29: the kestrel flies over pines for 1.8.9 and over cherry trees for 26.4.1.
-  - [ ] More plugins for SkyBlock, in five waves: docs/skyblock.md has every feature of 57 mods once. The order waits for the owner. Nothing that plays for the player.
+  - [x] Plugins for what 57 SkyBlock mods do, each thing once, in five waves (2026-12-29): [what is built and what isn't](docs/skyblock.md). Nothing plays for the player, and solvers start off.
+  - [ ] Player profiles need Kestrel's own server: a key from Hypixel and an account to run server/profiles, both from the owner.
 - [x] wgpu 31 in the client (2026-12-28). Open: the private port still has wgpu 30, and the build on Mac and Linux wasn't run since.
 
 ## Still open

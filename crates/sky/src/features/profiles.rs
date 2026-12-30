@@ -154,6 +154,60 @@ fn missing(c: &Ctx, one: &Value) -> Vec<(String, Option<f64>)> {
     left.sort_by(|a, b| a.1.unwrap_or(f64::MAX).total_cmp(&b.1.unwrap_or(f64::MAX)));
     left
 }
+/// Senither's weight: for each skill, slayer and the Catacombs a curve, and what goes beyond the
+/// last level counts less.
+fn weight(c: &Ctx, one: &Value) -> f64 {
+    const SKILLS: [(&str, f64, f64); 8] = [
+        ("mining", 1.18207448, 259634.),
+        ("foraging", 1.232826, 259634.),
+        ("enchanting", 0.96976583, 882758.),
+        ("farming", 1.217848139, 220689.),
+        ("combat", 1.15797687265, 275862.),
+        ("fishing", 1.406418, 88274.),
+        ("alchemy", 1., 1103448.),
+        ("taming", 1.14744, 441379.),
+    ];
+    const SLAYERS: [(&str, f64, f64); 4] = [
+        ("zombie", 2208., 0.15),
+        ("spider", 2118., 0.08),
+        ("wolf", 1962., 0.015),
+        ("enderman", 1430., 0.017),
+    ];
+    const LAST: f64 = 55_172_425.;
+    const HIGHEST: f64 = 111_672_425.;
+    const CATACOMBS: f64 = 569_809_640.;
+    let mut sum = 0.;
+    for (name, power, part) in SKILLS {
+        let xp = one["skills"][name].as_f64().unwrap_or(0.);
+        let cap = c.facts.table("neu/leveling")["leveling_caps"][name].as_u64();
+        let most = if cap == Some(60) { HIGHEST } else { LAST };
+        let n = skill(c, name, xp);
+        sum += (n * 10.).powf(0.5 + power + n / 100.) / 1250.;
+        sum += ((xp - most).max(0.) / part).powf(0.968);
+    }
+    for (name, part, less) in SLAYERS {
+        let xp = one["slayers"][name].as_f64().unwrap_or(0.);
+        sum += xp.min(1e6) / part;
+        let (mut left, mut by) = ((xp - 1e6).max(0.), less);
+        while left > 0. {
+            let some = left.min(1e6);
+            sum += (some / (part * (1.5 + by))).powf(0.942);
+            (by, left) = (by + less, left - some);
+        }
+    }
+    let steps = &c.facts.table("neu/leveling")["catacombs"];
+    let dungeon = |xp: &Value, by: f64| {
+        let xp = xp.as_f64().unwrap_or(0.);
+        let base = level(steps, 50, xp).powf(4.5) * by;
+        let more = (xp - CATACOMBS).max(0.) / (4. * CATACOMBS / (50f64.powf(4.5) * by));
+        base + more.powf(0.968)
+    };
+    let classes = one["dungeons"]["classes"].as_object();
+    sum += dungeon(&one["dungeons"]["normal"]["xp"], 0.0002149604615);
+    sum + { classes.into_iter().flatten() }
+        .map(|x| dungeon(x.1, 0.0000045254834))
+        .sum::<f64>()
+}
 impl Profiles {
     fn look(&mut self, c: &mut Ctx, name: &str) {
         let good = (1..=16).contains(&name.len())
@@ -176,6 +230,7 @@ impl Profiles {
             row(out, "Bank", short(n));
         }
         row(out, "Magical power", &one["power"]);
+        row(out, "Weight", long(weight(c, one).round()));
         row(out, "Fairy souls", &one["souls"]);
         head(out, &["Skills", "Level"]);
         let (mut sum, mut count) = (0., 0.);
@@ -270,6 +325,18 @@ impl Feature for Profiles {
     }
     fn tick(&mut self, c: &mut Ctx) {
         if !c.hit("see") {
+            return;
+        }
+        // In the Party Finder a party is named after who leads it.
+        let leads = |m: &Menu| {
+            m.at(c.seen.over?)?
+                .name
+                .strip_suffix("'s Party")
+                .map(String::from)
+        };
+        if let Some(name) = c.seen.menu.as_ref().and_then(leads) {
+            self.look(c, &name);
+            c.open();
             return;
         }
         // The player that is closest to where this one looks. Someone with another name just

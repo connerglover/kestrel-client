@@ -142,7 +142,7 @@ A theme reads every setting of a plugin in `plugins.ID.opt`, such as `plugins.ke
 | `block` | `g.block` | The block you look at, whether your tool can harvest it and how far it is broken |
 | `creatures` | `g.around` | How many of each kind of creature you see. No players |
 | `duel` | `g.duel` | What fights go by since Minecraft 1.9: attack charge, shield, totems, how far you fell and which items have to wait. All 0 in 1.8.9 |
-| `sky` | `g.sky` | What Hypixel SkyBlock shows about you: health and mana, coins, pet, skill, commissions, slayer, dungeon, garden, timers and drops. Kestrel reads the text and passes on only the values. `on` is 0 anywhere else |
+| `sky` | `g.sky` | What Hypixel SkyBlock shows about you: health and mana, coins, pet, skill, commissions, slayer, dungeon, garden, timers and drops. Kestrel reads the text and passes on only the values. `on` is 0 anywhere else. Most plugins of this group are only a name and settings: what they do is in `crates/sky`, which other plugins can't use |
 | `news` | `g.news` | The last short message from Kestrel, such as the totals after a match |
 
 It never learns who other players are or where they are. `aim` is a yes or no about the player under your crosshair, within your own reach and not invisible.

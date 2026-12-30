@@ -16,8 +16,10 @@ Kestrel talks to these from your computer. Like every service on the internet, t
 | Sources of plugins | Only the ones you add, and only when you look at them or get a plugin |
 | Modrinth | The words you search for and which resource packs you get, only when you look for packs |
 | mclo.gs | Your report after a crash, only if you choose to share it. Names, sign-ins and addresses are taken out first. Anyone with its link can read it |
-| Discord | That you play and for how long, only if you turn on the plugin Discord status, and the server's name only if you turn that on too. It goes to the Discord app on your computer, which shows it to others |
-| GitHub | A request for the list of versions, or for a new version, only when you look for one or turned on looking when Kestrel opens. The version from the Microsoft Store is updated by the Store |
+| Discord | That you play and for how long, only if you turn on the plugin Discord status, and the server's name or your place, purse and slayer quest in SkyBlock only if you turn that on too. It goes to the Discord app on your computer, which shows it to others |
+| Hypixel | Requests for its public lists of prices, auctions, items and events, only while you play SkyBlock with a plugin that needs them. Nothing about you is in them |
+| Kestrel's own server for player profiles | The name of a player you look up in the plugin Player profiles, only when you ask. It gets the profile from Hypixel and keeps it for a few hours. It keeps no list of who asked |
+| GitHub | Lists of SkyBlock's items and places, only while you play SkyBlock with a plugin that needs them. A request for the list of versions, or for a new version, only when you look for one or turned on looking when Kestrel opens. The version from the Microsoft Store is updated by the Store |
 
 ## What stays on your computer
 

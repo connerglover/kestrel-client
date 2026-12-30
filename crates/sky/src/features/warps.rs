@@ -62,6 +62,7 @@ impl Warps {
                 ));
             }
         }
+        let mut near = Vec::new();
         for s in &island.spots {
             let has = |tag: &str| s.tags.iter().any(|t| t == tag);
             let color = match () {
@@ -77,7 +78,24 @@ impl Warps {
                 } else {
                     s.name.clone()
                 };
-                all.push(Paint::Text(on, 0.045, name, 0xff00_0000 | color));
+                near.push((on, name, 0xff00_0000 | color));
+            }
+        }
+        // The closest ones get their name, as long as it doesn't lie on another one.
+        let off = |[x, y]: [f32; 2]| (x - 0.5).hypot(y - 0.5);
+        near.sort_by(|a, b| off(a.0).total_cmp(&off(b.0)));
+        const HIGH: f32 = 0.045;
+        let mut taken = vec![[0.5, 0.5, 0.05]];
+        for ([x, y], name, color) in near {
+            all.push(Paint::Fill([x - 0.01, y - 0.01, 0.02, 0.02], color));
+            // A letter is about this wide, with the space behind it.
+            let half = name.chars().count() as f32 * HIGH * 0.36;
+            let at = [x.clamp(half.min(0.5), 1. - half.min(0.5)), y - 0.035];
+            let free =
+                |t: &[f32; 3]| (t[0] - at[0]).abs() > t[2] + half || (t[1] - at[1]).abs() > HIGH;
+            if at[1] > HIGH && taken.iter().all(free) {
+                taken.push([at[0], at[1], half]);
+                all.push(Paint::Text(at, HIGH, name, color));
             }
         }
         all.push(Paint::Face(

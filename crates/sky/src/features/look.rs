@@ -2,6 +2,47 @@
 use super::pre::*;
 
 pub struct Looks;
+const PATTERNS: [&str; 18] = [
+    "sentry",
+    "vex",
+    "wild",
+    "coast",
+    "dune",
+    "wayfinder",
+    "raiser",
+    "shaper",
+    "host",
+    "ward",
+    "silence",
+    "tide",
+    "snout",
+    "rib",
+    "eye",
+    "spire",
+    "flow",
+    "bolt",
+];
+const MATERIALS: [&str; 11] = [
+    "quartz",
+    "iron",
+    "netherite",
+    "redstone",
+    "copper",
+    "gold",
+    "emerald",
+    "diamond",
+    "lapis",
+    "amethyst",
+    "resin",
+];
+/// Such as `silence gold`, in any order.
+fn trim(text: &str) -> Option<(&'static str, &'static str)> {
+    let find = |all: &[&'static str]| {
+        let mut words = text.split_whitespace();
+        words.find_map(|w| all.iter().copied().find(|a| a.eq_ignore_ascii_case(w)))
+    };
+    Some((find(&PATTERNS)?, find(&MATERIALS)?))
+}
 fn held(c: &Ctx) -> Option<(String, String)> {
     let t = c.seen.held()?;
     (!t.uuid().is_empty()).then(|| (t.uuid().to_string(), t.name.clone()))
@@ -19,6 +60,7 @@ impl Feature for Looks {
                 color: one["color"].as_u64().map(|n| n as u32),
                 kind: word("kind"),
                 shines: one["shines"].as_bool(),
+                trim: trim(&word("trim")),
             };
             c.look(id, look);
         }
@@ -40,6 +82,7 @@ impl Feature for Looks {
         field(out, "Another name", "Name");
         field(out, "Looks like, such as diamond_sword", "Picture");
         field(out, "Color of leather, such as #3366ff", "Color");
+        field(out, "Armor trim, such as silence gold", "Trim");
         button(
             out,
             if now["shines"] == true {
@@ -79,6 +122,11 @@ impl Feature for Looks {
                     return;
                 }
             },
+            "Trim" if typed.is_empty() || trim(typed).is_some() => ("trim", typed.into()),
+            "Trim" => {
+                c.say("A trim is a pattern and a material, such as silence gold.");
+                return;
+            }
             "Shine" => ("shines", true.into()),
             "Don't shine" => ("shines", false.into()),
             _ => return,
@@ -103,10 +151,13 @@ mod tests {
         t.sky.press("sky_look", "Name", "Biter");
         t.sky.press("sky_look", "Color", "#0000ff");
         t.sky.press("sky_look", "Picture", "../secret");
+        t.sky.press("sky_look", "Trim", "Gold silence");
+        t.sky.press("sky_look", "Trim", "nothing");
         t.tick();
         let want = Look {
             name: "Biter".into(),
             color: Some(255),
+            trim: Some(("silence", "gold")),
             ..Look::default()
         };
         assert_eq!(t.sky.shown().looks["u"], want);

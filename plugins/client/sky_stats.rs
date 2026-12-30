@@ -16,6 +16,7 @@ kestrel_sdk::plugin!(
     {"id": "real", "label": "Effective health", "note": "How much damage you survive with your defense", "kind": "toggle", "default": false},
     {"id": "part", "label": "As percentages", "kind": "toggle", "default": false},
     {"id": "speed", "label": "Speed", "kind": "toggle", "default": true},
+    {"id": "tough", "label": "Effective health", "note": "How much damage you can take, with your defense", "kind": "toggle", "default": false},
     {"id": "cold", "label": "Cold", "kind": "toggle", "default": true},
     {"id": "pressure", "label": "Pressure", "kind": "toggle", "default": true},
     {"id": "wind", "label": "Wind", "kind": "toggle", "default": true},

@@ -325,6 +325,21 @@ mod tests {
         assert_eq!(sum("-2^2 + 1,000 / 10"), Some(104.));
         assert_eq!(sum("aspect of the end"), None);
         assert_eq!(sum("1 / 0"), None);
+        let mut t = Try::new(&["sky_items"]);
+        let sign = |t: &Try, first: &str, second: &str| t.sky.sign(&[first.into(), second.into()]);
+        let asks = "^^^^^^^^^^^^^^^";
+        assert_eq!(sign(&t, "2.5m*3", asks).as_deref(), Some("7500000"));
+        assert_eq!(sign(&t, "10/4", asks).as_deref(), Some("2.5"));
+        for (first, second) in [
+            ("64", asks),
+            ("aote-x", asks),
+            ("", asks),
+            ("2*3", "a shop"),
+        ] {
+            assert_eq!(sign(&t, first, second), None);
+        }
+        t.set("sky_items", "signs", json!(false));
+        assert_eq!(sign(&t, "2*3", asks), None);
         assert_eq!(sum(&"(".repeat(500)), None);
         assert_eq!(sum(&"2^".repeat(500)), None);
     }

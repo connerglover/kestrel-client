@@ -991,6 +991,9 @@ const ELSEWHERE: &[(&str, &str, &str, &str)] = &[
     ("debug", "aim_", FACTS, "strip_suffix"),
     ("sky_hud", "corner", HUD, "block.opt.corner"),
     ("sky_hud", "rest", HUD, "block.opt.rest"),
+    ("sky_map", "wide", HOST, "value(about, \"wide\")"),
+    ("sky_mines", "wide", HOST, "value(about, \"wide\")"),
+    ("sky_warps", "wide", HOST, "value(about, \"wide\")"),
     ("hotbar", "slide", HUD, "p.opt.slide"),
     ("hunger", "rich", HUD, "p.opt.rich"),
     ("tablist", "lines", HUD, "tablist.opt.lines"),
@@ -1029,6 +1032,7 @@ const ELSEWHERE: &[(&str, &str, &str, &str)] = &[
     ("own_text", "line_3", HOST, "\"line_3\""),
     ("discord", "server", HOST, "value(a, \"server\")"),
     ("discord", "app", HOST, "value(a, \"app\")"),
+    ("discord", "skyblock", HOST, "value(a, \"skyblock\")"),
     ("replays", "servers", HOST, "is(\"servers\")"),
     ("replays", "worlds", HOST, "is(\"worlds\")"),
     ("replays", "keep", HOST, "value(a, \"keep\")"),
@@ -1060,14 +1064,32 @@ fn every_choice_of_every_setting_does_something() {
         let text = std::fs::read_to_string(root.join(file)).unwrap();
         assert!(text.contains(piece), "Nothing reads {id}.{setting}.");
     }
+    // Kestrel does the work of most SkyBlock plugins itself, each in one file.
+    let engine = std::fs::read_dir(root.join("crates/sky/src/features")).unwrap();
+    let engine = engine.map(|f| std::fs::read_to_string(f.unwrap().path()).unwrap());
+    let engine: Vec<_> = engine.collect();
+    // What several of them have in common.
+    let common = ["ctx", "lib", "net"]
+        .map(|f| std::fs::read_to_string(root.join(format!("crates/sky/src/{f}.rs"))).unwrap());
     let mut dead = Vec::new();
     for (about, bytes) in found {
+        let work = engine.iter().find(|text| {
+            let id = format!("\"{}\"\n", about.id);
+            text.contains(&id)
+        });
         let own = |s: &&kestrel_plugins::Setting| !s.id.starts_with("look_");
         for (at, s) in about.settings.iter().enumerate().filter(|s| own(&s.1)) {
             let numbered = |id: &str| id.ends_with('_') && s.id.starts_with(id);
             let read =
                 |e: &&(&str, &str, &str, &str)| e.0 == about.id && (e.1 == s.id || numbered(e.1));
             if ELSEWHERE.iter().any(|e| read(&e)) {
+                continue;
+            }
+            let word = format!("\"{}\"", s.id);
+            if work.is_some_and(|text| {
+                let mut all = common.iter().chain([text]);
+                all.any(|t| t.contains(&word))
+            }) {
                 continue;
             }
             let middle = ((s.min + s.max) / 2. / s.step.max(1e-9)).round() * s.step;
@@ -1087,8 +1109,10 @@ fn every_choice_of_every_setting_does_something() {
                 Control::Key => vec![(0., 1., "held".into())],
                 Control::Drawing | Control::Text => vec![],
             };
-            if pairs.is_empty() {
+            // The code of a plugin gets no more settings than these.
+            if pairs.is_empty() || at >= 24 {
                 dead.push(format!("{}.{} words", about.id, s.id));
+                continue;
             }
             for (one, other, name) in pairs {
                 let new = || Guest::new(about.clone(), &bytes).unwrap();
@@ -1209,7 +1233,7 @@ fn skyblock_plugins_say_what_counts() {
         .filter(|id| id.starts_with("sky_"))
         .cloned()
         .collect();
-    assert_eq!(ids.len(), 14);
+    assert_eq!(ids.len(), 43 + 5);
     // Outside of SkyBlock none of them shows, whatever else is there.
     skyblock(&mut game.sky, &mut Dice(7));
     game.sky.on = 0;
