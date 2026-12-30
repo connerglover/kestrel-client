@@ -78,7 +78,7 @@ public final class Agent implements ClassFileTransformer {
         CALLS.put("bnn", 1); // ReloadableResourceManagerImpl
         CALLS.put(BIPED, 2);
         CALLS.put(GAME_RENDERER, 39);
-        CALLS.put(WORLD_RENDERER, 14);
+        CALLS.put(WORLD_RENDERER, 17);
         CALLS.put("bdb", 1); // ClientWorld
         CALLS.put(CHUNK_BUILDER, 3);
         CALLS.put(DISPATCHER, 2);
@@ -133,6 +133,8 @@ public final class Agent implements ClassFileTransformer {
     private static final String[][] SWAPS = {
         {"ave.av()V", "java/util/Queue.isEmpty()Z", "none", "(Ljava/util/Queue;)Z", "1"}, // runGameLoop
         {"ave.av()V", "java/util/Queue.poll()Ljava/lang/Object;", "next", "(Ljava/util/Queue;)Ljava/lang/Object;", "1"},
+        {"ave.av()V", "bfl.m(I)V", "clear", "(I)V", "1"}, // GlStateManager.clear
+        {"ave.av()V", "java/lang/Thread.yield()V", "yield", "()V", "1"},
         {"ave.av()V", "bfw.c(II)V", "show", "(Ljava/lang/Object;II)V", "1"}, // Framebuffer.draw
         {"adm.i()V", "java/util/List.removeAll(Ljava/util/Collection;)Z", "drop", "(Ljava/util/List;Ljava/util/Collection;)Z", "3"},
         {"bew.m()V", "axu.d()Z", "keeps", "(Ljava/lang/Object;)Z", "1"}, // tickMovement: shouldPauseGame
@@ -917,6 +919,13 @@ public final class Agent implements ClassFileTransformer {
             // renderEntities goes through the visible sections.
             if (id.equals("bfr.a(Lpk;Lbia;F)V") && code == Opcodes.GETFIELD && name.equals("m")) {
                 call("kestrel/Terrain", "busy", "(Ljava/util/List;)Ljava/util/List;");
+            }
+            // renderLayer sorts what the player came closer to, and then collects the sections with water and glass.
+            if (id.equals("bfr.a(Ladf;DILpk;)I") && code == Opcodes.GETFIELD && name.equals("m")) {
+                if (once) {
+                    call("kestrel/Terrain", "glass", "(Ljava/util/List;)Ljava/util/List;");
+                }
+                once = true;
             }
             // The render distance where terrain is kept, searched and ticked. Fog and lens keep the player's.
             if (code == Opcodes.GETFIELD && owner.equals("avh") && name.equals("c") && (id.equals("bdb.q()I")

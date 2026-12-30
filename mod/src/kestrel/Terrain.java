@@ -143,6 +143,7 @@ public final class Terrain {
         if (!World.wanted && !World.flat || !(view instanceof CullingCameraView) || get(of, "V") != null) {
             return false;
         }
+        some = null;
         WorldRenderer renderer = (WorldRenderer) of;
         MinecraftClient client = MinecraftClient.getInstance();
         Entity entity = (Entity) eye;
@@ -229,6 +230,9 @@ public final class Terrain {
      */
     private static volatile boolean opened;
 
+    /** Whether a section was built since `World` asked all visible ones. */
+    static volatile boolean fresh;
+
     public static void look() {
         opened = true;
     }
@@ -240,6 +244,7 @@ public final class Terrain {
         ChunkAssemblyHelper now = (ChunkAssemblyHelper) made;
         // The game does this next, but the search must not come in between.
         chunk.field_11070 = now;
+        fresh = true;
         for (Direction from : SIDES) {
             for (Direction to : SIDES) {
                 if (old.isVisibleThrough(from, to) != now.isVisibleThrough(from, to)) {
@@ -435,6 +440,13 @@ public final class Terrain {
         count = end;
     }
 
+    /** Kestrel has those already, see `World.layers`. */
+    public static List<?> glass(List<?> all) {
+        return World.plain ? java.util.Collections.emptyList() : all;
+    }
+
+    private static List<Object> some;
+
     /**
      * The visible sections with creatures, chests or the like in them. The game
      * would look through all it sees, twice.
@@ -443,12 +455,15 @@ public final class Terrain {
         if (!World.flat || all != found || World.things.length != storage.chunks.length) {
             return all;
         }
+        if (some != null) {
+            return some;
+        }
         int wide = Reach.<Integer>get(storage, BuiltChunkStorage.class, "d");
         int deep = Reach.<Integer>get(storage, BuiltChunkStorage.class, "e");
         WorldRenderer renderer = MinecraftClient.getInstance().worldRenderer;
         // Sections in the picture have this turn's number. A bit marks those already listed.
         BitSet listed = new BitSet(infos.length);
-        List<Object> some = new ArrayList<Object>();
+        some = new ArrayList<Object>();
         for (Object each : MinecraftClient.getInstance().world.loadedEntities) {
             Entity entity = (Entity) each;
             if (entity.chunkY < 0 || entity.chunkY > 15) {
@@ -460,9 +475,9 @@ public final class Terrain {
                 some.add(info(renderer, i));
             }
         }
-        for (int n = 0; n < count; n++) {
-            if (World.things[queue[n]] && !listed.get(queue[n])) {
-                some.add(info(renderer, queue[n]));
+        for (int i = World.busy.nextSetBit(0); i >= 0; i = World.busy.nextSetBit(i + 1)) {
+            if (!listed.get(i)) {
+                some.add(info(renderer, i));
             }
         }
         return some;

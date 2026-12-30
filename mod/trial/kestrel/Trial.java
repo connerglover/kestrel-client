@@ -148,6 +148,7 @@ public final class Trial implements Runnable {
                 turn = (turn + 1) % mix.length;
                 turned = now;
                 Between.on = (mix[turn] & 1) == 0;
+                Thread.currentThread().setPriority((mix[turn] & 4) == 0 ? Thread.MAX_PRIORITY : Thread.NORM_PRIORITY);
             }
         }
         last = now;
@@ -671,19 +672,34 @@ public final class Trial implements Runnable {
                         java.util.Map<String, Integer> all = new java.util.TreeMap<String, Integer>();
                         long end = System.currentTimeMillis() + millis;
                         int whole = 0;
+                        boolean full = words.length > 2 && !words[2].equals("early");
+                        boolean lines = words.length > 2;
                         while (System.currentTimeMillis() < end) {
+                            if (full && Between.between) {
+                                continue;
+                            }
                             StackTraceElement[] at = drawing.getStackTrace();
+                            if (full && Between.between) {
+                                continue;
+                            }
+                            boolean early = false;
+                            for (StackTraceElement each : at) {
+                                early |= each.getClassName().equals("kestrel.Between") && each.getMethodName().equals("draw");
+                            }
+                            if (full && early) {
+                                continue;
+                            }
                             whole++;
                             java.util.Set<String> seen = new java.util.HashSet<String>();
                             for (int i = 0; i < at.length; i++) {
-                                String name = (i == 0 ? "* " : "  ") + at[i].getClassName() + "." + at[i].getMethodName();
+                                String name = (i == 0 ? "* " : "  ") + at[i].getClassName() + "." + at[i].getMethodName() + (lines ? ":" + at[i].getLineNumber() : "");
                                 if (seen.add(name)) {
                                     Integer n = all.get(name);
                                     all.put(name, n == null ? 1 : n + 1);
                                 }
                             }
                             try {
-                                sleep(2);
+                                sleep(lines ? 0 : 2);
                             } catch (InterruptedException over) {
                                 return;
                             }

@@ -80,6 +80,10 @@ public final class Hooks {
         try {
             Native.load();
             direct();
+            // Otherwise each frame waits while other programs are busy. With few cores, the game's other threads need theirs.
+            if (Runtime.getRuntime().availableProcessors() >= 4) {
+                Thread.currentThread().setPriority(Thread.MAX_PRIORITY);
+            }
             scale = Math.max(1, Toolkit.getDefaultToolkit().getScreenResolution() / 96f);
             Native.begin();
             Native.text(Agent.folder.getPath());

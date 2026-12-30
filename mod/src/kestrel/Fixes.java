@@ -19,6 +19,7 @@ import java.util.Map;
 import java.util.Queue;
 import java.util.Set;
 import java.util.concurrent.FutureTask;
+import com.mojang.blaze3d.platform.GlStateManager;
 import net.minecraft.block.RedstoneTorchBlock;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.screen.ChatScreen;
@@ -106,6 +107,22 @@ public final class Fixes {
     }
 
     // Tasks from the network
+
+    /** The game clears the window first, and never looks at that again when it has a picture of its own. */
+    public static void clear(int what) {
+        if (!Between.first()) {
+            GlStateManager.clear(what);
+        }
+    }
+
+    private static final boolean FEW = Runtime.getRuntime().availableProcessors() < 4;
+
+    /** The game lets other threads go first after each frame. They only need that when there are few cores. */
+    public static void yield() {
+        if (FEW) {
+            Thread.yield();
+        }
+    }
 
     /** The game held the list while it worked through it, and the network had to wait. */
     public static boolean none(Queue<?> tasks) {

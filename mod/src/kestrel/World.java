@@ -9,6 +9,7 @@ import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.FloatBuffer;
 import java.util.Arrays;
+import java.util.BitSet;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -99,7 +100,7 @@ public final class World {
     /** Kestrel draws the blocks of Minecraft's own picture. */
     static boolean flat;
     /** That is happening right now. */
-    private static boolean plain;
+    static boolean plain;
     // What the shader wants of Minecraft's own picture. See options.rs.
     static boolean fog = true;
     static boolean clearWater;
@@ -177,6 +178,8 @@ public final class World {
     private static long[] places;
     /** Which sections have chests, signs or the like. */
     static boolean[] things = {};
+    /** Those of the visible sections. */
+    static final BitSet busy = new BitSet();
     /** The visible sections that Kestrel knows, and which other section is checked next. */
     private static Object told;
     private static int later;
@@ -1650,12 +1653,23 @@ public final class World {
             return;
         }
         BuiltChunk[] chunks = storage.chunks;
-        for (int n = 0; n < Terrain.count; n++) {
-            section(chunks[Terrain.queue[n]], Terrain.queue[n]);
+        // There are thousands, and between two frames nothing happens to most of them.
+        if (told != Terrain.found || Terrain.fresh) {
+            Terrain.fresh = false;
+            busy.clear();
+            for (int n = 0; n < Terrain.count; n++) {
+                int i = Terrain.queue[n];
+                section(chunks[i], i);
+                if (things[i]) {
+                    busy.set(i);
+                }
+            }
         }
         for (int n = Math.min(chunks.length, 256); n > 0; n--) {
             later = (later + 1) % chunks.length;
-            section(chunks[later], later);
+            if (section(chunks[later], later)) {
+                Terrain.fresh = true;
+            }
         }
         if (told != Terrain.found) {
             told = Terrain.found;
@@ -1668,7 +1682,8 @@ public final class World {
         }
     }
 
-    private static void section(BuiltChunk chunk, int i) {
+    /** Answers whether it changed. */
+    private static boolean section(BuiltChunk chunk, int i) {
         BlockPos pos = chunk.getPos();
         long place = pos == null ? Long.MIN_VALUE : pos.asLong();
         if (place != places[i]) {
@@ -1682,12 +1697,12 @@ public final class World {
         }
         ChunkAssemblyHelper now = chunk.field_11070;
         if (now == built[i]) {
-            return;
+            return false;
         }
         built[i] = now;
         things[i] = !now.getBlockEntities().isEmpty();
         if (now == ChunkAssemblyHelper.UNSUPPORTED || pos == null) {
-            return;
+            return true;
         }
         int used = 0;
         for (RenderLayer layer : LAYERS) {
@@ -1696,7 +1711,7 @@ public final class World {
         room(44);
         feed.putInt(5).putInt(pos.getX() >> 4).putInt(pos.getY() >> 4).putInt(pos.getZ() >> 4).putInt(used);
         if (plain) {
-            return;
+            return true;
         }
         // Which sides can be seen from each other through it, six bits for each side.
         long through = 0;
@@ -1709,6 +1724,7 @@ public final class World {
         }
         feed.putInt(10).putInt(pos.getX() >> 4).putInt(pos.getY() >> 4).putInt(pos.getZ() >> 4)
                 .putInt((int) through).putInt((int) (through >>> 32));
+        return true;
     }
 
     /**

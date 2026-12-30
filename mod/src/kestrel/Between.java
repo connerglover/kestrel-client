@@ -51,8 +51,8 @@ public final class Between {
     static boolean window;
 
     private static long since;
-    // The game drew its HUD then. Kestrel's own doesn't change more often than this either.
-    private static final long STAYS = 8000000;
+    /** The HUD changes this often, in nanoseconds. That is 60 times a second, and right after each tick. */
+    private static final long STAYS = 16000000;
     private static long hudSince;
     private static int hudTick;
     private static int hudSize;
@@ -83,10 +83,28 @@ public final class Between {
 
     private Between() {}
 
+    /** A frame starts, and the window is in use. Answers whether it can stay that way until the world is drawn. */
+    static boolean first() {
+        MinecraftClient client = MinecraftClient.getInstance();
+        window = on && Hooks.ready && (kept & WORLD) == WORLD && suits(client, client.gameRenderer) && !Colors.on();
+        return window;
+    }
+
     /** The game is about to draw its world. Answers whether that is done already. */
     public static boolean world(Object renderer, float part) {
-        between = false;
+        boolean first = window;
         window = false;
+        if (early(renderer, part, first)) {
+            return true;
+        }
+        if (first) {
+            MinecraftClient.getInstance().getFramebuffer().bind(true);
+        }
+        return false;
+    }
+
+    private static boolean early(Object renderer, float part, boolean first) {
+        between = false;
         huds = false;
         stop();
         keeps = false;
@@ -100,7 +118,7 @@ public final class Between {
         boolean early = time - since < pace;
         if (early && (kept & WORLD) == WORLD && same(client)) {
             try {
-                if (draw(client, (GameRenderer) renderer, part)) {
+                if (draw(client, (GameRenderer) renderer, part, first)) {
                     between = true;
                     used++;
                     count++;
@@ -137,7 +155,7 @@ public final class Between {
                 && size == (client.width << 16 | client.height) && view == client.options.perspective;
     }
 
-    private static boolean draw(MinecraftClient client, GameRenderer renderer, float part) throws Throwable {
+    private static boolean draw(MinecraftClient client, GameRenderer renderer, float part, boolean first) throws Throwable {
         CAMERA.invokeExact(renderer, part, 2);
         World.camera();
         double[] at = World.at((Entity) eye, part);
@@ -150,6 +168,8 @@ public final class Between {
         if (!Colors.on()) {
             // Nothing is done to the picture before it goes to the window, so it doesn't need one of its own.
             window = true;
+        }
+        if (window && !first) {
             GLX.advancedBindFramebuffer(GLX.framebuffer, 0);
         }
         GL11.glPushAttrib(GL11.GL_ALL_ATTRIB_BITS);
