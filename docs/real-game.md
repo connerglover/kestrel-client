@@ -297,6 +297,23 @@ Tried in the real game on an RTX 5070 Ti. In 28 recorded moments with the cinema
 
 Not tried: a side-by-side session with Lunar, other graphics cards, a card built into the processor and a display with another refresh rate. The refresh rate is that of the main display. Nothing is measured while the HUD is hidden with F1.
 
+### Frames between two pictures of the screen
+
+With Competitive and Classic on 1.8.9, the game draws everything as often as the screen can show it, at least 240 times a second, and after each tick. `Between.java` keeps what OpenGL was told for creatures, the sky, the hand and the HUD. Frames in between use that again with a new camera and terrain drawn from there. `Crowd.java` draws players, armor and held items together, and `Overlay.java` keeps the hand and the HUD as pictures. So looking around is in every frame, but creatures move at most as often as the screen shows a picture, and the HUD changes 60 times a second and after each tick.
+
+Measured on 2026-12-30 on an RTX 5070 Ti at 2560 x 1440 in an offline world made to look like Skywars, with 11 made-up players in view, without a frame limit, in a window on a hidden desktop. Ranges are for looking ahead and to the side:
+
+| | Kestrel | OneClient |
+| --- | --- | --- |
+| Pictures a second | 8,400 to 9,500 | 7,700 to 7,800 |
+| Middle frame | 0.088 to 0.095 ms | 0.127 to 0.128 ms |
+| Slowest 1% | 0.8 to 0.9 ms | 0.47 to 0.49 ms |
+| From the input to a finished picture, middle | 0.18 to 0.19 ms | about 0.25 ms |
+
+These come from different runs, not back to back, and OneClient's delay from one run while other programs were busy. Kestrel's picture was 1431 high and OneClient's 1440. The delay leaves out the way from the mouse to the game and from the finished picture to the screen. Showing pictures from a thread of its own with Vulkan was tried and removed: 7,800 to 8,000 a second and 1.2 ms.
+
+Not tried: a visible window, a real server, players' real skins, other graphics cards, and players who are hurt or sneak.
+
 ### Chests, signs and heads
 
 Minecraft draws every chest, sign and head anew in every frame. `Still.java` waits until those in a section of the world stay the same for 10 frames, then keeps their shapes together with the graphics driver, sorted by texture. Whatever moves, such as an opening lid, is drawn as before, and any change starts the wait again. Sections with players' heads are kept for two seconds at a time, since skins arrive late. It's off with packs that change these models or make them glow. Banners wave, and beds are ordinary terrain in 1.8.9, so neither is part of it.
