@@ -53,6 +53,13 @@ struct Layout {
 }
 
 impl Prompt {
+    /// The text, and whether the box is ticked.
+    pub(super) fn said(&self) -> (&str, bool) {
+        (&self.text, self.stop_showing)
+    }
+    pub(super) fn tick(&mut self) {
+        self.stop_showing = !self.stop_showing;
+    }
     fn layout(&self, font: &Font, (w, h): (f32, f32)) -> Layout {
         let title = Text::translate("multiplayer.codeOfConduct.title", &[]).bold();
         let label = Text::translate("multiplayer.codeOfConduct.check", &[]);
@@ -159,7 +166,7 @@ impl Game<'_> {
     /// `CodeOfConductScreen.onResult`: accepting tells the server, declining
     /// ends the connection. The entry keeps the text only when it was
     /// accepted with the box ticked, else the stored text is cleared.
-    fn answer_code_of_conduct(&mut self, accepted: bool) -> Result<()> {
+    pub(super) fn answer_code_of_conduct(&mut self, accepted: bool) -> Result<()> {
         let Some(prompt) = self.code_of_conduct.take() else {
             return Ok(());
         };

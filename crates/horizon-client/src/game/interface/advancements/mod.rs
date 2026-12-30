@@ -3547,10 +3547,11 @@ impl Game<'_> {
         if let Some((station, item)) = recipe {
             // RecipeToast: black description under a purple title, the
             // station at 0.6 scale in the corner over the cycling result.
+            use horizon_client::ui::kestrel::ink;
             let atlas = &self.gui.atlas;
-            batch.sprite(atlas, "gui/sprites/toast/recipe", x, y);
-            batch.text_styled(atlas, title, x + 30.0, y + 7.0, 0xFF50_0050, false);
-            batch.text_styled(atlas, description, x + 30.0, y + 18.0, 0xFF00_0000, false);
+            horizon_client::ui::blit_sprite(batch, atlas, "gui/sprites/toast/recipe", x, y, 160.0, 32.0, u32::MAX);
+            batch.text_styled(atlas, title, x + 30.0, y + 7.0, ink(0xFF50_0050), false);
+            batch.text_styled(atlas, description, x + 30.0, y + 18.0, ink(0xFF00_0000), false);
             let start = batch.vertices.len();
             self.draw_item_model(batch, &ItemStack::new(station, 1), x + 3.0, y + 3.0);
             batch.scale_since(start, x, y, 0.6, 0.6);
@@ -3558,7 +3559,7 @@ impl Game<'_> {
             return;
         }
         let atlas = &self.gui.atlas;
-        batch.sprite(atlas, "gui/sprites/toast/advancement", x, y);
+        horizon_client::ui::blit_sprite(batch, atlas, "gui/sprites/toast/advancement", x, y, 160.0, 32.0, u32::MAX);
         let (_, color) = toast_label(frame);
         // AdvancementToast.extractRenderState: a title of one line sits under
         // the frame's label; a longer one is wrapped at 125, the label fading

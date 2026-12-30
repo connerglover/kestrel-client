@@ -362,12 +362,14 @@ enum Output {
         stop: bool,
         ready: bool,
     },
+    /// Kestrel's video of a replay.
+    Film(std::path::PathBuf),
 }
 
 impl Output {
     fn mod_request(&self) -> Option<u32> {
         match self {
-            Self::Control(_) => None,
+            Self::Control(_) | Self::Film(_) => None,
             Self::Mod { request, .. } => Some(*request),
         }
     }
@@ -759,6 +761,25 @@ impl Game<'_> {
         }
     }
 
+    /// Kestrel saves a video of the replay that plays, in a window too.
+    pub(super) fn start_film(
+        &mut self,
+        spec: ExportSpec,
+        folder: Arc<ExportFolder>,
+        clock: ExportClock,
+        path: std::path::PathBuf,
+    ) -> Result<()> {
+        let renderer = self.renderer.as_ref().ok_or("no renderer")?;
+        spec.validate(renderer.device.limits().max_texture_dimension_2d)?;
+        let start = Start {
+            spec,
+            hold: false,
+            settle: true,
+        };
+        self.start_export_session(start, folder, clock, Output::Film(path))?;
+        Ok(())
+    }
+
     fn start_export_session(
         &mut self,
         start: Start,
@@ -826,8 +847,13 @@ impl Game<'_> {
             let recycle = renderer
                 .frame_export_recycler()
                 .ok_or("no export recycle queue")?;
+            let mut film = None;
             let pipe = match output {
                 Output::Mod { pipe, .. } => pipe,
+                Output::Film(path) => {
+                    film = Some(horizon_client::export::Avi::new(path, session.spec.size)?);
+                    None
+                }
                 Output::Control(config) => config
                     .map(|config| {
                         EncoderPipe::spawn(
@@ -840,6 +866,7 @@ impl Game<'_> {
                     .transpose()?,
             };
             let writer = match pipe {
+                None if let Some(film) = film.take() => Writer::film(film)?,
                 Some(pipe) => {
                     session.cancel_encoder = pipe.cancel_handle();
                     Writer::encoder(pipe)?
@@ -967,6 +994,7 @@ impl Game<'_> {
             self.notify_window_resize();
         }
         let status = session.mod_completion(&event);
+        self.kestrel_filmed(&event);
         event["event"] = json!("export");
         self.events.note(self.ticks, event);
         if let Some(status) = status {
@@ -1063,7 +1091,21 @@ impl Game<'_> {
                 .elapsed()
                 >= STALL
         {
-            return Err("export stalled waiting for terrain and uploads for 30 seconds".into());
+            return Err(format!(
+                "export stalled waiting for terrain and uploads for 30 seconds: {} columns to mesh, \
+                 {} dirty light, {} uploads, busy {}, loading {:?}, center {:?}, player {:?}, \
+                 deferred {:?}, pack {:?}",
+                self.sections_to_mesh(),
+                self.world.dirty_light.len(),
+                self.pending_uploads.len(),
+                self.streaming.busy(),
+                self.remote.as_ref().map(|r| r.level_load.is_active()),
+                self.streaming.center,
+                self.player.as_ref().map(|p| p.position),
+                { self.renderer.as_ref() }.map(|r| !r.deferred_sections_settled()),
+                { self.renderer.as_ref() }.map(|r| r.native_pack_loading()),
+            )
+            .into());
         }
         Ok(ready)
     }

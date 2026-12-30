@@ -7,6 +7,7 @@ use super::{
     kestrel::{kestrel_lines, kestrel_run},
 };
 use horizon_client::{
+    chat::ChatScreen,
     bundle::number_of_items_to_show,
     containers::BlockEntity,
     hud::HudBatch,
@@ -34,13 +35,13 @@ const IDEAS: usize = 7;
 const SAID: usize = 1000;
 
 #[derive(Default)]
-struct View {
+pub(super) struct View {
     kind: &'static str,
     /// What Kestrel heard last.
     told: String,
     tip: Vec<Vec<Run>>,
     /// What there is to choose from in creative mode, and then the other pictures.
-    icons: Vec<ItemStack>,
+    pub(super) icons: Vec<ItemStack>,
     goods: usize,
     /// Counts the lists of goods and recipes.
     lists: u32,
@@ -50,12 +51,17 @@ struct View {
     took: bool,
     /// How tooltips are set: their size, whether the wheel rolls them, and how far it did.
     tips: Option<(f32, bool, i32)>,
-    said: String,
+    pub(super) said: String,
     /// A word about the last click, and until when it shows.
     note: Option<(&'static str, Instant)>,
     /// What can be made, and what the player had when that was found out.
     ways: Vec<(usize, ItemStack, String)>,
     had: u64,
+    /// The page of a book that shows, and how its words act.
+    pub(super) page: usize,
+    pub(super) styles: Vec<Style>,
+    /// When a way somewhere began.
+    pub(super) since: Option<Instant>,
 }
 #[derive(Default)]
 struct Talk {
@@ -67,7 +73,7 @@ thread_local! {
     static VIEW: RefCell<View> = RefCell::default();
     static TALK: RefCell<Talk> = RefCell::default();
 }
-fn view<T>(work: impl FnOnce(&mut View) -> T) -> T {
+pub(super) fn view<T>(work: impl FnOnce(&mut View) -> T) -> T {
     VIEW.with_borrow_mut(work)
 }
 
@@ -85,7 +91,7 @@ fn step(wide: f32) -> f32 {
     let most = ((wide - 2.) / 16.).floor();
     (wide * 0.85 / 16.).round().min(most).max(1.)
 }
-fn clock(ticks: i32) -> String {
+pub(super) fn clock(ticks: i32) -> String {
     let seconds = (ticks + 19) / 20;
     match (seconds / 60, seconds % 60) {
         (0, s) => format!("{s} s"),
@@ -133,8 +139,13 @@ fn pointed() -> Option<Style> {
 impl Game<'_> {
     /// Which of Kestrel's looks fits the open screen. All others look like Minecraft.
     pub(super) fn kestrel_view_kind(&self) -> Option<&'static str> {
-        if !seam::answer(|a| a.views)
-            || self.player.is_none()
+        if !seam::answer(|a| a.views) {
+            return None;
+        }
+        if let Some(kind) = self.kestrel_paper_kind() {
+            return Some(kind);
+        }
+        if self.player.is_none()
             || self.book.is_some()
             || self.link_prompt.is_some()
         {
@@ -150,7 +161,13 @@ impl Game<'_> {
                 None => {
                     let chest = matches!(self.container_kind(), Some(BlockEntity::Chest(_)));
                     let own = self.native_screen_height().is_some();
-                    if !chest || own || self.station.is_some() || self.mount_active() {
+                    if own {
+                        return None;
+                    }
+                    if let Some(kind) = self.kestrel_station_kind() {
+                        return Some(kind);
+                    }
+                    if !chest {
                         return None;
                     }
                     match self.open_container_size() {
@@ -199,6 +216,9 @@ impl Game<'_> {
 
     /// Before a frame: what the open screen shows, if that is new.
     pub(super) fn kestrel_views(&mut self, menu: Menu) {
+        self.kestrel_progress();
+        // The player can keep the game's inventory and its look.
+        horizon_client::ui::kestrel::set(seam::answer(|a| a.views));
         let kind = { self.kestrel_view_kind() }.filter(|_| menu == Menu::View);
         let kind = kind.unwrap_or_default();
         let fresh = view(|v| v.kind != kind);
@@ -214,12 +234,16 @@ impl Game<'_> {
         if kind.is_empty() {
             return;
         }
+        let paper = self.kestrel_paper_kind().is_some();
         let mut now = match kind {
             "chat" => self.kestrel_chat(),
+            _ if paper => self.kestrel_paper_view(kind, fresh),
             _ => self.kestrel_things(kind, fresh),
         };
         now["kind"] = kind.into();
-        now["home"] = false.into();
+        if !paper {
+            now["home"] = false.into();
+        }
         let lists = view(|v| v.lists);
         let key = format!("{lists} {now}");
         let new = view(|v| {
@@ -238,8 +262,9 @@ impl Game<'_> {
                 let said = { self.ui.chat_screen.as_ref() }.map_or("", |s| s.value());
                 view(|v| v.said = said.into());
                 news["set"] = json!({ "said": said });
-            } else if fresh {
-                news["set"] = json!({ "find": "", "finding": false, "seeking_recipe": "" });
+            } else if fresh && !paper {
+                news["set"] =
+                    json!({ "find": "", "finding": false, "seeking_recipe": "", "named": "" });
             }
             seam::with(|k| k.news(News::View(news.to_string())));
         }
@@ -307,7 +332,10 @@ impl Game<'_> {
                 now["slots"] = slots(300..303);
                 self.kestrel_furnace(&mut now);
             }
-            _ => now["slots"] = slots(300..300 + self.open_container_size()),
+            "chest" | "hopper" | "dispenser" => {
+                now["slots"] = slots(300..300 + self.open_container_size());
+            }
+            _ => self.kestrel_station(kind, &mut now),
         }
         now
     }
@@ -418,30 +446,11 @@ impl Game<'_> {
     }
 
     fn kestrel_chat(&self) -> Value {
-        let (all, on) = { self.ui.chat_screen.as_ref() }
-            .and_then(|s| s.ideas())
-            .map_or((&[][..], 0), |(all, on, _)| (all, on));
-        // The list keeps the chosen one in sight.
-        let from = on.saturating_sub(3).min(all.len().saturating_sub(IDEAS));
-        let shown = all.iter().enumerate().skip(from).take(IDEAS);
-        let one = |(i, s): (usize, &horizon_client_core::suggestion::Suggestion)| {
-            let note = s.tooltip.as_deref().unwrap_or("");
-            json!({"id": i, "text": s.text, "note": note, "on": i == on})
-        };
-        // How the command goes on, or what is wrong with it.
-        let usage = { self.ui.chat_screen.as_ref() }.filter(|_| all.is_empty());
-        let usage = usage.map_or(&[][..], |s| s.usage()).iter().take(IDEAS);
-        let line = |t: &Text| {
-            let red =
-                |s: &horizon_client::text::Span| s.style.color == Some(horizon_client::text::RED);
-            json!({"text": t.plain(), "wrong": t.spans.iter().any(red)})
-        };
-        json!({
-            "usage": usage.map(line).collect::<Value>(),
-            "title": "", "sleeping": self.ui.in_bed_chat && self.sleeping.is_some(),
-            "ideas": shown.map(one).collect::<Value>(), "more": all.len().saturating_sub(IDEAS),
-            "limit": 256,
-        })
+        let mut now = kestrel_ideas(self.ui.chat_screen.as_ref());
+        now["title"] = "".into();
+        now["sleeping"] = (self.ui.in_bed_chat && self.sleeping.is_some()).into();
+        now["limit"] = 256.into();
+        now
     }
 
     /// What is below the pointer, line by line.
@@ -530,6 +539,10 @@ impl Game<'_> {
             }
             What::Figure(which) => {
                 let [x, y, w, h] = one.at.map(|n| n / scale);
+                if which == 1 && self.mount_active() {
+                    self.kestrel_animal(batch, [x, y, w, h]);
+                    return true;
+                }
                 // In the wardrobe each column has a set from the helmet down.
                 if let Some(column) = which.checked_sub(10) {
                     let set = [0, 9, 18, 27].map(|row| {
@@ -603,6 +616,9 @@ impl Game<'_> {
     /// The mouse in one of these screens, after Kestrel heard of it. True if the game's own
     /// screen shouldn't hear of it.
     pub(super) fn kestrel_view_button(&mut self, button: MouseButton, down: bool) -> bool {
+        if self.kestrel_paper_kind().is_some() {
+            return true;
+        }
         if view(|v| v.kind) == "chat" {
             if down
                 && button == MouseButton::Left
@@ -635,6 +651,9 @@ impl Game<'_> {
         repeat: bool,
         letter: Option<char>,
     ) -> bool {
+        if let Some(kind) = self.kestrel_paper_kind() {
+            return self.kestrel_paper_key(kind, key, repeat, letter);
+        }
         if view(|v| v.kind) == "chat" {
             if matches!(
                 key,
@@ -681,10 +700,21 @@ impl Game<'_> {
     }
 
     /// What the look of an open screen asks for.
-    pub(super) fn kestrel_view_ask(&mut self, [name, what, words]: [String; 3]) {
+    pub(super) fn kestrel_view_ask(
+        &mut self,
+        event_loop: &dyn super::EventLoopCtl,
+        [name, what, words]: [String; 3],
+    ) -> super::Result<()> {
+        if name.starts_with("replay") {
+            self.kestrel_replay_ask([name, what, words]);
+            return Ok(());
+        }
         let Some(kind) = self.kestrel_viewed() else {
-            return;
+            return Ok(());
         };
+        if self.kestrel_paper_kind() == Some(kind) {
+            return self.kestrel_paper_ask(event_loop, kind, [name, what, words]);
+        }
         let press = what.split_once(' ').unwrap_or((&what, ""));
         let which = press.1.parse::<usize>().unwrap_or(0);
         match (&*name, kind, press.0) {
@@ -739,6 +769,11 @@ impl Game<'_> {
                     _ => self.kestrel_take_all(),
                 }
             }
+            (
+                "view_press" | "view_text",
+                "enchanting" | "anvil" | "beacon" | "trading" | "bench" | "brewing",
+                what,
+            ) => self.kestrel_station_ask(what, which, &words),
             ("view_press", "crafting", "lay") => {
                 if let Some(entry) = view(|v| v.ways.get(which).map(|w| w.0)) {
                     self.recipe_place_once(entry);
@@ -746,7 +781,36 @@ impl Game<'_> {
             }
             _ => {}
         }
+        Ok(())
     }
+}
+/// What a command can go on with.
+pub(super) fn kestrel_ideas(screen: Option<&ChatScreen>) -> Value {
+    let ideas = screen.and_then(|s| s.ideas());
+    let (all, on) = ideas.map_or((&[][..], 0), |(all, on, _)| (all, on));
+    // The list keeps the chosen one in sight.
+    let from = on.saturating_sub(3).min(all.len().saturating_sub(IDEAS));
+    let shown = all.iter().enumerate().skip(from).take(IDEAS);
+    let one = |(i, s): (usize, &horizon_client_core::suggestion::Suggestion)| {
+        let note = s.tooltip.as_deref().unwrap_or("");
+        json!({"id": i, "text": s.text, "note": note, "on": i == on})
+    };
+    // How the command goes on, or what is wrong with it.
+    let usage = screen.filter(|_| all.is_empty());
+    let usage = usage.map_or(&[][..], |s| s.usage()).iter().take(IDEAS);
+    let line = |t: &Text| {
+        let red = |s: &horizon_client::text::Span| s.style.color == Some(horizon_client::text::RED);
+        json!({"text": t.plain(), "wrong": t.spans.iter().any(red)})
+    };
+    json!({
+        "usage": usage.map(line).collect::<Value>(),
+        "ideas": shown.map(one).collect::<Value>(), "more": all.len().saturating_sub(IDEAS),
+    })
+}
+/// Change what the look remembers.
+pub(super) fn tell_set(set: Value) {
+    let news = json!({ "set": set }).to_string();
+    seam::with(|k| k.news(News::View(news)));
 }
 /// Say something in the open window for three seconds.
 pub(super) fn tell_note(text: &'static str) {

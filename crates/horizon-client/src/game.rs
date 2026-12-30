@@ -1144,7 +1144,7 @@ struct TickScratch {
 #[cfg(feature = "horizon-extras")]
 type LoadingOverlayLogo = [horizon_client::level_loading::LogoFill; 5];
 #[cfg(not(feature = "horizon-extras"))]
-type LoadingOverlayLogo = [horizon_client::level_loading::LogoFill; 0];
+type LoadingOverlayLogo = [horizon_client::level_loading::LogoFill; 15];
 
 #[derive(Clone, Copy)]
 enum LoadingOverlayPreview {
@@ -9612,7 +9612,8 @@ impl Game<'_> {
         let entity_targeted = self.entity_targeted();
         let panorama = self.shows_panorama();
         let draw_outline =
-            block_outline_drawn(self.ui.hide_gui, entity_targeted, can_build, panorama);
+            block_outline_drawn(self.ui.hide_gui, entity_targeted, can_build, panorama)
+                && !self.kestrel_watching();
         let block_hit = if draw_outline {
             spectator_hit.or_else(|| self.pick())
         } else {
@@ -11871,6 +11872,7 @@ impl Game<'_> {
                             && self.sign_edit.is_none()
                             && self.book.is_none()
                             && !self.dialog_open()
+                            && !self.kestrel_watching()
                         {
                             let turn = |k| f32::from(u8::from(self.keys.raw(&k)));
                             let secs = elapsed.as_secs_f32().min(0.1);

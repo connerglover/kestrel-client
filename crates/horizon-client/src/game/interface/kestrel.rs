@@ -196,9 +196,24 @@ fn button(button: MouseButton) -> i32 {
 }
 
 impl Game<'_> {
+    /// The server that the player joined last, by name and address. One that they didn't choose
+    /// in Kestrel's list, such as from the launcher, has no name.
+    pub(super) fn kestrel_server_name(&self) -> [String; 2] {
+        let [name, address] = state(|s| s.server.clone());
+        match self.last_server.address() {
+            Some(a) if address.is_empty() || !a.starts_with(&address) => [String::new(), a.into()],
+            _ => [name, address],
+        }
+    }
     /// Which of Kestrel's menus stands in for the game's own screen.
     pub(super) fn kestrel_menu(&self) -> Menu {
-        if !seam::on() || seam::answer(|a| a.familiar) || self.dialog_open() {
+        if !seam::on() || seam::answer(|a| a.broken) {
+            return Menu::None;
+        }
+        if seam::answer(|a| a.views) && self.kestrel_paper_kind().is_some() {
+            return Menu::View;
+        }
+        if self.dialog_open() {
             return Menu::None;
         }
         if self.integrated_starting.is_some() || self.pending_entry.is_some() {
@@ -402,6 +417,7 @@ impl Game<'_> {
     }
     /// A server put the player into another world.
     pub(in crate::game) fn kestrel_arrived(&self) {
+        super::kestrel_lost::kestrel_joined();
         tell(News::Arrived);
     }
     /// Where the player is now.
@@ -466,10 +482,14 @@ impl Game<'_> {
         else {
             return;
         };
+        if self.title.is_some() {
+            self.kestrel_tapes();
+        }
         self.kestrel_blocks();
         self.kestrel_changes();
         let away = !self.focused;
         seam::answer(|a| a.away = away);
+        self.kestrel_lists();
         let menu = self.kestrel_menu();
         let was = state(|s| std::mem::replace(&mut s.menu, menu));
         if menu != was && !matches!(menu, Menu::None | Menu::View) {
@@ -482,7 +502,10 @@ impl Game<'_> {
             size,
             dpi: self.window.as_ref().map_or(1., |w| w.scale_factor()) as f32,
             gui: Self::gui_metrics(size, self.settings.gui_scale_inputs()).scale,
-            seen: plays && !self.ui.hide_gui && !self.remote_screen_up(),
+            seen: plays
+                && !self.ui.hide_gui
+                && !self.remote_screen_up()
+                && !self.kestrel_watching(),
             menu,
             player: self.options.player_name(),
             mode: self.mode.name().into(),
@@ -936,6 +959,9 @@ impl Game<'_> {
         let menu = self.kestrel_menu();
         let [shift, ctrl] = [self.modifiers.shift_key(), self.modifiers.control_key()];
         if menu == Menu::None {
+            if self.kestrel_replay_event(event) {
+                return true;
+            }
             if self.screen == Screen::Playing && self.title.is_none() {
                 self.kestrel_plays_event(event);
                 if let WindowEvent::KeyboardInput { event, .. } = event
@@ -1294,7 +1320,7 @@ impl Game<'_> {
         }
     }
 
-    fn kestrel_ask(&mut self, event_loop: &dyn EventLoopCtl, ask: Ask) -> super::Result<()> {
+    pub(super) fn kestrel_ask(&mut self, event_loop: &dyn EventLoopCtl, ask: Ask) -> super::Result<()> {
         use horizon_client::clipboard::Clipboard;
         match ask {
             Ask::News => self.kestrel_news(),
@@ -1319,9 +1345,17 @@ impl Game<'_> {
                 seam::with(|k| k.input(Input::Text(text)));
             }
             Ask::Play(folder) => {
-                self.open_existing_world(&folder)?;
+                state(|s| s.loading = true);
+                match &mut self.title {
+                    Some(title) => {
+                        let action = title.kestrel_play(&folder);
+                        self.title_action(event_loop, action)?;
+                    }
+                    None => self.open_existing_world(&folder)?,
+                }
             }
             Ask::Create(new) => {
+                state(|s| s.loading = true);
                 let options = title::WorldOptions {
                     hardcore: new.hardcore,
                     difficulty: new.difficulty,
@@ -1345,7 +1379,7 @@ impl Game<'_> {
                 )?;
             }
             Ask::Join { name, address } => {
-                state(|s| s.server = [name.clone(), address.clone()]);
+                state(|s| (s.server, s.loading) = ([name.clone(), address.clone()], true));
                 let join = title::Action::Connect {
                     address,
                     lan: false,
@@ -1377,7 +1411,7 @@ impl Game<'_> {
             Ask::Check => self.kestrel_check(),
             Ask::Screen(name) => match name {
                 "stats" => self.open_stats(),
-                "advancements" => self.open_advancements(true),
+                "progress" => self.kestrel_progress_check(),
                 "world" => self.open_world_options(),
                 _ => {
                     let from_title = self.title.is_some();
@@ -1403,7 +1437,7 @@ impl Game<'_> {
                 }
                 self.kestrel_options();
             }
-            Ask::View(ask) => self.kestrel_view_ask(ask),
+            Ask::View(ask) => self.kestrel_view_ask(event_loop, ask)?,
             Ask::Level(name) => {
                 self.kestrel_server(move |g| {
                     g.as_console(|g| g.run_command(&format!("difficulty {name}")));
@@ -1489,7 +1523,8 @@ mod tests {
 fn kestrel_saves() -> PathBuf {
     std::env::current_dir().unwrap_or_default().join("saves")
 }
-fn kestrel_worlds() -> Vec<World> {
+/// The newest first.
+pub(super) fn kestrel_worlds() -> Vec<World> {
     let world = |w: title::WorldEntry| World {
         folder: w.folder,
         name: w.name,

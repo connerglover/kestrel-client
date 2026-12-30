@@ -696,6 +696,15 @@ impl Game<'_> {
             );
         }
     }
+    /// The animal in the room that Kestrel's look has for it.
+    pub(super) fn kestrel_animal(&self, batch: &mut HudBatch, [x, y, w, h]: [f32; 4]) {
+        let id = self.mount_menu.opened_mob();
+        if let Some(m) = self.mobs.iter().find(|m| Some(m.id) == id) {
+            // The game's own has 17 in a room of 52.
+            let size = w.min(h) * 17. / 52.;
+            self.draw_mob_preview(batch, m, x, y, x + w, y + h, size, 0.25);
+        }
+    }
     /// `extractEntityInInventoryFollowsMouse` for a mob: depth-sorted,
     /// back-face-culled quads turned toward the cursor.
     fn draw_mob_preview(

@@ -127,6 +127,12 @@ struct View {
     parent: Vec<Option<usize>>,
     bounds: (i32, i32, i32, i32),
 }
+/// An advancement on Kestrel's page: the one before it, and its column and row.
+pub(super) struct Node {
+    pub(super) which: usize,
+    pub(super) after: Option<usize>,
+    pub(super) at: (f32, f32),
+}
 fn window(w: f32, h: f32) -> (f32, f32) {
     (((w - 252.0) / 2.0).floor(), ((h - 140.0) / 2.0).floor())
 }
@@ -162,6 +168,9 @@ impl Game<'_> {
         self.open_advancements_inner(from_pause, true);
     }
     fn open_advancements_inner(&mut self, from_pause: bool, direct: bool) {
+        if self.kestrel_progress_opens(false) {
+            return;
+        }
         self.load_advancements();
         let tab = self.adv_ui.tab;
         self.adv_ui = AdvUi {
@@ -288,6 +297,32 @@ impl Game<'_> {
             parent,
             bounds,
         }
+    }
+    /// All trees for Kestrel's page, each with its root. Those that hide stay out until they are done.
+    pub(super) fn adv_trees(&mut self) -> Vec<(usize, Vec<Node>)> {
+        let tabs = self.adv_view().tabs;
+        let Some(c) = &self.adv_ui.cache else {
+            return Vec::new();
+        };
+        let list = &c.tree.list;
+        let tree = |root: usize| {
+            let mut all = Vec::new();
+            let mut stack = vec![(root, None)];
+            while let Some((which, after)) = stack.pop() {
+                let one = &list[which];
+                let shows = { one.display.as_ref() }
+                    .is_some_and(|d| !d.hidden || self.adv.progress.done(one));
+                let place = c.pos[which].filter(|_| shows);
+                if let Some((x, y)) = place {
+                    let at = (x as f32 / 28., y as f32 / 27.);
+                    all.push(Node { which, after, at });
+                }
+                let next = if place.is_some() { Some(which) } else { after };
+                stack.extend(c.kids[which].iter().rev().map(|&k| (k, next)));
+            }
+            (root, all)
+        };
+        tabs.into_iter().map(tree).collect()
     }
     fn adv_scroll_by(&mut self, view: &View, dx: f64, dy: f64) {
         let (min_x, min_y, max_x, max_y) = view.bounds;

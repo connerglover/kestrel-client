@@ -2,6 +2,7 @@
 //! metadata), buttons, sliders, tiled menu backgrounds, separators and the
 //! EditBox text field with vanilla cursor, selection and scrolling.
 pub mod frame_button;
+pub mod kestrel;
 
 use crate::{
     hud::{GuiQuad, HudAtlas, HudBatch, Rect, rgba},
@@ -253,6 +254,9 @@ fn blit_scaled_sprite(
     color: u32,
     widget_fallback: bool,
 ) {
+    if kestrel::draw(batch, atlas, sprite, at, color) {
+        return;
+    }
     if let Some(quad) = GuiQuad::packed(atlas, sprite) {
         match crate::hud::sprite_modifiers::draws(atlas, sprite, quad.native, at, color) {
             Some(draws) => {
@@ -871,7 +875,7 @@ fn button_with_room_and_sprites(
         nine_slice(batch, atlas, sprite, x, y, w, h, u32::MAX);
     }
     let color = if active {
-        rgba(255, 255, 255, 255)
+        kestrel::ink(rgba(255, 255, 255, 255))
     } else {
         rgba(160, 160, 160, 255)
     };
@@ -956,7 +960,7 @@ pub fn slider_ext(
         u32::MAX,
     );
     let color = if active {
-        u32::MAX
+        kestrel::ink(u32::MAX)
     } else {
         rgba(160, 160, 160, 255)
     };
@@ -1021,6 +1025,9 @@ pub fn menu_background(
     h: f32,
     in_world: bool,
 ) {
+    if kestrel::back(batch, atlas, [x, y, w, h], false, in_world) {
+        return;
+    }
     let sprite = if in_world {
         "gui/inworld_menu_background"
     } else {
@@ -1060,6 +1067,9 @@ pub fn separators(
     let w = batch.width;
     // AbstractSelectionList.extractListSeparators: u and v 0, a 32 x 2 texture.
     for (sprite, y) in [(header, header_bottom - 2.0), (footer, footer_top)] {
+        if kestrel::rule(batch, atlas, y) {
+            continue;
+        }
         batch.pack_blit(
             atlas,
             sprite,
@@ -1079,6 +1089,10 @@ pub fn list_background(
     bottom: f32,
     in_world: bool,
 ) {
+    let at = [0.0, top, batch.width, bottom - top];
+    if kestrel::back(batch, atlas, at, true, in_world) {
+        return;
+    }
     let sprite = if in_world {
         "gui/inworld_menu_list_background"
     } else {

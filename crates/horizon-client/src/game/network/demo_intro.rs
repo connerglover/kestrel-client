@@ -58,7 +58,7 @@ impl Game<'_> {
     /// The intro's title and its two messages: the movement, mouse, jump and
     /// inventory lines joined (`CommonComponents.joinLines`), then the
     /// five days' note.
-    fn demo_intro_texts(&self) -> (Text, [Text; 2]) {
+    pub(super) fn demo_intro_texts(&self) -> (Text, [Text; 2]) {
         let keys =
             |names: &[&str]| -> Vec<Text> { names.iter().map(|m| self.key_text(m)).collect() };
         let lines = [
@@ -157,10 +157,13 @@ impl Game<'_> {
         };
         self.audio.play_button_click();
         if i == 0 {
-            self.confirm_trusted_link(BUY_MINECRAFT_JAVA, Screen::Playing);
+            self.demo_intro_buy();
         } else {
             self.close_demo_intro();
         }
+    }
+    pub(super) fn demo_intro_buy(&mut self) {
+        self.confirm_trusted_link(BUY_MINECRAFT_JAVA, Screen::Playing);
     }
 
     /// `PopupScreen.onClose`, from Escape or "Continue Playing!": no screen

@@ -114,6 +114,9 @@ impl Game<'_> {
     /// `Screen.extractBlurredBackground` over the panorama or the world and
     /// HUD, when `menuBackgroundBlurriness` is at least 1.
     pub(super) fn menu_blur(&self) -> Option<f32> {
+        if self.kestrel_watching() {
+            return None;
+        }
         let blurred = self.remote_loading()
             || self.title.as_ref().is_some_and(|t| {
                 matches!(self.screen, Screen::Options | Screen::Win)

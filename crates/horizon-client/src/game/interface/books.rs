@@ -223,7 +223,7 @@ impl Game<'_> {
     }
     /// `BookViewScreen.handleClickEvent`: a page link turns to its page
     /// (`forcePage`), a web link goes through the confirm-link flow.
-    fn book_follow_link(
+    pub(super) fn book_follow_link(
         &mut self,
         link: horizon_client::text::ClickEvent,
         count: usize,
@@ -884,6 +884,14 @@ impl Game<'_> {
             page_edit.shortcut(shortcut, &mut self.clipboard);
         }
         self.page_keep(before);
+    }
+    /// The page that was written in Kestrel's look. The one before if the new one doesn't fit.
+    pub(super) fn kestrel_page(&mut self, text: &str) -> Option<String> {
+        self.page_change(|edit| edit.set_value(text));
+        let Some(BookScreen::Edit { page_edit, .. }) = &self.book else {
+            return None;
+        };
+        (page_edit.value != text).then(|| page_edit.value.clone())
     }
     /// Edit the page box, then keep it only within 14 lines and 1024 characters.
     fn page_change(&mut self, f: impl FnOnce(&mut ui::EditBox)) -> bool {

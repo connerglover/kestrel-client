@@ -14378,7 +14378,8 @@ impl Renderer {
             .as_ref()
             .is_some_and(frame_export::Readbacks::armed);
         let mut export_result = Ok(());
-        if exporting {
+        // A video has the picture already, without the menu.
+        if exporting && kestrel_seam::shared::FILM.get() == 0 {
             let source = self.sdr_capture_source(&mut encoder, shown_texture, false);
             export_result = self
                 .frame_export
@@ -14879,6 +14880,10 @@ impl Renderer {
     /// What draws over the world, on the real frame and frame generation's made one:
     /// the hand, entity outlines, post effects, screen effects, the debug crosshair and
     /// the HUD. Returns the world icon's readback, taken on the real frame.
+    fn films(&self) -> bool {
+        let export = self.frame_export.as_ref();
+        export.is_some_and(frame_export::Readbacks::armed)
+    }
     fn draw_overlay(
         &mut self,
         encoder: &mut wgpu::CommandEncoder,
@@ -15165,6 +15170,13 @@ impl Renderer {
         };
         if let Some(blur) = &mut self.region_blur {
             blur.begin_regions();
+        }
+        if overlay.real && kestrel_seam::shared::FILM.get() == 1 && self.films() {
+            let source = self.sdr_capture_source(encoder, surfaces.target_texture, false);
+            let export = self.frame_export.as_mut().unwrap();
+            if let Err(problem) = export.copy(encoder, &source) {
+                log::warn!("A picture is missing in the video. {problem}");
+            }
         }
         if overlay.real {
             self.kestrel(encoder, surfaces.target_texture, kestrel_seam::Turn::Under);

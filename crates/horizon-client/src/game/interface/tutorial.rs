@@ -597,9 +597,9 @@ impl super::Game<'_> {
                         x + 30.0,
                         text_y + 11.0 * n as f32,
                         if n < t.title_lines {
-                            0xFF50_0050
+                            horizon_client::ui::kestrel::ink(0xFF50_0050)
                         } else {
-                            0xFF00_0000
+                            horizon_client::ui::kestrel::ink(0xFF00_0000)
                         },
                         false,
                     );

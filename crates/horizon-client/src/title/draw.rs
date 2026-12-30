@@ -22,7 +22,7 @@ impl Title {
         wrapped(atlas, &message, w - 50.0)
     }
 
-    fn optimize_lines(&self, atlas: &HudAtlas, w: f32) -> Vec<String> {
+    pub(super) fn optimize_lines(&self, atlas: &HudAtlas, w: f32) -> Vec<String> {
         let description = lang::get_or(
             "optimizeWorld.confirm.description",
             "This will attempt to optimize your world by making sure all data is stored in the most recent game format. This can take a very long time, depending on your world. Once done, your world may play faster but will no longer be compatible with older versions of the game. Are you sure you wish to proceed?",
@@ -57,7 +57,7 @@ impl Title {
         (message, box_w, lines)
     }
 
-    fn backup_lines(
+    pub(super) fn backup_lines(
         &self,
         atlas: &HudAtlas,
         w: f32,
@@ -115,7 +115,7 @@ impl Title {
         (question, lines, color)
     }
 
-    fn recovery_lines(
+    pub(super) fn recovery_lines(
         &self,
         atlas: &HudAtlas,
         w: f32,

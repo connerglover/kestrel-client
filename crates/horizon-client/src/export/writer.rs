@@ -144,6 +144,11 @@ impl Writer {
         Self::start([Box::new(pipe) as Box<dyn FrameSink>])
     }
 
+    /// Kestrel's videos of replays.
+    pub fn film(film: super::Avi) -> io::Result<Self> {
+        Self::start([Box::new(film) as Box<dyn FrameSink>])
+    }
+
     fn start(sinks: impl IntoIterator<Item = Box<dyn FrameSink>>) -> io::Result<Self> {
         let (sender, receiver) = sync_channel(2);
         let receiver = Arc::new(Mutex::new(receiver));

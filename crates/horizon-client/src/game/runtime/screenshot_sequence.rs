@@ -88,6 +88,19 @@ impl Game<'_> {
         mode.blocked(self.screen, || self.capture_terrain_loading())
     }
 
+    /// Columns that still wait for their mesh. At the edge of a replay's world some lack a
+    /// neighbour that was recorded later: those can't be meshed before the clock advances.
+    pub(super) fn sections_to_mesh(&self) -> usize {
+        let whole = |(x, z): (i32, i32)| {
+            let mut around = (-1..=1).flat_map(|i| (-1..=1).map(move |k| (x + i, z + k)));
+            around.all(|c| self.world.chunks.contains_key(&c))
+        };
+        let columns = self.world.dirty_sections.columns();
+        columns
+            .filter(|c| !self.replay.playing() || whole(c.0))
+            .count()
+    }
+
     /// The drawn world still has terrain or resources to put in place.
     fn capture_terrain_loading(&self) -> bool {
         let lockstep = self.export.as_ref().is_some_and(|s| s.server_clock);
@@ -111,7 +124,7 @@ impl Game<'_> {
             || !self.pending_uploads.is_empty()
             || self.remote_backlog_delays_frame()
             || !self.world.dirty_light.is_empty()
-            || !self.world.dirty_sections.is_empty()
+            || self.sections_to_mesh() > 0
             || self
                 .renderer
                 .as_ref()

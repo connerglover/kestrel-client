@@ -6,6 +6,7 @@ use super::{Game, Screen};
 use horizon_client::{
     Result,
     hud::{EndPortalFill, HudBatch},
+    text::Text,
     win_screen::{Key, WinScreen},
 };
 use winit::{
@@ -28,6 +29,19 @@ pub(super) struct Win {
     finish: Finish,
     /// The last global selection on this screen. The inner option retains native silence.
     pub(super) resolved_music: Option<(Option<horizon_client::music::Music>, f32)>,
+}
+impl Win {
+    /// Roll on, then say how many lines came by and which show: their place, whether they are in
+    /// the middle, and their words.
+    pub(super) fn kestrel_lines(&mut self, ticks: f32, most: usize) -> (f32, Vec<(usize, bool, Text)>) {
+        self.screen.advance(ticks);
+        let at = self.screen.scroll() / 12.0;
+        let all = self.screen.lines().enumerate();
+        let shown = all.skip((at as usize).saturating_sub(most)).take(most + 1);
+        let shown = shown.filter(|(_, (text, _))| !text.plain().is_empty());
+        let one = |(i, (text, center)): (usize, (&Text, bool))| (i, center, text.clone());
+        (at, shown.map(one).collect())
+    }
 }
 impl Game<'_> {
     pub(super) fn open_win_screen(&mut self, poem: bool, finish: Finish) {
@@ -82,6 +96,9 @@ impl Game<'_> {
             game_time: horizon_client::gfx::shader_game_time(self.world.game_time, 0.0),
         };
         win.screen.draw_background(batch, &self.gui.atlas, fill);
+        if self.kestrel_covers() {
+            return;
+        }
         self.draw_screen_phase(batch, horizon_client::screen_draw::RenderPhase::Background);
         self.win
             .as_mut()

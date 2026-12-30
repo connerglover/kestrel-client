@@ -274,7 +274,7 @@ impl Inside {
         }
         if self.broken {
             *answer = Answer {
-                familiar: true,
+                broken: true,
                 ..Answer::default()
             };
             return;
@@ -325,10 +325,24 @@ impl Inside {
 
     /// Looks know effects by number.
     fn number_effects(&mut self, view: &mut serde_json::Value) {
-        let all = view.pointer_mut("/view/effects");
-        for one in all.and_then(|a| a.as_array_mut()).into_iter().flatten() {
-            let id = self.names.effect(one["id"].as_str().unwrap_or_default());
-            one["id"] = id.into();
+        for list in ["/view/effects", "/view/powers", "/view/more"] {
+            let all = view.pointer_mut(list);
+            for one in all.and_then(|a| a.as_array_mut()).into_iter().flatten() {
+                let id = self.names.effect(one["id"].as_str().unwrap_or_default());
+                one["id"] = id.into();
+            }
+        }
+    }
+
+    /// And items as well.
+    fn number_items(&mut self, view: &mut serde_json::Value) {
+        for list in ["achievements", "trees", "items", "mobs"] {
+            let all = view.pointer_mut(&format!("/progress/{list}"));
+            for one in all.and_then(|a| a.as_array_mut()).into_iter().flatten() {
+                let (id, kind) = self.names.item(one["item"].as_str().unwrap_or_default());
+                one["item"] = id.into();
+                one["data"] = kind.into();
+            }
         }
     }
 
@@ -390,9 +404,14 @@ impl Inside {
         self.wishes = block.text()?;
         answer.cross = block.text()?;
         answer.marks = block.text()?.lines().filter_map(mark).collect();
-        // It has no recordings, so their moments mean nothing to it.
-        block.text()?;
+        for kind in block.text()?.lines() {
+            answer.moments += kind;
+            answer.moments.push('\n');
+        }
         answer.on_hud = pictures(&mut block, &self.names, &self.book)?;
+        if !self.now.seen && !answer.editing {
+            answer.on_hud.clear();
+        }
         answer.lists = flags & 1 != 0;
         self.classic = flags & 4 != 0;
         answer.all = flags & 2 != 0;
@@ -445,7 +464,6 @@ impl Inside {
         answer.typing = has(64);
         answer.editing = has(128);
         answer.views = has(256);
-        answer.familiar = has(512);
         answer.clear = has(1024);
         answer.flat = has(2048);
         Ok(())
@@ -622,9 +640,18 @@ impl Kestrel for Inside {
             News::Arrived => {
                 self.note(&book::about("arrived"));
             }
+            News::Clip(kept) => {
+                let mut news = book::about("clip");
+                news["kept"] = (*kept).into();
+                self.note(&news);
+            }
+            News::Taped => {
+                self.note(&book::about("taped"));
+            }
             News::View(view) => {
                 let mut view = serde_json::from_str(view).unwrap_or_default();
                 self.number_effects(&mut view);
+                self.number_items(&mut view);
                 self.menus.view(view);
             }
             News::Tip(lines) => {

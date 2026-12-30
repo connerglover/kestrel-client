@@ -53,6 +53,50 @@ impl Remote {
 }
 
 impl Remote {
+    /// Everyone else in the list of players, for the start of a Kestrel replay.
+    pub(in crate::game) fn kestrel_everyone(&self) -> play::Clientbound {
+        let others = self.tab_players.values().filter(|p| p.uuid != self.profile);
+        let entry = |p: &TabPlayer| play::PlayerInfo {
+            uuid: p.uuid,
+            name: Some(p.name.clone()),
+            properties: { self.skin_textures.get(&p.uuid).into_iter() }
+                .map(|t| horizon_protocol::packets::login::Property {
+                    name: "textures".into(),
+                    value: horizon_client::skins::pack(&t.textures),
+                    signature: None,
+                })
+                .collect(),
+            game_mode: Some(p.game_mode),
+            listed: Some(self.listed.contains(&p.uuid)),
+            ..play::PlayerInfo::default()
+        };
+        play::Clientbound::PlayerInfoUpdate(play::PlayerInfoUpdate {
+            // ADD_PLAYER, UPDATE_GAME_MODE, UPDATE_LISTED.
+            actions: 1 | 4 | 8,
+            entries: others.map(entry).collect(),
+        })
+    }
+    /// The players in view but the own one: their entity, who they are, and their name.
+    pub(in crate::game) fn kestrel_seen(&self) -> Vec<(u32, u128, String)> {
+        let all = self.level_players.iter();
+        all.filter(|(id, _)| **id != self.entity_id)
+            .filter_map(|(id, uuid)| {
+                let name = self.level_player_name(*id, uuid)?;
+                Some((*id as u32, *uuid, name.to_owned()))
+            })
+            .collect()
+    }
+    pub(in crate::game) fn kestrel_entity(&self, uuid: u128) -> Option<u32> {
+        self.player_entity(uuid)
+    }
+    /// Who recorded the replay that plays.
+    pub(in crate::game) fn kestrel_recorder(&self) -> Option<String> {
+        let own = horizon_client::studio::recorder::RECORDER_UUID;
+        self.tab_players.get(&own).map(|p| p.name.clone())
+    }
+}
+
+impl Remote {
     /// The listed players' skins as the Tab overlay draws them: each player's resolved skin
     /// texture path, whether it uses the slim model, and whether the overlay draws its hat
     /// layer, in no order. A skin still downloading reads as the profile's default

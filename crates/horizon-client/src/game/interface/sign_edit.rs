@@ -918,6 +918,41 @@ impl Game<'_> {
         // As the packet edit above: a raw write leaves no filtered copy.
         side.filtered = Default::default();
     }
+    /// The sign for Kestrel's look: its picture, its color and, at first, its lines.
+    pub(super) fn kestrel_sign(&self, fresh: bool) -> serde_json::Value {
+        let Some((edit, sign)) = self.edited_sign() else {
+            return serde_json::json!({});
+        };
+        if fresh {
+            super::kestrel_views::tell_set(serde_json::json!({
+                "sign_at": edit.line, "line0": edit.lines[0], "line1": edit.lines[1],
+                "line2": edit.lines[2], "line3": edit.lines[3],
+            }));
+        }
+        let facts = self.res.facts();
+        let block = facts.get(self.world.block(edit.pos.0, edit.pos.1, edit.pos.2));
+        let wood = facts.wood_type(&block.name).unwrap_or("oak");
+        let folder = if sign.hanging { "hanging_signs" } else { "signs" };
+        let text = if edit.front { &sign.front } else { &sign.back };
+        let color = if text.glowing {
+            text.text_color()
+        } else {
+            text.dark_color()
+        };
+        serde_json::json!({
+            "board": editor_sprite(folder, wood), "hanging": sign.hanging,
+            "wall": block.sign_form().is_some_and(|f| f.wall),
+            "color": format!("#{:06x}", color & 0xff_ffff),
+        })
+    }
+    /// A line that was written in Kestrel's look. The one before if the new one doesn't fit.
+    pub(super) fn kestrel_sign_line(&mut self, line: usize, text: &str) -> Option<String> {
+        self.sign_edit.as_mut()?.line = line.min(3);
+        self.sign_load();
+        self.sign_change(|edit| edit.set_value(text));
+        let now = self.sign_edit.as_ref()?.edit.value.clone();
+        (now != text).then_some(now)
+    }
     /// TextFieldHelper: `font.width(s) <= maxTextLineWidth`.
     fn sign_fits(&self, value: &str) -> bool {
         let Some(edit) = self.sign_edit.as_ref() else {

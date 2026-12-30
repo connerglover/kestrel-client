@@ -29,6 +29,7 @@ mod edit_world;
 mod experiments;
 mod flat;
 mod graphics_api;
+pub mod kestrel;
 mod missing_biome_regions;
 mod missing_mods;
 mod onboarding;

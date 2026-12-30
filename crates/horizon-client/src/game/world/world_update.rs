@@ -407,6 +407,7 @@ impl Game<'_> {
         if let Err(e) = horizon_client::spans::time("poll_remote", || self.poll_remote()) {
             log::warn!("Horizon: {e}");
         }
+        self.kestrel_tapes();
         if self.export.is_none()
             && let Err(e) = self.advance_studio_replay()
         {

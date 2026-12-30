@@ -19,7 +19,7 @@ thread_local! {
 fn part(slot: usize, bag_only: bool) -> i32 {
     match slot {
         // What was made only goes the usual way.
-        200 => 0,
+        200 | 309 | 650 => 0,
         0..9 => 2,
         9..36 if bag_only => 1,
         9..36 => 2,
@@ -75,7 +75,7 @@ impl Game<'_> {
             _ => {}
         }
     }
-    fn kestrel_click(&mut self, slot: usize, button: i32, input: Input) {
+    pub(super) fn kestrel_click(&mut self, slot: usize, button: i32, input: Input) {
         self.click_open_inventory(Some(slot), button, input);
         if self.remote.is_none()
             && let Some(key) = self.container
@@ -196,7 +196,7 @@ impl Game<'_> {
         }
     }
     /// One item goes to the first of these slots that takes it. The rest goes back.
-    fn kestrel_one(&mut self, from: usize, to: &[usize]) {
+    pub(super) fn kestrel_one(&mut self, from: usize, to: &[usize]) {
         if to.is_empty() {
             return;
         }

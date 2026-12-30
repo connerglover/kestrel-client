@@ -96,7 +96,7 @@ impl Game<'_> {
     }
     /// `LoomScreen.mouseClicked` on a pattern button: `clickMenuButton`, and
     /// the select sound when the menu took it.
-    fn loom_button(&mut self, index: usize) -> bool {
+    pub(in crate::game) fn loom_button(&mut self, index: usize) -> bool {
         let mut taken = false;
         let flag = &mut taken;
         self.menu_session(|menu, env, _| {

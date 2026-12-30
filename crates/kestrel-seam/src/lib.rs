@@ -369,6 +369,10 @@ pub enum News {
     View(String),
     /// What the thing below the pointer is, line by line.
     Tip(Vec<Vec<Run>>),
+    /// The player wants to keep the last seconds. Whether something is being recorded.
+    Clip(bool),
+    /// There is another replay in the folder.
+    Taped,
 }
 /// What the player asks for in a menu.
 #[derive(Clone, Debug)]
@@ -540,8 +544,8 @@ pub struct Answer {
     pub flat: bool,
     /// Kestrel draws the game's own screens too.
     pub views: bool,
-    /// The player wants the game's own menus.
-    pub familiar: bool,
+    /// Kestrel failed, so the game's own menus are back.
+    pub broken: bool,
     /// Nothing of the HUD shows behind the menu.
     pub clear: bool,
     pub typing: bool,
@@ -552,6 +556,8 @@ pub struct Answer {
     pub cross: String,
     /// Places the player marked, and their names.
     pub marks: Vec<([f64; 3], String)>,
+    /// What just happened that a replay notes, line by line.
+    pub moments: String,
 }
 impl Answer {
     pub fn change(&self, name: &str) -> Option<f32> {
@@ -730,6 +736,8 @@ pub mod shared {
     pub static HURT_PLAYERS: Number = Number::new(0);
     /// 1 while a picture of the frame is taken, which keeps its true colors.
     pub static SHOT: Number = Number::new(0);
+    /// 1 while a video of a replay is saved. It gets the picture without what lies over it.
+    pub static FILM: Number = Number::new(0);
     /// How long the graphics card took for a whole frame, in milliseconds.
     pub static CARD: Number = Number::new(0);
     /// 1 while Kestrel's renderer has creatures cast shadows.

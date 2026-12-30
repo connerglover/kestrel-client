@@ -61,13 +61,16 @@ impl Game<'_> {
         let selected = switcher.selected;
         let atlas = &self.gui.atlas;
         // `GameModeSwitcherScreen.extractBackground` blits the original texture.
-        batch.texture_blit(
-            atlas,
-            "gui/container/gamemode_switcher",
-            [(w / 2 - 62) as f32, (h / 2 - 58) as f32, 125.0, 75.0],
-            [0.0; 2],
-            [128.0; 2],
-        );
+        let place = [(w / 2 - 62) as f32, (h / 2 - 58) as f32, 125.0, 75.0];
+        if !horizon_client::ui::kestrel::panel(batch, atlas, place) {
+            batch.texture_blit(
+                atlas,
+                "gui/container/gamemode_switcher",
+                place,
+                [0.0; 2],
+                [128.0; 2],
+            );
+        }
         self.draw_screen_phase(batch, horizon_client::screen_draw::RenderPhase::Background);
         let title = Text::translate(&format!("gameMode.{}", selected.name()), &[]);
         let help = Text::translate(

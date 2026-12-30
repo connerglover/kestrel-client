@@ -341,7 +341,9 @@ impl Renderer {
         size: [u32; 2],
         out: SyncSender<ExportFrame>,
     ) -> Result<()> {
-        if self.frame_export.is_some() || self.surface.is_some() || self.offscreen.is_none() {
+        let film = kestrel_seam::shared::FILM.get() == 1;
+        let shown = self.surface.is_some() || self.offscreen.is_none();
+        if self.frame_export.is_some() || shown && !film {
             return Err("frame export needs an idle offscreen renderer".into());
         }
         if rgb_order(self.config.format).is_none() {

@@ -192,6 +192,9 @@ impl Game<'_> {
         state(|s| s.free.as_ref().is_some_and(|f| !f.steers))
     }
     pub(in crate::game) fn kestrel_keys(&self, mut keys: Keys) -> Keys {
+        if self.kestrel_watching() {
+            return Keys::default();
+        }
         if self.kestrel_idle() {
             // Someone who flies would sink with it.
             let shift = keys.shift && !self.player.as_ref().is_some_and(|p| p.flying);
@@ -208,6 +211,9 @@ impl Game<'_> {
     }
     /// The mouse turned the view by this much. True if that was for another camera than the player.
     pub(in crate::game) fn kestrel_turns(&self, x: f64, y: f64) -> bool {
+        if self.kestrel_replay_turns(x, y) {
+            return true;
+        }
         let turn = |turn: &mut [f32; 2]| {
             turn[0] += x as f32 * 0.15;
             turn[1] = (turn[1] + y as f32 * 0.15).clamp(-90., 90.);
@@ -245,7 +251,9 @@ impl Game<'_> {
         {
             self.apply_camera_type(around.before);
         }
-        self.kestrel_flies(plays, passed);
+        if !self.kestrel_watches(passed) {
+            self.kestrel_flies(plays, passed);
+        }
         self.kestrel_leaves_out();
         self.kestrel_limbs();
         self.kestrel_cuts();

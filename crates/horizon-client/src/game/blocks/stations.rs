@@ -1253,7 +1253,7 @@ impl Game<'_> {
         }
     }
     /// `EnchantmentMenu.clickMenuButton`.
-    fn click_enchant(&mut self, button: usize) {
+    pub(in crate::game) fn click_enchant(&mut self, button: usize) {
         let Some(s) = self.station.as_ref() else {
             return;
         };
@@ -1354,7 +1354,9 @@ impl Game<'_> {
         // A slot a mod moved (`set_screen_slot`) is clicked where it is drawn, even
         // over a station button; with no moved slot hit, buttons keep their order.
         let slot = self.slot_at(&batch, cursor.0, cursor.1);
-        let moved_hit = slot.is_some_and(|slot| self.moved_slot(slot).is_some());
+        // In Kestrel's look the buttons are elsewhere, and only its slots count here.
+        let moved_hit = slot.is_some_and(|slot| self.moved_slot(slot).is_some())
+            || self.kestrel_slot().is_some();
         if let Some(kind) = self.station.as_ref().map(|s| s.kind) {
             if kind == Kind::Merchant && !right && !moved_hit && self.merchant_click(local) {
                 return true;
@@ -1453,20 +1455,25 @@ impl Game<'_> {
             if !inside(local, x, y, 16.0, 18.0) {
                 continue;
             }
-            let mut taken = false;
-            let flag = &mut taken;
-            self.menu_session(|menu, env, _| {
-                *flag = menu.button(env, index as i32);
-                Some(*flag)
-            });
-            if taken {
-                self.audio
-                    .play("minecraft:ui.stonecutter.select_recipe", None, 0.25, 1.0);
-                self.remote_station_button(index as i32);
+            if self.stonecutter_choose(index) {
                 return true;
             }
         }
         false
+    }
+    pub(in crate::game) fn stonecutter_choose(&mut self, index: usize) -> bool {
+        let mut taken = false;
+        let flag = &mut taken;
+        self.menu_session(|menu, env, _| {
+            *flag = menu.button(env, index as i32);
+            Some(*flag)
+        });
+        if taken {
+            self.audio
+                .play("minecraft:ui.stonecutter.select_recipe", None, 0.25, 1.0);
+            self.remote_station_button(index as i32);
+        }
+        taken
     }
     /// A D-pad step off the visible rows of a station's list, from the row
     /// under the cursor: the list scrolls a row, if it can, and the cursor

@@ -515,6 +515,8 @@ impl Menus {
             | News::Place(_)
             | News::Sky(_)
             | News::Arrived
+            | News::Clip(_)
+            | News::Taped
             | News::View(_)
             | News::Tip(_) => {}
         }
@@ -671,8 +673,6 @@ impl Menus {
         let away = !h.address.is_empty();
         let mut one = json!({
             "mode": mode(h.mode, h.hardcore), "server": away, "hard": h.hardcore, "name": h.name,
-            // The game shows the player's progress on a screen of its own.
-            "apart": true,
         });
         let more = if away {
             json!({
@@ -740,6 +740,16 @@ impl Menus {
                     _ => word(at),
                 };
                 asks.push(Ask::View([name.into(), word(1), word(2)]));
+            }
+            "replays" => asks.push(Ask::View([
+                "replays".into(),
+                format!("{first} {}", word(2)),
+                word(3),
+            ])),
+            "replays_folder" => self.show(self.game.join("replays")),
+            name if name.starts_with("replay_") => {
+                let more = [word(2), word(3)].join(" ");
+                asks.push(Ask::View([name.into(), first, more.trim_end().into()]));
             }
             "option" => match option_ask(&first, &ask[2]) {
                 Some((key, value)) => asks.push(Ask::Option(key, value)),
@@ -904,12 +914,10 @@ impl Menus {
                 }
             }
             name if name.starts_with("profile_") => asks.push(Ask::Profile(ask.to_string())),
-            // The widget only looks. The game's own screen is for a click.
-            "progress_check" if first == "look" => {}
-            "progress_check" => asks.push(Ask::Screen("advancements")),
+            "progress_check" => asks.push(Ask::Screen("progress")),
             // The game does these itself: sounds of the menu and what the launcher sets.
             "home_sound" | "home_view" | "home_choice" | "home_look" | "home_sounds"
-            | "replays" | "dropped" => {}
+            | "dropped" => {}
             other => {
                 log::warn!("Kestrel's menu asked for {other}, which isn't there yet.");
                 self.say("That isn't in Kestrel for 26.4.1 yet.");
@@ -948,10 +956,6 @@ impl Menus {
         let Some(world) = self.worlds.iter().find(|w| w.folder == folder) else {
             return;
         };
-        if world.broken {
-            self.say("This world can't be opened. Its files are damaged or from a newer version.");
-            return;
-        }
         let name = world.name.clone();
         self.open = folder.into();
         self.tell("loading", name);

@@ -1,5 +1,6 @@
 //! Deterministic frame timing and output for the offscreen exporter.
 
+mod avi;
 mod budget;
 mod clock;
 mod config;
@@ -8,6 +9,7 @@ mod process;
 mod sink;
 mod writer;
 
+pub use avi::Avi;
 pub use budget::{ByteBudget, Reservation};
 pub use clock::{ClockError, ExportClock, FrameStep};
 pub use config::{ConfigError, EncoderConfig};

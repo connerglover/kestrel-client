@@ -33,6 +33,11 @@ pub(super) struct PackPrompt {
     prompt: Option<Text>,
 }
 impl PackPrompt {
+    /// The server's own words, and whether it insists.
+    pub(super) fn said(&self) -> (String, bool) {
+        let words = self.prompt.as_ref().map(Text::plain);
+        (words.unwrap_or_default(), self.required)
+    }
     fn texts(&self) -> (Text, Text, [Text; 2]) {
         let t = |key: &str| Text::translate(key, &[]);
         let (title, line2) = if self.required {

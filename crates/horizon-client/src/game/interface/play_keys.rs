@@ -206,6 +206,8 @@ impl Game<'_> {
             }
             // key.socialInteractions (Gui.handleKeybinds): only on a server; in single player
             // the action bar says so, and the narrator.
+            // Minecraft 26 has no such screen any more, and Kestrel's chat hides people itself.
+            KeyCode::KeyP if self.screen == Screen::Playing && kestrel_seam::on() => {}
             KeyCode::KeyP if self.screen == Screen::Playing && !self.is_multiplayer_server() => {
                 let message = horizon_client::text::Text::translate(
                     "multiplayer.socialInteractions.not_available",

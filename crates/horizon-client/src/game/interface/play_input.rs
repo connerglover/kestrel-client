@@ -414,6 +414,12 @@ impl Game<'_> {
                 self.keys.release(&key, source);
                 return Ok(false);
             }
+            if self.kestrel_watching() {
+                // They move the camera (`kestrel_replays.rs`).
+                self.keys.press(key, source);
+                self.kestrel_replay_key(key, repeat);
+                return Ok(false);
+            }
             // The replay's own keys (`replay_key`); nothing else reaches the recorded player.
             if matches!(key, KeyCode::Escape | KeyCode::KeyP) && !repeat {
                 self.key_pressed(key, raw)?;

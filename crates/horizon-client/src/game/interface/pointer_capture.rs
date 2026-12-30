@@ -678,7 +678,7 @@ impl Game<'_> {
     /// click. A screen that is open keeps it free, as releasing the pointer
     /// for that screen did: it is the screen, not the focus, that shows it.
     pub(super) fn regrab_on_refocus(&mut self) {
-        if self.replay.playing() {
+        if self.replay.playing() && !self.kestrel_watching() {
             self.regrab_on_refocus = false;
             self.capture(false);
             return;

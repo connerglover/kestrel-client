@@ -1008,6 +1008,80 @@ impl Game<'_> {
             _ => {}
         }
     }
+    /// What Kestrel's look shows of the open command block.
+    pub(super) fn kestrel_command_block(&mut self, fresh: bool) -> serde_json::Value {
+        let gone = match &self.command_block_screen {
+            Some(s) => self.edit_base(s).is_none(),
+            None => return serde_json::json!({}),
+        };
+        if gone {
+            self.close_command_block();
+            return serde_json::json!({});
+        }
+        if fresh {
+            self.kestrel_command_typed();
+        }
+        let Some(s) = &self.command_block_screen else {
+            return serde_json::json!({});
+        };
+        let mut now = super::kestrel_views::kestrel_ideas(Some(&s.command));
+        now["cart"] = s.cart.is_some().into();
+        now["keeps"] = s.track_output.into();
+        let output = if s.previous.value == "-" { "" } else { &s.previous.value };
+        now["result"] = output.into();
+        now["runs"] = match s.mode {
+            Mode::Redstone => "Once",
+            Mode::Auto => "Every tick",
+            Mode::Sequence => "After the one before",
+        }
+        .into();
+        now["conditional"] = s.conditional.into();
+        now["always"] = s.auto.into();
+        now
+    }
+    /// The game changed the command, such as with a completion.
+    pub(super) fn kestrel_command_typed(&self) {
+        if let Some(s) = &self.command_block_screen {
+            super::kestrel_views::tell_set(serde_json::json!({ "order": s.command.value() }));
+        }
+    }
+    pub(super) fn kestrel_command_ask(&mut self, name: &str, what: &str, which: usize, words: &str) {
+        let Some(mut s) = self.command_block_screen.take() else {
+            return;
+        };
+        let m = Measure(&self.gui.atlas.font);
+        let c = super::chat::chat_commands(&self.remote, &self.ui.registries);
+        let press = what.split(' ').next().unwrap_or("");
+        match (name, press) {
+            ("view_text", _) => s.command.suggest_command(&m, &c, words),
+            ("view_send", _) => {
+                s.command.suggest_command(&m, &c, what);
+                self.set_command_block(&s);
+                return self.close_command_block();
+            }
+            (_, "idea") => s.command.take_idea(&m, &c, which),
+            (_, "keep") => {
+                s.track_output = !s.track_output;
+                if let Some(block) = self.edit_base(&s) {
+                    s.show_previous(block);
+                }
+            }
+            (_, "runs") => {
+                s.mode = match what {
+                    "runs Once" => Mode::Redstone,
+                    "runs Every tick" => Mode::Auto,
+                    _ => Mode::Sequence,
+                }
+            }
+            (_, "conditional") => s.conditional = !s.conditional,
+            (_, "always") => s.auto = !s.auto,
+            _ => {}
+        }
+        self.command_block_screen = Some(s);
+        if press == "idea" {
+            self.kestrel_command_typed();
+        }
+    }
     /// Characters typed into the command box (`StringUtil.isAllowedChatCharacter`).
     pub(super) fn command_block_type(&mut self, typed: &str) {
         let allowed: String = typed

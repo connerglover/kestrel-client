@@ -120,6 +120,8 @@ pub struct StudioRecorder {
     dest_path: PathBuf,
     /// The recording player's account id, whose own tab list entry the recording keeps.
     own_player: Option<u128>,
+    /// Everyone else stays recognizable too.
+    whole: bool,
 }
 
 impl StudioRecorder {
@@ -220,6 +222,7 @@ impl StudioRecorder {
             start_time,
             dest_path,
             own_player: None,
+            whole: false,
         })
     }
 
@@ -228,6 +231,28 @@ impl StudioRecorder {
     pub fn with_own_player(mut self, uuid: u128) -> Self {
         self.own_player = Some(uuid);
         self
+    }
+    /// Kestrel's replays are the player's own and stay on their computer, so other players keep
+    /// their name and skin, as in Kestrel's replays of 1.8.9. Chat is still left out.
+    pub fn with_everyone(mut self, whole: bool) -> Self {
+        self.whole = whole;
+        self
+    }
+    fn kept<'a>(
+        &self,
+        packet: &play::Clientbound,
+        id: i32,
+        payload: &'a [u8],
+    ) -> Option<(i32, std::borrow::Cow<'a, [u8]>)> {
+        if self.whole
+            && let Some(kept) = with_names(packet, self.own_player?)
+        {
+            let encoded = kept?.encode();
+            let mut reader = Reader::new(&encoded);
+            let id = reader.varint().ok()?;
+            return Some((id, reader.rest().to_vec().into()));
+        }
+        recordable(packet, id, payload, self.own_player)
     }
 
     /// Record a clientbound packet if recording is active.
@@ -254,7 +279,7 @@ impl StudioRecorder {
         let encoded = packet.encode();
         let mut reader = Reader::new(&encoded);
         let Ok(id) = reader.varint() else { return };
-        if let Some((id, payload)) = recordable(packet, id, reader.rest(), self.own_player) {
+        if let Some((id, payload)) = self.kept(packet, id, reader.rest()) {
             self.record_baseline_at(timestamp_ms, id, &payload);
         }
     }
@@ -329,7 +354,7 @@ impl PacketRecorder for StudioRecorder {
     /// Keeps what [`recordable`] lets through: the filter copies what it keeps, and re-encodes
     /// AddEntity with a fresh UUID.
     fn received(&self, packet: &play::Clientbound, id: i32, payload: &[u8]) {
-        if let Some((id, payload)) = recordable(packet, id, payload, self.own_player) {
+        if let Some((id, payload)) = self.kept(packet, id, payload) {
             StudioRecorder::record_packet(self, id, &payload);
         }
     }
@@ -342,6 +367,33 @@ impl PacketRecorder for StudioRecorder {
     fn stop(self: Box<Self>) -> io::Result<PathBuf> {
         StudioRecorder::stop(*self)
     }
+}
+
+/// How a replay with everyone in it keeps the packets that say who someone is. None for all other
+/// packets, and `Some(None)` if nothing of this one stays.
+fn with_names(packet: &play::Clientbound, own: u128) -> Option<Option<play::Clientbound>> {
+    use play::Clientbound as P;
+    Some(match packet {
+        P::AddEntity(_) | P::SetPlayerTeam(_) => Some(packet.clone()),
+        P::PlayerInfoRemove(gone) => {
+            let mut gone = gone.clone();
+            gone.uuids.retain(|id| *id != own);
+            Some(P::PlayerInfoRemove(gone))
+        }
+        P::PlayerInfoUpdate(update) => {
+            let mut update = update.clone();
+            // Without the keys of the chat.
+            update.actions &= !2;
+            for entry in &mut update.entries {
+                entry.chat_session = None;
+                if entry.uuid == own {
+                    entry.uuid = RECORDER_UUID;
+                }
+            }
+            Some(P::PlayerInfoUpdate(update))
+        }
+        _ => return None,
+    })
 }
 
 /// Return the packet bytes safe to persist in a Studio recording.
@@ -724,6 +776,23 @@ mod tests {
     }
 
     #[test]
+    fn a_replay_with_everyone_keeps_names_but_no_account_of_the_player_and_no_chat_keys() {
+        let mut other = info(7, "Other");
+        other.chat_session = Some((1, 2, vec![3], vec![4]));
+        let update = play::PlayerInfoUpdate {
+            actions: 1 | 2,
+            entries: vec![info(5, "Own"), other],
+        };
+        let kept = with_names(&play::Clientbound::PlayerInfoUpdate(update), 5);
+        let Some(Some(play::Clientbound::PlayerInfoUpdate(kept))) = kept else {
+            panic!("{kept:?}");
+        };
+        assert_eq!(kept.actions, 1);
+        let ids: Vec<_> = kept.entries.iter().map(|e| e.uuid).collect();
+        assert_eq!(ids, [RECORDER_UUID, 7]);
+        assert!(kept.entries.iter().all(|e| e.chat_session.is_none()));
+    }
+    #[test]
     fn studio_recording_drops_tab_updates_that_name_only_other_players() {
         let packet = play::Clientbound::PlayerInfoUpdate(play::PlayerInfoUpdate {
             actions: 1,
@@ -843,6 +912,7 @@ mod tests {
                     start_time: Instant::now(),
                     dest_path: PathBuf::from("unused.mcpr"),
                     own_player: None,
+            whole: false,
                 };
                 // Disconnect before the recorder's blocking Drop, including on assertion failure.
                 let mut receiver = Some(receiver);
@@ -887,6 +957,7 @@ mod tests {
             start_time: Instant::now(),
             dest_path: PathBuf::from("unused.mcpr"),
             own_player: None,
+            whole: false,
         };
         let writer = std::thread::spawn(move || {
             let mut packets = 0;

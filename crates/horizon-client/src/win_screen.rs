@@ -255,10 +255,13 @@ impl WinScreen {
         }
     }
 
+    pub fn advance(&mut self, delta_ticks: f32) {
+        self.scroll = (self.scroll + delta_ticks * self.scroll_speed).max(0.0);
+    }
     /// Advance by `delta_ticks`, then draw the rolling logo and text.
     pub fn draw_contents(&mut self, batch: &mut HudBatch, atlas: &HudAtlas, delta_ticks: f32) {
         let (w, h) = (batch.width, batch.height);
-        self.scroll = (self.scroll + delta_ticks * self.scroll_speed).max(0.0);
+        self.advance(delta_ticks);
         let logo_x = (w / 2.0).floor() - 128.0;
         let logo_y = h + 50.0;
         // Everything below is drawn translated by `y_offs`.

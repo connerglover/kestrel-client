@@ -716,7 +716,7 @@ impl Game<'_> {
     }
     /// `MerchantScreen.postButtonClick`: move the payment in the client
     /// menu before sending the selection to the server.
-    fn try_move_items(&mut self, index: usize) {
+    pub(in crate::game) fn try_move_items(&mut self, index: usize) {
         self.menu_session(|menu, env, _| {
             menu.merchant_select(env, index);
             Some(true)

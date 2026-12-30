@@ -292,6 +292,16 @@ fn tabs(w: f32) -> (f32, f32) {
 }
 const TAB_H: f32 = 24.0;
 const FOOTER: f32 = 33.0;
+/// The numbers that stand apart from the rest on Kestrel's page.
+pub(super) const MAIN: [&str; 7] = [
+    "play_time",
+    "deaths",
+    "mob_kills",
+    "player_kills",
+    "time_since_death",
+    "jump",
+    "damage_dealt",
+];
 impl Game<'_> {
     /// The numbers that a plugin keeps on the HUD, with one bit for each. The world or server
     /// only tells them after being asked.
@@ -301,14 +311,32 @@ impl Game<'_> {
             return Vec::new();
         }
         if super::kestrel_changes::asks_stats() {
-            self.load_stats();
-            if self.remote.is_some() {
-                self.send(horizon_protocol::packets::play::Serverbound::ClientCommand(
-                    horizon_protocol::packets::play::ClientCommand { action: 1 },
-                ));
-            }
+            self.kestrel_ask_stats();
         }
-        let count = |key: &str| self.stats.get("custom", key);
+        let shown = self.kestrel_main().into_iter().enumerate();
+        let shown = shown.filter(|(i, _)| which >> i & 1 != 0);
+        shown.map(|(_, [_, name, value])| [name, value]).collect()
+    }
+    /// The world has them at once. A server tells them a moment after it was asked.
+    pub(super) fn kestrel_ask_stats(&mut self) {
+        self.load_stats();
+        if self.remote.is_some() {
+            self.send(horizon_protocol::packets::play::Serverbound::ClientCommand(
+                horizon_protocol::packets::play::ClientCommand { action: 1 },
+            ));
+        }
+    }
+    /// Everything that is counted by itself, with its number as the game writes it.
+    pub(super) fn stat_custom(&self) -> Vec<(&'static str, i32, String)> {
+        let one = |&(key, how): &(&'static str, Format)| {
+            let count = self.stats.get("custom", &format!("minecraft:{key}"));
+            (key, count, format(how, count))
+        };
+        CUSTOM.iter().map(one).collect()
+    }
+    /// The main numbers with the id of their switch in the plugin called Statistics.
+    pub(super) fn kestrel_main(&self) -> Vec<[String; 3]> {
+        let count = |key: &str| self.stats.get("custom", &format!("minecraft:{key}"));
         let long = |ticks: i32| match ticks / 1200 {
             n if n < 60 => format!("{n} min"),
             n => format!("{} h {} min", n / 60, n % 60),
@@ -318,17 +346,17 @@ impl Game<'_> {
         let ways = CUSTOM.iter().filter(|(key, how)| matches!(how, Format::Distance) && *key != "fall_one_cm");
         let far = ways.fold(0i32, |all, (key, _)| all.saturating_add(count(key)));
         let all = [
-            ("Played", long(count("play_time"))),
-            ("Deaths", plain("deaths")),
-            ("Mobs killed", plain("mob_kills")),
-            ("Players killed", plain("player_kills")),
-            ("Travelled", format(Format::Distance, far)),
-            ("Alive for", long(count("time_since_death"))),
-            ("Jumps", plain("jump")),
-            ("Damage dealt", format(Format::Tenths, count("damage_dealt"))),
+            ("played", "Played", long(count("play_time"))),
+            ("deaths", "Deaths", plain("deaths")),
+            ("mobs", "Mobs killed", plain("mob_kills")),
+            ("players", "Players killed", plain("player_kills")),
+            ("travelled", "Travelled", format(Format::Distance, far)),
+            ("alive", "Alive for", long(count("time_since_death"))),
+            ("jumps", "Jumps", plain("jump")),
+            ("dealt", "Damage dealt", format(Format::Tenths, count("damage_dealt"))),
         ];
-        let shown = all.into_iter().enumerate().filter(|(i, _)| which >> i & 1 != 0);
-        shown.map(|(_, (name, value))| [name.into(), value]).collect()
+        let one = |(id, name, value): (&str, &str, String)| [id.into(), name.into(), value];
+        all.into_iter().map(one).collect()
     }
     pub(super) fn open_stats(&mut self) {
         self.open_stats_inner(false);
@@ -337,6 +365,9 @@ impl Game<'_> {
         self.open_stats_inner(true);
     }
     fn open_stats_inner(&mut self, direct: bool) {
+        if self.kestrel_progress_opens(true) {
+            return;
+        }
         self.load_stats();
         // StatsScreen.init: a server's client asks for its statistics.
         if self.remote.is_some() {
@@ -378,7 +409,7 @@ impl Game<'_> {
         }
     }
     /// Items (and block items) with any non-zero column.
-    fn stat_items(&self) -> Vec<String> {
+    pub(super) fn stat_items(&self) -> Vec<String> {
         let mut items = item_rows(&self.stats, |block| {
             self.pack.assets.registry.default_state(block).map_or_else(
                 || "minecraft:air".to_owned(),
@@ -404,7 +435,7 @@ impl Game<'_> {
         }
         items
     }
-    fn stat_item(&self, ty: &str, item: &str) -> Option<i32> {
+    pub(super) fn stat_item(&self, ty: &str, item: &str) -> Option<i32> {
         item_stat(&self.stats, ty, item, |i| {
             let state = self.res.items().get(i)?.block?;
             Some(self.res.facts().get(state).name.to_string())
@@ -412,7 +443,7 @@ impl Game<'_> {
     }
     /// `MobsStatisticsList.<init>`: `BuiltInRegistries.ENTITY_TYPE` in registry
     /// (network id) order, the types killed or killing the player.
-    fn stat_mobs(&self) -> Vec<String> {
+    pub(super) fn stat_mobs(&self) -> Vec<String> {
         let counted = |ty: &str| {
             self.stats
                 .type_map(&format!("minecraft:{ty}"))

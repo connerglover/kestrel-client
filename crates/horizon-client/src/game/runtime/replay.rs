@@ -180,6 +180,10 @@ impl Game<'_> {
     /// nothing reaches the recorded player.
     pub(super) fn replay_key(&mut self, key: winit::keyboard::KeyCode) {
         use winit::keyboard::KeyCode;
+        if self.kestrel_watching() {
+            self.kestrel_replay_key(key, false);
+            return;
+        }
         match key {
             KeyCode::Escape => {
                 self.close_studio_replay();
@@ -478,6 +482,8 @@ impl Game<'_> {
     /// pre-replay world must remain intact. A failed rebuild, or a failed forward read of an
     /// in-world replay, ends the replay (`fail_studio_replay`) and its error is returned.
     pub(super) fn seek_studio_replay(&mut self, target_ms: u32) -> std::io::Result<()> {
+        // A world built anew closes every screen, and Kestrel's bar stays below a replay.
+        let bar = self.kestrel_watching() && self.screen == Screen::Paused;
         let current_ms = self
             .replay
             .driver
@@ -538,9 +544,18 @@ impl Game<'_> {
         if !self.replay.playing() {
             return Ok(());
         }
+        // A hit on the way there is over.
+        if let Some(p) = &mut self.player {
+            p.health.hurt_animation_time = 0;
+        }
         self.reset_studio_playback_ticks();
         self.replay.last_tick = Some(std::time::Instant::now());
         self.replay.seek_report = true;
+        if bar && self.screen == Screen::Playing {
+            self.set_screen(Screen::Paused);
+            self.pause_menu = true;
+            self.capture(false);
+        }
         Ok(())
     }
 
@@ -591,6 +606,7 @@ impl Game<'_> {
         self.stats = Default::default();
         self.post_effects = Vec::new();
         self.cooldowns = Default::default();
+        self.potions.effects.list.clear();
         self.sleeping = None;
         self.sleep_timer = 0;
         self.reset_replay_difficulty();
@@ -938,7 +954,9 @@ impl Game<'_> {
             Ok(recorder) => {
                 self.replay.recording_error_reported = false;
                 // Their own tab entry (the skin) stays in the recording; everyone else's stays out.
-                let recorder = recorder.with_own_player(r.profile);
+                let recorder = recorder
+                    .with_own_player(r.profile)
+                    .with_everyone(kestrel_seam::on());
                 r.session.start_recording(recorder, |recorder| {
                     self.dump_world_snapshot_to_recorder(recorder);
                 });
@@ -1280,6 +1298,7 @@ impl Game<'_> {
         &self,
         recorder: &horizon_client::studio::StudioRecorder,
     ) {
+        use horizon_protocol::packets::play;
         let Some(r) = self.remote.as_ref() else {
             return;
         };
@@ -1355,6 +1374,25 @@ impl Game<'_> {
             },
         );
         record_cb(player_pos);
+        // LEVEL_CHUNKS_LOAD_START, which the server sent before this recording. A video waits
+        // for it.
+        record_cb(play::Clientbound::GameEvent(play::GameEvent {
+            event: 13,
+            param: 0.0,
+        }));
+        for e in &self.potions.effects.list {
+            if let Some(effect) = self.remote_effect_network_id(e.id) {
+                record_cb(play::Clientbound::UpdateMobEffect(play::UpdateMobEffect {
+                    id: r.entity_id,
+                    effect,
+                    amplifier: e.amplifier,
+                    duration: e.duration,
+                    flags: i8::from(e.ambient)
+                        | i8::from(e.visible) << 1
+                        | i8::from(e.show_icon) << 2,
+                }));
+            }
+        }
 
         // 2b. The time, weather, inventory and vitals the server sent long before this recording.
         for packet in horizon_client::studio::snapshot::packets(&self.session_snapshot_state(r)) {
@@ -1364,6 +1402,9 @@ impl Game<'_> {
         // 2c. The recording player's own tab entry, so the replay shows their skin.
         if let Some(entry) = self.remote.as_ref().and_then(|r| r.recorder_tab_entry()) {
             record_cb(entry);
+        }
+        if kestrel_seam::on() {
+            recorder.record_filtered_at(0, &r.kestrel_everyone());
         }
 
         // 3. Encode resident loaded chunks into LevelChunkWithLight packets

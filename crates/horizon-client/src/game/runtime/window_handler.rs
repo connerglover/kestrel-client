@@ -103,7 +103,9 @@ impl Game<'_> {
     /// focus stays as the run found it (`held_focus`) and its pointer grab stays inside the game
     /// (`internal_grab`).
     pub(super) fn scripted_run(&self) -> bool {
-        self.options.benchmark.is_some() || self.has_scripted_frames()
+        // The player goes on using the menu while a video of a replay is saved.
+        let film = kestrel_seam::shared::FILM.get() == 1;
+        self.options.benchmark.is_some() || self.has_scripted_frames() && !film
     }
 
     /// These runs ask for their own frames. Benchmarks use the normal redraw loop.
@@ -955,7 +957,7 @@ impl ApplicationHandler for Game<'_> {
                 return;
             }
             // A replay's first-person view belongs to the recording, not to the mouse.
-            if self.replay.playing() {
+            if self.replay.playing() && !self.kestrel_watching() {
                 return;
             }
             if x != 0.0 || y != 0.0 {

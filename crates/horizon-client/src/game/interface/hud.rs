@@ -68,11 +68,13 @@ impl Game<'_> {
         if self.command_prompt.is_none() {
             self.draw_dialog(batch);
         }
-        self.draw_pack_prompt(batch);
-        self.draw_code_of_conduct(batch);
         self.apply_pending_mod_link();
-        self.draw_link_prompt(batch);
-        self.draw_command_prompt(batch);
+        if !self.kestrel_paper() {
+            self.draw_pack_prompt(batch);
+            self.draw_code_of_conduct(batch);
+            self.draw_link_prompt(batch);
+            self.draw_command_prompt(batch);
+        }
         // The ToastManager draws over every screen, the title and the
         // options included: the narrator's and the mods' toasts follow the
         // player there.
@@ -245,7 +247,7 @@ impl Game<'_> {
         // with its own render hooks and then the toasts as over the title (#23695).
         if !dialog && self.screen == Screen::ConfirmLink && self.title.is_some() {
             let drawn = self.draw_screen_with_pre_hook(batch);
-            if drawn {
+            if drawn && !self.kestrel_covers() {
                 self.draw_confirm_link(batch);
             }
             self.draw_screen_with_post_hook(batch);
@@ -329,6 +331,9 @@ impl Game<'_> {
         let mut guide_from = 0;
         let mut draws = std::mem::take(&mut self.hud_draws);
         let mut glyph_scratch = std::mem::take(&mut self.hud_glyph_scratch);
+        if self.kestrel_watching() && self.screen == Screen::Playing {
+            self.draw_overlay_message(batch);
+        }
         if show_hud {
             self.draw_spyglass(batch);
             guide_from = batch.vertices.len();
@@ -766,7 +771,9 @@ impl Game<'_> {
         self.draw_every_toast(batch, !show_hud);
         if !dialog && self.server_packs.prompt.is_none() {
             self.remote_hud(batch);
-            self.draw_editor_overlays(batch);
+            if !self.kestrel_covers() {
+                self.draw_editor_overlays(batch);
+            }
         }
         if show_hud {
             self.draw_pad_guide(batch, guide_from);

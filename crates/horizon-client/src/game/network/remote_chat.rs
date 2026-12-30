@@ -80,7 +80,7 @@ fn verify_command(tree: &Dispatcher, registries: &Registries, command: &str) -> 
 
 /// What the confirmation's first button does.
 #[derive(Clone, Copy, Debug, PartialEq)]
-enum CommandAccept {
+pub(super) enum CommandAccept {
     /// openCommandSendConfirmationWindow: the command goes as it is.
     Run,
     /// openSignedCommandSendConfirmationWindow: into the chat box, for the
@@ -99,11 +99,11 @@ pub(super) enum Behind {
 
 /// The `ConfirmScreen` of ClientPacketListener.openSendConfirmationWindow.
 pub(super) struct CommandPrompt {
-    command: String,
-    message: &'static str,
-    accept: CommandAccept,
+    pub(super) command: String,
+    pub(super) message: &'static str,
+    pub(super) accept: CommandAccept,
     /// A screen is open behind it: the second button says Back, not Cancel.
-    over_screen: bool,
+    pub(super) over_screen: bool,
     behind: Option<Behind>,
     /// The button Tab or an arrow key moved to.
     focus: Option<usize>,
