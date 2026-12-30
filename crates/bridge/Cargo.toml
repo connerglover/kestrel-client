@@ -42,7 +42,7 @@ image = { version = "0.25", default-features = false, features = ["png"] }
 zbus = { version = "6.8", default-features = false, features = ["default-rt", "proxy"] }
 
 [target.'cfg(not(target_os = "macos"))'.dependencies]
-ash = { version = "0.38", default-features = false }
+ash = { version = "0.38", default-features = false, features = ["loaded"] }
 wgpu = { version = "=30.0.2", default-features = false, features = ["vulkan"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]

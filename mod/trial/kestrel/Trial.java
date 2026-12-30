@@ -149,6 +149,7 @@ public final class Trial implements Runnable {
                 turned = now;
                 Between.on = (mix[turn] & 1) == 0;
                 Crowd.off = (mix[turn] & 2) != 0;
+                Shown.on = (mix[turn] & 8) == 0;
                 Thread.currentThread().setPriority((mix[turn] & 4) == 0 ? Thread.MAX_PRIORITY : Thread.NORM_PRIORITY);
             }
         }
@@ -624,6 +625,7 @@ public final class Trial implements Runnable {
                     turned = System.nanoTime();
                     Between.on = (mix[0] & 1) == 0;
                     Crowd.off = (mix[0] & 2) != 0;
+                    Shown.on = (mix[0] & 8) == 0;
                 }
                 if (seconds < Double.parseDouble(words[1])) {
                     return;

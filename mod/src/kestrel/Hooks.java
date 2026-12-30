@@ -176,7 +176,7 @@ public final class Hooks {
         }
         Speed.over();
         Start.over();
-        Display.update();
+        Shown.update();
         MinecraftClient client = MinecraftClient.getInstance();
         if (!client.options.fullscreen && Display.getWidth() > 0 && Display.getWidth() * 31 + Display.getHeight() != sized) {
             // Leaving fullscreen brings back this size, not the one the game started with.
@@ -207,6 +207,7 @@ public final class Hooks {
      * keeps its mode, so changing to another program and back takes no time.
      */
     public static void setFullscreen(boolean on) throws org.lwjgl.LWJGLException {
+        Shown.leave();
         System.setProperty("org.lwjgl.opengl.Window.undecorated", String.valueOf(on));
         Display.setLocation(on || corner < 0 ? corner : -1, on ? 0 : -1);
         // This makes the window again, as wide as the mode says.
