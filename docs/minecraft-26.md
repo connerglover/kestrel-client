@@ -57,6 +57,8 @@ All on 2026-12-28 on Windows with an RTX 5070 Ti, off-screen, with commands that
 
 - On 2026-12-29, every screen that was still Minecraft's, with pictures. Stations: enchanting, anvil, brewing, smithing, grindstone, stonecutter, loom, cartography, crafter, beacon, trading, horse, donkey and llama. Signs (with their color), command blocks, books, lecterns and the credits. Progress and statistics. At the main menu: worlds from an older version, from a newer one and a damaged one. With a made-up server on the same computer: its rules, its resource pack, being turned away with a message, and one that doesn't answer.
 
+- On 2026-12-29, the Familiar menus: the main menu, the game menu and Progress are Kestrel's, the inventory is Minecraft's. This found and fixed that the menus were Minecraft's own there.
+
 - On 2026-12-29, replays: recording by itself, clips, the list, deleting, the bar with speeds and moments, jumping forward and back, a free camera, a path for the camera, and videos of the rest, of a clip and of the path. A video is an `.avi` with 60 pictures a second beside the replay, about 10 MB a second at 1600 by 900. This found and fixed: videos without a single picture, because Horizon waited for parts of the world that were recorded later, a replay that ended with Escape, and night vision that was missing in recordings.
 
 ### SkyBlock
