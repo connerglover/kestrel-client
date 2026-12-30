@@ -282,6 +282,11 @@ impl Ground {
         (self.meshes.shown(), [0, 1].map(|i| solid[i] + clear[i]))
     }
 
+    /// Whether any water or the like is in the picture.
+    pub fn clears(&self) -> bool {
+        self.meshes.runs[GLASS..4].iter().any(|r| !r.is_empty())
+    }
+
     /// Draw everything but water and the like into the game's picture. `sheet` and
     /// `light` are the game's own pictures.
     pub fn draw(&mut self, sight: &Sight, [sheet, light]: [u32; 2]) {

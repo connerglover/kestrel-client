@@ -475,8 +475,7 @@ public final class World {
                 Between.keep(Between.SOLID);
             } else {
                 Between.stop();
-                Native.begin();
-                Native.flat(true);
+                water();
                 Between.keep(Between.CLOSE);
             }
         } catch (Throwable problem) {
@@ -507,7 +506,18 @@ public final class World {
         } else {
             b.asIntBuffer().put((int[]) pixelsField.get(client.gameRenderer));
         }
-        Native.flat(false);
+        clears = Native.flat(false) != 0;
+    }
+
+    /** Whether any water, ice or the like is in the picture. */
+    private static boolean clears;
+
+    /** Draw it over what is there. */
+    static void water() {
+        if (clears) {
+            Native.begin();
+            Native.flat(true);
+        }
     }
 
     /** The game's fog as it told OpenGL: color and kind, then start, end, density and how it is measured. */

@@ -74,6 +74,8 @@ const FAMILIAR: i32 = 512;
 const CLEAR: i32 = 1024;
 /// What `mark` gets when a frame is over.
 const OVER: i32 = 100;
+/// The same, for a frame that showed the HUD as it was drawn before.
+const PLAYED: i32 = 101;
 // What `tell` answers.
 const HIDE: i32 = 1;
 const USE: i32 = 2;
@@ -183,6 +185,8 @@ pub struct Host {
     /// When the last frame came, how many there were and how long each took.
     last: Option<Instant>,
     frames: i32,
+    /// When a frame was last measured on the card.
+    carded: f64,
     times: [f32; FRAMES],
     speed: Speed,
     /// The folder the game plays in.
@@ -570,6 +574,7 @@ impl Host {
             homely: false,
             last: None,
             frames: 0,
+            carded: 0.,
             times: [0.; FRAMES],
             speed: Speed::default(),
             game: game.into(),
@@ -625,13 +630,20 @@ impl Host {
             self.share.mark(part);
         } else if what == OVER {
             self.over();
+        } else if what == PLAYED {
+            self.speed.plays();
+            self.over();
         }
     }
     fn over(&mut self) {
-        // Every few frames are enough for the card.
-        let next = self.frames % 4 == 0;
-        let (frame, times) = self.share.frame(next);
+        self.time();
         let now = self.start.elapsed().as_secs_f64();
+        // A few frames are enough for the card.
+        let next = now - self.carded >= 1. / 15.;
+        if next {
+            self.carded = now;
+        }
+        let (frame, times) = self.share.frame(next);
         // After a change, what was measured before says nothing.
         if self.timed != self.options.revision && !self.open {
             self.options.ease(Default::default());
@@ -927,7 +939,7 @@ impl Host {
             }
             let sight = Sight::read(block)?;
             ground.draw(&sight, [block.int()? as u32, block.int()? as u32]);
-            return Ok(0);
+            return Ok(ground.clears().into());
         }
         let plain = self
             .plain
@@ -945,7 +957,7 @@ impl Host {
         let far = &mut self.far;
         self.share
             .blocks(size, |to| plain.draw(&sight, size, to, far))?;
-        Ok(0)
+        Ok(1)
     }
     /// Camera settings that the game applies itself.
     pub fn lens(&mut self, block: &mut Block) -> Result<i32, String> {
@@ -2433,7 +2445,6 @@ impl Host {
     /// The game drew its own HUD. Show it to the plugins and draw theirs. The main menu
     /// calls this without a world while the HUD is edited there.
     pub fn hud(&mut self, block: &mut Block) -> Result<i32, String> {
-        self.time();
         if !self.open {
             self.speed.plays();
             // `frame` does this while a menu is open, and isn't called without one.
@@ -2865,8 +2876,6 @@ impl Host {
         if self.laid.glass || self.laid.old || self.open {
             return Ok(0);
         }
-        self.time();
-        self.speed.plays();
         self.share.again()?;
         Ok(1)
     }

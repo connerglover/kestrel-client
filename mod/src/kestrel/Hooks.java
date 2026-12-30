@@ -433,6 +433,14 @@ public final class Hooks {
     /** The game finished drawing a frame, and it isn't on the display yet. */
     public static void frame() {
         Plugins.end();
+        // Whatever changes in a menu, a setting or a key can wait for the next picture of the screen.
+        if (Between.between && !Pad.using && !Free.on() && !Portal.on() && !Way.on()) {
+            Plugins.ran = false;
+            if (after != null) {
+                after.run();
+            }
+            return;
+        }
         Shapes.tick();
         if (!tried) {
             start();

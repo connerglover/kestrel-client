@@ -182,7 +182,7 @@ public final class Between {
         GL11.glCallList(lists + THINGS);
         World.look(client, (Entity) eye, part);
         GL11.glCallList(lists + SOLID);
-        Native.flat(true);
+        World.water();
         GL11.glCallList(lists + CLOSE);
         GL11.glPopAttrib();
         return true;
@@ -333,7 +333,7 @@ public final class Between {
         if ((kept & HUD) != HUD) {
             return false;
         }
-        Plugins.ran = true;
+        Plugins.ran = Speed.played = true;
         if (Overlay.ready) {
             if (inverts) {
                 // shortcut: a pumpkin or a portal goes over it here, but below it in the game. Needs a second picture.
