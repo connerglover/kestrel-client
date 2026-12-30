@@ -16,7 +16,8 @@ The owner's order: Kestrel's code comes first. Horizon does what Kestrel has no 
 |Chat, inventory, creative items, chests and every station|Kestrel|
 |Signs, books, command blocks, credits, questions about worlds, joining and losing a server|Kestrel|
 |Progress, replays and their videos|Kestrel's pages, over what Horizon records|
-|Server dialogs, small messages, the choice of a game mode with F3 and F4|Horizon, painted in Kestrel's colors|
+|Server dialogs, the choice of a game mode with F3 and F4|Horizon, painted in Kestrel's colors|
+|Start with the logo, places behind the menu, portals, small messages, controllers|Kestrel|
 
 Horizon's mod loader, its Mods pages, cosmetics, friends and online services are left out. `horizon-game/src/start.rs` starts the engine with an empty list of mods and never looks into the game's folder for any. The places where mods could join in are still in its code and do nothing.
 
@@ -35,7 +36,9 @@ Horizon's mod loader, its Mods pages, cosmetics, friends and online services are
 - In the fork, `crates/kestrel-seam` holds plain types that both sides know, and `crates/kestrel` turns them into what the host reads. The client only fills in what is on the screen and carries out what the host asks for.
 - Kestrel is on when the variable `KESTREL_ADDON` names the add-on's folder. The launcher sets it.
 - `python tools/kestrel_pack.py` in the fork makes the folder that the launcher starts. In the launcher it is added under Settings, game builds.
-- The launcher keeps options of 26.4.1 apart from those of 1.8.9, so switching versions changes neither.
+- The launcher keeps options of 26.4.1 apart from those of 1.8.9. The first start takes over those of 1.8.9 once (`kestrel-moved.txt` says that it did): full screen, field of view, volumes, frame limit, keys and the like. After that, switching versions changes neither.
+- A place behind the menu is a replay of one moment, kept when you leave a world or server (`kestrel places/` in the game's folder). `kestrel_stage.rs` is the counterpart of `Stage.java`.
+- Controllers are read by Kestrel's own thread (feature `pads` of `crates/bridge`), and `kestrel_pad.rs` does what `Pad.java` does. Horizon's own reading is off then.
 
 ## Tried
 
@@ -60,6 +63,8 @@ All on 2026-12-28 on Windows with an RTX 5070 Ti, off-screen, with commands that
 - On 2026-12-29, the Familiar menus: the main menu, the game menu and Progress are Kestrel's, the inventory is Minecraft's. This found and fixed that the menus were Minecraft's own there.
 
 - On 2026-12-29, replays: recording by itself, clips, the list, deleting, the bar with speeds and moments, jumping forward and back, a free camera, a path for the camera, and videos of the rest, of a clip and of the path. A video is an `.avi` with 60 pictures a second beside the replay, about 10 MB a second at 1600 by 900. This found and fixed: videos without a single picture, because Horizon waited for parts of the world that were recorded later, a replay that ended with Escape, and night vision that was missing in recordings.
+
+- On 2026-12-30, after the owner's video showed that 26.4.1 still looked different from 1.8.9, with pictures: the start with the logo and the flight, the last world or server behind the menu with your whole character and the kestrel, flying to another place, joining a server through a portal and coming back to its place, a server that doesn't answer, skins, the menu of a spectator, the chart of F3, and what food in the hand gives back. Controllers with a pretended one: walking, turning, menus, the radial menu, the player list, the keyboard on the screen, dropping an item, scrolling and the settings page. A real controller was found and named, but not played with. This found and fixed: no place after leaving a server, only a head after spectating, a keyboard that stayed hidden behind the chat, and hints for sorting where nothing can be sorted.
 
 ### SkyBlock
 
@@ -100,6 +105,8 @@ SkyBlock plugins on the real Hypixel.
 
 Replays from a server, following another player, and a replay of someone who changes dimension. Being kicked while playing. Backing up a world from another version. The demo message. The small tests inside the fork's new files were never run, since testing all of Horizon takes too long here.
 
+Since 2026-12-30: playing with a real controller and its vibration, the sounds of the menu, another sound device, the note about a weak connection, copying a picture, and the icon on the taskbar.
+
 Real sign-in, an online server, sounds, resource packs changed while playing, the Nether and the End with Kestrel's renderer, caves, long sessions, Mac and Linux.
 
 ## Known limits
@@ -107,6 +114,7 @@ Real sign-in, an online server, sounds, resource packs changed while playing, th
 - In Kestrel's three looks, one picture with 64 pixels makes all blocks that large, campfire smoke is too large, fire of souls is orange, and lightning and torch ends don't reach the renderer.
 - Plugins do in 26.4.1 what they do in 1.8.9, except: a map in third person is held but not drawn larger, and items in the left hand keep the new pose with Old animations.
 - Items can be swept in the inventory and in chests, not in the creative one.
+- Chat pictures are only made of plain letters, the F3 chart has no pie, skins with extra features (ETF) and the far view of 1.8.9 aren't there.
 - Replays don't show the chat. Videos have no sound, as in 1.8.9.
 - Words that belong to Minecraft, such as the question before an old world is upgraded, are in Minecraft's own wording and language.
 - The contrast colors of the crosshair invert the picture instead.

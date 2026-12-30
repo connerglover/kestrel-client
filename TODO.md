@@ -168,6 +168,7 @@ The owner wants 0.2.0 to come with the 1.8.9 Rust port and with 26.4.1 and its S
   - [ ] Try all SkyBlock plugins on the real Hypixel. The owner has to do that, with their account.
   - [x] A SkyBlock layout like Apec, approved and built on 2026-12-29 as the plugin SkyBlock HUD. Not tried yet: air under water, the cookie and potion warnings, other themes of the HUD, and moving its parts in the editor.
   - [x] Every screen of Minecraft in 26.4.1 is Kestrel's, with replays and their videos (2026-12-29, [what was tried](docs/minecraft-26.md#tried)).
+  - [x] The parts of 1.8.9 that were overlooked: name and icon, start with the logo, places and portals behind the menu, skins, options taken over, controllers (2026-12-30, [what was tried](docs/minecraft-26.md#tried)). Owner's look open.
   - [x] Version cards on Home, approved and built on 2026-12-29: the kestrel flies over pines for 1.8.9 and over cherry trees for 26.4.1.
   - [x] Plugins for what 57 SkyBlock mods do, each thing once, in five waves (2026-12-29): [what is built and what isn't](docs/skyblock.md). Nothing plays for the player, and solvers start off.
   - [ ] Player profiles need Kestrel's own server: a key from Hypixel and an account to run server/profiles, both from the owner.
