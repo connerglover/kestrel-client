@@ -54,12 +54,9 @@ final class Native {
 
     private static native int hand(long at, int size, int step);
 
-    static boolean loaded;
-
     /** Again and again is fine: Java loads a library once. */
     static void load() {
         System.load(new File(Agent.folder, System.mapLibraryName("kestrel_bridge")).getPath());
-        loaded = true;
     }
 
     /** What the game works on from here on. See `Speed`. */
@@ -68,16 +65,13 @@ final class Native {
     /** How far the mouse moved since the last call, right and down, or the smallest number if only the game knows. */
     static native long nudge();
 
-    /** A frame is finished. Answers where the next one goes, see `turn` in shown.rs. */
-    static native int shown(int width, int height);
-
     /** What OpenGL calls the picture that the game draws into, or -1 if that could be any. */
     private static native void target(int frame);
 
     /** While the world and the HUD are drawn, the game uses the picture of its window. */
     private static void known(boolean known) {
         Framebuffer all = MinecraftClient.getInstance().getFramebuffer();
-        target(!known || all == null ? -1 : GLX.supportsFbo() && !Between.window ? all.fbo : Shown.frame);
+        target(!known || all == null ? -1 : GLX.supportsFbo() && !Between.window ? all.fbo : 0);
     }
 
     /**

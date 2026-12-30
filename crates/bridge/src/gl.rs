@@ -384,13 +384,6 @@ pub struct Picture {
     frame: u32,
     size: [i32; 2],
 }
-impl Picture {
-    /// What OpenGL calls it, for drawing into.
-    #[cfg(windows)]
-    pub fn frame(&self) -> u32 {
-        self.frame
-    }
-}
 
 fn get(name: u32) -> u32 {
     let mut n = 0;

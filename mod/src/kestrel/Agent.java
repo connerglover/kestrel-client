@@ -289,7 +289,6 @@ public final class Agent implements ClassFileTransformer {
         head("bfl.b(FFF)V", CROWD + " move", "(FFF)Z", "F0F1F2");
         head("bfl.a(FFF)V", CROWD + " size", "(FFF)Z", "F0F1F2");
         head("bqs.a(IFF)V", CROWD + " light", "(FF)V", "F1F2"); // GLX.gl13MultiTexCoord2f
-        CALLS.put("bqs", CALLS.get("bqs") + 1);
         head("biv.a(Lpk;Ljava/lang/String;DDDI)V", CROWD + " label", // renderLabelIfPresent
                 "(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/String;DDDI)Z", "A0A1A2D3D5D7I9");
         head("bhk.a(FFFLcq;FILcom/mojang/authlib/GameProfile;I)V", "kestrel/Shapes skull", "(I)V", "I6");
@@ -550,11 +549,6 @@ public final class Agent implements ClassFileTransformer {
                     for (int i = 8; i >= 6; i--) {
                         super.visitVarInsn(Opcodes.ISTORE, i);
                     }
-                    break;
-                case "bqs.h(II)V": // GLX.advancedBindFramebuffer
-                    super.visitVarInsn(Opcodes.ILOAD, 1);
-                    call("kestrel/Shown", "bound", "(I)I");
-                    super.visitVarInsn(Opcodes.ISTORE, 1);
                     break;
                 case "ave.a(Laxu;)V": // setScreen: screen = Hooks.screen(screen)
                     super.visitVarInsn(Opcodes.ALOAD, 1);

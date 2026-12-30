@@ -27,8 +27,6 @@ mod replays;
 mod says;
 mod share;
 mod shots;
-#[cfg(windows)]
-mod shown;
 mod speed;
 mod stats;
 #[cfg(any(test, feature = "record"))]
@@ -95,8 +93,6 @@ mod entry {
     #[unsafe(no_mangle)]
     pub extern "system" fn Java_kestrel_Native_mark(_: *mut c_void, _: *mut c_void, part: i32) {
         let _ = catch_unwind(AssertUnwindSafe(|| {
-            #[cfg(windows)]
-            crate::shown::look();
             with(|host| {
                 host.mark(part);
                 Ok(0)
@@ -120,31 +116,6 @@ mod entry {
                 Ok(0)
             })
         }));
-    }
-
-    /// A frame is finished. See `shown::turn` for the answer. Without a width the window
-    /// is left alone, and with -1 it is about to go.
-    #[unsafe(no_mangle)]
-    pub extern "system" fn Java_kestrel_Native_shown(
-        _: *mut c_void,
-        _: *mut c_void,
-        width: i32,
-        height: i32,
-    ) -> i32 {
-        #[cfg(windows)]
-        return catch_unwind(|| {
-            if width < 0 {
-                crate::shown::close();
-                return 0;
-            }
-            crate::shown::turn((width > 0).then_some([width as u32, height as u32]))
-        })
-        .unwrap_or(0);
-        #[cfg(not(windows))]
-        {
-            let _ = (width, height);
-            0
-        }
     }
 
     #[unsafe(no_mangle)]
@@ -335,8 +306,6 @@ mod entry {
         size: i32,
         water: i32,
     ) -> i32 {
-        #[cfg(windows)]
-        let _ = catch_unwind(crate::shown::look);
         call(at, size, |block| {
             under(Part::Terrain, |host| host.flat(block, water != 0))
         })
