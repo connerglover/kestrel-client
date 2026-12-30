@@ -1326,6 +1326,15 @@ public final class World {
         return sprite == null ? "" : sprite.getName();
     }
 
+    /** Whether the game draws blocks itself, or cracks in them. */
+    static boolean sharpens() {
+        try {
+            return !plain || !((Map<?, ?>) cracksField.get(MinecraftClient.getInstance().worldRenderer)).isEmpty();
+        } catch (IllegalAccessException problem) {
+            return true;
+        }
+    }
+
     private static void cracks(MinecraftClient client, ByteBuffer b) throws IllegalAccessException {
         int start = b.position();
         int count = 0;

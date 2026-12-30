@@ -78,7 +78,7 @@ public final class Agent implements ClassFileTransformer {
         CALLS.put("bnn", 1); // ReloadableResourceManagerImpl
         CALLS.put(BIPED, 2);
         CALLS.put(GAME_RENDERER, 39);
-        CALLS.put(WORLD_RENDERER, 19);
+        CALLS.put(WORLD_RENDERER, 18);
         CALLS.put("bdb", 1); // ClientWorld
         CALLS.put(CHUNK_BUILDER, 3);
         CALLS.put(DISPATCHER, 2);
@@ -143,6 +143,12 @@ public final class Agent implements ClassFileTransformer {
         {"bfr.a(FI)V", "bdb.X()D", "sky", "(Ljava/lang/Object;)D", "1"}, // renderSky: getHorizonHeight
         {"avo.a(F)V", "bew.cg()I", "slept", "(Ljava/lang/Object;)I", "2"}, // InGameHud.render: getSleepTimer
         {"bfr.a(FI)V", "bmj.a(Ljy;)V", "bind", "(Ljava/lang/Object;Ljava/lang/Object;)V", "2"}, // renderSky: bindTexture
+        {"bfk.a(IFJ)V", "bmk.b(ZZ)V", "sharp", "(Ljava/lang/Object;ZZ)V", "2"}, // renderWorld: pushFilter and popFilter
+        {"bfk.a(IFJ)V", "bmk.a()V", "smooth", "(Ljava/lang/Object;)V", "2"},
+        {"bjh.a(Lzx;Lboq;Lbgr$b;)V", "bmk.b(ZZ)V", "near", "(Ljava/lang/Object;ZZ)V", "1"}, // The same for items
+        {"bjh.a(Lzx;Lboq;Lbgr$b;)V", "bmk.a()V", "far", "(Ljava/lang/Object;)V", "1"},
+        {"bjf.a(Luz;DDDFF)V", "bmk.b(ZZ)V", "near", "(Ljava/lang/Object;ZZ)V", "1"},
+        {"bjf.a(Luz;DDDFF)V", "bmk.a()V", "far", "(Ljava/lang/Object;)V", "1"},
         {"bdd.a()Ljava/lang/String;", "java/net/IDN.toASCII(Ljava/lang/String;)Ljava/lang/String;", "ascii",
             "(Ljava/lang/String;)Ljava/lang/String;", "1"},
         {"bnm.h()Ljava/util/List;", "java/io/File.listFiles(Ljava/io/FileFilter;)[Ljava/io/File;", "packs", // getResourcePacks
@@ -277,6 +283,7 @@ public final class Agent implements ClassFileTransformer {
         head("pk.b(F)I", FIXES + " light", "=(Ljava/lang/Object;)I", "A0"); // getLightmapCoordinates
         head("bln.b(Lbet;)V", FIXES + " arm", "(Ljava/lang/Object;)V", "A0"); // renderRightArm
         head("bct.a(F)V", CROWD + " part", "(Ljava/lang/Object;F)Z", "A0F1"); // ModelPart.render
+        head("bjh.a(Lboq;ILzx;)V", CROWD + " item", "(Ljava/lang/Object;ILjava/lang/Object;)Z", "A1I2A3"); // renderBakedItemModel
         head("bfl.E()V", CROWD + " push", "()Z", ""); // GlStateManager.pushMatrix, popMatrix, translate and scale
         head("bfl.F()V", CROWD + " pop", "()Z", "");
         head("bfl.b(FFF)V", CROWD + " move", "(FFF)Z", "F0F1F2");
@@ -897,8 +904,6 @@ public final class Agent implements ClassFileTransformer {
             if (id.equals("bfr.a(Lpk;Lbia;F)V")) { // renderEntities
                 if ("entities".equals(value)) {
                     call(CROWD, "begin", "()V");
-                } else if ("blockentities".equals(value)) {
-                    call(CROWD, "end", "()V");
                 }
             }
             super.visitLdcInsn(value);

@@ -57,8 +57,19 @@ public final class Still {
         int calm;
         int seen;
         int list;
+        /** The same for `Crowd`, or null if something is written on a sign here. */
+        List<Piece> pieces;
         boolean heads;
         long made;
+    }
+
+    /** What has the same picture and light. */
+    private static final class Piece {
+        int picture;
+        int light;
+        float[] corners;
+        long[] shape;
+        int age = -1;
     }
 
     /** Whether this one is kept for later in the frame, instead of being drawn by the game right now. */
@@ -137,6 +148,11 @@ public final class Still {
 
     /** The game went through all of them. */
     public static void draws() {
+        repeat();
+        Crowd.end();
+    }
+
+    private static void repeat() {
         if (SECTIONS.isEmpty() || !on) {
             return;
         }
@@ -173,6 +189,17 @@ public final class Still {
                                 at.getY() - BlockEntityRenderDispatcher.CAMERA_Y,
                                 at.getZ() - BlockEntityRenderDispatcher.CAMERA_Z, Plugins.part, -1);
                     }
+                }
+            } else if (each.pieces != null && Crowd.open()) {
+                BlockPos key = entry.getKey();
+                for (Piece piece : each.pieces) {
+                    if (piece.age != Crowd.age) {
+                        piece.shape = Crowd.keep(piece.corners);
+                        piece.age = Crowd.age;
+                    }
+                    Crowd.still(piece.picture, piece.light, piece.shape, key.getX() * 16 - BlockEntityRenderDispatcher.CAMERA_X,
+                            key.getY() * 16 - BlockEntityRenderDispatcher.CAMERA_Y,
+                            key.getZ() * 16 - BlockEntityRenderDispatcher.CAMERA_Z);
                 }
             } else {
                 BlockPos key = entry.getKey();
@@ -213,6 +240,7 @@ public final class Still {
             what = 0;
             GL11.glPopMatrix();
         }
+        each.pieces = pieces(each);
         int list = GL11.glGenLists(1);
         if (list == 0) {
             return;
@@ -255,6 +283,43 @@ public final class Still {
         }
         each.list = list;
     }
+
+    private static List<Piece> pieces(Section each) {
+        for (BlockEntity one : each.now) {
+            if (one instanceof SignBlockEntity && written((SignBlockEntity) one)) {
+                return null;
+            }
+        }
+        List<Piece> all = new ArrayList<Piece>();
+        for (Map.Entry<Long, List<float[]>> shape : SHAPES.entrySet()) {
+            Map<Integer, List<float[]>> lights = new LinkedHashMap<Integer, List<float[]>>();
+            for (float[] c : shape.getValue()) {
+                int light = (int) c[9] * 65536 + (int) c[8];
+                List<float[]> same = lights.get(light);
+                if (same == null) {
+                    lights.put(light, same = new ArrayList<float[]>());
+                }
+                same.add(c);
+            }
+            for (Map.Entry<Integer, List<float[]>> same : lights.entrySet()) {
+                Piece piece = new Piece();
+                piece.picture = (int) (shape.getKey() >> 1);
+                piece.light = same.getKey();
+                piece.corners = new float[same.getValue().size() * Crowd.CORNER];
+                int n = 0;
+                for (float[] c : same.getValue()) {
+                    for (int from : ORDER) {
+                        piece.corners[n++] = c[from];
+                    }
+                }
+                all.add(piece);
+            }
+        }
+        return all;
+    }
+
+    /** Where `Crowd` wants the numbers of a corner. */
+    private static final int[] ORDER = {3, 4, 5, 6, 7, 0, 1, 2};
 
     private static void draw(BlockEntityRenderDispatcher by, BlockPos key, BlockEntity one) {
         BlockPos at = one.getPos();

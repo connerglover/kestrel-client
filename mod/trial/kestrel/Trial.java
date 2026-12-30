@@ -589,7 +589,7 @@ public final class Trial implements Runnable {
                         net.minecraft.client.network.ClientPlayNetworkHandler.class, "i");
                 list.put(rival.getUuid(), new net.minecraft.client.network.PlayerListEntry(rival.getGameProfile()));
             } else if (words[0].equals("rivals")) {
-                // A match full of players: "rivals COUNT DISTANCE".
+                // A match full of players: "rivals COUNT DISTANCE", and "glow" for enchanted ones.
                 net.minecraft.item.Item[] wears = {net.minecraft.item.Items.DIAMOND_SWORD, net.minecraft.item.Items.IRON_BOOTS,
                     net.minecraft.item.Items.DIAMOND_LEGGINGS, net.minecraft.item.Items.IRON_CHESTPLATE,
                     net.minecraft.item.Items.DIAMOND_HELMET};
@@ -602,7 +602,11 @@ public final class Trial implements Runnable {
                     one.updatePositionAndAngles(client.player.x - Math.sin(way) * far, client.player.y,
                             client.player.z + Math.cos(way) * far, i * 40, 0);
                     for (int slot = 0; slot < 5; slot++) {
-                        one.setArmorSlot(slot, new net.minecraft.item.ItemStack(wears[slot]));
+                        net.minecraft.item.ItemStack worn = new net.minecraft.item.ItemStack(wears[slot]);
+                        if (words.length > 3 && i % 2 == 0) {
+                            worn.addEnchantment(net.minecraft.enchantment.Enchantment.PROTECTION, 1);
+                        }
+                        one.setArmorSlot(slot, worn);
                     }
                     client.world.addEntity(-100 - i, one);
                     java.util.Map<java.util.UUID, Object> list = Reach.get(client.player.networkHandler,

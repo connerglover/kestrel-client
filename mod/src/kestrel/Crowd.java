@@ -14,13 +14,19 @@ import net.minecraft.client.render.ModelBox;
 import net.minecraft.client.render.entity.EntityRenderer;
 import net.minecraft.client.render.entity.model.BiPedModel;
 import net.minecraft.client.render.entity.model.EntityModel;
+import net.minecraft.client.render.model.BakedModel;
+import net.minecraft.client.render.model.BakedQuad;
 import net.minecraft.client.render.model.ModelPart;
+import net.minecraft.client.texture.Texture;
 import net.minecraft.client.util.TexturedQuad;
 import net.minecraft.client.util.math.TexturePosition;
 import net.minecraft.entity.Entity;
+import net.minecraft.item.ItemStack;
+import net.minecraft.util.math.Direction;
 import net.minecraft.util.math.Vec3d;
 import org.lwjgl.BufferUtils;
 import org.lwjgl.opengl.GL11;
+import org.lwjgl.opengl.GL14;
 import org.lwjgl.opengl.GL15;
 import org.lwjgl.opengl.GL20;
 import org.lwjgl.opengl.GL30;
@@ -41,6 +47,8 @@ public final class Crowd {
     static boolean off;
     /** The game goes through its creatures. */
     private static boolean open;
+    /** They aren't drawn yet. */
+    private static boolean begun;
     /** A shape is being put together, so its places come here and not to OpenGL. */
     private static boolean on;
 
@@ -113,25 +121,36 @@ public final class Crowd {
     private static int shapes;
     private static int places;
     private static int commands;
+    /** Reads a picture without smoothing. */
+    private static int sharp;
 
     // The shapes on the card, and those that aren't there yet. A shape is its first corner and how many it has.
     private static final Map<ModelPart, long[]> PARTS = new IdentityHashMap<ModelPart, long[]>();
+    private static final Map<BakedModel, long[]> ITEMS = new IdentityHashMap<BakedModel, long[]>();
     private static final List<float[]> FRESH = new ArrayList<float[]>();
     private static int room;
     private static int sent;
     private static int corners;
+    /** Shapes from before this changed are gone. */
+    static int age;
 
     /** What is drawn with the same picture and in the same way, one after the other. */
     private static final class Kind {
         int picture;
-        /** It shines on what is there already. */
-        boolean shines;
+        /** SHAPE, ITEM or SHINE. */
+        int rank;
         int from;
         int to;
         int[] draws = new int[64];
         int used;
     }
 
+    /** Creatures and chests. */
+    private static final int SHAPE = 0;
+    /** Items, whose picture isn't smooth, and lets through what is behind it. */
+    private static final int ITEM = 1;
+    /** What shines on something that is there already, so that has to be first. */
+    private static final int SHINE = 2;
     private static final List<Kind> KINDS = new ArrayList<Kind>();
     private static int kinds;
     private static float[] all = new float[256 * PART];
@@ -209,6 +228,7 @@ public final class Crowd {
     /** The game is about to go through its creatures. This is only worth it if the frame is used again. */
     public static void begin() {
         kinds = parts = 0;
+        begun = true;
         NAMES.clear();
         open = !off && program >= 0 && Between.keeps() && !Shapes.any() && !Wares.any() && ready();
         left = true;
@@ -235,23 +255,21 @@ public final class Crowd {
         GL20.glUseProgram(0);
         places = GL15.glGenBuffers();
         commands = GL15.glGenBuffers();
+        sharp = GL33.glGenSamplers();
+        GL33.glSamplerParameteri(sharp, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_NEAREST);
+        GL33.glSamplerParameteri(sharp, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_NEAREST);
         return true;
     }
 
     /** In place of `shape.render`. */
     static void draw(EntityModel shape, Entity body, float a, float b, float c, float d, float e, float f) {
-        if (!open || on || !(shape instanceof BiPedModel) || !takes()) {
+        if (!open || on || !(shape instanceof BiPedModel) || !takes(false)) {
             left = true;
             shape.render(body, a, b, c, d, e, f);
             return;
         }
         left = false;
-        PLACE.clear();
-        GL11.glGetFloat(GL11.GL_MODELVIEW_MATRIX, PLACE);
-        deep = 0;
-        for (int i = 0; i < 12; i++) {
-            STACK[0][i] = PLACE.get(i / 3 * 4 + i % 3);
-        }
+        seen();
         on = true;
         try {
             shape.render(body, a, b, c, d, e, f);
@@ -260,19 +278,132 @@ public final class Crowd {
         }
     }
 
+    /** Start from where OpenGL's camera is. */
+    private static void seen() {
+        PLACE.clear();
+        GL11.glGetFloat(GL11.GL_MODELVIEW_MATRIX, PLACE);
+        deep = 0;
+        for (int i = 0; i < 12; i++) {
+            STACK[0][i] = PLACE.get(i / 3 * 4 + i % 3);
+        }
+    }
+
+    /** The game is at its chests, and there is room for those that don't move. */
+    static boolean open() {
+        return open;
+    }
+
+    /** A shape that doesn't move, with one picture and one light, and its place as seen from the camera. */
+    static void still(int picture, int light, long[] shape, double x, double y, double z) {
+        seen();
+        on = true;
+        move((float) x, (float) y, (float) z);
+        on = false;
+        Arrays.fill(LOOK, 0, 4, 1);
+        Arrays.fill(LOOK, 4, 10, 0);
+        LOOK[4] = LOOK[8] = LOOK[12] = 1;
+        LOOK[10] = light % 65536;
+        LOOK[11] = light / 65536;
+        kind = kind(picture, SHAPE, 0, 0);
+        add(shape);
+    }
+
+    /** The picture of all items, which the game wants without smoothing before it draws one itself. */
+    private static Texture waits;
+    private static boolean near;
+
+    static void near(Texture picture, boolean blur, boolean mipmap) {
+        if (open && !blur && !mipmap) {
+            waits = picture;
+        } else {
+            near = true;
+            picture.pushFilter(blur, mipmap);
+        }
+    }
+
+    static void far(Texture picture) {
+        waits = null;
+        if (near) {
+            near = false;
+            picture.pop();
+        }
+    }
+
+    /** ItemRenderer.renderBakedItemModel. Answers whether that is done already. */
+    public static boolean item(Object model, int color, Object stack) {
+        long[] shape = open && takes(true) ? shape((BakedModel) model, color == -1 ? (ItemStack) stack : null) : null;
+        left = shape == null;
+        if (!left) {
+            LOOK[0] = (color >> 16 & 255) / 255f;
+            LOOK[1] = (color >> 8 & 255) / 255f;
+            LOOK[2] = (color & 255) / 255f;
+            LOOK[3] = (color >>> 24) / 255f;
+            seen();
+            add(shape);
+        } else if (waits != null) {
+            near = true;
+            waits.pushFilter(false, false);
+            waits = null;
+        }
+        return !left;
+    }
+
+    /** An item's shape, or null if it has colors of its own. */
+    private static long[] shape(BakedModel model, ItemStack stack) {
+        long[] known = ITEMS.get(model);
+        if (known == null) {
+            List<BakedQuad> sides = new ArrayList<BakedQuad>();
+            for (Direction direction : Direction.values()) {
+                sides.addAll(model.getByDirection(direction));
+            }
+            sides.addAll(model.getQuads());
+            float[] made = new float[sides.size() * 4 * CORNER];
+            int n = 0;
+            long tinted = 0;
+            for (BakedQuad side : sides) {
+                int[] from = side.getVertexData();
+                tinted |= side.hasColor() ? 1L << side.getColorIndex() : 0;
+                for (int i = 0; i < 4; i++) {
+                    made[n++] = Float.intBitsToFloat(from[i * 7 + 4]);
+                    made[n++] = Float.intBitsToFloat(from[i * 7 + 5]);
+                    made[n++] = side.getFace().getOffsetX();
+                    made[n++] = side.getFace().getOffsetY();
+                    made[n++] = side.getFace().getOffsetZ();
+                    for (int j = 0; j < 3; j++) {
+                        made[n++] = Float.intBitsToFloat(from[i * 7 + j]);
+                    }
+                }
+            }
+            long[] at = keep(made);
+            known = new long[] {at[0], at[1], tinted};
+            ITEMS.put(model, known);
+        }
+        for (int i = 0; stack != null && known[2] >> i != 0; i++) {
+            // Every part of a flat item could have a color, and most have white.
+            if ((known[2] >> i & 1) != 0 && (Tints.item(stack.getItem(), stack, i) & 0xffffff) != 0xffffff) {
+                return null;
+            }
+        }
+        return known;
+    }
+
     /** The game draws a shape itself, so what shines on it stays with the game too. */
     static void leave() {
         left = true;
     }
 
     /** Find out how the game would draw now. Answers whether that is one of the ways that are known here. */
-    private static boolean takes() {
+    private static boolean takes(boolean item) {
         try {
             boolean shines = DEPTH_IS.getInt(DEPTH) == GL11.GL_EQUAL;
             boolean blends = IS_ON.getBoolean(BLENDS.get(BLEND));
-            if (blends != shines || shines && left || IS_ON.getBoolean(SHOWS.get(PICTURES[2]))
+            boolean mixes = item && blends && !shines;
+            if (mixes && (FROM.getInt(BLEND) != GL11.GL_SRC_ALPHA || TO.getInt(BLEND) != GL11.GL_ONE_MINUS_SRC_ALPHA)) {
+                return false;
+            }
+            if (blends != (shines || mixes) || shines && left || IS_ON.getBoolean(SHOWS.get(PICTURES[2]))
                     || !IS_ON.getBoolean(SHOWS.get(PICTURES[1])) || !IS_ON.getBoolean(SHOWS.get(PICTURES[0]))
-                    || COLORS[0].getFloat(COLOR) < 0) {
+                    || !item && COLORS[0].getFloat(COLOR) < 0) {
                 return false;
             }
             for (int i = 0; i < 4; i++) {
@@ -292,17 +423,17 @@ public final class Crowd {
             LOOK[10] = lampX;
             LOOK[11] = lampY;
             LOOK[12] = IS_ON.getBoolean(LIT) ? 1 : 0;
-            kind = kind(BOUND.getInt(PICTURES[0]), shines, FROM.getInt(BLEND), TO.getInt(BLEND));
+            kind = kind(BOUND.getInt(PICTURES[0]), shines ? SHINE : item ? ITEM : SHAPE, FROM.getInt(BLEND), TO.getInt(BLEND));
             return true;
         } catch (IllegalAccessException problem) {
             throw new IllegalStateException(problem);
         }
     }
 
-    private static Kind kind(int picture, boolean shines, int from, int to) {
+    private static Kind kind(int picture, int rank, int from, int to) {
         for (int i = 0; i < kinds; i++) {
             Kind one = KINDS.get(i);
-            if (one.picture == picture && one.shines == shines && (!shines || one.from == from && one.to == to)) {
+            if (one.picture == picture && one.rank == rank && (rank != SHINE || one.from == from && one.to == to)) {
                 return one;
             }
         }
@@ -311,7 +442,7 @@ public final class Crowd {
         }
         Kind one = KINDS.get(kinds++);
         one.picture = picture;
-        one.shines = shines;
+        one.rank = rank;
         one.from = from;
         one.to = to;
         one.used = 0;
@@ -416,13 +547,19 @@ public final class Crowd {
     /** Resource packs changed, or there are too many shapes. Only `Layers.forget` calls this, as it has some too. */
     static void forget() {
         PARTS.clear();
+        ITEMS.clear();
         FRESH.clear();
         corners = sent = 0;
+        age++;
     }
 
-    /** The game went through its creatures, and goes on with chests and the like. */
-    public static void end() {
+    /** The game went through its creatures, chests and the like. */
+    static void end() {
         open = false;
+        if (!begun) {
+            return;
+        }
+        begun = false;
         if (!Between.keeps() && parts == 0 && NAMES.isEmpty()) {
             return;
         }
@@ -527,10 +664,10 @@ public final class Crowd {
         }
         orders.clear();
         // What shines comes last, since it needs all of the armor.
-        for (int turn = 0; turn < 2; turn++) {
+        for (int rank = SHAPE; rank <= SHINE; rank++) {
             for (int i = 0; i < kinds; i++) {
                 Kind one = KINDS.get(i);
-                if (one.shines == (turn == 1)) {
+                if (one.rank == rank) {
                     orders.put(one.draws, 0, one.used);
                 }
             }
@@ -561,20 +698,24 @@ public final class Crowd {
         GL11.glDisable(GL11.GL_CULL_FACE);
         GL11.glDisable(GL11.GL_BLEND);
         long at = 0;
-        boolean shines = false;
-        for (int turn = 0; turn < 2; turn++) {
+        int now = SHAPE;
+        for (int rank = SHAPE; rank <= SHINE; rank++) {
             for (int i = 0; i < kinds; i++) {
                 Kind one = KINDS.get(i);
-                if (one.shines != (turn == 1)) {
+                if (one.rank != rank) {
                     continue;
                 }
-                if (one.shines) {
-                    if (!shines) {
-                        shines = true;
-                        GL11.glEnable(GL11.GL_BLEND);
+                if (rank != now) {
+                    now = rank;
+                    GL11.glEnable(GL11.GL_BLEND);
+                    GL14.glBlendFuncSeparate(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA, 1, 0);
+                    GL33.glBindSampler(0, rank == ITEM ? sharp : 0);
+                    if (rank == SHINE) {
                         GL11.glDepthFunc(GL11.GL_EQUAL);
                         GL11.glDepthMask(false);
                     }
+                }
+                if (rank == SHINE) {
                     GL11.glBlendFunc(one.from, one.to);
                 }
                 GL11.glBindTexture(GL11.GL_TEXTURE_2D, one.picture);
@@ -582,7 +723,8 @@ public final class Crowd {
                 at += one.used * 4L;
             }
         }
-        if (shines) {
+        if (now != SHAPE) {
+            GL33.glBindSampler(0, 0);
             GL11.glDepthFunc(GL11.GL_LEQUAL);
             GL11.glDepthMask(true);
             GL11.glBlendFunc(wasFrom, wasTo);
