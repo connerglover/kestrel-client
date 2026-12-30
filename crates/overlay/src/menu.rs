@@ -44,6 +44,7 @@ pub const CONTRACT: Contract = Contract {
         "hud",
         "fonts",
         "familiar",
+        "minecraft",
         "looks",
         "holding",
         "results",
@@ -385,6 +386,8 @@ pub struct Info {
     pub mode: String,
     pub seed: Option<i64>,
     pub status: Status,
+    /// Which Minecraft this is, such as "1.8.9".
+    pub game: &'static str,
 }
 
 pub struct Menu {
@@ -607,6 +610,7 @@ fn data(
         ("solid".into(), true.into()),
         ("style".into(), options.style()),
         ("familiar".into(), options.on("mc_menus").into()),
+        ("minecraft".into(), info.game.into()),
         ("undo".into(), "".into()),
         ("holding".into(), "".into()),
         ("results".into(), Value::Null),
@@ -1606,6 +1610,7 @@ mod tests {
                 mode: "Survival".into(),
                 seed: Some(12345),
                 status: Status::Paused,
+                game: "1.8.9",
             };
             let theme = Rc::new(shipped(FILE, CONTRACT).unwrap());
             let first = data(&info, "", &options);

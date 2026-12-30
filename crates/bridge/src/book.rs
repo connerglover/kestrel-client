@@ -130,6 +130,7 @@ impl Book {
         take(p);
         let (rules, p) = Rules::open(home);
         take(p);
+        let day = kestrel_interface::clock::local();
         Self {
             notes,
             stats,
@@ -141,7 +142,7 @@ impl Book {
             rules,
             obey: true,
             here: None,
-            today: [2000, 1, 1],
+            today: [day.year, day.month, day.day],
             at: [0; 3],
             dimension: 0,
             alive: false,
@@ -351,6 +352,10 @@ impl Book {
             self.says.ended(now);
         }
     }
+    /// A replay is only a whole file some time after the player left.
+    pub fn taped(&mut self) {
+        self.replays.look();
+    }
     pub fn shot(&mut self, file: &str) {
         if let Some(here) = &self.here {
             self.shots.made(file, &here.name);
@@ -530,9 +535,10 @@ impl Book {
                 let path = self.replays.path(&word(0))?;
                 kestrel_store::recycle(&path)
                     .map_err(|e| format!("Could not delete the replay. {e}"))?;
-                // The camera's way through it, if it has one.
-                let _ = std::fs::remove_file(format!("{}.way", path.display()));
-                let _ = std::fs::remove_file(format!("{}.marks", path.display()));
+                // The camera's way through it, if it has one, and what is known about it.
+                for beside in ["way", "marks", "about"] {
+                    let _ = std::fs::remove_file(format!("{}.{beside}", path.display()));
+                }
                 self.replays.gone(&word(0));
                 Then::Say(GONE.into())
             }

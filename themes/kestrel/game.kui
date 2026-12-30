@@ -52,6 +52,7 @@ state c_built = true
 state c_chest = false
 state c_cheats = false
 state show = "Achievements"  // The page about progress
+state grown = ""         // Which tree of advancements shows, in versions that have several
 state deed = ""          // The achievement that shows below the others
 state seeking_deed = ""
 state part_of = "General"
@@ -1262,7 +1263,7 @@ part Widget(w, wide, high) {
       let next = progress ? filter(filter(progress.achievements, "open", true), "done", false) : []
       Sort(w.name)
       box { grow: 1 }
-      if not progress { text { text: here.apart ? "Progress" : "Looking it up"  size: 13  color: soft } }
+      if not progress { text { text: "Looking it up"  size: 13  color: soft } }
       else if len(next) == 0 { Name("Everything is done") }
       else { each a in next { if index == 0 { row { gap: 12  align: center
         if w.size == "wide" { box { width: 32  height: 32  shrink: 0  piece: "item " + a.item + " " + a.data + " 1" } }
@@ -1320,13 +1321,13 @@ part OldMain() {
   column {
     absolute: true  left: 0  right: 0  top: 0  bottom: 0  align: center  justify: center  gap: short ? 6 : 9  padding: 20
     enter 300ms out { opacity: 0 }
-    column { align: center  margin: [0, 0, short ? 14 : 34, 0]  Loud("Kestrel", short ? 54 : 81)  row { justify: center  margin: [8, 0, 0, 0]  Said("Minecraft 1.8.9") } }
+    column { align: center  margin: [0, 0, short ? 14 : 34, 0]  Loud("Kestrel", short ? 54 : 81)  row { justify: center  margin: [8, 0, 0, 0]  Said("Minecraft " + minecraft) } }
     column {
       width: min(420, width - 40)  gap: short ? 6 : 9
       row { To("Singleplayer", "worlds") }
       row { To("Multiplayer", "servers") }
       row { gap: 9  if len(profiles) > 0 { To("Profiles", "profile") }  if len(plugins) > 0 { To("Plugins", "plugins") } }
-      if shots { row { gap: 9  To("Screenshots", "shots")  if not here.apart { To("Replays", "replays") }  To("PvP stats", "stats") } }
+      if shots { row { gap: 9  To("Screenshots", "shots")  To("Replays", "replays")  To("PvP stats", "stats") } }
       row { gap: 9  margin: [short ? 6 : 14, 0, 0, 0]  To("Options", "options")  row { grow: 1  width: 0  radius: 2  on click { set asking = "exit" }  Slab("Quit game") } }
     }
   }
@@ -1426,7 +1427,7 @@ part Frame() {
         if not slim { text { text: journal ? "Journal" : "Settings"  font: big  size: 27  weight: 400  line: 1.1  margin: [0, 10, short ? 4 : 10, 10]  shrink: 0 } }
         if journal {
           if here { Entry("progress", "Progress", i_progress) }
-          if shots { Entry("shots", "Screenshots", i_shots)  if not here.apart { Entry("replays", "Replays", i_play) }  Entry("notes", "Notes", i_note)  Entry("stats", "PvP stats", i_stats) }
+          if shots { Entry("shots", "Screenshots", i_shots)  Entry("replays", "Replays", i_play)  Entry("notes", "Notes", i_note)  Entry("stats", "PvP stats", i_stats) }
         } else {
           Entry("hud", "HUD", i_hud)
           Entry("look", "Graphics", i_eye)
@@ -1444,7 +1445,7 @@ part Frame() {
         }
         box { grow: 1 }
         if journal { Gap()  Entry("look", "Settings", i_general) }
-        else if here { Gap()  Entry(here.apart ? "notes" : "progress", "Journal", i_note) }
+        else if here { Gap()  Entry("progress", "Journal", i_note) }
         else if shots { Gap()  Entry("shots", "Journal", i_note) }
       }
       column {
@@ -2838,7 +2839,7 @@ part Told(a) {
       column { grow: 1  width: 0  min_width: 0  gap: 2  Name(a.name)  text { text: a.text  size: 14  wrap: true  line: 1.35 } }
       text { text: a.done ? "Done" : a.open ? "You can do this now" : "Later"  size: 13  weight: 700  shrink: 0  color: a.done ? good_ink : a.open ? accent : soft }
     }
-    if a.all { row { gap: 12  align: center  Name(a.have + " of " + a.all + " biomes")  Bar(a.have, a.all) }  Left(a) }
+    if a.all { row { gap: 12  align: center  Name(a.have + " of " + a.all + (a.tree ? "" : " biomes"))  Bar(a.have, a.all) }  Left(a) }
     let next = filter(progress.achievements, "after_name", a.name)
     row {
       gap: 8  wrap: true  align: center
@@ -2848,19 +2849,35 @@ part Told(a) {
   }
 }
 part Deeds() {
-  let next = filter(filter(progress.achievements, "open", true), "done", false)
-  let which = deed != "" ? deed : pick(len(next) > 0 ? next : progress.achievements, 0).id
-  let high = clamp(height - 340, 270, 620)
-  box {
-    height: high  margin: [12, 0, 0, 0]  radius: 2  shrink: 0  fill: sunk
-    // The tree leaves this corner free.
-    column { absolute: true  left: 12  top: 10  gap: 2  Swatch("Done", good, false)  Swatch(narrow ? "Now" : "You can do this now", accent, false)  if not narrow { row { gap: 14  Swatch("Later", lit, false)  Swatch("Hard", soft, true) } } }
-    each a in progress.achievements { if a.after != "" and not a.open { Branch(a, high, false) } }
-    each a in progress.achievements { if a.after != "" and a.open { Branch(a, high, false) } }
-    each a in progress.achievements { if a.after != "" and a.id == which { Branch(a, high, true) } }
-    each a in progress.achievements { Deed(a, high, a.id == which, contains(a.name + " " + a.text, seeking_deed)) }
-  }
-  each a in progress.achievements { if a.id == which { Told(a) } }
+  let trees = progress.trees
+  // One with something to do now comes first.
+  let first = pick(filter(filter(progress.achievements, "open", true), "done", false), 0)
+  let tree = not trees ? "" : grown != "" ? grown : first.tree ? first.tree : pick(trees, 0).id
+  let all = trees ? filter(progress.achievements, "tree", tree) : progress.achievements
+  let next = filter(filter(all, "open", true), "done", false)
+  let which = deed != "" and len(filter(all, "id", deed)) > 0 ? deed : pick(len(next) > 0 ? next : all, 0).id
+  let room = clamp(height - (trees ? 400 : 340), 230, 620)
+  let high = trees ? max(room, pick(filter(trees, "id", tree), 0).rows * (narrow ? 38 : 50)) : room
+  if trees { row {
+    gap: 6  wrap: true  margin: [12, 0, 0, 0]
+    each t in trees { row {
+      radius: 2  label: t.name + ", " + t.done + " of " + t.total + " done"  on click { set grown = t.id  set deed = "" }
+      row { height: 36  padding: [0, 12, 0, 8]  gap: 8  radius: 2  align: center  fill: t.id == tree ? accent : hover ? hovered : faint  color: t.id == tree ? on_accent : ink
+        box { width: 24  height: 24  piece: "item " + t.item + " " + t.data + " 1" }
+        Name(t.name)  text { text: t.done + "/" + t.total  size: 13 }
+      }
+    } }
+  } }
+  column { height: room  margin: [trees ? 8 : 12, 0, 0, 0]  radius: 2  shrink: 0  fill: sunk  scroll: high > room  box {
+    height: high  shrink: 0
+    // The one tree of 1.8.9 leaves this corner free.
+    if not trees { column { absolute: true  left: 12  top: 10  gap: 2  Swatch("Done", good, false)  Swatch(narrow ? "Now" : "You can do this now", accent, false)  if not narrow { row { gap: 14  Swatch("Later", lit, false)  Swatch("Hard", soft, true) } } } }
+    each a in all { if a.after != "" and not a.open { Branch(a, high, false) } }
+    each a in all { if a.after != "" and a.open { Branch(a, high, false) } }
+    each a in all { if a.after != "" and a.id == which { Branch(a, high, true) } }
+    each a in all { Deed(a, high, a.id == which, contains(a.name + " " + a.text, seeking_deed)) }
+  } }
+  each a in all { if a.id == which { Told(a) } }
 }
 
 // A choice of this page's own that opens a list.
@@ -2896,7 +2913,7 @@ part Totals() {
     row { min_height: 26  align: center  row { grow: 1  width: 0  text { text: m.name  size: 13  color: soft  min_width: 0 } }  Keep(m) }
     text { text: m.value  font: big  size: 27  weight: 400  line: 1.1 }
   } } }
-  if seeking_deed == "" { Heading("Collections")  Gathered("Foods eaten", progress.food)  Gathered("Monsters hunted", progress.hunted) }
+  if seeking_deed == "" { if progress.food or progress.hunted { Heading("Collections") }  if progress.food { Gathered("Foods eaten", progress.food) }  if progress.hunted { Gathered("Monsters hunted", progress.hunted) } }
   let went = sort(filter(progress.went, "name", seeking_deed), "count")
   if len(went) > 0 { Heading("Distance")  each m in went { Total(m) } }
   let rest = sort(filter(progress.rest, "name", seeking_deed), "count")
@@ -2934,7 +2951,7 @@ part Beasts() {
   if len(all) == 0 { None() }
   row { wrap: true  gap: 6  margin: [12, 0, 0, 0]  each m in all { row {
     width: narrow ? 100% : width < 1100 ? 49% : 32.4%  height: 84  padding: [6, 12, 6, 8]  gap: 12  align: center  radius: 2  fill: raised
-    box { width: 72  height: 72  shrink: 0  piece: "mob " + m.id }
+    box { width: 72  height: 72  shrink: 0  piece: m.item ? "item " + m.item + " " + m.data + " 1" : "mob " + m.id }
     column {
       grow: 1  width: 0  min_width: 0  gap: 1  Name(m.name)
       text { text: "Killed " + m.say  size: 13  color: soft }
@@ -2946,10 +2963,10 @@ part Progress() {
   Top("Progress")
   row {
     gap: 12  align: center  wrap: true
-    row { radius: 2  padding: 2  gap: 2  fill: sunk  shrink: 0  each n in ["Achievements", "Statistics"] { row { radius: 2  label: n  on click { set show = n  set seeking_deed = ""  set dropped = "" }  Pill(n, show == n) } } }
+    row { radius: 2  padding: 2  gap: 2  fill: sunk  shrink: 0  each n in ["Achievements", "Statistics"] { row { radius: 2  label: n  on click { set show = n  set seeking_deed = ""  set dropped = "" }  Pill(progress.trees and n == "Achievements" ? "Advancements" : n, show == n) } } }
     if progress and show == "Achievements" { Name(progress.done + " of " + progress.total + " done")  Bar(progress.done, progress.total) }
     else { if here { text { text: (here.server ? "On " : "In ") + here.name  size: 13  color: soft } }  box { grow: 1 } }
-    box { width: 200  height: 34  Field()  input { bind: seeking_deed  label: show == "Achievements" ? "Search achievements" : "Search statistics"  placeholder: "Search"  height: 34  padding: [0, 10]  radius: 2  limit: 40  color: ink } }
+    box { width: 200  height: 34  Field()  input { bind: seeking_deed  label: show == "Achievements" ? progress.trees ? "Search advancements" : "Search achievements" : "Search statistics"  placeholder: "Search"  height: 34  padding: [0, 10]  radius: 2  limit: 40  color: ink } }
   }
   if not progress { text { text: "Looking it up"  color: soft  margin: [12, 0] } }
   else if show == "Achievements" { Deeds() }
@@ -3612,7 +3629,7 @@ part Ask(name, about, go) {
 // ---------- Items ----------
 
 let kind = view ? view.kind : ""
-let boxed = contains(["inventory", "creative", "crafting", "chest", "dispenser", "hopper", "furnace", "brewing", "enchanting", "anvil", "beacon", "trading", "horse"], kind)
+let boxed = contains(["inventory", "creative", "crafting", "chest", "dispenser", "hopper", "furnace", "brewing", "enchanting", "anvil", "beacon", "trading", "horse", "bench", "crafter"], kind)
 let rows = kind == "chest" ? floor((len(view.slots) + 8) / 9) + (view.dress ? 7 : 4.6) : kind == "hopper" ? 6 : kind == "creative" and style.creative == "Items" ? 9.4 : 8.4
 // How the creative inventory is divided, and how many slots stand beside each other.
 let divided = style.creative
@@ -3620,12 +3637,12 @@ let across = kind != "creative" ? 9 : divided == "Items" ? 14 : divided == "Spli
 let seam = 2                    // Between two slots
 // An item is drawn in whole steps, so a slot is only as large as its item fills well.
 // The screens that make something have a list beside them, and a place to work above the player's own things.
-let works = contains(["crafting", "furnace", "brewing", "enchanting", "anvil", "beacon", "trading", "horse"], kind)
+let works = contains(["crafting", "furnace", "brewing", "enchanting", "anvil", "beacon", "trading", "horse", "bench", "crafter"], kind)
 let packed = kind == "horse" and len(view.slots) > 0      // An animal that carries a chest
-let shelved = kind == "beacon" or kind == "trading" or packed or recipes_on and (kind == "crafting" or kind == "brewing")
+let shelved = kind == "beacon" or kind == "trading" or kind == "bench" and view.picks or packed or recipes_on and (kind == "crafting" or kind == "brewing")
 let shelf_wide = not shelved ? 0 : width < 900 ? 262 : height > 690 and width >= 1000 ? 330 : 268
-let work_rows = kind == "enchanting" ? 4 : kind == "crafting" or kind == "horse" ? 7 : 6
-let work_more = kind == "enchanting" ? 320 : kind == "anvil" ? 250 : kind == "furnace" or kind == "brewing" ? 230 : kind == "crafting" ? 180 : 205
+let work_rows = kind == "enchanting" ? 4 : kind == "crafting" or kind == "horse" or kind == "crafter" ? 7 : 6
+let work_more = kind == "enchanting" ? 320 : kind == "anvil" ? 250 : kind == "furnace" or kind == "brewing" ? 230 : kind == "crafting" ? 180 : kind == "bench" ? 230 : 205
 let cell_fits = floor(min(works ? (height - work_more) / work_rows : (height - 130) / rows, (width - 90 - shelf_wide) / across) - seam)
 let cell = cell_fits >= 54 ? 54 : cell_fits >= 42 ? 42 : max(cell_fits, 18)
 
@@ -3805,7 +3822,7 @@ part Said3(name, note, on) {
 part Shelf() {
   column {
     absolute: true  left: 0  top: 0  bottom: 0  width: shelf_wide  padding: [14, 8, 0, 14]  fill: night  clip: true
-    row { min_height: 34  align: center  shrink: 0  Title2(kind == "crafting" ? "You can make" : kind == "brewing" ? "What goes in" : kind == "beacon" ? "Powers" : kind == "trading" ? "Trades" : view.title) }
+    row { min_height: 34  align: center  shrink: 0  Title2(kind == "crafting" ? "You can make" : kind == "brewing" ? "What goes in" : kind == "beacon" ? "Powers" : kind == "trading" ? "Trades" : kind == "bench" ? "Choose one" : view.title) }
     if kind == "crafting" {
       row {
         height: 36  margin: [8, 6, 8, 0]  padding: [0, 11]  gap: 7  align: center  shrink: 0
@@ -3822,6 +3839,7 @@ part Shelf() {
         if kind == "brewing" { Steeps() }
         if kind == "beacon" { Powers() }
         if kind == "trading" { Offers() }
+        if kind == "bench" { Choices() }
       }
     }
   }
@@ -3873,6 +3891,8 @@ part Brewing() {
     Slot(pick(view.slots, 3))
     Meter(view.at, tiny ? 84 : 120, accent)
     row { gap: 10  Slot(pick(view.slots, 0))  Slot(pick(view.slots, 1))  Slot(pick(view.slots, 2)) }
+    // Newer games burn blaze powder here.
+    if len(view.slots) > 4 { column { absolute: true  left: 14  top: 14  gap: 8  Slot(pick(view.slots, 4))  Meter(view.burn, cell, lamp) } }
   }
   Own()
 }
@@ -3919,7 +3939,7 @@ part Power(e, what) {
   row {
     height: 40  padding: [0, 10, 0, 6]  gap: 10  radius: 2  align: center  disabled: not e.open  color: e.on ? on_accent : e.open ? ink : #8494a2
     fill: e.on ? accent : not e.open ? led : hover ? hovered : faint  label: e.name
-    on click { view_press(what + " " + e.id) }
+    on click { view_press(what + " " + (e.pick ? e.pick : e.id)) }
     box { width: 32  height: 32  shrink: 0  opacity: e.open ? 1 : 0.4  piece: "effect " + e.id }
     Name(e.name)
     if e.on { box { grow: 1 }  Glyph(i_check, 16) }
@@ -3946,7 +3966,7 @@ part Beacon() {
   row {
     radius: 2  fill: led  padding: 14  margin: [10, 0, 0, 0]  gap: 12  min_height: cell * 2  align: center
     Slot(pick(view.slots, 0))
-    text { text: "Iron, gold, emerald or diamond. One is used up."  size: 13  color: soft  grow: 1  width: 0  wrap: true  line: 1.4 }
+    text { text: (view.netherite ? "Netherite, iron" : "Iron") + ", gold, emerald or diamond. One is used up."  size: 13  color: soft  grow: 1  width: 0  wrap: true  line: 1.4 }
     row { radius: 2  disabled: not view.open  opacity: view.open ? 1 : 0.45  on click { view_press("start") }  Btn("Start", true) }
   }
   Own()
@@ -3966,22 +3986,56 @@ part Offers() {
 }
 part Trading() {
   row { radius: 2  fill: led  padding: 14  margin: [10, 0, 0, 0]  min_height: cell * 2  align: center  justify: center  row { gap: seam  Slot(pick(view.slots, 0))  Slot(pick(view.slots, 1)) }  Arrow()  Slot(view.result) }
+  if view.grows { row { gap: 10  align: center  justify: center  margin: [10, 0, 0, 0]  text { text: "To the next level"  size: 13  color: soft }  Meter(view.grows.at, 160, accent) } }
+  Own()
+}
+// The blocks of newer games that make something of what is put in. Some have a list to choose from.
+part Choices() {
+  if len(view.choices) == 0 { text { text: "Nothing to choose yet."  color: soft  wrap: true  margin: [8, 0] } }
+  each c in view.choices {
+    row {
+      min_height: 50  padding: [6, 8]  gap: 10  align: center  shrink: 0  radius: 2  label: c.name
+      on click { view_press("choose " + c.id) }
+      Lies(true, hover, c.on)  Pic(c.icon)
+      if c.note == "" { row { grow: 1  width: 0  text { text: c.name  font: px  size: 18.667  weight: 400  line: 1.1  wrap: true } } } else { Said3(c.name, c.note, true) }
+    }
+  }
+}
+part Under(name) { text { text: name  size: 13  color: soft  shrink: 0 } }
+part Bench() {
+  row {
+    radius: 2  fill: led  padding: 14  margin: [10, 0, 0, 0]  gap: 6  min_height: cell * 2  align: center  justify: center
+    each s in view.slots { column { width: max(cell, 86)  gap: 6  align: center  shrink: 0  Slot(s)  Under(pick(view.names, index)) } }
+    Arrow()
+    column { gap: 6  align: center  Slot(view.result)  Under(" ") }
+  }
+  Own()
+}
+part Crafter() {
+  row {
+    radius: 2  fill: led  padding: 14  margin: [10, 0, 0, 0]  align: center  justify: center
+    row {
+      wrap: true  gap: seam  width: 3 * (cell + seam) - seam + 0.5  shrink: 0
+      each s in view.craft { box { Slot(s)  if s.off { box { absolute: true  left: 0  top: 0  width: cell  height: cell  radius: 2  fill: #0b0e12b0 }  row { absolute: true  left: 0  top: 0  width: cell  height: cell  align: center  justify: center  color: soft  Glyph(i_cross, 16) } } } }
+    }
+    Arrow()  Slot(view.result)
+  }
   Own()
 }
 part Animal(wide) { box { width: wide  height: cell * 3 + 2 * seam  radius: 2  fill: night  clip: true  shrink: 0  piece: "figure 1" } }
 part Facts(wide) { each f in view.facts { column { gap: 5  row { gap: 8  justify: between  align: center  Name(f.name)  text { text: f.value  color: soft  size: 13 } }  Meter(f.at, wide, accent) } } }
 // Beside the chest of a donkey or mule.
 part Mount() {
-  row { gap: 10  margin: [10, 6, 16, 0]  shrink: 0  Slot(view.saddle)  box { width: shelf_wide - 28 - cell - 10  height: cell * 3  radius: 2  fill: led  clip: true  piece: "figure 1" } }
+  row { gap: 10  margin: [10, 6, 16, 0]  shrink: 0  column { gap: 4  if view.saddle { Slot(view.saddle) }  if view.armor { Slot(view.armor) } }  box { width: shelf_wide - 28 - cell - 10  height: cell * 3  radius: 2  fill: led  clip: true  piece: "figure 1" } }
   column { width: shelf_wide - 28  gap: 12  Facts(shelf_wide - 28) }
 }
 let horse_wide = floor(cell * (cell < 42 ? 2.4 : 3.5))
 part Horse() {
   row {
     radius: 2  fill: led  padding: 14  margin: [10, 0, 0, 0]  gap: 12  align: center  justify: center
-    if packed { Slots(view.slots, 5) }
+    if packed { Slots(view.slots, view.columns ? view.columns : 5) }
     else {
-      column { gap: 4  self: start  Slot(view.saddle)  if view.armor { Slot(view.armor) } }
+      column { gap: 4  self: start  if view.saddle { Slot(view.saddle) }  if view.armor { Slot(view.armor) } }
       Animal(horse_wide)
       column { gap: 10  justify: center  Facts(9 * (cell + seam) - 28 - 24 - cell - horse_wide) }
     }
@@ -4020,6 +4074,8 @@ part Boxes() {
     if kind == "beacon" { Beacon() }
     if kind == "trading" { Trading() }
     if kind == "horse" { Horse() }
+    if kind == "bench" { Bench() }
+    if kind == "crafter" { Crafter() }
     if kind == "chest" { Store(9) }
     if kind == "dispenser" { Store(3) }
     if kind == "hopper" { Store(5) }
@@ -4092,32 +4148,36 @@ part Messages() {
   }
 }
 part Hidden(name) { row { height: 28  padding: [0, 6, 0, 10]  gap: 4  radius: 2  align: center  size: 13  fill: hover ? hovered : faint  text { text: name }  Glyph(i_cross, 16) } }
+// What a command can go on with, or what is wrong with it.
+part Ideas(back) {
+  if len(view.ideas) {
+    column {
+      padding: 10  radius: 4  fill: back  piece: "window"
+      each i in view.ideas {
+        row {
+          height: 32  padding: [0, 8]  gap: 10  radius: 2  align: center  fill: i.on ? chosen : hover ? raised : clear  label: i.text
+          on click { view_press("idea " + i.id) }
+          text { text: i.text  font: px  size: 18.667  weight: 400  shrink: 0 }
+          text { text: i.note  size: 13  color: soft  grow: 1  min_width: 0 }
+          if i.on or index == 0 and len(filter(view.ideas, "on", true)) == 0 { text { text: "Tab"  size: 13  color: soft  shrink: 0 } }
+        }
+      }
+      if view.more > 0 { text { text: view.more + " more"  size: 12.5  color: soft  margin: [4, 10] } }
+    }
+  }
+  // How the command goes on, or what is wrong with it.
+  if len(view.usage) {
+    column {
+      padding: [8, 12]  gap: 4  radius: 4  fill: back  piece: "window"
+      each u in view.usage { text { text: u.text  size: 14  wrap: true  color: u.wrong ? bad_ink : soft } }
+    }
+  }
+}
 part Say() {
   column {
     absolute: true  left: 12  bottom: 12  width: min(width - 24, max(searching ? 560 : 420, messages.width))  gap: 6
     if chat_log and messages and (searching or messages.tabs or len(chat_log.lines)) { Messages() }
-    if len(view.ideas) {
-      column {
-        padding: 10  radius: 4  fill: night  piece: "window"
-        each i in view.ideas {
-          row {
-            height: 32  padding: [0, 8]  gap: 10  radius: 2  align: center  fill: i.on ? chosen : hover ? raised : clear  label: i.text
-            on click { view_press("idea " + i.id) }
-            text { text: i.text  font: px  size: 18.667  weight: 400  shrink: 0 }
-            text { text: i.note  size: 13  color: soft  grow: 1  min_width: 0 }
-            if i.on or index == 0 and len(filter(view.ideas, "on", true)) == 0 { text { text: "Tab"  size: 13  color: soft  shrink: 0 } }
-          }
-        }
-        if view.more > 0 { text { text: view.more + " more"  size: 12.5  color: soft  margin: [4, 10] } }
-      }
-    }
-    // How the command goes on, or what is wrong with it.
-    if len(view.usage) {
-      column {
-        padding: [8, 12]  gap: 4  radius: 4  fill: night  piece: "window"
-        each u in view.usage { text { text: u.text  size: 14  wrap: true  color: u.wrong ? bad_ink : soft } }
-      }
-    }
+    Ideas(night)
     row {
       gap: 6
       row {
@@ -4139,10 +4199,9 @@ part Say() {
 }
 // One of the sign's own pixels.
 let grain = width < 900 or height < 520 ? 15 : 20
-part SignLine(i) {
-  let row_high = grain * 2.5
+part SignLine(i, wide, row_high) {
   row {
-    width: 22 * grain  height: row_high  align: center  fill: hover ? #00000012 : clear
+    width: wide  height: row_high  align: center  fill: hover ? #00000012 : clear
     if i == 0 { input { bind: line0  ring: clear  autofocus: sign_at == 0  caret: "end"  text_align: center  grow: 1  label: "Line 1"  on change { set sign_at = 0  view_text("line0", line0) }  on submit { set sign_at = 1 } } }
     if i == 1 { input { bind: line1  ring: clear  autofocus: sign_at == 1  caret: "end"  text_align: center  grow: 1  label: "Line 2"  on change { set sign_at = 1  view_text("line1", line1) }  on submit { set sign_at = 2 } } }
     if i == 2 { input { bind: line2  ring: clear  autofocus: sign_at == 2  caret: "end"  text_align: center  grow: 1  label: "Line 3"  on change { set sign_at = 2  view_text("line2", line2) }  on submit { set sign_at = 3 } } }
@@ -4156,20 +4215,33 @@ part Sign() {
     enter 160ms out { opacity: 0 }
     column {
       align: center
-      column {
-        width: 24 * grain  height: 12 * grain  align: center  justify: center  gap: 2  fill: #a08053  color: #17100a  size: grain * 2.05  font: px  weight: 400  line: 1
-        image { absolute: true  left: 0  top: 0  right: 0  bottom: 0  pack: "entity/sign"  cut: [2, 4, 24, 24]  cut_of: 64  crisp: true }
-        SignLine(0)  SignLine(1)  SignLine(2)  SignLine(3)
+      if view.hanging {
+        // Its board begins below the chains, and it is narrow.
+        column {
+          width: 20 * grain  height: 20 * grain  padding: [8.4 * grain, 0, 0, 0]  align: center  color: view.color  size: grain * 2.05  font: px  weight: 400  line: 1
+          image { absolute: true  left: 0  top: 0  right: 0  bottom: 0  pack: view.board  crisp: true }
+          each i in range(4) { SignLine(i, 17 * grain, grain * 2.5) }
+        }
+      } else {
+        column {
+          width: 24 * grain  height: 12 * grain  align: center  justify: center  gap: 2  fill: #a08053  color: view.color ? view.color : #17100a  size: grain * 2.05  font: px  weight: 400  line: 1
+          // Newer versions have a picture of the sign for each wood, 24 wide and 26 high.
+          if view.board { image { absolute: true  left: 0  top: 0  right: 0  bottom: 0  pack: view.board  cut: [0, 0, 312, 144]  cut_of: 312  crisp: true } }
+          else { image { absolute: true  left: 0  top: 0  right: 0  bottom: 0  pack: "entity/sign"  cut: [2, 4, 24, 24]  cut_of: 64  crisp: true } }
+          each i in range(4) { SignLine(i, 22 * grain, grain * 2.5) }
+        }
+        if not view.board { image { width: 2 * grain  height: 4 * grain  pack: "entity/sign"  cut: [2, 32, 2, 8]  cut_of: 64  crisp: true } }
+        else if not view.wall { image { width: 24 * grain  height: 4 * grain  pack: view.board  cut: [0, 144, 312, 48]  cut_of: 312  crisp: true } }
       }
-      image { width: 2 * grain  height: 4 * grain  pack: "entity/sign"  cut: [2, 32, 2, 8]  cut_of: 64  crisp: true }
     }
     row { radius: 2  on click { view_close() }  Btn("Done", true) }
   }
 }
+part Tick() { row { gap: 14  align: center  min_height: 40  shrink: 0  Words(view.tick, "", "")  row { radius: 2  label: view.tick  on click { view_press("tick") }  Switch(view.ticked) } } }
 // A window in the middle for one question or task.
 part Sheet() {
   column {
-    absolute: true  left: 50%  top: 50%  x: -50%  y: -50%  width: min(width - 32, kind == "command" or kind == "link" ? 540 : 460)
+    absolute: true  left: 50%  top: 50%  x: -50%  y: -50%  width: min(width - 32, kind == "command" or kind == "link" or view.long ? 540 : 460)  max_height: height - 24
     padding: 18  gap: 12  radius: 4  fill: tint
     enter 160ms out { opacity: 0 }
     if kind == "command" {
@@ -4179,6 +4251,12 @@ part Sheet() {
         height: 40  radius: 2  align: center
         Field()
         input { bind: order  height: 40  padding: [0, 12]  radius: 2  autofocus: true  caret: "end"  limit: 32000  grow: 1  label: "Command"  placeholder: "Type a command"  on change { view_text("order", order) }  on submit { view_send(order) } }
+      }
+      if view.runs and (len(view.ideas) or len(view.usage)) { Ideas(sunk) }
+      if view.runs and not view.cart {
+        row { gap: 14  align: center  min_height: 40  Words("Runs", "", "")  row { radius: 2  padding: 2  gap: 2  fill: sunk  each n in ["Once", "Every tick", "After the one before"] { row { radius: 2  label: "Runs: " + n  on click { view_press("runs " + n) }  Pill(n, view.runs == n) } } } }
+        row { gap: 14  align: center  min_height: 40  Words("Only if the one behind it worked", "", "")  row { radius: 2  label: "Only if the one behind it worked"  on click { view_press("conditional") }  Switch(view.conditional) } }
+        row { gap: 14  align: center  min_height: 40  Words("Without redstone", "", "")  row { radius: 2  label: "Without redstone"  on click { view_press("always") }  Switch(view.always) } }
       }
       box { height: 2  fill: rule }
       row {
@@ -4201,12 +4279,14 @@ part Sheet() {
     }
     if kind == "note" {
       Title2(view.title)
-      text { text: view.note  color: soft  wrap: true  line: 1.4 }
-      row { gap: 8  margin: [6, 0, 0, 0]  each b in view.buttons { row { radius: 2  on click { view_press("button " + b.id) }  Btn(b.name, index == 0) } } }
+      if view.note != "" { column { min_height: 0  scroll: true  text { text: view.note  color: soft  wrap: true  line: 1.4 } } }
+      if view.tick { Tick() }
+      row { gap: 8  margin: [6, 0, 0, 0]  wrap: true  each b in view.buttons { row { radius: 2  disabled: b.shut  opacity: b.shut ? 0.45 : 1  on click { view_press("button " + b.id) }  Btn(b.name, index == 0) } } }
     }
     if kind == "ask" {
       Title2(view.title)
-      if view.note != "" { text { text: view.note  color: soft  wrap: true  line: 1.4 } }
+      if view.note != "" { column { min_height: 0  scroll: true  text { text: view.note  color: soft  wrap: true  line: 1.4 } } }
+      if view.tick { Tick() }
       row {
         gap: 8  margin: [6, 0, 0, 0]
         row { radius: 2  disabled: view.wait  opacity: view.wait ? 0.45 : 1  on click { view_press("yes") }  Btn(view.yes, true) }
@@ -4221,6 +4301,7 @@ part Turn(name, on) { row { radius: 2  height: 40  padding: [0, 14, 4, 14]  clip
 part Book() {
   let paper = min(400, width - 40)
   let tall = min(500, height - 100)
+  let letters = view.letters ? view.letters : 255      // As many as the version lets a page have
   column {
     absolute: true  left: 50%  top: 50%  x: -50%  y: -50%  align: center  gap: 16
     enter 160ms out { opacity: 0 }
@@ -4236,7 +4317,7 @@ part Book() {
       } else {
         if view.by { row { gap: 10  justify: between  align: center  shrink: 0  row { width: 0  grow: 1  Name(view.title) }  text { text: "By " + view.by  size: 13  color: paper_ink  shrink: 0 } } }
         if view.write {
-          input { bind: leaf  ring: clear  lines: true  autofocus: true  caret: "end"  limit: 255  grow: 1  min_height: 0  line: 1.5  label: "Page " + view.page  placeholder: view.page == 1 ? "Write something" : ""  on change { view_text("leaf", leaf) } }
+          input { bind: leaf  ring: clear  lines: true  autofocus: true  caret: "end"  limit: letters  grow: 1  min_height: 0  line: 1.5  label: "Page " + view.page  placeholder: view.page == 1 ? "Write something" : ""  on change { view_text("leaf", leaf) } }
         } else {
           column {
             grow: 1  min_height: 0  scroll: true
@@ -4262,7 +4343,7 @@ part Book() {
             }
           }
         }
-        row { justify: between  shrink: 0  size: 13  color: paper_ink  text { text: "Page " + view.page + " of " + view.pages }  if view.write and len(leaf) > 200 { text { text: 255 - len(leaf) + " letters left" } } }
+        row { justify: between  shrink: 0  size: 13  color: paper_ink  text { text: "Page " + view.page + " of " + view.pages }  if view.write and len(leaf) > letters - 55 { text { text: letters - len(leaf) + " letters left" } } }
       }
     }
     row {
@@ -4272,9 +4353,10 @@ part Book() {
         row { radius: 2  disabled: book_title == ""  opacity: book_title == "" ? 0.45 : 1  on click { view_press("finish") }  Btn("Sign and close", true) }
       } else {
         row { radius: 2  disabled: view.page < 2  on click { view_press("back") }  Turn("Previous", view.page > 1) }
-        let further = view.page < view.pages or view.write and view.pages < 50
+        let further = view.page < view.pages or view.write and view.pages < (view.most ? view.most : 50)
         row { radius: 2  disabled: not further  on click { view_press("next") }  Turn(view.write and view.page == view.pages ? "New page" : "Next", further) }
         if view.write { row { radius: 2  on click { view_press("sign") }  Btn("Sign", false) } }
+        if view.take { row { radius: 2  on click { view_press("take") }  Btn("Take the book", false) } }
         row { radius: 2  on click { view_close() }  Btn("Done", true) }
       }
     }
@@ -4355,7 +4437,7 @@ part Lost() {
         if view.why == "offline" and not view.back and view.world != "" { Does("last", "Play " + view.world, true) }
         if view.backup != "" { row { radius: 2  on click { set lost_sure = true }  Btn("Open the backup", true) } }
         if contains(["silent", "dropped", "sent", "later", "sign", "offline"], view.why) and view.server != "" { Does("again", "Join again", view.why != "sign" and (view.why != "offline" or view.back or view.world == "")) }
-        if view.why == "damaged" { Does("files", "Show its folder", false)  Does("worlds", "Worlds", false) } else { Does("servers", "Servers", false) }
+        if view.why == "damaged" { Does("files", "Show its folder", false)  Does("worlds", "Worlds", false) } else if view.own { Does("worlds", "Worlds", true) } else { Does("servers", "Servers", false) }
         Does("menu", "Main menu", false)
       }
       column {
@@ -4366,7 +4448,7 @@ part Lost() {
         }
         if lost_open {
           each f in view.facts { row { gap: 12  padding: [5, 0]  text { text: f.name  size: 13  color: soft  shrink: 0 }  text { text: f.value  size: 13  grow: 1  width: 0  text_align: "end"  wrap: true } } }
-          row { margin: [8, 0, 0, 0]  row { radius: 2  on click { copy(view.copy, "Copied.") }  Btn("Copy", false) } }
+          row { margin: [8, 0, 0, 0]  gap: 8  row { radius: 2  on click { copy(view.copy, "Copied.") }  Btn("Copy", false) }  if view.report { Does("report", "Show the report", false) } }
         }
       }
     }
@@ -4389,9 +4471,10 @@ part Offered() {
   column {
     absolute: true  left: 50%  top: 50%  x: -50%  y: -50%  width: min(460, width - 28)  padding: [20, 22]  gap: 8  radius: 4  fill: base  enter 160ms out { opacity: 0 }
     text { text: view.title  font: big  size: tiny ? 27 : 40.5  weight: 400  line: 1.05  wrap: true }
-    text { text: "It changes how things look and sound on this server only. Some servers don’t let you play without it."  size: 14  color: soft  wrap: true  line: 1.45 }
+    if view.text { column { padding: [10, 12]  max_height: 160  scroll: true  radius: 2  fill: led  text { text: "The server’s message"  size: 13  color: soft  margin: [0, 0, 4, 0] }  text { text: view.text  own: true  size: 14  wrap: true  line: 1.45 } } }
+    text { text: "It changes how things look and sound on this server only. " + (view.must ? "You can’t play here without it." : "Some servers don’t let you play without it.")  size: 14  color: soft  wrap: true  line: 1.45 }
     row { gap: 14  align: center  min_height: 48  Words("Always for this server", "You can change it in the pause menu", "")  row { radius: 2  label: "Always for this server" + (pack_always ? ", on" : ", off")  on click { set pack_always = not pack_always }  Switch(pack_always) } }
-    row { gap: 8  margin: [8, 0, 0, 0]  Does(pack_always ? "yes 1" : "yes", "Use it", true)  Does(pack_always ? "no 1" : "no", "Not now", false) }
+    row { gap: 8  margin: [8, 0, 0, 0]  Does(pack_always ? "yes 1" : "yes", "Use it", true)  Does(pack_always ? "no 1" : "no", view.must ? "Leave the server" : "Not now", false) }
   }
 }
 

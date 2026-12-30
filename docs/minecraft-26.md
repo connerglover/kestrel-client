@@ -13,8 +13,10 @@ The owner's order: Kestrel's code comes first. Horizon does what Kestrel has no 
 |The world in Competitive and Classic|Horizon's renderer with Kestrel's look, as 1.8.9 draws it with Minecraft's own|
 |Creatures, items in the hand, particles|Horizon, lit by Kestrel in its three looks|
 |HUD, main menu, pause menu, settings, quick menu, HUD editor, plugins|Kestrel|
-|Chat, inventory, creative items, chest, furnace, crafting, hopper, dispenser|Kestrel|
-|Other stations, signs, books, server dialogs|Horizon, with Minecraft's look|
+|Chat, inventory, creative items, chests and every station|Kestrel|
+|Signs, books, command blocks, credits, questions about worlds, joining and losing a server|Kestrel|
+|Progress, replays and their videos|Kestrel's pages, over what Horizon records|
+|Server dialogs, small messages, the choice of a game mode with F3 and F4|Horizon, painted in Kestrel's colors|
 
 Horizon's mod loader, its Mods pages, cosmetics, friends and online services are left out. `horizon-game/src/start.rs` starts the engine with an empty list of mods and never looks into the game's folder for any. The places where mods could join in are still in its code and do nothing.
 
@@ -24,7 +26,7 @@ Horizon's mod loader, its Mods pages, cosmetics, friends and online services are
 - Home has the version above Play since 2026-12-29, and the choice stays. The launcher finds the build by itself in the folder `26.4.1` beside it. Each version has a card with its own land.
 - The work stays on the branch `minecraft-26.4.1` until it is complete.
 - Then in this order: bugs, PvP plugins, SkyBlock plugins.
-- A plugin says which versions it is for (`versions` in [plugins](plugins.md#description)), and so can a single setting. One that is obsolete in 26.4.1 isn't there. Only for 1.8.9: Replays, which has no recorder in 26.4.1, the old cooldowns, and the settings for tilting towards a hit and for carpets.
+- A plugin says which versions it is for (`versions` in [plugins](plugins.md#description)), and so can a single setting. One that is obsolete in 26.4.1 isn't there. Only for 1.8.9: the old cooldowns, and the settings for tilting towards a hit and for carpets.
 - Seven plugins for the newer way to fight are only in 26.4.1: attack charge, shield, totems (yours and those that others used up), item cooldowns, mace, elytra and off hand position. On servers with strict rules, such as Hypixel, what others used up stays empty.
 
 ## How it fits together
@@ -52,6 +54,10 @@ All on 2026-12-28 on Windows with an RTX 5070 Ti, off-screen, with commands that
 - On 2026-12-29, the first SkyBlock plugins, with pictures, on a made-up scoreboard, line above the hotbar and drop message in a world of your own: health, defense and mana, coins, place, skill, slayer, drops, abilities and drill fuel. They disappear with the scoreboard, and Settings finds them. This found one fault: the message was thrown away because of the order of its parts.
 
 - On 2026-12-29, the SkyBlock HUD in place of hearts, scoreboard and the line above the hotbar, on the same made-up scoreboard: bars with absorption, the strip, a skill, a full inventory, and lines of the scoreboard that Kestrel doesn't know. The usual HUD came back with the end of SkyBlock. This found one fault: what an ability cost never showed.
+
+- On 2026-12-29, every screen that was still Minecraft's, with pictures. Stations: enchanting, anvil, brewing, smithing, grindstone, stonecutter, loom, cartography, crafter, beacon, trading, horse, donkey and llama. Signs (with their color), command blocks, books, lecterns and the credits. Progress and statistics. At the main menu: worlds from an older version, from a newer one and a damaged one. With a made-up server on the same computer: its rules, its resource pack, being turned away with a message, and one that doesn't answer.
+
+- On 2026-12-29, replays: recording by itself, clips, the list, deleting, the bar with speeds and moments, jumping forward and back, a free camera, a path for the camera, and videos of the rest, of a clip and of the path. A video is an `.avi` with 60 pictures a second beside the replay, about 10 MB a second at 1600 by 900. This found and fixed: videos without a single picture, because Horizon waited for parts of the world that were recorded later, a replay that ended with Escape, and night vision that was missing in recordings.
 
 ### SkyBlock
 
@@ -90,6 +96,8 @@ Speed page: the time of the card with Horizon's part in it. Totems that others u
 
 SkyBlock plugins on the real Hypixel.
 
+Replays from a server, following another player, and a replay of someone who changes dimension. Being kicked while playing. Backing up a world from another version. The demo message. The small tests inside the fork's new files were never run, since testing all of Horizon takes too long here.
+
 Real sign-in, an online server, sounds, resource packs changed while playing, the Nether and the End with Kestrel's renderer, caves, long sessions, Mac and Linux.
 
 ## Known limits
@@ -97,6 +105,7 @@ Real sign-in, an online server, sounds, resource packs changed while playing, th
 - In Kestrel's three looks, one picture with 64 pixels makes all blocks that large, campfire smoke is too large, fire of souls is orange, and lightning and torch ends don't reach the renderer.
 - Plugins do in 26.4.1 what they do in 1.8.9, except: a map in third person is held but not drawn larger, and items in the left hand keep the new pose with Old animations.
 - Items can be swept in the inventory and in chests, not in the creative one.
-- Kestrel's page about progress opens Minecraft's own screen of advancements.
+- Replays don't show the chat. Videos have no sound, as in 1.8.9.
+- Words that belong to Minecraft, such as the question before an old world is upgraded, are in Minecraft's own wording and language.
 - The contrast colors of the crosshair invert the picture instead.
 

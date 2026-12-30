@@ -1219,6 +1219,10 @@ impl Host {
                 let now = self.start.elapsed().as_secs_f64();
                 self.book.over(now, said.into());
             }
+            "taped" => {
+                self.book.taped();
+                self.show_book();
+            }
             "shot" => {
                 self.book.shot(word("file"));
                 self.show_book();
@@ -3033,6 +3037,7 @@ impl Host {
                     5 => Status::Quick,
                     _ => Status::Paused,
                 },
+                game: GAME,
             };
             let before = self.options.revision;
             // Nothing but the landscape shows behind the HUD there.

@@ -218,6 +218,7 @@ A theme can also have a `game.kui` with a screen called `game`. It replaces the 
 | `maker` | After `maker_open(kind, code)`: `layers` `blocks` `height` for a flat world, or `groups` of controls for a customized one |
 | `solid` | The player prefers a plain background over glass |
 | `familiar` | The player wants the menus arranged like Minecraft's |
+| `minecraft` | The version of Minecraft that runs, such as `1.8.9` |
 | `hud` | [The theme of the HUD](#the-theme-of-the-hud) |
 | `fonts` | Every font on this computer, each with `name` |
 | `style` | `accent` `base` `deep` (Kestrel's colors, always the same) `creative` (`Items`, `Split` or `Inventory`) `classic` (the HUD looks like Minecraft's) |

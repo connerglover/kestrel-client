@@ -24,7 +24,16 @@ pub struct Replays {
     all: Vec<One>,
 }
 
+/// Minecraft 26.4.1 records into a zip, and notes beside it how many seconds and where.
+fn note(path: &Path) -> Option<(String, u32)> {
+    let text = fs::read_to_string(format!("{}.about", path.display())).ok()?;
+    let (seconds, name) = text.trim().split_once(' ')?;
+    Some((name.into(), seconds.parse().ok()?))
+}
 fn head(path: &Path) -> Result<(String, u32)> {
+    if path.extension().is_some_and(|e| e == "mcpr") {
+        return note(path).ok_or(std::io::ErrorKind::InvalidData.into());
+    }
     let mut file = File::open(path)?;
     let mut head = [0; 14];
     file.read_exact(&mut head)?;
@@ -73,7 +82,8 @@ impl Replays {
         let mut all: Vec<_> = files
             .filter_map(|f| {
                 let file = f.file_name().into_string().ok()?;
-                file.ends_with(".replay").then_some(())?;
+                let ours = file.ends_with(".replay") || file.ends_with(".mcpr");
+                ours.then_some(())?;
                 let (name, seconds) = head(&f.path()).ok()?;
                 Some(One {
                     file,
@@ -152,10 +162,16 @@ mod tests {
         // Another program's file, and one that was cut off in its first bytes.
         fs::write(folder.join("a.replay"), "something else entirely").unwrap();
         fs::write(folder.join("b.replay"), &file[..9]).unwrap();
+        // From 26.4.1, and one that says nothing about itself.
+        let newer = folder.join("2026-12-21_09.00.00.mcpr");
+        fs::write(&newer, "PK").unwrap();
+        fs::write(format!("{}.about", newer.display()), "75 The Hub\n").unwrap();
+        fs::write(folder.join("2026-12-20_09.00.00.mcpr"), "PK").unwrap();
         let mut r = Replays::open(dir.path());
         r.look();
         let list = r.data([2026, 12, 23]);
-        assert_eq!(list.list().len(), 1);
+        assert_eq!(list.list().len(), 2);
+        assert_eq!(&*list.list()[1].field("name").text(), "The Hub");
         let word = |n: &str| list.list()[0].field(n).text().to_string();
         assert_eq!(word("name"), "Valley");
         assert_eq!(word("day"), "Yesterday, 14:02");
