@@ -221,7 +221,19 @@ macro_rules! calls {
         }
     };
 }
-fn find(name: &CStr) -> Result<*const c_void, String> {
+/// Whether the game's OpenGL is this new.
+pub fn at_least(major: i32, minor: i32) -> bool {
+    // A Mac stops at 2.1 for the kind of OpenGL that the game uses.
+    let (mut a, mut b) = (0, 0);
+    // SAFETY: both are single numbers. Before 3.0 they stay as they are.
+    unsafe {
+        glGetIntegerv(0x821B, &mut a);
+        glGetIntegerv(0x821C, &mut b);
+        glGetError();
+    }
+    (a, b) >= (major, minor)
+}
+pub fn find(name: &CStr) -> Result<*const c_void, String> {
     // SAFETY: a plain lookup by name.
     let p = unsafe { look_up(name.as_ptr()) };
     // Some drivers answer with small numbers when a call is missing.

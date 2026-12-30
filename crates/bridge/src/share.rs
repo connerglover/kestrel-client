@@ -360,6 +360,14 @@ impl Share {
         self.gl.lay(&layer.gl, None, done, part)
     }
 
+    /// The last picture of `layer` once more.
+    pub fn again(&self) -> Result<(), String> {
+        match self.pair.as_ref().and_then(|p| p.layer.as_ref()) {
+            Some(layer) => self.gl.lay(&layer.gl, None, None, self.clock.part()),
+            None => Ok(()),
+        }
+    }
+
     /// What OpenGL calls the signals, if there are any.
     fn names(&self) -> [Option<u32>; 2] {
         { self.signals.as_ref() }.map_or([None; 2], |s| s.names().map(Some))

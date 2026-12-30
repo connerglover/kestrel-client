@@ -333,6 +333,7 @@ public final class Hooks {
                 stop(problem);
             }
         }
+        Between.done();
     }
 
     private static long shown;

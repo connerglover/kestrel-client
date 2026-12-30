@@ -218,7 +218,7 @@ public final class Still {
             return;
         }
         ready();
-        GL11.glNewList(list, GL11.GL_COMPILE);
+        Between.list(list, GL11.GL_COMPILE);
         try {
             for (Map.Entry<Long, List<float[]>> shape : SHAPES.entrySet()) {
                 boolean inside = (shape.getKey() & 1) != 0;

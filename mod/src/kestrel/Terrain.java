@@ -169,10 +169,12 @@ public final class Terrain {
         Terrain.<AbstractChunkRenderManager>get(of, "O").setViewPos(x, y, z);
 
         Set<BuiltChunk> waiting = get(of, "l");
+        BlockPos head = new BlockPos(x, y + entity.getEyeHeight(), z);
         boolean look = found == null || get(of, "m") != found || Terrain.<Boolean>get(of, "ac") || !waiting.isEmpty()
-                || entity.x != Terrain.<Double>get(of, "I") || entity.y != Terrain.<Double>get(of, "J")
+                || (World.flat ? !head.equals(from) || !covers(5, 0.5, new double[] {x, y, z})
+                : entity.x != Terrain.<Double>get(of, "I") || entity.y != Terrain.<Double>get(of, "J")
                 || entity.z != Terrain.<Double>get(of, "K") || entity.pitch != Terrain.<Double>get(of, "L")
-                || entity.yaw != Terrain.<Double>get(of, "M");
+                || entity.yaw != Terrain.<Double>get(of, "M"));
         Reach.set(of, IN, "I", entity.x);
         Reach.set(of, IN, "J", entity.y);
         Reach.set(of, IN, "K", entity.z);
@@ -180,7 +182,7 @@ public final class Terrain {
         Reach.set(of, IN, "M", (double) entity.yaw);
         int[] at = {MathHelper.floor(x / 16), MathHelper.floor(y / 16), MathHelper.floor(z / 16)};
         if (look) {
-            BlockPos head = new BlockPos(x, y + entity.getEyeHeight(), z);
+            from = head;
             search(client, renderer, chunks, entity, part, view, spectator, head, at);
             Reach.set(of, IN, "m", found);
         }
@@ -208,6 +210,52 @@ public final class Terrain {
         Reach.set(of, IN, "l", next);
         Reach.set(of, IN, "ac", again);
         return true;
+    }
+
+    /** How far around the picture a search looks, in degrees and blocks, so that its answer holds for a while. */
+    private static final double SIDE = Math.tan(Math.toRadians(10));
+    private static final double ROOM = 1;
+    private static BlockPos from;
+    /** The camera of the last search: its view, lens and place. */
+    private static final float[] sight = new float[18];
+    private static final double[] stood = new double[3];
+
+    /** Turn the four sides of the picture outward. Nothing is too near or too far. */
+    private static void widen() {
+        for (int side = 0; side < 16; side += 4) {
+            for (int axis = 0; axis < 3; axis++) {
+                planes[side + axis] += planes[20 + axis] * SIDE;
+            }
+            planes[side + 3] += ROOM;
+        }
+        for (int i = 16; i < 24; i++) {
+            planes[i] = i % 4 == 3 ? 1 : 0;
+        }
+        System.arraycopy(Eye.VIEW, 0, sight, 0, 16);
+        sight[16] = Eye.LENS[0];
+        sight[17] = Eye.LENS[5];
+    }
+
+    /** Whether the last search still has everything that the camera sees now, after it turned and moved this much at most. */
+    static boolean covers(double degrees, double blocks, double[] at) {
+        double same = 0;
+        double then = 0;
+        double now = 0;
+        for (int i = 0; i < 12; i++) {
+            if (i % 4 < 3) {
+                same += sight[i] * Eye.VIEW[i];
+                then += sight[i] * sight[i];
+                now += Eye.VIEW[i] * Eye.VIEW[i];
+            }
+        }
+        double x = at[0] - stood[0];
+        double y = at[1] - stood[1];
+        double z = at[2] - stood[2];
+        // Nausea stretches the view, and then every frame needs its own search.
+        return Math.abs(then - 3) < 0.01 && Math.abs(now - 3) < 0.01
+                && (same - 1) / 2 > Math.cos(Math.toRadians(degrees))
+                && x * x + y * y + z * z < blocks * blocks
+                && Eye.LENS[0] > sight[16] * 0.98 && Eye.LENS[5] > sight[17] * 0.98;
     }
 
     private static void fit(BuiltChunkStorage chunks) {
@@ -252,9 +300,13 @@ public final class Terrain {
         for (int i = 0; i < 24; i++) {
             planes[i] = frustum.homogeneousCoordinates[i / 4][i % 4];
         }
+        if (World.flat) {
+            widen();
+        }
         String[] names = {"b", "c", "d"};
         for (int i = 0; i < 3; i++) {
             offset[i] = Reach.<Double>get(view, CullingCameraView.class, names[i]);
+            stood[i] = offset[i];
         }
         int wide = Reach.<Integer>get(chunks, BuiltChunkStorage.class, "d");
         int deep = Reach.<Integer>get(chunks, BuiltChunkStorage.class, "e");

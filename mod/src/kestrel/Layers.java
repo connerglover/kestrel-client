@@ -145,7 +145,7 @@ public final class Layers {
             shows[i] = (pixels.get((x + y * wide) * 4 + 3) & 255) > 25;
         }
         for (int i = 0; i < AT.length; i++) {
-            GL11.glNewList(made.lists + i, GL11.GL_COMPILE);
+            Between.list(made.lists + i, GL11.GL_COMPILE);
             GL11.glBegin(GL11.GL_QUADS);
             solid(box(PARTS[i]), AT[i][0], AT[i][1], i == 0 ? HAT : CLOTH, shows);
             GL11.glEnd();

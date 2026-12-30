@@ -275,7 +275,7 @@ public final class Shapes {
     private static int nothing() {
         if (nothing == 0) {
             nothing = GL11.glGenLists(1);
-            GL11.glNewList(nothing, GL11.GL_COMPILE);
+            Between.list(nothing, GL11.GL_COMPILE);
             GL11.glEndList();
         }
         return nothing;
@@ -883,7 +883,7 @@ public final class Shapes {
             return;
         }
         shape.list = GL11.glGenLists(1);
-        GL11.glNewList(shape.list, GL11.GL_COMPILE);
+        Between.list(shape.list, GL11.GL_COMPILE);
         BufferBuilder to = Tessellator.getInstance().getBuffer();
         to.begin(GL11.GL_QUADS, VertexFormats.ENTITY);
         for (float[] side : sides) {

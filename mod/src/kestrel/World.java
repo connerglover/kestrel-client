@@ -115,6 +115,12 @@ public final class World {
     private static boolean flatly;
     /** Kestrel has the block pictures and hears about changes. */
     private static boolean open;
+    /** The game's own OpenGL draws Kestrel's blocks, so nothing goes to another device. */
+    static boolean grounded;
+    /** The look has the far view, which only Kestrel's own device can draw. */
+    private static boolean farther;
+    /** What OpenGL calls the sheet of block pictures and the light of each pair of levels. */
+    static final int[] pictures = new int[2];
     /** The game is drawing for Kestrel right now. */
     private static boolean drawing;
     private static Thread thread;
@@ -185,6 +191,7 @@ public final class World {
     static void stop() {
         wanted = false;
         flat = false;
+        grounded = false;
         Particles.on = false;
         plain = false;
         if (drawing) {
@@ -228,6 +235,7 @@ public final class World {
                 MinecraftClient.getInstance().worldRenderer.reload();
             }
             open = false;
+            grounded = false;
             Particles.on = false;
             return;
         }
@@ -266,6 +274,7 @@ public final class World {
                 if (flat) {
                     sheet(client);
                 } else {
+                    grounded = false;
                     pictures(client);
                 }
                 marker = now;
@@ -281,7 +290,15 @@ public final class World {
                 World.part = part;
                 ByteBuffer lens = Native.lens();
                 camera(lens);
+                if (lens.getFloat(FAR) > 0 != farther) {
+                    farther = !farther;
+                    // The other way to draw needs every mesh again.
+                    open = false;
+                }
                 Far.step(client, eye, (int) lens.getFloat(FAR));
+                pictures[0] = client.getSpriteAtlasTexture().getGlId();
+                pictures[1] = ((NativeImageBackedTexture) lightField.get(client.gameRenderer)).getGlId();
+                Between.start(eye, part);
                 return;
             }
             changes(client, eye);
@@ -328,14 +345,21 @@ public final class World {
             GlStateManager.clearColor(0, 0, 0, 0);
             GL11.glClear(GL11.GL_COLOR_BUFFER_BIT);
         }
+        Between.stop();
     }
 
     /** The game's camera is in place. */
     public static void camera() {
-        if (drawing || plain) {
+        if (Eye.known()) {
+            PROJECTION.clear();
+            PROJECTION.put(Eye.LENS).clear();
+            VIEW.clear();
+            VIEW.put(Eye.VIEW).clear();
+        } else if (drawing || plain) {
             GL11.glGetFloat(GL11.GL_PROJECTION_MATRIX, PROJECTION);
             GL11.glGetFloat(GL11.GL_MODELVIEW_MATRIX, VIEW);
         }
+        Between.keep(Between.SKY);
     }
 
     /** Whether Kestrel draws the sky, clouds and other things the game should skip. */
@@ -442,35 +466,51 @@ public final class World {
             if (!water) {
                 visible(client);
                 send();
+                fog(client);
+                Between.stop();
+                look(client, client.getCameraEntity(), part);
+                Between.keep(Between.SOLID);
+            } else {
+                Between.stop();
+                Native.begin();
+                Native.flat(true);
+                Between.keep(Between.CLOSE);
             }
-            ByteBuffer b = Native.begin();
-            if (!water) {
-                Entity eye = client.getCameraEntity();
-                b.putInt(client.width).putInt(client.height);
-                for (FloatBuffer matrix : new FloatBuffer[] {PROJECTION, VIEW}) {
-                    for (int i = 0; i < 16; i++) {
-                        b.putFloat(matrix.get(i));
-                    }
-                }
-                double[] at = at(eye, part);
-                for (double n : at) {
-                    b.putInt((int) Math.floor(n));
-                }
-                for (double n : at) {
-                    b.putFloat((float) (n - Math.floor(n)));
-                }
-                b.putInt(Camera.getSubmergedBlock(client.world, eye, part).hasTransparency() ? 1 : 0);
-                fog(client, b);
-                b.asIntBuffer().put((int[]) pixelsField.get(client.gameRenderer));
-            }
-            Native.flat(water);
         } catch (Throwable problem) {
             Hooks.stop(problem);
         }
     }
 
+    /** Draw the blocks as the game's camera sees them now. */
+    static void look(MinecraftClient client, Entity eye, float part) throws IllegalAccessException {
+        ByteBuffer b = Native.begin();
+        b.putInt(client.width).putInt(client.height);
+        for (int i = 0; i < 32; i++) {
+            b.putFloat((i < 16 ? PROJECTION : VIEW).get(i % 16));
+        }
+        double[] at = at(eye, part);
+        for (double n : at) {
+            b.putInt((int) Math.floor(n));
+        }
+        for (double n : at) {
+            b.putFloat((float) (n - Math.floor(n)));
+        }
+        b.putInt(0);
+        for (float n : HAZE) {
+            b.putFloat(n);
+        }
+        if (grounded) {
+            b.putInt(pictures[0]).putInt(pictures[1]);
+        } else {
+            b.asIntBuffer().put((int[]) pixelsField.get(client.gameRenderer));
+        }
+        Native.flat(false);
+    }
+
     /** The game's fog as it told OpenGL: color and kind, then start, end, density and how it is measured. */
-    private static void fog(MinecraftClient client, ByteBuffer b) throws ReflectiveOperationException {
+    private static final float[] HAZE = new float[8];
+
+    private static void fog(MinecraftClient client) throws ReflectiveOperationException {
         Object fog = fogField.get(null);
         if (FOG[0] == null) {
             String[] names = {"b", "c", "d", "e"}; // mode, density, start, end
@@ -479,17 +519,15 @@ public final class World {
                 FOG[i].setAccessible(true);
             }
         }
-        for (Field f : fogFields) {
-            b.putFloat(f.getFloat(client.gameRenderer));
-        }
-        if (clear) {
-            b.putFloat(1).putFloat(1e8f).putFloat(2e8f).putFloat(0).putFloat(0);
-            return;
+        for (int i = 0; i < 3; i++) {
+            HAZE[i] = fogFields[i].getFloat(client.gameRenderer);
         }
         int mode = FOG[0].getInt(fog);
-        b.putFloat(mode == GL11.GL_LINEAR ? 1 : mode == GL11.GL_EXP ? 2 : FOG_KINDS);
-        b.putFloat(FOG[2].getFloat(fog)).putFloat(FOG[3].getFloat(fog)).putFloat(FOG[1].getFloat(fog));
-        b.putFloat(GLContext.getCapabilities().GL_NV_fog_distance ? 1 : 0);
+        HAZE[3] = clear || mode == GL11.GL_LINEAR ? 1 : mode == GL11.GL_EXP ? 2 : FOG_KINDS;
+        HAZE[4] = clear ? 1e8f : FOG[2].getFloat(fog);
+        HAZE[5] = clear ? 2e8f : FOG[3].getFloat(fog);
+        HAZE[6] = clear ? 0 : FOG[1].getFloat(fog);
+        HAZE[7] = !clear && GLContext.getCapabilities().GL_NV_fog_distance ? 1 : 0;
     }
 
     /** Kestrel has this mesh, so the game doesn't need to give it to OpenGL too. */
@@ -502,7 +540,7 @@ public final class World {
     }
 
     /** Where the game draws from. */
-    private static double[] at(Entity eye, float part) {
+    static double[] at(Entity eye, float part) {
         return new double[] {
             eye.prevTickX + (eye.x - eye.prevTickX) * part,
             eye.prevTickY + (eye.y - eye.prevTickY) * part,
@@ -783,7 +821,7 @@ public final class World {
                         eye.prevY + (eye.y - eye.prevY) * part + eye.getEyeHeight(),
                         eye.prevZ + (eye.z - eye.prevZ) * part), x, y, z);
                 back = (float) (distance * free);
-                GL11.glTranslated(-shoulder * free, 0, 0);
+                Eye.move((float) (-shoulder * free), 0, 0);
             }
             for (Field f : distanceFields) {
                 f.setFloat(client.gameRenderer, back);
@@ -891,6 +929,7 @@ public final class World {
 
     /** The hand is drawn too, so Kestrel can put everything together. */
     public static void finish() {
+        Between.stop();
         if (!drawing) {
             return;
         }
@@ -1359,6 +1398,12 @@ public final class World {
 
     /** The sheet of block pictures with its smaller copies, just as the card has it. */
     private static void sheet(MinecraftClient client) {
+        frames.clear();
+        feed.clear();
+        grounded = Native.ground();
+        if (grounded) {
+            return;
+        }
         client.getTextureManager().bindTexture(SpriteAtlasTexture.BLOCK_ATLAS_TEX);
         int wide = GL11.glGetTexLevelParameteri(GL11.GL_TEXTURE_2D, 0, GL11.GL_TEXTURE_WIDTH);
         int tall = GL11.glGetTexLevelParameteri(GL11.GL_TEXTURE_2D, 0, GL11.GL_TEXTURE_HEIGHT);
@@ -1377,8 +1422,6 @@ public final class World {
         pixels.clear();
         ByteBuffer about = ByteBuffer.allocateDirect(4096).order(ByteOrder.nativeOrder());
         about.putInt(wide).putInt(tall).putInt(levels);
-        frames.clear();
-        feed.clear();
         Native.atlas(about, pixels);
     }
 
@@ -1408,6 +1451,9 @@ public final class World {
     public static void sprite(Object which, int frame, Object about) {
         Sprite sprite = (Sprite) which;
         if (open && flatly) {
+            if (grounded) {
+                return;
+            }
             moved(sprite, frame, (AnimationMetadata) about);
             return;
         }

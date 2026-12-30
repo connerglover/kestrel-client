@@ -25,7 +25,7 @@ public final class Trial implements Runnable {
     private long builds;
     private int calm;
     private long last;
-    private final long[] times = new long[4000];
+    private final long[] times = new long[200000];
     private int count;
 
     private Trial(File folder) {
@@ -108,13 +108,15 @@ public final class Trial implements Runnable {
 
     private long work;
 
+    private float spin;
+
     private void measure(String name) {
         long[] all = Arrays.copyOf(times, count);
         Arrays.sort(all);
         if (count > 0) {
             long busy = java.lang.management.ManagementFactory.getThreadMXBean().getCurrentThreadCpuTime() - work;
-            Hooks.say(String.format("Trial %s: %d frames, middle %.2f ms, slowest 1%% %.2f ms, the game's thread %.2f ms",
-                    name, count, all[count / 2] / 1e6, all[count * 99 / 100] / 1e6, busy / 1e6 / count));
+            Hooks.say(String.format("Trial %s: %d frames, %.0f a second, middle %.3f ms, slowest 1%% %.3f ms, the game's thread %.3f ms",
+                    name, count, count / (Arrays.stream(all).sum() / 1e9), all[count / 2] / 1e6, all[count * 99 / 100] / 1e6, busy / 1e6 / count));
         }
     }
 
@@ -128,6 +130,10 @@ public final class Trial implements Runnable {
         last = now;
         double seconds = (now - since) / 1e9;
         client.options.pauseOnLostFocus = false;
+        if (spin != 0 && client.player != null) {
+            // As a player who looks around all the time.
+            client.player.yaw = client.player.prevYaw = (float) (spin * now / 1e9 % 360);
+        }
         if (System.getProperty("kestrel.menus") != null) {
             menus(client, seconds);
             return;
@@ -286,6 +292,8 @@ public final class Trial implements Runnable {
 
     private final StringBuilder swings = new StringBuilder();
     private String swung;
+    private java.util.List<String> steps;
+    private int read;
 
     /** Follow the steps in a file, one on each line. */
     private void menus(MinecraftClient client, double seconds) {
@@ -294,9 +302,13 @@ public final class Trial implements Runnable {
                 aside();
                 client.options.setSoundVolume(net.minecraft.client.sound.SoundCategory.MASTER, 0);
             }
-            java.util.List<String> all = java.nio.file.Files.readAllLines(
-                    new File(System.getProperty("kestrel.menus")).toPath(),
-                    java.nio.charset.StandardCharsets.UTF_8);
+            // Not for every frame, which is time that the measured game wouldn't take.
+            if (steps == null || read != step) {
+                steps = java.nio.file.Files.readAllLines(new File(System.getProperty("kestrel.menus")).toPath(),
+                        java.nio.charset.StandardCharsets.UTF_8);
+                read = step;
+            }
+            java.util.List<String> all = steps;
             if (step >= all.size()) {
                 client.scheduleStop();
                 return;
@@ -315,7 +327,8 @@ public final class Trial implements Runnable {
                 watch(Thread.currentThread(), new File(folder, "stacks.txt"));
             } else if (words[0].equals("start")) {
                 client.startIntegratedServer(rest, rest, new LevelInfo(12345, LevelInfo.GameMode.CREATIVE, false, false,
-                        LevelGeneratorType.getTypeFromName("flat")).enableCommands());
+                        LevelGeneratorType.getTypeFromName("flat"))
+                        .setGeneratorOptions(System.getProperty("kestrel.layers", "")).enableCommands());
             } else if (words[0].equals("land")) {
                 // Hills, trees and caves instead of a plain. "land SEED hard" gives a player one life.
                 boolean hard = words.length > 2;
@@ -518,6 +531,32 @@ public final class Trial implements Runnable {
                 java.util.Map<java.util.UUID, Object> list = Reach.get(client.player.networkHandler,
                         net.minecraft.client.network.ClientPlayNetworkHandler.class, "i");
                 list.put(rival.getUuid(), new net.minecraft.client.network.PlayerListEntry(rival.getGameProfile()));
+            } else if (words[0].equals("rivals")) {
+                // A match full of players: "rivals COUNT DISTANCE".
+                net.minecraft.item.Item[] wears = {net.minecraft.item.Items.DIAMOND_SWORD, net.minecraft.item.Items.IRON_BOOTS,
+                    net.minecraft.item.Items.DIAMOND_LEGGINGS, net.minecraft.item.Items.IRON_CHESTPLATE,
+                    net.minecraft.item.Items.DIAMOND_HELMET};
+                for (int i = 0; i < Integer.parseInt(words[1]); i++) {
+                    net.minecraft.entity.player.OtherClientPlayerEntity one =
+                            new net.minecraft.entity.player.OtherClientPlayerEntity(client.world,
+                                    new com.mojang.authlib.GameProfile(java.util.UUID.randomUUID(), "Rival" + i));
+                    double way = Math.PI * 2 * i / Integer.parseInt(words[1]);
+                    double far = Double.parseDouble(words[2]) * (i % 3 + 1) / 3;
+                    one.updatePositionAndAngles(client.player.x - Math.sin(way) * far, client.player.y,
+                            client.player.z + Math.cos(way) * far, i * 40, 0);
+                    for (int slot = 0; slot < 5; slot++) {
+                        one.setArmorSlot(slot, new net.minecraft.item.ItemStack(wears[slot]));
+                    }
+                    client.world.addEntity(-100 - i, one);
+                    java.util.Map<java.util.UUID, Object> list = Reach.get(client.player.networkHandler,
+                            net.minecraft.client.network.ClientPlayNetworkHandler.class, "i");
+                    list.put(one.getUuid(), new net.minecraft.client.network.PlayerListEntry(one.getGameProfile()));
+                }
+            } else if (words[0].equals("between")) {
+                System.out.println("[Kestrel] " + Between.count + " frames in between");
+                Between.on = words[1].equals("on");
+            } else if (words[0].equals("spin")) {
+                spin = Float.parseFloat(words[1]);
             } else if (words[0].equals("hurt")) {
                 // What a server says after a hit.
                 client.world.getEntityById(-77).handleStatus((byte) 2);
@@ -796,7 +835,11 @@ public final class Trial implements Runnable {
                 News.next.addProperty("page", rest);
             } else if (words[0].equals("size")) {
                 special(client, words);
-            } else if (words[0].equals("shot")) {
+            } else if (words[0].equals("shot") || words[0].equals("early")) {
+                // An early one is of a frame in between.
+                if (words[0].equals("early") && !Between.between) {
+                    return;
+                }
                 picture(client, rest);
             } else if (words[0].equals("tell")) {
                 Hooks.say("Trial screen " + client.currentScreen + ", worlds "

@@ -42,6 +42,10 @@ final class Native {
 
     private static native int flat(long at, int size, int water);
 
+    private static native int ground(long at, int size);
+
+    private static native int laid(long at, int size);
+
     private static native int far(long at, int size);
 
     private static native int keep(long at, int size);
@@ -208,6 +212,18 @@ final class Native {
         int answer = flat(AT, BLOCK.capacity(), water ? 1 : 0);
         known(false);
         check(answer);
+    }
+
+    /** Whether the game's own OpenGL draws the blocks of Minecraft's own picture, without `atlas`. */
+    static boolean ground() {
+        begin();
+        return check(ground(AT, BLOCK.capacity())) == 1;
+    }
+
+    /** Show the HUD as it was drawn last. */
+    static void laid() {
+        begin();
+        check(laid(AT, BLOCK.capacity()));
     }
 
     static void world() {
