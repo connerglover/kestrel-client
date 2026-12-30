@@ -18,16 +18,17 @@ import org.lwjgl.opengl.GL11;
  * screen, the frames in between use that again, with a new camera and the terrain drawn from there.
  */
 public final class Between {
-    // What is kept, in the order it is drawn. Kestrel's own blocks, water and HUD come between these.
+    // What is kept, in the order it is drawn. Kestrel's own blocks, players, water and HUD come between these.
     private static final int CLEAR = 0;
     static final int SKY = 1;
     static final int THINGS = 2;
     static final int SOLID = 3;
-    static final int CLOSE = 4;
-    static final int GAME_HUD = 5;
-    static final int CROSS = 6;
-    static final int REST = 7;
-    static final int ITEMS = 8;
+    static final int NAMES = 4;
+    static final int CLOSE = 5;
+    static final int GAME_HUD = 6;
+    static final int CROSS = 7;
+    static final int REST = 8;
+    static final int ITEMS = 9;
     private static final int WORLD = (1 << CLOSE + 1) - 1;
     private static final int HUD = (1 << ITEMS + 1) - (1 << GAME_HUD);
     /** Creatures move at least this often a second, even if the screen is slower. */
@@ -182,6 +183,8 @@ public final class Between {
         GL11.glCallList(lists + THINGS);
         World.look(client, (Entity) eye, part);
         GL11.glCallList(lists + SOLID);
+        Crowd.draw();
+        GL11.glCallList(lists + NAMES);
         World.water();
         GL11.glCallList(lists + CLOSE);
         GL11.glPopAttrib();
@@ -199,6 +202,11 @@ public final class Between {
         z = at[2];
         settle(0.5f);
         keep(CLEAR);
+    }
+
+    /** This frame is used again. */
+    static boolean keeps() {
+        return keeps;
     }
 
     /** What the game draws from here on is this part. */

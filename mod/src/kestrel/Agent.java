@@ -78,7 +78,7 @@ public final class Agent implements ClassFileTransformer {
         CALLS.put("bnn", 1); // ReloadableResourceManagerImpl
         CALLS.put(BIPED, 2);
         CALLS.put(GAME_RENDERER, 39);
-        CALLS.put(WORLD_RENDERER, 17);
+        CALLS.put(WORLD_RENDERER, 19);
         CALLS.put("bdb", 1); // ClientWorld
         CALLS.put(CHUNK_BUILDER, 3);
         CALLS.put(DISPATCHER, 2);
@@ -120,6 +120,7 @@ public final class Agent implements ClassFileTransformer {
     }
 
     private static final String EXTRAS = "kestrel/Extras";
+    private static final String CROWD = "kestrel/Crowd";
     private static final String BETWEEN = "kestrel/Between";
     private static final String FACES = "kestrel/Faces";
     private static final String WARES = "kestrel/Wares";
@@ -275,7 +276,14 @@ public final class Agent implements ClassFileTransformer {
         head("avh.a(Lavb;)Z", FIXES + " pressed", "=(Ljava/lang/Object;)Z", "A0");
         head("pk.b(F)I", FIXES + " light", "=(Ljava/lang/Object;)I", "A0"); // getLightmapCoordinates
         head("bln.b(Lbet;)V", FIXES + " arm", "(Ljava/lang/Object;)V", "A0"); // renderRightArm
-        head("bct.a(F)V", "kestrel/Shapes part", "()V", ""); // ModelPart.render
+        head("bct.a(F)V", CROWD + " part", "(Ljava/lang/Object;F)Z", "A0F1"); // ModelPart.render
+        head("bfl.E()V", CROWD + " push", "()Z", ""); // GlStateManager.pushMatrix, popMatrix, translate and scale
+        head("bfl.F()V", CROWD + " pop", "()Z", "");
+        head("bfl.b(FFF)V", CROWD + " move", "(FFF)Z", "F0F1F2");
+        head("bfl.a(FFF)V", CROWD + " size", "(FFF)Z", "F0F1F2");
+        head("bqs.a(IFF)V", CROWD + " light", "(FF)V", "F1F2"); // GLX.gl13MultiTexCoord2f
+        head("biv.a(Lpk;Ljava/lang/String;DDDI)V", CROWD + " label", // renderLabelIfPresent
+                "(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/String;DDDI)Z", "A0A1A2D3D5D7I9");
         head("bhk.a(FFFLcq;FILcom/mojang/authlib/GameProfile;I)V", "kestrel/Shapes skull", "(I)V", "I6");
         head("pk.Z()V", FIXES + " air", "(Ljava/lang/Object;)Z", "A0"); // spawnSprintingParticles
         head("ave.b(Ljava/lang/String;)V", FIXES + " calm", "()Z", ""); // setGlErrorMessage
@@ -878,6 +886,13 @@ public final class Agent implements ClassFileTransformer {
                 } else if ("hand".equals(value)) {
                     super.visitVarInsn(Opcodes.FLOAD, 2);
                     call(WORLD, "keep", "(F)V");
+                }
+            }
+            if (id.equals("bfr.a(Lpk;Lbia;F)V")) { // renderEntities
+                if ("entities".equals(value)) {
+                    call(CROWD, "begin", "()V");
+                } else if ("blockentities".equals(value)) {
+                    call(CROWD, "end", "()V");
                 }
             }
             super.visitLdcInsn(value);

@@ -80,7 +80,10 @@ import net.minecraft.world.chunk.ChunkSection;
 import org.lwjgl.BufferUtils;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL12;
+import org.lwjgl.opengl.GL20;
 import org.lwjgl.opengl.GLContext;
+import org.lwjgl.util.vector.Matrix4f;
+import org.lwjgl.util.vector.Vector4f;
 import com.mojang.blaze3d.platform.GLX;
 import com.mojang.blaze3d.platform.GlStateManager;
 
@@ -541,6 +544,27 @@ public final class World {
         HAZE[5] = clear ? 2e8f : FOG[3].getFloat(fog);
         HAZE[6] = clear ? 0 : FOG[1].getFloat(fog);
         HAZE[7] = !clear && GLContext.getCapabilities().GL_NV_fog_distance ? 1 : 0;
+    }
+
+    /** Where `Crowd` finds the way back from the camera to the world, the light from two sides, and the fog. */
+    static void crowd(int back, int first, int second, int fog, int range) {
+        Matrix4f view = new Matrix4f();
+        VIEW.clear();
+        view.load(VIEW);
+        VIEW.clear();
+        for (int i = 0; i < 2; i++) {
+            // DiffuseLighting.enableNormally
+            float side = i == 0 ? 0.2f : -0.2f, long_ = (float) Math.sqrt(1.53);
+            Vector4f to = Matrix4f.transform(view, new Vector4f(side / long_, 1 / long_, (i == 0 ? -0.7f : 0.7f) / long_, 0), null);
+            GL20.glUniform3f(i == 0 ? first : second, to.x, to.y, to.z);
+        }
+        view.invert();
+        FloatBuffer numbers = BufferUtils.createFloatBuffer(16);
+        view.store(numbers);
+        numbers.flip();
+        GL20.glUniformMatrix4(back, false, numbers);
+        GL20.glUniform4f(fog, HAZE[0], HAZE[1], HAZE[2], HAZE[3]);
+        GL20.glUniform4f(range, HAZE[4], HAZE[5], HAZE[6], HAZE[7]);
     }
 
     /** Kestrel has this mesh, so the game doesn't need to give it to OpenGL too. */

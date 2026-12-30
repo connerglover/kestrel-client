@@ -148,6 +148,7 @@ public final class Trial implements Runnable {
                 turn = (turn + 1) % mix.length;
                 turned = now;
                 Between.on = (mix[turn] & 1) == 0;
+                Crowd.off = (mix[turn] & 2) != 0;
                 Thread.currentThread().setPriority((mix[turn] & 4) == 0 ? Thread.MAX_PRIORITY : Thread.NORM_PRIORITY);
             }
         }
@@ -622,6 +623,7 @@ public final class Trial implements Runnable {
                     turn = 0;
                     turned = System.nanoTime();
                     Between.on = (mix[0] & 1) == 0;
+                    Crowd.off = (mix[0] & 2) != 0;
                 }
                 if (seconds < Double.parseDouble(words[1])) {
                     return;
@@ -641,6 +643,7 @@ public final class Trial implements Runnable {
                 }
                 mix = null;
                 Between.on = true;
+                Crowd.off = false;
             } else if (words[0].equals("cover")) {
                 // As in fullscreen, but on whichever screen is there: X Y WIDTH HEIGHT.
                 System.setProperty("org.lwjgl.opengl.Window.undecorated", "true");
