@@ -33,7 +33,7 @@
   for (var i = 0; i < steps; i++) {
     let p = frame.eye.xyz + d * (f32(i) + start) * stride;
     let level = light_at(p);
-    let low = exp(-max(p.y - SEA, 0.) * 0.035);
+    let low = exp(-max(p.y + frame.origin.y - SEA, 0.) * 0.035);
     let thick = select(0.0032 * (0.3 + 0.7 * low), 0.03, water) * opt.shafts;
     let light = frame.lamp_color.rgb * frame.lamp.w * sunlit(p, level.x) * colored(stains, in_sun(p), start * 6.) * spread
               + sky_around(vec3f(0., 1., 0.)) * mix(tone, vec3f(1.), smoothstep(0.85, 1., glow(level.x))) * glow(level.x) * 0.12 + lamps(level.y) * 0.3;

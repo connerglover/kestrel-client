@@ -147,6 +147,8 @@ pub struct Host {
     arrange: Option<Arrange>,
     laid: Laid,
     world: Option<World>,
+    /// The height that the world starts at, which later versions have below 0.
+    pub floor: i32,
     /// The same for Minecraft's own picture. There is only one of them.
     plain: Option<Plain>,
     /// What lies beyond, for both.
@@ -575,6 +577,7 @@ impl Host {
             arrange: None,
             laid: Laid::default(),
             world: None,
+            floor: 0,
             plain: None,
             far,
             look: None,
@@ -1016,11 +1019,12 @@ impl Host {
             .ok_or("The world came before its pictures.")?;
         #[cfg(feature = "record")]
         let (device, queue) = (self.share.device.clone(), self.share.queue.clone());
-        let far = &mut self.far;
+        let (far, floor) = (&mut self.far, self.floor);
         self.share.around(depth, |things, output| {
             #[cfg(feature = "record")]
             crate::tape::things(&device, &queue, &things, hand);
             world.burns(burns);
+            world.floor(floor);
             world.torch(torch);
             world.draw(&look, seconds, size, things, hand, far, output);
         })?;

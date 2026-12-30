@@ -38,7 +38,7 @@ fn haze() -> f32 { return array(0.0082 * (1. - 0.3 * dusk()), 0.016, 0.0085)[i32
 fn fogged(d: vec3f, far: f32) -> f32 {
   let depth = pow(far * haze() * opt.fog, 2.);
   if frame.mood.x > 0. { return 1. - exp(-depth); }
-  let thick = 0.0045 * opt.mist * (0.45 + 0.55 * dusk() + 0.5 * (1. - frame.sun.w)) * exp(-clamp(frame.eye.y - SEA - 1., -8., 120.) / 11.);
+  let thick = 0.0045 * opt.mist * (0.45 + 0.55 * dusk() + 0.5 * (1. - frame.sun.w)) * exp(-clamp(frame.eye.y + frame.origin.y - SEA - 1., -8., 120.) / 11.);
   let rise = clamp(far * d.y / 11., -12., 40.);
   let through = select((1. - exp(-rise)) / rise, 1., abs(rise) < 0.001);
   return 1. - exp(-depth - min(thick * far * through, 1.6));
@@ -89,7 +89,7 @@ fn cloud(p: vec3f, detail: i32) -> f32 {
 }
 fn clouds(d: vec3f, behind: vec3f, pixel: vec2f) -> vec3f {
   if opt.clouds == 0. || abs(d.y) < 0.01 { return behind; }
-  let low = 185.; let tall = 72.;
+  let low = 185. - frame.origin.y; let tall = 72.;
   let a = (low - frame.eye.y) / d.y; let b = (low + tall - frame.eye.y) / d.y;
   let t0 = max(min(a, b), 0.);
   let t1 = max(a, b);

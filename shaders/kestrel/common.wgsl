@@ -14,7 +14,7 @@ struct Frame {
   fluid: vec4f,         // color of the fluid around the eye, w: its density or 0
   size: vec4f,          // picture size in pixels, and one pixel
   info: vec4f,          // x: frame number, y: 1 if the last frame is usable, z: near, w: far
-  origin: vec4f,        // position of this part of the world, w: seconds since the last frame
+  origin: vec4f,        // position of this part of the world, y: where the world starts, w: seconds since the last frame
   side: vec4f, up: vec4f, // camera axes in world space, side.w: how closed the rain clouds are, up.w: how far clouds drifted
   leafy: array<vec4u, 8>, // two bits per tile: 1 plant, 2 leaves
   mood: vec4f,            // x: 0 Overworld, 1 Nether, 2 End, y: how far a blinded player sees or 0, z: night vision, w: 1 if tiles have maps
@@ -346,8 +346,11 @@ fn gust_at(p: vec3f, kind: u32) -> vec3f {
 // Fire in the color that the resource pack gives it. The hottest parts stay whiter.
 fn burnt(c: vec3f) -> vec3f {
   if frame.burns.y + frame.burns.z + frame.burns.w == 0. { return c; }
+  return dyed(c, frame.burns.yzw);
+}
+fn dyed(c: vec3f, color: vec3f) -> vec3f {
   let bright = luma(c);
-  return mix(frame.burns.yzw, vec3f(1.), 0.55 * smoothstep(0.7, 2.2, bright)) * bright;
+  return mix(color, vec3f(1.), 0.55 * smoothstep(0.7, 2.2, bright)) * bright;
 }
 // The light of burning gas, from its dim edges to its core.
 fn flame_color(heat: f32) -> vec3f {

@@ -37,7 +37,7 @@ const HALO = 14.;
   let air = 0.016 / (1. + off * off * 0.5) * edge;
   let far = distance(v.world, frame.eye.xyz);
   // Rain takes the light of distant bolts, and clouds hide where they begin.
-  let clear = exp(-far * 0.0022 * (1. + frame.side.w)) * smoothstep(206., 178., v.world.y);
+  let clear = exp(-far * 0.0022 * (1. + frame.side.w)) * smoothstep(206., 178., v.world.y + frame.origin.y);
   let c = vec3f(1., 0.98, 1.05) * core * 46. + vec3f(0.42, 0.45, 1.) * air * 34.;
   return vec4f(c * v.power * clear, 0.);
 }

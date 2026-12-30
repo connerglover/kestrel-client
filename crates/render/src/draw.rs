@@ -353,6 +353,8 @@ pub struct Renderer {
     weather: Option<[f32; 2]>,
     /// How far the clouds have drifted, in seconds of calm wind.
     drift: f32,
+    /// The height that the world starts at. Everything here counts from there.
+    floor: f32,
     /// How high the player burns.
     burns: f32,
     /// Color of flames, or nothing for the usual one.
@@ -1090,6 +1092,7 @@ impl Renderer {
             weather: None,
             drift: 0.,
             burns: 0.,
+            floor: 0.,
             fire: [0.; 3],
             torch: None,
             particles: Particles::default(),
@@ -1239,6 +1242,10 @@ impl Renderer {
     }
     pub fn burns(&mut self, high: f32) {
         self.burns = high;
+    }
+    /// The height that the world starts at, so that clouds are where they belong.
+    pub fn floor(&mut self, floor: i32) {
+        self.floor = floor as f32;
     }
     /// The burning end of a torch in the hand, seen from the eye, and which way
     /// that points times how large the torch is.
@@ -1735,7 +1742,7 @@ impl Renderer {
             // Noise repeats far away instead of losing precision.
             origin: [
                 scene.origin[0].rem_euclid(65536) as f32,
-                0.,
+                self.floor,
                 scene.origin[1].rem_euclid(65536) as f32,
                 passed,
             ],
@@ -1951,7 +1958,7 @@ impl Renderer {
             run.meshes(&mut pass, &p.blaze, &world, meshes, kind, &reads);
         }
         // Otherwise the game draws its own, and only their light is ours.
-        let bolts = storm::shapes(&self.given.bolts);
+        let bolts = storm::shapes(&self.given.bolts, self.floor);
         if !bolts.is_empty() && self.value("lightning") > 0. {
             let vertices = self
                 .device

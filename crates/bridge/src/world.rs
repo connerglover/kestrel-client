@@ -516,10 +516,11 @@ fn body(at: &Corners, corner: usize, slopes: &HashMap<[i32; 3], [f32; 3]>) -> u3
     let signed = |v: f32| u32::from((v.clamp(-1., 1.) * 127.).round() as i8 as u8);
     high << 8 | signed(x) << 16 | signed(z) << 24
 }
-/// Boxes for `fire.wgsl`, from the sides that the game draws for each fire.
-fn flames(quads: &[Corners], light: f32) -> Option<Made> {
-    let mut cells: std::collections::BTreeMap<[i32; 3], u32> = Default::default();
-    for at in quads {
+/// Boxes for `fire.wgsl`, from the sides that the game draws for each fire, and whether
+/// it is one of souls.
+fn flames(quads: &[(Corners, bool)], light: f32) -> Option<Made> {
+    let mut cells: std::collections::BTreeMap<[i32; 3], (u32, bool)> = Default::default();
+    for (at, soul) in quads {
         let mid = middle(at);
         // Flames are taller than their block and lean out of it at the top.
         let low = at.iter().map(|p| p[1]).fold(f32::MAX, f32::min);
@@ -536,10 +537,11 @@ fn flames(quads: &[Corners], light: f32) -> Option<Made> {
             _ if high - low < 0.7 => 32,
             _ => 1,
         };
-        *cells.entry(cell).or_default() |= side;
+        let one = cells.entry(cell).or_default();
+        *one = (one.0 | side, *soul);
     }
     let mut bytes = Vec::with_capacity(cells.len() * 24 * STRIDE[0] as usize);
-    for (cell, sides) in &cells {
+    for (cell, (sides, soul)) in &cells {
         let corner = cell.map(|n| n as f32);
         for side in 0..6 {
             let (axis, high) = (side / 2, side % 2);
@@ -555,7 +557,7 @@ fn flames(quads: &[Corners], light: f32) -> Option<Made> {
                 for i in 0..3 {
                     bytes.extend((corner[i] + p[i] as f32 * size[i]).to_ne_bytes());
                 }
-                for n in [*sides as f32, 0.] {
+                for n in [*sides as f32, f32::from(u8::from(*soul))] {
                     bytes.extend(n.to_ne_bytes());
                 }
                 bytes.extend(0_u32.to_ne_bytes());
@@ -665,18 +667,23 @@ fn head(tiles: &Tiles, quad: &[u8; CORNER * 4]) -> Vec<Piece> {
 fn convert(tiles: &Tiles, layer: usize, data: &[u8], rays: bool) -> Vec<Made> {
     let mut made: Vec<Made> = Vec::new();
     let quads = data.as_chunks::<{ CORNER * 4 }>().0;
-    let kind = |quad: &[u8; CORNER * 4]| {
+    let tile = |quad: &[u8; CORNER * 4]| {
         let num =
             |at: usize| f32::from_ne_bytes([quad[at], quad[at + 1], quad[at + 2], quad[at + 3]]);
         let mid = [16, 20].map(|i| (0..4).map(|c| num(c * CORNER + i)).sum::<f32>() / 4.);
-        tiles.find(mid).kind
+        tiles.find(mid)
     };
     let of = |wanted: &[Kind]| -> Vec<Corners> {
-        let some = quads.iter().filter(|q| wanted.contains(&kind(q)));
+        let some = quads.iter().filter(|q| wanted.contains(&tile(q).kind));
         some.map(corners_of).collect()
     };
     let slopes = slopes(&of(&[Kind::Water, Kind::Lava]));
-    made.extend(flames(&of(&[Kind::Fire]), packed(240., 0.)));
+    let fires = quads.iter().map(|q| (q, tile(q)));
+    let fires = fires.filter(|(_, t)| t.kind == Kind::Fire);
+    let fires: Vec<_> = fires
+        .map(|(q, t)| (corners_of(q), tiles.soul(t.layer)))
+        .collect();
+    made.extend(flames(&fires, packed(240., 0.)));
     let torch = tiles.number("minecraft:blocks/torch_on");
     let pieces = quads.iter().flat_map(|quad| {
         let burns = torch.is_some_and(|t| {
@@ -1168,6 +1175,9 @@ impl World {
     /// How high flames burn in front of the eyes, where 1 is usual.
     pub fn burns(&mut self, high: f32) {
         self.renderer.burns(high);
+    }
+    pub fn floor(&mut self, floor: i32) {
+        self.renderer.floor(floor);
     }
     pub fn torch(&mut self, end: Option<[[f32; 3]; 2]>) {
         self.renderer.torch(end);

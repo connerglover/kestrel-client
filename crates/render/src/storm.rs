@@ -82,9 +82,9 @@ struct Branch {
     /// How far down the bolt it starts, from 0 to 1.
     from: f32,
 }
-fn branches(bolt: &Bolt) -> Vec<Branch> {
+fn branches(bolt: &Bolt, floor: f32) -> Vec<Branch> {
     let mut dice = Dice(bolt.seed);
-    let high = CLOUDS.max(bolt.at[1] + 60.);
+    let high = (CLOUDS - floor).max(bolt.at[1] + 60.);
     let lean = (high - bolt.at[1]) * 0.22;
     let top = [
         bolt.at[0] + dice.both() * lean,
@@ -134,12 +134,12 @@ fn branches(bolt: &Bolt) -> Vec<Branch> {
 }
 
 /// Both triangles of every piece of all bolts.
-pub fn shapes(bolts: &[Bolt]) -> Vec<Corner> {
+pub fn shapes(bolts: &[Bolt], floor: f32) -> Vec<Corner> {
     let mut out = Vec::new();
     for bolt in bolts.iter().filter(|b| b.age < LASTS) {
         let [main, side] = brightness(bolt);
         let reached = (bolt.age / LEADER).min(1.);
-        for b in branches(bolt) {
+        for b in branches(bolt, floor) {
             let count = (b.line.len() - 1) as f32;
             for (i, pair) in b.line.windows(2).enumerate() {
                 let along = i as f32 / count;
@@ -198,7 +198,7 @@ mod tests {
             let rises = light.windows(2).filter(|w| w[1] > w[0] + 0.1).count();
             assert!(rises >= 2, "{seed}: {rises}");
             assert!(light[119] < 0.01, "{seed}: {}", light[119]);
-            let shape = shapes(&[at(0.05)]);
+            let shape = shapes(&[at(0.05)], 0.);
             assert!(
                 (600 * 3..6000 * 3).contains(&shape.len()),
                 "{}",
@@ -213,7 +213,7 @@ mod tests {
                     .all(|(a, b)| (a - b).abs() < 1e-3)
             };
             assert!(shape.iter().any(near));
-            assert!(shapes(&[at(LASTS + 0.1)]).is_empty());
+            assert!(shapes(&[at(LASTS + 0.1)], 0.).is_empty());
         }
     }
 }

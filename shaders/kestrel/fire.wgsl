@@ -10,12 +10,14 @@ struct Point {
   @location(1) @interpolate(flat) corner: vec3f,
   // What it burns on: 1 the ground, 2 west, 4 east, 8 north, 16 south, 32 the ceiling.
   @location(2) @interpolate(flat) sides: u32,
+  // Whether souls burn, which is blue.
+  @location(3) @interpolate(flat) soul: f32,
 }
 @vertex fn flame(@location(0) pos: vec3f, @location(1) uv: vec2f, @location(2) tile: u32,
                  @location(3) corner: vec3f, @location(4) code: f32, @location(5) offset: vec3f) -> Point {
   let q = (pos - corner) / vec3f(1., 1.6, 1.) - vec3f(0.5, 0., 0.5);
   let p = corner + offset + vec3f(0.5, 0., 0.5) + q * vec3f(1. + 2. * SPILL, TALL, 1. + 2. * SPILL);
-  return Point(frame.to_clip * vec4f(p, 1.), p, corner + offset, u32(uv.x + 0.5));
+  return Point(frame.to_clip * vec4f(p, 1.), p, corner + offset, u32(uv.x + 0.5), uv.y);
 }
 fn burns(p: vec3f) -> bool { return block_at(p) == 51u; }
 fn gas_at(q: vec3f, high: f32) -> f32 {
@@ -101,7 +103,8 @@ fn heat_at(p: vec3f, v: Point, around_: array<f32, 9>) -> f32 {
       let dense = select(2.6, 1., (v.sides & 1u) != 0u);
       let part = exp(-thick * stride * mix(9., 2.6, high) * dense);
       let taken = left * (1. - part);
-      sum += burnt(flame_color(saturate(hot * 1.05))) * taken;
+      let c = flame_color(saturate(hot * 1.05));
+      sum += select(burnt(c), dyed(c, vec3f(0.08, 1.2, 1.7)), v.soul > 0.5) * taken;
       solid += taken * mix(0.95, 0.35, high);
       left *= part;
     }

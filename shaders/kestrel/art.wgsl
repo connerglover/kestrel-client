@@ -75,7 +75,7 @@ fn cloud(p: vec3f, detail: i32) -> f32 {
 }
 fn clouds(d: vec3f, behind: vec3f, pixel: vec2f) -> vec3f {
   if opt.clouds == 0. || abs(d.y) < 0.01 { return behind; }
-  let low = 192.; let tall = 34.;
+  let low = 192. - frame.origin.y; let tall = 34.;
   let a = (low - frame.eye.y) / d.y; let b = (low + tall - frame.eye.y) / d.y;
   let t0 = max(min(a, b), 0.);
   let t1 = max(a, b);

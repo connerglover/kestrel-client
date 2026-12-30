@@ -133,9 +133,9 @@ fn crease(p: vec3f, n: vec3f, pixel: vec2f) -> f32 {
 fn cover(d: vec3f, behind: vec3f) -> vec3f {
   let rain = frame.side.w; let storm = frame.more.w;
   if rain <= 0.01 || d.y < 0.01 || opt.clouds == 0. { return behind; }
-  let far = max(196. - frame.eye.y, 40.) / d.y;
+  let far = max(196. - frame.origin.y - frame.eye.y, 40.) / d.y;
   let at = frame.eye.xyz + d * far;
-  let edge = cloud_field(vec3f(at.x, 206., at.z), 1) - (0.84 - 0.5 * opt.cover - 1.1 * rain);
+  let edge = cloud_field(vec3f(at.x, 206. - frame.origin.y, at.z), 1) - (0.84 - 0.5 * opt.cover - 1.1 * rain);
   let there = smoothstep(0., 0.30, edge) * smoothstep(0., 0.25, rain);
   if there <= 0. { return behind; }
   let q = (at.xz + frame.origin.xz + vec2f(frame.up.w * 0.923, 0.)) * 0.0052;

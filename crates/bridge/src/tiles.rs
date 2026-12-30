@@ -87,6 +87,9 @@ pub fn short(name: &str) -> &str {
     // Pieces of connected textures are made of what the whole picture is.
     name.split('#').next().unwrap_or(name)
 }
+fn blue(name: &str) -> bool {
+    name.contains("#soul_")
+}
 /// The upper square of a picture, as large as a tile. Taller ones are moving.
 fn square(edge: u32, size: [u32; 2], pixels: &[u8]) -> Vec<u8> {
     let wide = size[0].min(size[1]);
@@ -261,7 +264,8 @@ impl Tiles {
 
     /// The color of a resource pack's fire, unless it is yellow or red as usual.
     pub fn fire(&self) -> Option<[f32; 3]> {
-        let (_, _, layer) = self.sprites.iter().find(|s| s.1 == Kind::Fire)?;
+        let usual = |s: &&(Sprite, Kind, u32)| s.1 == Kind::Fire && !blue(&s.0.name);
+        let (_, _, layer) = self.sprites.iter().find(usual)?;
         let size = (self.edge * self.edge * 4) as usize;
         let pixels = self.pixels.get(*layer as usize * size..)?.get(..size)?;
         let mut sum = [0_f32; 3];
@@ -273,6 +277,14 @@ impl Tiles {
         let [r, g, b] = sum;
         let bright = 0.2126 * r + 0.7152 * g + 0.0722 * b;
         (bright > 0. && !(r >= g && b < r * 0.5)).then(|| sum.map(|c| c / bright))
+    }
+    /// Whether a tile is the fire of souls, which only later versions have.
+    pub fn soul(&self, layer: u32) -> bool {
+        let of = |s: &&(Sprite, Kind, u32)| s.1 == Kind::Fire && s.2 == layer;
+        self.sprites
+            .iter()
+            .find(of)
+            .is_some_and(|s| blue(&s.0.name))
     }
     pub fn sheet(&self) -> [u32; 2] {
         self.sheet
@@ -527,6 +539,8 @@ mod tests {
             "stone"
         );
         assert_eq!(kind("fire_layer_0"), Kind::Fire);
+        let soul = "minecraft:blocks/fire_layer_0#soul_fire_0";
+        assert!(Kind::of(soul) == Kind::Fire && blue(soul));
         assert_eq!(kind("flower_rose"), Kind::Plant);
         assert_eq!(kind("flower_pot"), Kind::Plain);
         assert_eq!(Kind::of("minecraft:items/lava_bucket"), Kind::Plain);

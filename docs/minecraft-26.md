@@ -66,6 +66,8 @@ All on 2026-12-28 on Windows with an RTX 5070 Ti, off-screen, with commands that
 
 - On 2026-12-30, after the owner's video showed that 26.4.1 still looked different from 1.8.9, with pictures: the start with the logo and the flight, the last world or server behind the menu with your whole character and the kestrel, flying to another place, joining a server through a portal and coming back to its place, a server that doesn't answer, skins, the menu of a spectator, the chart of F3, and what food in the hand gives back. Controllers with a pretended one: walking, turning, menus, the radial menu, the player list, the keyboard on the screen, dropping an item, scrolling and the settings page. A real controller was found and named, but not played with. This found and fixed: no place after leaving a server, only a head after spectating, a keyboard that stayed hidden behind the chat, and hints for sorting where nothing can be sorted.
 
+- Also on 2026-12-30, in Enhanced, Fantasy and Photoreal with pictures: soul fire is blue, which was only wrong in Photoreal, and lightning has Kestrel's bolt and lights up the clouds and the ground. In Enhanced and Fantasy the game's own bolt was a dark stick, so they use Kestrel's too, also in 1.8.9, where that wasn't tried. Campfire smoke is as large as in Competitive, so an older note was wrong. This found and fixed: clouds, storm clouds and mist were 64 blocks too low, since they counted from a floor at 0.
+
 ### SkyBlock
 
 On 2026-12-29 all 48 plugins of [SkyBlock](skyblock.md) were built. These were seen in the game with pictures, in a world of your own with a made-up scoreboard, items, names above creatures and price lists:
@@ -111,7 +113,7 @@ Real sign-in, an online server, sounds, resource packs changed while playing, th
 
 ## Known limits
 
-- In Kestrel's three looks, one picture with 64 pixels makes all blocks that large, campfire smoke is too large, fire of souls is orange, and lightning and torch ends don't reach the renderer.
+- In Kestrel's three looks, one picture with 64 pixels makes all blocks that large, torch ends don't reach the renderer, and the beam of a beacon doesn't glow by itself.
 - Plugins do in 26.4.1 what they do in 1.8.9, except: a map in third person is held but not drawn larger, and items in the left hand keep the new pose with Old animations.
 - Items can be swept in the inventory and in chests, not in the creative one.
 - Chat pictures are only made of plain letters, the F3 chart has no pie, skins with extra features (ETF) and the far view of 1.8.9 aren't there.
