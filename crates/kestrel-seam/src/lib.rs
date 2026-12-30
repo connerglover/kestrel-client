@@ -490,8 +490,8 @@ pub enum What {
     Slot(usize),
     /// One of the pictures that the open screen numbers itself.
     Icon(usize),
-    /// The player.
-    Figure,
+    /// The player, or in a wardrobe from 10 on the player in the set of that column.
+    Figure(usize),
     /// Nothing to draw, but a click here isn't beside the open screen.
     Window,
     /// Nothing to draw either: the message below the pointer, and which of its runs.

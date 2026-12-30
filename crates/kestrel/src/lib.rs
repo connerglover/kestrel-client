@@ -190,7 +190,7 @@ fn pictures(
             4 => heads.head(id).map(What::Head),
             2 => usize::try_from(id).ok().map(What::Slot),
             3 => usize::try_from(id).ok().map(What::Icon),
-            5 => Some(What::Figure),
+            5 => usize::try_from(id).ok().map(What::Figure),
             6 => Some(What::Line(id as u32, kind.max(0) as usize)),
             7 => Some(What::Window),
             12 => usize::try_from(id).ok().map(What::Sky),

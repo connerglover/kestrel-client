@@ -48,6 +48,8 @@ struct View {
     find: String,
     /// A click took something from the list, until the button is let go.
     took: bool,
+    /// How tooltips are set: their size, whether the wheel rolls them, and how far it did.
+    tips: Option<(f32, bool, i32)>,
     said: String,
     /// A word about the last click, and until when it shows.
     note: Option<(&'static str, Instant)>,
@@ -242,7 +244,18 @@ impl Game<'_> {
             seam::with(|k| k.news(News::View(news.to_string())));
         }
         let tip = self.kestrel_tip(kind);
+        let was = view(|v| v.tips);
         tell_tip(tip);
+        let (size, rolls) = super::kestrel_skyblock::tips();
+        let tips = view(|v| {
+            let tips = (size, rolls, v.tips.map_or(0, |t| t.2));
+            v.tips = Some(tips);
+            tips
+        });
+        if was != Some(tips) {
+            let set = json!({ "tip_size": size, "tip_rolls": rolls, "tip_from": tips.2 });
+            seam::with(|k| k.news(News::View(json!({ "set": set }).to_string())));
+        }
     }
 
     fn kestrel_things(&mut self, kind: &'static str, fresh: bool) -> Value {
@@ -265,6 +278,7 @@ impl Game<'_> {
             "bag": slots(9..36), "hot": slots(0..9),
             "sorts": matches!(kind, "chest" | "hopper" | "dispenser") && self.kestrel_sorts(),
         });
+        now["dress"] = (kind == "chest" && super::kestrel_skyblock::dresses()).into();
         let armor = self.player.as_ref().map(|p| p.attribute("minecraft:armor"));
         let armor = armor.and_then(Result::ok);
         match kind {
@@ -514,10 +528,23 @@ impl Game<'_> {
                     });
                 }
             }
-            What::Figure => {
+            What::Figure(which) => {
                 let [x, y, w, h] = one.at.map(|n| n / scale);
+                // In the wardrobe each column has a set from the helmet down.
+                if let Some(column) = which.checked_sub(10) {
+                    let set = [0, 9, 18, 27].map(|row| {
+                        let stack = self.slot_view(300 + row + column);
+                        // An empty place has a pane of glass that says so.
+                        stack.filter(|s| !s.item.ends_with("_stained_glass_pane"))
+                    });
+                    if set.iter().all(Option::is_none) {
+                        return true;
+                    }
+                    super::kestrel_skyblock::dress(Some(set));
+                }
                 let size = (h / 2.23).min(w / 0.9);
                 self.draw_player_preview(batch, x, y, x + w, y + h, size, 0.0625);
+                super::kestrel_skyblock::dress(None);
             }
             _ => return false,
         }
@@ -554,6 +581,25 @@ impl Game<'_> {
         });
     }
 
+    /// The wheel over a long tooltip. True if it rolled it.
+    pub(super) fn kestrel_roll(&mut self, by: f32) -> bool {
+        let tall = self.window.as_ref().map_or(900., |w| {
+            w.inner_size().height as f32 / w.scale_factor() as f32 / 1.15
+        });
+        view(|v| {
+            // As the theme counts the lines that fit when menus are large. In normal ones the wheel
+            // turns a little past the end.
+            let fit = |size: f32| ((tall - 40.) / 19. / size).max(4.) as i32;
+            let long = v.tip.len() as i32;
+            let Some(tips) = v.tips.as_mut().filter(|t| t.1 && by != 0. && long > fit(t.0)) else {
+                return false;
+            };
+            tips.2 = (tips.2 - by.signum() as i32 * 2).clamp(0, long - fit(tips.0));
+            let set = json!({ "tip_from": tips.2 });
+            seam::with(|k| k.news(News::View(json!({ "set": set }).to_string())));
+            true
+        })
+    }
     /// The mouse in one of these screens, after Kestrel heard of it. True if the game's own
     /// screen shouldn't hear of it.
     pub(super) fn kestrel_view_button(&mut self, button: MouseButton, down: bool) -> bool {
@@ -708,7 +754,15 @@ pub(super) fn tell_note(text: &'static str) {
 }
 fn tell_tip(tip: Vec<Vec<Run>>) {
     if view(|v| v.tip != tip) {
-        view(|v| v.tip.clone_from(&tip));
+        view(|v| {
+            // What changes in the same tooltip, such as a clock, doesn't roll it back.
+            if v.tip.first() != tip.first()
+                && let Some(tips) = &mut v.tips
+            {
+                tips.2 = 0;
+            }
+            v.tip.clone_from(&tip);
+        });
         seam::with(|k| k.news(News::Tip(tip)));
     }
 }

@@ -56,6 +56,14 @@ thread_local! {
     static STILL: Cell<bool> = const { Cell::new(false) };
     /// Whether anything looks different, so that everything else costs nothing.
     static LOOKS: Cell<bool> = const { Cell::new(false) };
+    /// How many item models the resource packs have, if some are for SkyBlock's own items.
+    static PACKS: Cell<usize> = const { Cell::new(0) };
+    /// Whether the open menu is a wardrobe that shows its sets on the player.
+    static DRESS: Cell<bool> = const { Cell::new(false) };
+    /// How large tooltips are, and whether the wheel rolls them.
+    static TIPS: Cell<(f32, bool)> = const { Cell::new((1., false)) };
+    /// What the player wears in the picture that is drawn now.
+    static WORN: RefCell<Option<[Option<ItemStack>; 4]>> = const { RefCell::new(None) };
     /// What comes into the chat now is from the plugins themselves.
     static OWN: Cell<bool> = const { Cell::new(false) };
 }
@@ -79,6 +87,19 @@ pub(super) fn here() -> bool {
 pub(super) fn still() -> bool {
     STILL.get()
 }
+pub(super) fn dresses() -> bool {
+    ON.get() && DRESS.get()
+}
+pub(super) fn tips() -> (f32, bool) {
+    if ON.get() { TIPS.get() } else { (1., false) }
+}
+/// Until this is called with None, the player wears this.
+pub(super) fn dress(set: Option<[Option<ItemStack>; 4]>) {
+    WORN.set(set);
+}
+/// Namespaces in which resource packs have models for SkyBlock's own names: those for Catharsis,
+/// and those for Firmament.
+const PACKED: [&str; 2] = ["skyblock", "firmskyblock"];
 /// The mouse doesn't turn the player now.
 pub(in crate::game) fn locked() -> bool {
     LOCKED.get()
@@ -341,6 +362,15 @@ impl Game<'_> {
         if on {
             self.sky_see();
         }
+        let models = &self.pack.item_renderer.models.definitions;
+        let packed = PACKED.iter().any(|p| {
+            let from = format!("{p}:");
+            { models.range(from.clone()..).next() }.is_some_and(|m| m.0.starts_with(&from))
+        });
+        let count = if packed { models.len() } else { 0 };
+        if PACKS.replace(count) != count {
+            state(|s| s.looked.clear());
+        }
         let blocks = self.sky_blocks();
         let Some((alerts, notes, commands, copy, opens)) = with(|s| {
             // One last time after leaving, so that it forgets what it showed.
@@ -351,6 +381,8 @@ impl Game<'_> {
             let shown = s.shown();
             LOCKED.set(shown.locked);
             STILL.set(shown.still);
+            DRESS.set(shown.dress);
+            TIPS.set(shown.tips.unwrap_or((1., false)));
             LOOKS.set(!shown.looks.is_empty());
             state(|s| {
                 s.slots = shown.slots.drain(..).map(|s| (s.at, s)).collect();
@@ -802,7 +834,7 @@ impl Game<'_> {
     /// How the player wants this thing of theirs to look. The thing itself stays as it is, since
     /// the server compares it with its own.
     pub(in crate::game) fn kestrel_other(&self, stack: &ItemStack) -> Option<ItemStack> {
-        if !LOOKS.get() || !ON.get() || stack.extra.is_none() {
+        if !LOOKS.get() && PACKS.get() == 0 || !ON.get() || stack.extra.is_none() {
             return None;
         }
         let same = same(stack);
@@ -810,7 +842,9 @@ impl Game<'_> {
             return known;
         }
         let look = look(stack);
-        let other = look.map(|look| {
+        let model = self.kestrel_packed(stack);
+        let other = (look.is_some() || model.is_some()).then(|| {
+            let look = look.unwrap_or_default();
             let mut other = stack.clone();
             let kind = format!("minecraft:{}", look.kind);
             let known = !look.kind.is_empty() && self.items().get(&kind).is_some();
@@ -820,6 +854,15 @@ impl Game<'_> {
             let data = other.data_mut();
             if known {
                 data.set_other("minecraft:item_model", None);
+            } else if let Some(model) = model {
+                data.set_other("minecraft:item_model", Some(Tag::String(model.as_str().into())));
+            }
+            if known && !look.skin.is_empty() {
+                let word = |w: &str| Tag::String(w.into());
+                let one = [("name".into(), word("textures")), ("value".into(), word(&look.skin))];
+                let all = Tag::List(vec![Tag::Compound(one.into())]);
+                let profile = Tag::Compound([("properties".into(), all)].into());
+                data.set_other("minecraft:profile", Some(profile));
             }
             if let Some(color) = look.color {
                 data.set_other("minecraft:dyed_color", Some(Tag::Int(color as i32)));
@@ -841,6 +884,19 @@ impl Game<'_> {
         });
         other
     }
+    /// The model that a resource pack has for this item of SkyBlock's.
+    fn kestrel_packed(&self, stack: &ItemStack) -> Option<String> {
+        if PACKS.get() == 0 {
+            return None;
+        }
+        let Some(Tag::String(id)) = stack.custom_data()?.get(&"id".into()) else {
+            return None;
+        };
+        let id = id.to_string_lossy().to_lowercase().replace(':', "-");
+        let models = &self.pack.item_renderer.models.definitions;
+        let mut all = PACKED.iter().map(|p| format!("{p}:{id}"));
+        all.find(|m| models.contains_key(m))
+    }
     /// Its other name, in the color of the real one.
     pub(in crate::game) fn kestrel_renamed(&self, stack: &ItemStack, name: &Text) -> Option<Text> {
         let look = (LOOKS.get() && ON.get()).then(|| look(stack))??;
@@ -849,6 +905,9 @@ impl Game<'_> {
     }
     /// What the player wears, as they want it to look.
     pub(in crate::game) fn kestrel_worn(&self) -> [Option<ItemStack>; 4] {
+        if let Some(set) = WORN.with_borrow(Clone::clone) {
+            return set.map(|s| s.map(|s| self.kestrel_other(&s).unwrap_or(s)));
+        }
         self.armor.each_ref().map(|s| s.as_ref().map(|s| self.kestrel_other(s).unwrap_or_else(|| s.clone())))
     }
     pub(super) fn kestrel_tint(&self, batch: &mut HudBatch) {

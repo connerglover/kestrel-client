@@ -960,14 +960,21 @@ impl Game<'_> {
                 shift,
                 ctrl,
             },
-            WindowEvent::MouseWheel { delta, .. } => Input::Wheel {
-                notches: match delta {
+            WindowEvent::MouseWheel { delta, .. } => {
+                let notches = match delta {
                     MouseScrollDelta::LineDelta(_, y) => *y,
                     MouseScrollDelta::PixelDelta(p) => p.y as f32 / 40.,
-                },
-                shift,
-                ctrl,
-            },
+                };
+                // A long tooltip comes before the list behind it.
+                if menu == Menu::View && self.kestrel_roll(notches) {
+                    return true;
+                }
+                Input::Wheel {
+                    notches,
+                    shift,
+                    ctrl,
+                }
+            }
             WindowEvent::KeyboardInput { event, .. } => {
                 let PhysicalKey::Code(key) = event.physical_key else {
                     return true;
