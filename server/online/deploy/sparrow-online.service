@@ -1,0 +1,42 @@
+# /etc/systemd/system/sparrow-online.service
+[Unit]
+Description=Sparrow Online Play
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=/usr/local/bin/sparrow-online /var/lib/sparrow-online/players.json wss://online.sparrowclient.com 7625
+Restart=always
+RestartSec=3
+# A user that exists only while it runs, and owns only its own folder.
+DynamicUser=yes
+StateDirectory=sparrow-online
+StateDirectoryMode=0700
+UMask=0077
+LimitNOFILE=16384
+TasksMax=4500
+MemoryMax=8G
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+NoNewPrivileges=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+CapabilityBoundingSet=
+
+[Install]
+WantedBy=multi-user.target

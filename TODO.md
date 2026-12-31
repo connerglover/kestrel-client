@@ -155,6 +155,7 @@ The owner wants 0.2.0 to come with the 1.8.9 Rust port and with 26.4.1 and its S
 - [x] Marks for deaths, wins and clips in replays, a recap with kills, time and wins in a row, a key for the same game again, and a boss bar without its bar ([evidence](docs/real-game.md#replays)).
 - [ ] The same on Hypixel, in a match of the owner's.
 - [x] The new name Sparrow instead of Kestrel, chosen by the owner on 2026-12-30: launcher, game, logo, guidelines, languages and installers ([what keeps the old one](docs/shipping.md#the-name)). Tried in the launcher and the 1.8.9 main menu. Not tried: the installers and packages.
+- [x] The server for Online Play runs at `online.sparrowclient.com` since 2026-12-31. A made-up player from another computer was turned away after it asked Mojang, and the logs had nothing about them. Not tried there: two real players. No build has the address.
 - [ ] The new name where only the owner can change it: the app at Microsoft for the sign-in, the app at Discord, the Store's page and the repository.
 - [x] Aim practice was built and taken out again on 2026-12-28: servers already have it. Only look at it again if Sparrow ever hosts a server. It is in git at 04e14af.
 

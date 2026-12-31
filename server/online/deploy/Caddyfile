@@ -1,0 +1,12 @@
+# /etc/caddy/Caddyfile. It gets and renews the certificate by itself.
+{
+	admin off
+	log {
+		# Failed requests would be written down with the player's internet address.
+		exclude http.log.error http.log.access
+	}
+}
+# No `log` here, so there is no list of who came.
+online.sparrowclient.com {
+	reverse_proxy 127.0.0.1:7625
+}

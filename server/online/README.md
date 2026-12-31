@@ -1,6 +1,6 @@
 # Sparrow's server for Online Play
 
-Passes friends, parties and looks between players who turned Online Play on in Sparrow for Minecraft 26.4.1. It runs nowhere yet, and no Sparrow has its address: without one, nothing of Online Play shows in the game.
+Passes friends, parties and looks between players who turned Online Play on in Sparrow for Minecraft 26.4.1. It runs at `online.sparrowclient.com` since 2026-12-31, but no Sparrow has its address yet: without one, nothing of Online Play shows in the game.
 
 ## What it keeps
 
@@ -36,6 +36,19 @@ It listens on 127.0.0.1 only. A web server with a certificate has to stand in fr
 The file isn't encrypted, so whoever runs the machine can read it. A copy of it brings back people who deleted themselves, so keep copies for a short time only.
 
 It holds up to 4,000 players at once on one machine, 200 friends and 50 requests each, and 8 people in a party.
+
+## The machine it runs on
+
+Ubuntu 24.04. `deploy/` has the service and the web server's settings. Its administrators sign in with a key only, the firewall lets in SSH and the web, and it installs security updates by itself and restarts at 10:30 UTC if they need it.
+
+To bring a new version: copy the source there, build it with `cargo build --release -p kestrel-online-server` (needs `build-essential pkg-config libssl-dev`), then
+
+```
+install -m 755 target/release/kestrel-online-server /usr/local/bin/sparrow-online
+systemctl restart sparrow-online
+```
+
+There are no copies of the data yet. One internet address can hold many of the 4,000 places, so add a limit before many people use it.
 
 ## Try it on one computer
 
