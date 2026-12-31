@@ -52,9 +52,11 @@ Corrected afterwards, each with a test in the form that the videos show:
 - The name of a mode is only used for the game that it belongs to.
 - Hypixel lets only Minecraft 26.2 and later into SkyBlock, so 1.8.9 has no card for it.
 
-The corrections were tried in a world of your own with the same texts, not on Hypixel again.
+The corrections were tried in a world of your own with the same texts.
 
-Not seen yet: a won SkyWars or Bed Wars, The Bridge, the upgrades of Bed Wars, the party and friends, the names in the menu Play again, and 26.4.1 on Hypixel. Not tried: requests and buttons for a party in 1.8.9, number keys in the shop and a real controller.
+A fourth video, six games of SkyWars alone with the corrected build, shows them on Hypixel: clean layouts, deaths at the side, hits counted right, and the end after dying with Play again, which works. The owner asked there for the menu Play again? in the theme too. That one and the Kit Selector are pages now, made from the parts of the item shop. Maps or kits are in the middle, the other buttons above them and the other pages below. Locked kits are dim and say so. The pages were tried with chests of the same shape, not on Hypixel yet.
+
+Not seen yet: a won SkyWars or Bed Wars, The Bridge, the upgrades of Bed Wars, the party and friends, and 26.4.1 on Hypixel. Not tried: requests and buttons for a party in 1.8.9, number keys in the shop and a real controller.
 
 ## Not confirmed
 

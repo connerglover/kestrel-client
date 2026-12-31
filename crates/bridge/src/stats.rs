@@ -163,7 +163,7 @@ fn kill(text: &str, me: &str) -> bool {
     if line.contains(&format!(" was {me}'s final #")) {
         return true;
     }
-    let victim = line.contains(" became victim #");
+    let victim = line.contains(" victim #");
     [
         " by ",
         " while escaping ",
@@ -578,6 +578,7 @@ mod tests {
             "Alex fell to their death while escaping Robin.",
             "Alex was knocked into the void by Robin. FINAL KILL!",
             "Alex became victim #31,738 of Robin.",
+            "Alex was void victim #6,398 of Robin.",
             "Alex was Robin's final #22,707. FINAL KILL!",
             "Alex fought to the edge with Robin.",
             "Alex died in close combat to Robin.",

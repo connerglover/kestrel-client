@@ -30,7 +30,40 @@ fn at(slot: usize) -> usize {
 }
 
 pub fn page(menu: &Menu, bag: &[Carried]) -> Option<Value> {
-    home(menu).or_else(|| shop(menu, bag))
+    { home(menu).or_else(|| shop(menu, bag)) }.or_else(|| choice(menu))
+}
+/// A menu with many of one thing in the middle, such as maps or kits, and buttons around them.
+fn choice(menu: &Menu) -> Option<Value> {
+    // How many rows of them there are below the first, which only has buttons.
+    let (title, rows) = match menu.title.trim() {
+        "Play again?" => ("Play again", 1..=3),
+        "Kit Selector" => ("Kits", 1..=4),
+        _ => return None,
+    };
+    let (mut goods, mut more, mut turns) = (Vec::new(), Vec::new(), Vec::new());
+    for (i, thing) in menu.all() {
+        if fills(thing) {
+            continue;
+        }
+        let says = |word: &str| thing.lore.iter().any(|l| l.contains(word));
+        let off = says("Not unlocked");
+        let note = match () {
+            () if off => "Not unlocked",
+            () if says("SELECTED") => "Selected",
+            () => "",
+        };
+        let one = json!({"id": at(i), "name": thing.name.trim(), "note": note, "off": off});
+        if rows.contains(&(i / 9)) && (1..=7).contains(&(i % 9)) {
+            goods.push(one);
+        } else if thing.name.contains("Page") {
+            turns.push(one);
+        } else {
+            more.push(one);
+        }
+    }
+    (!goods.is_empty()).then(
+        || json!({"page": "choice", "title": title, "goods": goods, "more": more, "turns": turns}),
+    )
 }
 /// "SkyBlock NEW ISLAND" without what it advertises.
 fn plain(name: &str) -> String {
@@ -200,6 +233,39 @@ mod tests {
         assert_eq!(page(&menu("Chest", &chest), &[]), None);
         assert_eq!(page(&menu("Quick Buy", &chest), &[]), None);
         assert_eq!(page(&menu("Game Menu", &chest), &[]), None);
+    }
+    #[test]
+    fn maps_and_kits_are_told_from_the_buttons_around_them() {
+        let all = [
+            (10, thing("firework_charge", "Lotus", &["Solo Normal"])),
+            (26, thing("arrow", "Next Page", &["Page 2"])),
+            (39, thing("fireworks", "Random Map", &["Click to Play"])),
+        ];
+        let again = page(&menu("Play again?", &all), &[]).unwrap();
+        assert_eq!(again["goods"][0]["name"], "Lotus");
+        assert_eq!(
+            (&again["turns"][0]["id"], &again["more"][0]["id"]),
+            (&json!(326), &json!(339))
+        );
+        let all = [
+            (4, thing("cauldron", "Something", &[])),
+            (
+                10,
+                thing(
+                    "gray_dye",
+                    "Guardian",
+                    &["Obsidian x6", "Not unlocked yet!"],
+                ),
+            ),
+            (37, thing("iron_pickaxe", "Digger", &["SELECTED"])),
+        ];
+        let kits = page(&menu("Kit Selector", &all), &[]).unwrap();
+        assert_eq!(
+            (&kits["goods"][0]["off"], &kits["goods"][1]["note"]),
+            (&json!(true), &json!("Selected"))
+        );
+        assert_eq!(kits["more"][0]["name"], "Something");
+        assert_eq!(page(&menu("Kit Selector", &all[..1]), &[]), None);
     }
     #[test]
     fn each_thing_of_the_game_menu_stays_reachable() {
