@@ -35,8 +35,27 @@ On 2026-12-30 in a world of your own, with scoreboards, chests, titles and messa
 
 Later that day in 1.8.9, in the same way: the six layouts, Murder Mystery and SkyBlock with their ordinary scoreboards, Home from the chest and with the key, a card and a buy with a click on the right slot, Shift and click, the words over an item, showing the chest, an unknown menu, who beat whom at the side, both ends of a game with Play again and Lobby, and the recorder's file without the player's name. With another server's address in the scoreboard nothing of it shows. The wheel and quick moves of the inventory plugins do nothing on these pages, because each click can buy something. This found and fixed: a reward that comes in the same moment as the title was missing at the end, a controller's button for Shift did nothing on a page, and Minecraft's sound library could crash the game while it starts.
 
-Not tried: the real Hypixel. In 1.8.9 also requests and buttons for a party, number keys in the shop and a real controller.
+## On the real server
+
+The owner played on Hypixel in 1.8.9 on 2026-12-30 and recorded three videos: lobbies, SkyWars, Bed Wars, The Pit, and Duels with UHC and Sumo. Agents only watched them.
+
+Worked there: Home from the chest and with H, going into games, the waiting layout, SkyWars, the teams of Bed Wars, the item shop with all of its tabs, who beat whom at the side, the end of a duel, and The Pit with its ordinary scoreboard.
+
+Corrected afterwards, each with a test in the form that the videos show:
+
+- One of the pictures that Hypixel hides in its lines, a football, was shown as a dot, and its line stood a second time at the bottom right.
+- In Bed Wars the letter of the team was taken for the name, so deaths stayed in the chat. Those of players who left at once did too. More ways to die are known.
+- SkyWars and Bed Wars have an end when the player is out. If the team wins later, that is shown instead. A page that was closed doesn't come back for the same defeat.
+- The own death can come after the title. The list of rewards is read.
+- The other player of a duel is shown without the picture in front.
+- What the layouts have in the corners stands above armor, sprint and inventory.
+- The name of a mode is only used for the game that it belongs to.
+- Hypixel lets only Minecraft 26.2 and later into SkyBlock, so 1.8.9 has no card for it.
+
+The corrections were tried in a world of your own with the same texts, not on Hypixel again.
+
+Not seen yet: a won SkyWars or Bed Wars, The Bridge, the upgrades of Bed Wars, the party and friends, the names in the menu Play again, and 26.4.1 on Hypixel. Not tried: requests and buttons for a party in 1.8.9, number keys in the shop and a real controller.
 
 ## Not confirmed
 
-Titles of menus, places of buttons, forms of scoreboards and messages are written down from memory and public descriptions, not from the server today. Agents never join Hypixel. If one of them is wrong, that menu stays a chest or that scoreboard stays an ordinary one. Whether Hypixel allows this in a published build has to be asked before a release.
+What the videos don't show is written down from memory and public descriptions. Agents never join Hypixel. If a form is wrong, that menu stays a chest or that scoreboard stays an ordinary one. Whether Hypixel allows this in a published build has to be asked before a release.

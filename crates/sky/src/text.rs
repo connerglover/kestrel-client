@@ -7,6 +7,8 @@ pub fn clean(text: &str) -> String {
     while let Some(c) = all.next() {
         match c {
             '§' => _ = all.next(),
+            // The only one of them that is this short a character.
+            '⚽' => {}
             '\u{200b}'..='\u{200f}' | '\u{fe00}'..='\u{fe0f}' | '\u{10000}'.. => {}
             c => out.push(c),
         }
@@ -241,6 +243,12 @@ pub fn title(id: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn hidden_pictures_are_left_out() {
+        assert_eq!(clean("§fStarting in 11⚽§as"), "Starting in 11s");
+        assert_eq!(clean("R Red: 🎂✓ 7✫ 20❤"), "R Red: ✓ 7✫ 20❤");
+    }
 
     #[test]
     fn forms_find_their_gaps() {

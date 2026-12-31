@@ -68,6 +68,8 @@ const LOBBY: &[&str] = &[
     "Total Wins",
     "Total Kills",
 ];
+/// What stands above the other player of a duel. The last one is there once it is over.
+const FOES: [&str; 3] = ["Opponent", "Opponents", "Player"];
 
 impl Board {
     pub fn read(title: &str, lines: &[String]) -> Self {
@@ -99,15 +101,15 @@ impl Board {
                 b.pairs.push((name.trim().into(), value.trim().into()));
             } else if let Some(name) = line.strip_suffix(':') {
                 under = name;
-                known = ["Next Event", "Opponent", "Opponents"].contains(&name);
+                known = name == "Next Event" || FOES.contains(&name);
             } else if under == "Next Event" {
                 // Such as Refill 0:48.
                 if let Some((what, when)) = line.rsplit_once(' ') {
                     b.next = Some((what.into(), when.into()));
                     known = true;
                 }
-            } else if under.starts_with("Opponent") {
-                b.foes.push((*line).into());
+            } else if FOES.contains(&under) {
+                b.foes.push(foe(line));
                 known = true;
             } else if is(line, "Starting in *") {
                 b.starts = short(line);
@@ -124,8 +126,8 @@ impl Board {
                 b.known.insert((*line).to_string());
             }
         }
-        if let Some(foe) = b.pair("Opponent").map(String::from) {
-            b.foes.push(foe);
+        if let Some(one) = b.pair("Opponent").map(foe) {
+            b.foes.push(one);
         }
         let game = b.game.map_or("", |g| g.id);
         let main = word == "HYPIXEL" || word.starts_with("HYPIXEL ");
@@ -156,7 +158,7 @@ impl Board {
                 b.known.extend(all);
                 &[]
             }
-            Kind::Wait => &["Players", "Mode", "Map"],
+            Kind::Wait => &["Players", "Mode", "Map", "Version"],
             Kind::BedWars => &["Kills", "Final Kills", "Beds Broken"],
             Kind::SkyWars => &["Players left", "Kills", "Kit", "Mode", "Map"],
             Kind::Duel => &["Time Left", "Mode", "Kills", "Goals", "Opponent"],
@@ -208,6 +210,11 @@ fn team(line: &str) -> Option<Team> {
         left: if bed { 0 } else { whole(state) },
         own: state.contains("YOU"),
     })
+}
+/// "Wren 20❤" of a line that has a picture in front, and "Wren, out" for "Wren DEAD".
+fn foe(line: &str) -> String {
+    let line = line.trim_start_matches(|c: char| !c.is_ascii_alphanumeric() && !"[_".contains(c));
+    line.replace(" DEAD", ", out")
 }
 /// The time at the end, without its unit or zeros in front: 0:14 or 5s.
 fn short(line: &str) -> String {

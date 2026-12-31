@@ -86,9 +86,12 @@ struct End {
 #[derive(Default)]
 pub struct Hypixel {
     set: Set,
+    /// Hypixel lets only Minecraft 26.2 and later into SkyBlock.
+    pub newer: bool,
     file: PathBuf,
     kept: Kept,
     board: Board,
+    heading: String,
     /// The player first, then those in the list of players.
     names: Vec<String>,
     bag: Vec<Carried>,
@@ -103,6 +106,8 @@ pub struct Hypixel {
     bought: Vec<String>,
     feed: VecDeque<(f64, Value)>,
     end: Option<End>,
+    /// The player is done with the page about how this game ended.
+    closed: bool,
     early: Vec<(f64, String)>,
     /// What `/play` calls the mode here.
     mode: String,
@@ -149,6 +154,12 @@ impl Hypixel {
     pub fn on(&self) -> bool {
         self.set.on && self.board.on
     }
+    /// What is played here. The one that was asked for last can be of another game.
+    fn mode(&self) -> Option<&str> {
+        let here = |m: &(&Game, &str)| self.board.game.is_some_and(|g| g.id == m.0.id);
+        let asked = games::mode(&self.mode).filter(here).map(|m| m.1);
+        asked.or(self.board.pair("Mode"))
+    }
     fn me(&self) -> &str {
         self.names.first().map_or("", |n| n)
     }
@@ -158,17 +169,31 @@ impl Hypixel {
         let was = std::mem::take(&mut self.board);
         let title = &clean(title);
         self.board = Board::read(title, lines);
+        self.heading.clone_from(title);
         self.bag = bag;
         self.new = true;
         if !self.board.on {
             // Between two of its servers there is no scoreboard for a moment.
             return;
         }
-        self.names.truncate(1);
-        let others = tab.iter().filter_map(|t| t.split(' ').find_map(who));
+        let before = self.names.split_off(self.names.len().min(1));
+        // In Bed Wars the letter of the team stands before the name.
+        let name = |t: &'_ str| -> Option<String> {
+            let mut all = t.split(' ').filter_map(who);
+            all.find(|n| n.len() > 1).map(String::from)
+        };
+        let others = tab.iter().filter_map(|t| name(t));
         let me = self.me().to_string();
-        let others: Vec<_> = others.filter(|n| *n != me).map(String::from).collect();
+        let others: Vec<_> = others.filter(|n| *n != me).collect();
         self.names.extend(others);
+        if self.board.kind.plays() && (was.kind.plays() || was.kind == Kind::Wait) {
+            // Many leave at once when they are out, and are still told of.
+            for name in before {
+                if self.names.len() < 100 && !self.names.contains(&name) {
+                    self.names.push(name);
+                }
+            }
+        }
         if self.set.on && self.set.remember {
             self.recorder.board(title, lines, &self.names);
         }
@@ -193,6 +218,7 @@ impl Hypixel {
         self.bought.clear();
         self.feed.clear();
         self.lost = 0;
+        self.closed = false;
     }
     fn lobby(&mut self) {
         self.mode.clear();
@@ -267,10 +293,19 @@ impl Hypixel {
             "GAME OVER" | "DEFEAT" | "YOU LOST" | "YOU LOSE" => false,
             _ => return,
         };
-        // A title can change its color while it shows.
-        if !self.board.kind.plays() || self.end.is_some() {
+        self.over(won);
+    }
+    /// The game ended, or only for the player.
+    fn over(&mut self, won: bool) {
+        // A title can change its color while it shows, and a team can win after the player is out.
+        let known = match &self.end {
+            Some(end) => end.won || !won,
+            None => self.closed && !won,
+        };
+        if !self.board.kind.plays() || known {
             return;
         }
+        let old = self.end.take().map(|e| e.earned).unwrap_or_default();
         let count = |name: &str| {
             let one = self.last.iter().find(|p| p.0 == name);
             one.map(|p| whole(&p.1))
@@ -286,16 +321,16 @@ impl Hypixel {
             .collect();
         counts.push((self.lost, "Deaths"));
         counts.truncate(4);
-        let mode = games::mode(&self.mode).map(|m| m.1);
         self.end = Some(End {
             won,
             game: self.board.game.map_or("", |g| g.name),
-            mode: mode.or(self.board.pair("Mode")).unwrap_or_default().into(),
+            mode: self.mode().unwrap_or_default().into(),
             time: (self.now - self.began) as i32,
             counts,
             earned: { std::mem::take(&mut self.early).into_iter() }
                 .filter(|e| self.now - e.0 < EARLY)
                 .map(|e| e.1)
+                .chain(old)
                 .collect(),
             at: self.now,
             told: false,
@@ -328,6 +363,11 @@ impl Hypixel {
                 self.recorder.said(line, &self.names);
             }
             self.earns(line);
+            if line.starts_with("You died! Want to play again")
+                || line == "You have been eliminated!"
+            {
+                self.over(false);
+            }
             if self.board.kind == Kind::BedWars
                 && let Some(all) = like(line, "* purchased *")
                 && who(all[0]).is_some_and(|n| self.names.iter().any(|m| m == n))
@@ -347,6 +387,11 @@ impl Hypixel {
         }
         if beats && line.split(' ').next() == Some(&me) {
             self.lost += 1;
+            // The title can come before the message.
+            let counts = self.end.iter_mut().flat_map(|e| &mut e.counts);
+            for deaths in counts.filter(|c| c.1 == "Deaths") {
+                deaths.0 = self.lost;
+            }
         }
         self.feed.push_back((self.now + STAYS, runs.clone()));
         if self.feed.len() > LINES {
@@ -358,17 +403,31 @@ impl Hypixel {
     }
     fn earns(&mut self, line: &str) {
         let now = self.now;
-        let Some((count, what)) = { line.strip_prefix('+') }.and_then(|l| l.split_once(' ')) else {
+        // The list after a game has the sums, with a dot before each.
+        let sum = line.strip_prefix('•').map(str::trim);
+        let Some((count, what)) =
+            { sum.or(line.strip_prefix('+')) }.and_then(|l| l.split_once(' '))
+        else {
             return;
         };
         let what = what.split_once(" (").map_or(what, |w| w.0);
         let what = what.trim_end_matches('!');
-        let good = ["experience", "coins", "tokens", "souls"];
+        let good = ["experience", "xp", "coins", "tokens", "souls", "soul"];
         if good.iter().any(|g| what.to_lowercase().ends_with(g))
             && count.bytes().all(|b| b.is_ascii_digit() || b == b',')
         {
-            let earned = format!("+{count} {}", what.replace("Experience", "experience"));
-            match self.end.as_mut().filter(|e| now - e.at < REWARDS) {
+            let what = what.replace("Experience", "experience");
+            let what = what.replace("Tokens", "tokens").replace("Coins", "coins");
+            let earned = format!("+{count} {what}");
+            let end = self.end.as_mut().filter(|e| now - e.at < REWARDS);
+            match end {
+                Some(end) if sum.is_some() => {
+                    let kind = what.rsplit(' ').next().unwrap_or_default();
+                    // Its parts came one by one before. A larger one was for something else.
+                    let part = |e: &String| e.ends_with(kind) && whole(e) <= whole(count);
+                    end.earned.retain(|e| what.starts_with("Guild") || !part(e));
+                    end.earned.push(earned);
+                }
                 Some(end) if end.earned.len() < 6 => end.earned.push(earned),
                 Some(_) => return,
                 None => {
@@ -400,7 +459,9 @@ impl Hypixel {
         let end = rest
             .trim_end_matches(" FINAL KILL!")
             .trim_end_matches(['.', '!']);
-        let by = end.rsplit(' ').next().is_some_and(here);
+        let by = end.rsplit(' ').next().is_some_and(here)
+            // Such as "was Wren's final #1,234".
+            || end.split(' ').any(|w| w.strip_suffix("'s").is_some_and(here));
         here(first)
             && (by
                 || ["void", "died", "disconnected", "burned", "drowned", "fell"]
@@ -416,7 +477,7 @@ impl Hypixel {
             self.new = true;
         }
         if self.end.as_ref().is_some_and(|e| now - e.at > OVER) {
-            (self.end, self.new) = (None, true);
+            (self.end, self.closed, self.new) = (None, true, true);
         }
         let asks = self.people.asks.len();
         self.people.asks.retain(|a| a.until > now);
@@ -462,7 +523,7 @@ impl Hypixel {
         let which = which.trim();
         let command = match what {
             "play" if is_mode(which) => {
-                self.end = None;
+                (self.end, self.closed) = (None, true);
                 if let Some((game, _)) = games::mode(which) {
                     self.kept.modes.insert(game.id.into(), which.into());
                     self.keep();
@@ -486,7 +547,7 @@ impl Hypixel {
                 return self.keep();
             }
             "end" => {
-                self.end = None;
+                (self.end, self.closed) = (None, true);
                 return;
             }
             "lobby" => "/lobby".into(),
@@ -530,7 +591,8 @@ impl Hypixel {
                 "facts": facts.map(|f| json!({"name": f.0, "value": f.1})).collect::<Value>(),
             })
         };
-        let (mut first, rest): (Vec<_>, Vec<_>) = GAMES.iter().partition(|g| star(g));
+        let there = GAMES.iter().filter(|g| self.newer || g.id != "skyblock");
+        let (mut first, rest): (Vec<_>, Vec<_>) = there.partition(|g| star(g));
         first.extend(rest);
         let p = &self.people;
         let me = self.me();
@@ -546,7 +608,8 @@ impl Hypixel {
                 "won": e.won, "game": e.game, "mode": e.mode,
                 "time": format!("{}:{:02}", e.time / 60, e.time % 60),
                 "counts": e.counts.iter().map(|c| json!({"count": c.0, "name": c.1})).collect::<Value>(),
-                "earned": e.earned, "again": self.mode,
+                "earned": e.earned,
+                "again": if games::mode(&self.mode).is_none_or(|m| m.0.name == e.game) { &*self.mode } else { "" },
             })),
         })
     }
@@ -575,14 +638,25 @@ impl Hypixel {
         } else {
             Vec::new()
         };
+        // These can be newer than what was read last, such as a time that went on.
+        let fresh = Board::read(&self.heading, &rows().map(text).collect::<Vec<_>>());
         let left = rows().filter(|r| {
             let line = text(r);
             let line = line.trim();
-            !b.known.contains(line) && (goals.is_empty() || !line.contains(BALL))
+            !b.known.contains(line)
+                && !fresh.known.contains(line)
+                && (goals.is_empty() || !line.contains(BALL))
         });
+        let bare = |r: &Value| {
+            let mut row = r.clone();
+            for run in row["runs"].as_array_mut().into_iter().flatten() {
+                run["text"] = clean(run["text"].as_str().unwrap_or_default()).into();
+            }
+            row
+        };
         let mut now = json!({
             "kind": b.kind.name(),
-            "lines": left.cloned().collect::<Value>(),
+            "lines": left.map(bare).collect::<Value>(),
             "feed": self.feed.iter().map(|f| json!({"runs": f.1})).collect::<Value>(),
             "party": self.party(),
         });
@@ -599,7 +673,7 @@ impl Hypixel {
                 now["keys"] = self.keys();
             }
             Kind::Wait => {
-                let mode = games::mode(&self.mode).map(|m| m.1).or(b.pair("Mode"));
+                let mode = self.mode();
                 let name = b.game.map_or("Your game", |g| g.name);
                 now["title"] = match mode {
                     Some(mode) => format!("{name}, {mode}"),
@@ -631,9 +705,9 @@ impl Hypixel {
                 now["kit"] = b.pair("Kit").unwrap_or_default().into();
             }
             Kind::Duel => {
-                now["time"] = b.pair("Time Left").unwrap_or_default().into();
-                let mode = games::mode(&self.mode).map(|m| m.1).or(b.pair("Mode"));
-                now["mode"] = mode.unwrap_or_default().into();
+                let time = b.pair("Time Left").unwrap_or_default();
+                now["time"] = time.strip_prefix('0').unwrap_or(time).into();
+                now["mode"] = self.mode().unwrap_or_default().into();
                 // Who stands behind which score isn't said, so the scores have their team's color.
                 now["goals"] = goals
                     .iter()
@@ -656,6 +730,8 @@ impl Hypixel {
         let one = |(i, c): (usize, &Carried)| {
             let name = c.name.trim();
             let name = name.strip_suffix("(Right Click)")?.trim();
+            // An arrow can stand in front.
+            let name = name.trim_start_matches(|c: char| !c.is_alphanumeric());
             let name = match name {
                 "Game Menu" => "Games",
                 "My Profile" => "Your profile",

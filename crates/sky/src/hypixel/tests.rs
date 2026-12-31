@@ -236,3 +236,150 @@ fn the_party_follows_the_messages() {
     h.hear("You left the party.", &json!([]), &[]);
     assert_eq!(h.data()["party"], json!([]));
 }
+
+/// The forms that the owner's videos of the real server show, with other names.
+#[test]
+fn a_real_duel_is_read() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = hypixel(dir.path());
+    let keys = vec![Carried::new(
+        "bed",
+        "§c⇨ Return to Lobby §7(Right Click)",
+        1,
+    )];
+    let wait = [
+        "Mode: UHC",
+        "Players: 1/2",
+        "Waiting...",
+        "Version: v1.5.2",
+        "www.hypixel.net",
+    ];
+    h.see("DUELS", &lines(&wait), &tab(), keys);
+    // A line as it is drawn still has its hidden picture.
+    let mut drawn = wait;
+    drawn[2] = "Waiti⚽ng...";
+    let hud = h.hud(&rows(&drawn)).unwrap();
+    assert_eq!(
+        (&hud["lines"], &hud["keys"][0]["name"]),
+        (&json!([]), &json!("Leave"))
+    );
+
+    let one = |time: &str, foe: &str| {
+        let time = format!("Time Left: {time}");
+        lines(&[
+            &time,
+            "",
+            "Opponent:",
+            foe,
+            "",
+            "Mode Winstreak: 0",
+            "www.hypixel.net",
+        ])
+    };
+    h.see("DUELS", &one("07:59", "□ Wren 20❤"), &tab(), Vec::new());
+    // What is drawn can be newer than what was read.
+    let later = one("07:58", "□ Wren 3❤");
+    let hud = h
+        .hud(&rows(&later.iter().map(|l| &**l).collect::<Vec<_>>()))
+        .unwrap();
+    assert_eq!(
+        (&hud["time"], &hud["foe"]),
+        (&json!("7:59"), &json!("Wren 20❤"))
+    );
+    assert_eq!(hud["lines"].as_array().unwrap().len(), 1);
+    assert_eq!(hud["lines"][0]["runs"][0]["text"], "Mode Winstreak: 0");
+
+    let runs = json!([]);
+    h.hear("+48 tokens! (Triple Coins + EXP) (Win)", &runs, &[]);
+    h.title("DEFEAT!");
+    assert!(h.hear("Robin was killed by Wren.", &runs, &[]));
+    h.hear(
+        "+11,100 Hypixel Experience (Triple Coins + EXP)",
+        &runs,
+        &[],
+    );
+    h.hear(
+        "You earned\n • 78 Duels Tokens\n • 39 Hypixel Experience\n • 90 Guild Experience",
+        &runs,
+        &[],
+    );
+    let end = &h.data()["end"];
+    assert_eq!(end["counts"], json!([{"count": 1, "name": "Deaths"}]));
+    let earned = [
+        "+11,100 Hypixel experience",
+        "+78 Duels tokens",
+        "+39 Hypixel experience",
+        "+90 Guild experience",
+    ];
+    assert_eq!(end["earned"], json!(earned));
+    h.see("DUELS", &one("07:32", "Wren DEAD"), &tab(), Vec::new());
+    assert_eq!(h.hud(&json!([])).unwrap()["foe"], "Wren, out");
+    // Asking for another game doesn't change what this one is, and it isn't told again.
+    h.press("play", "solo_normal");
+    h.title("GAME OVER");
+    assert!(h.data()["end"].is_null());
+    assert_eq!(h.hud(&json!([])).unwrap()["mode"], "");
+    let has = |h: &Hypixel| {
+        h.data()["games"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|g| g["id"] == "skyblock")
+    };
+    assert!(!has(&h));
+    h.newer = true;
+    assert!(has(&h));
+}
+#[test]
+fn real_deaths_are_told_and_a_team_can_win_later() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = hypixel(dir.path());
+    // The list of players has the letter of the team.
+    h.see(
+        "BED WARS",
+        &lines(BED),
+        &lines(&["R Robin", "B Wren", "G Finch"]),
+        Vec::new(),
+    );
+    let runs = json!([]);
+    for line in [
+        "Finch became victim #31,738 of Wren.",
+        "Finch was Wren's final #22,707. FINAL KILL!",
+        "Finch was given the cold shoulder by Wren. FINAL KILL!",
+        "Finch fought to the edge with Wren.",
+        "Finch died in close combat to Wren.",
+        "Finch fell into the void.",
+        "Finch disconnected.",
+    ] {
+        assert!(h.hear(line, &runs, &[]), "{line}");
+    }
+    assert!(!h.hear(
+        "BED DESTRUCTION > Your Bed was destroyed by Wren!",
+        &runs,
+        &[]
+    ));
+    h.tick(10.);
+    h.hear("You have been eliminated!", &runs, &[]);
+    h.hear("+15 Bed Wars XP (Time Played)", &runs, &[]);
+    h.tick(13.);
+    assert!(h.ends());
+    assert_eq!(h.data()["end"]["won"], false);
+    h.title("GAME OVER!");
+    assert!(!h.ends());
+    // Someone who left is still told of.
+    h.see(
+        "BED WARS",
+        &lines(BED),
+        &lines(&["R Robin", "B Wren"]),
+        Vec::new(),
+    );
+    assert!(h.hear("Finch was ALT+F4'd by Wren.", &runs, &[]));
+    h.title("VICTORY!");
+    h.tick(16.);
+    assert!(h.ends());
+    let end = &h.data()["end"];
+    assert_eq!(
+        (&end["won"], &end["earned"]),
+        (&json!(true), &json!(["+15 Bed Wars XP"]))
+    );
+}

@@ -36,8 +36,8 @@ use kestrel_plugins::{
     about::{self, CHANGES, Found, PAUSE},
     choices::{self, THEME},
     live::{
-        Act, Around, Block as Seeing, Card, Duel, Extra as More, FRAMES, Frames, Game, Got, Heard,
-        Land, Named, News, Places, Pressed, SETTINGS, Sky as SkyBlock, Text, Wheel, Wire,
+        self, Act, Around, Block as Seeing, Extra as More, FRAMES, Frames, Game, Got, Heard, Land,
+        Named, SETTINGS, Sky as SkyBlock, Text, Wire,
     },
     panel,
 };
@@ -285,23 +285,18 @@ fn long<T: Wire>() -> usize {
 /// and Kestrel itself knows everything after `aim`.
 fn game(block: &mut Block) -> Result<Game, String> {
     let own = SETTINGS * 5;
-    let later = long::<Frames>()
-        + long::<Card>()
-        + long::<Places>()
-        + long::<News>()
-        + long::<Wheel>()
-        + long::<Pressed>()
-        + long::<Act>()
-        + long::<Heard>()
-        + long::<Seeing>()
-        + long::<More>()
-        + long::<Around>()
-        + long::<Land>()
-        + long::<Got>()
-        + long::<Duel>();
+    // Counted from the front, because new groups are added at the end.
+    let known = long::<live::Always>()
+        + long::<live::Keys>()
+        + long::<live::Player>()
+        + long::<live::Items>()
+        + long::<live::World>()
+        + long::<live::Server>()
+        + long::<live::Fight>()
+        + long::<live::Aim>();
     let whole = long::<Game>();
     let mut bytes = vec![0; own];
-    bytes.extend_from_slice(block.bytes(whole - own - later)?);
+    bytes.extend_from_slice(block.bytes(known)?);
     bytes.resize(whole, 0);
     Ok(Game::take(&mut &bytes[..]))
 }
@@ -2713,7 +2708,7 @@ impl Host {
             game.got = Got::take(&mut block.bytes(long::<Got>())?);
             #[cfg(not(feature = "opengl"))]
             {
-                game.duel = Duel::take(&mut block.bytes(long::<Duel>())?);
+                game.duel = live::Duel::take(&mut block.bytes(long::<live::Duel>())?);
             }
             self.names = Wire::take(&mut block.bytes(long::<[Named; GOT]>())?);
             game.frames = Frames {
@@ -3158,6 +3153,7 @@ impl Host {
         self.homely = kind == 1;
         self.show_widgets(now);
         self.show_accounts(&player);
+        self.sky.hypixel.newer = cfg!(not(feature = "opengl"));
         self.sky.hypixel.player(&player);
         self.show_hypixel(now);
         self.take_drops(now);
@@ -3285,6 +3281,27 @@ mod tests {
             all,
             ["south", "west", "north", "east", "east", "south", "south"]
         );
+    }
+
+    #[test]
+    fn what_follows_the_game_in_the_block_is_not_taken_for_it() {
+        let mut sent = Game::EMPTY;
+        (sent.always.fps, sent.fight.hurts, sent.server.ping) = (240, 7, 31);
+        let mut bytes = Vec::new();
+        let to = &mut |b: &[u8]| bytes.extend_from_slice(b);
+        sent.always.put(to);
+        sent.keys.put(to);
+        sent.player.put(to);
+        sent.items.put(to);
+        sent.world.put(to);
+        sent.server.put(to);
+        sent.fight.put(to);
+        sent.aim.put(to);
+        4321i32.put(to);
+        let mut block = Block::new(&mut bytes);
+        let read = game(&mut block).unwrap();
+        assert_eq!((read.always.fps, read.fight.hurts), (240, 7));
+        assert_eq!((read.server.ping, block.int()), (31, Ok(4321)));
     }
 
     #[test]

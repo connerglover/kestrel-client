@@ -995,15 +995,19 @@ screen hud {
     }
   }
 
+  let worn = max(plugins.armor.on ? plugins.armor.look.high + (plugins.armor.opt.across ? 4 : 19 * len(plugins.armor.rows) - 13) * plugins.armor.look.u : 0, plugins.supplies.on ? plugins.supplies.look.high + (19 * len(plugins.supplies.rows) - 13) * plugins.supplies.look.u : 0)
   if hy {
+    // Above what the plugins have in the corners.
+    let feet = 8 + (plugins.sprint.on ? plugins.sprint.look.high : 0) + (plugins.sneak.on ? plugins.sneak.look.high : 0)
+    let pack = 8 + worn + (plugins.inventory.on ? 96 * plugins.inventory.look.u : 0)
     let from = plugins.compass.on ? 8 + 52 * plugins.compass.look.u : 8
     if hy.kind != "lobby" { box { label: "Hypixel game"  absolute: true  left: 50%  x: -50%  top: from + (plugins.boss_bar.on and game.boss and gui ? 24 * gui.unit : 0)  HyTop(hy) } }
     if hy.kind == "lobby" { box { label: "Hypixel lobby"  absolute: true  right: 8  top: 8  HyLobby(hy) } }
     if len(hy.feed) { box { label: "Hypixel events"  absolute: true  right: 8  top: 30%  HyFeed(hy.feed) } }
-    if hy.have { box { label: "Hypixel resources"  absolute: true  left: 8  bottom: 8  HyHave(hy.have) } }
-    else if len(hy.party) and hy.kind == "lobby" { box { label: "Hypixel party"  absolute: true  left: 8  bottom: 8  HyParty(hy.party) } }
-    if hy.keys { box { label: "Hypixel keys"  absolute: true  right: 8  bottom: 8  column { gap: 3 * look.u  align: end  HyMore(hy)  HyKeys(hy.keys) } } }
-    else { box { label: "Hypixel details"  absolute: true  right: 8  bottom: 8  HyMore(hy) } }
+    if hy.have { box { label: "Hypixel resources"  absolute: true  left: 8  bottom: feet  HyHave(hy.have) } }
+    else if len(hy.party) and hy.kind == "lobby" { box { label: "Hypixel party"  absolute: true  left: 8  bottom: feet  HyParty(hy.party) } }
+    if hy.keys { box { label: "Hypixel keys"  absolute: true  right: 8  bottom: pack  column { gap: 3 * look.u  align: end  HyMore(hy)  HyKeys(hy.keys) } } }
+    else { box { label: "Hypixel details"  absolute: true  right: 8  bottom: pack  HyMore(hy) } }
   }
   // Online Play: the party, and what the pause menu can answer.
   let line = game.online
@@ -1084,7 +1088,7 @@ screen hud {
   }
 
   // Room for three warnings, so that nothing below them jumps.
-  let above = sky ? bars + 70 * block.look.u : 8
+  let above = sky ? bars + 70 * block.look.u : hy and hy.kind == "lobby" ? 8 + 16 * look.u + look.size * 1.7 + len(hy.facts) * (look.size * 1.25 + 3 * look.u) : 8
   if plugins.effects.on { box { label: "Effects"  absolute: true  right: 8  top: above  Plate(plugins.effects, false) } }
   if plugins.compass.on { box { label: "Compass"  absolute: true  left: 50%  x: -50%  top: 8  Compass(plugins.compass) } }
   let effects = plugins.effects.on ? plugins.effects.look.high + (19 * len(plugins.effects.rows) - 15) * plugins.effects.look.u : 0
@@ -1102,7 +1106,6 @@ screen hud {
     row { label: "SkyBlock maps"  absolute: true  right: 8  top: under  gap: 3 * look.u  each d in drawn { box { padding: 2 * look.u  pixel: look.step * look.u  radius: look.corner * look.u  fill: look.back  border: look.line * look.u  border_color: look.line_color  box { width: d.wide * look.u  height: d.wide * look.u  piece: "sky " + d.n } } } }
   }
   if plugins.notifications.on { box { label: "Notifications"  absolute: true  right: 8 + (len(drawn) ? pick(drawn, 0).wide * look.u + 7 * look.u : 0)  top: under  Told(plugins.notifications) } }
-  let worn = max(plugins.armor.on ? plugins.armor.look.high + (plugins.armor.opt.across ? 4 : 19 * len(plugins.armor.rows) - 13) * plugins.armor.look.u : 0, plugins.supplies.on ? plugins.supplies.look.high + (19 * len(plugins.supplies.rows) - 13) * plugins.supplies.look.u : 0)
   if plugins.inventory.on { box { label: "Inventory"  absolute: true  right: 8  bottom: 8 + low + hot + worn  Bag(plugins.inventory) } }
   if plugins.armor.on { box { label: "Armor"  absolute: true  right: 8  bottom: 8 + low + hot  Plate(plugins.armor, plugins.armor.opt.across) } }
   if plugins.supplies.on { box { label: "Supplies"  absolute: true  right: plugins.armor.on and not plugins.armor.opt.across ? 8 + (plugins.armor.opt.wear == "Left of all" ? 100 : 84) * plugins.armor.look.u : 8  bottom: low + hot + (plugins.armor.on and plugins.armor.opt.across ? 8 + plugins.armor.look.high : 8)  Plate(plugins.supplies, false) } }
@@ -1113,7 +1116,7 @@ screen hud {
   if plugins.block_info.on { box { label: "Block indicator"  absolute: true  left: 50%  x: -50%  top: 8 + (plugins.compass.on ? 52 * plugins.compass.look.u : 0) + (plugins.boss_bar.on and game.boss ? 24 * gui.unit : 0)  Facing(plugins.block_info) } }
   if plugins.warnings.on { box { label: "Warnings"  absolute: true  left: 50%  x: -50%  bottom: low + 84 * gui.unit  Plate(plugins.warnings, true) } }
   if plugins.picture.on { box { label: "Your picture"  absolute: true  right: 8  top: 40%  image { source: "own picture"  width: plugins.picture.opt.wide  height: plugins.picture.opt.wide  fit: contain  crisp: plugins.picture.opt.sharp  opacity: plugins.picture.opt.strength / 100 } } }
-  if plugins.subtitles.on { box { label: "Subtitles"  absolute: true  right: 8  bottom: 8 + low + hot + worn + (plugins.inventory.on ? 96 * plugins.inventory.look.u : 0)  Plate(plugins.subtitles, false) } }
+  if plugins.subtitles.on { box { label: "Subtitles"  absolute: true  right: 8  bottom: 8 + low + hot + worn + (plugins.inventory.on ? 96 * plugins.inventory.look.u : 0) + (hy ? 120 * look.u : 0)  Plate(plugins.subtitles, false) } }
   if plugins.creatures.on { box { label: "Creatures in sight"  absolute: true  left: 8  bottom: 8 + low + (plugins.sprint.on ? plugins.sprint.look.high : 0) + (plugins.sneak.on ? plugins.sneak.look.high : 0)  Plate(plugins.creatures, false) } }
   if plugins.sprint.on { box { label: "Sprint"  absolute: true  left: 8  bottom: 8 + low  Plate(plugins.sprint, true) } }
   if plugins.sneak.on { box { label: "Sneak"  absolute: true  left: 8  bottom: low + (plugins.sprint.on ? 8 + plugins.sprint.look.high : 8)  Plate(plugins.sneak, true) } }

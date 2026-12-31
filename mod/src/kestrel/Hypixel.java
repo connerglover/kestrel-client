@@ -71,7 +71,7 @@ final class Hypixel {
         boolean found = false;
         for (String line : lines) {
             // Its address has a picture of its own in the middle, which the game has no letter for.
-            found |= line.replaceAll("\u00a7.|[^\\x{0}-\\x{ffff}]", "").trim().endsWith("hypixel.net");
+            found |= line.replaceAll("\u00a7.|\u26bd|[^\\x{0}-\\x{ffff}]", "").trim().endsWith("hypixel.net");
         }
         here = found;
         if (found) {

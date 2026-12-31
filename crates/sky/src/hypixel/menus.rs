@@ -32,6 +32,13 @@ fn at(slot: usize) -> usize {
 pub fn page(menu: &Menu, bag: &[Carried]) -> Option<Value> {
     home(menu).or_else(|| shop(menu, bag))
 }
+/// "SkyBlock NEW ISLAND" without what it advertises.
+fn plain(name: &str) -> String {
+    let mut words = name.split(' ');
+    let first = words.next().unwrap_or_default().to_string();
+    let rest = words.take_while(|w| w.contains(char::is_lowercase));
+    rest.fold(first, |all, w| all + " " + w)
+}
 /// Where all games are. Only a menu with several of them is that one.
 fn home(menu: &Menu) -> Option<Value> {
     if menu.title.trim() != "Game Menu" {
@@ -41,7 +48,7 @@ fn home(menu: &Menu) -> Option<Value> {
     let mut playing = serde_json::Map::new();
     let mut more = Vec::new();
     for (i, thing) in menu.all() {
-        match games::named(&thing.name) {
+        match games::named(&thing.name).or_else(|| games::named(&plain(&thing.name))) {
             Some(game) if !slots.contains_key(game.id) => {
                 slots.insert(game.id.into(), at(i).into());
                 let line = thing.lore.iter().find(|l| l.contains("currently playing"));
@@ -207,11 +214,16 @@ mod tests {
             ),
             (11, thing("ender_eye", "SkyWars", &[])),
             (12, thing("bow", "Duels", &[])),
+            (
+                15,
+                thing("player_head", "SkyBlock NEW ISLAND & BOSS T5", &[]),
+            ),
             (13, thing("tnt", "TNT Games", &[])),
             (14, thing("black_stained_glass_pane", " ", &[])),
         ];
         let page = page(&menu("Game Menu", &all), &[]).unwrap();
         assert_eq!(page["slots"]["bedwars"], 310);
+        assert_eq!(page["slots"]["skyblock"], 315);
         assert_eq!(page["playing"]["bedwars"], "7,812");
         assert_eq!(page["more"], json!([{"id": 313, "name": "TNT Games"}]));
     }

@@ -159,18 +159,31 @@ fn kill(text: &str, me: &str) -> bool {
     if me.is_empty() || first.eq_ignore_ascii_case(me) || words.any(social) || social(first) {
         return false;
     }
-    [" by ", " while escaping ", " to escape "]
-        .iter()
-        .any(|with| {
-            let Some((_, end)) = line.rsplit_once(with) else {
-                return false;
-            };
-            let rest = end.strip_prefix(me);
-            rest.is_some_and(|r| {
-                let r = r.trim_end_matches(['.', '!']);
-                r.is_empty() || r.starts_with(" using ") || r.to_uppercase().ends_with("FINAL KILL")
-            })
+    // Hypixel counts some of them: "Alex was Robin's final #1,234."
+    if line.contains(&format!(" was {me}'s final #")) {
+        return true;
+    }
+    let victim = line.contains(" became victim #");
+    [
+        " by ",
+        " while escaping ",
+        " to escape ",
+        " combat to ",
+        " to the edge with ",
+        " of ",
+    ]
+    .iter()
+    .filter(|with| **with != " of " || victim)
+    .any(|with| {
+        let Some((_, end)) = line.rsplit_once(with) else {
+            return false;
+        };
+        let rest = end.strip_prefix(me);
+        rest.is_some_and(|r| {
+            let r = r.trim_end_matches(['.', '!']);
+            r.is_empty() || r.starts_with(" using ") || r.to_uppercase().ends_with("FINAL KILL")
         })
+    })
 }
 /// Such as Skywars for SKYWARS. Nothing for an address or anything else that is no name.
 fn game(title: &str) -> String {
@@ -195,10 +208,33 @@ fn plural(n: u32, one: &str, many: &str) -> String {
     format!("{n} {}", if n == 1 { one } else { many })
 }
 
+/// From 2026-12-29 to 2026-12-30 a mistake wrote down fights with billions of hits. What they
+/// really were is lost, so only the matches and kills of those days stay.
+fn repair(kept: &mut Kept<Days>, matches: &mut Kept<Vec<Match>>) {
+    const MOST: u32 = 100_000;
+    for c in kept.value.values_mut().flat_map(BTreeMap::values_mut) {
+        let much = [c.hits, c.swings, c.struck, c.combo]
+            .iter()
+            .any(|n| *n > MOST);
+        let far = !c.reach.is_finite() || c.reach > 100. * f64::from(MOST);
+        if much || far || c.swings == 0 && c.combo > 100 {
+            (c.hits, c.swings, c.struck, c.reach, c.combo) = (0, 0, 0, 0., 0);
+            kept.changed = true;
+        }
+    }
+    for m in &mut matches.value {
+        if m.hits > MOST || m.combo > MOST {
+            (m.hits, m.combo) = (0, 0);
+            matches.changed = true;
+        }
+    }
+}
+
 impl Stats {
     pub fn open(home: &Path) -> (Self, Option<String>) {
-        let (kept, problem) = Kept::open(&home.join(FILE), "Your PvP stats");
-        let (matches, other) = Kept::open(&home.join(MATCHES), "Your matches");
+        let (mut kept, problem) = Kept::open(&home.join(FILE), "Your PvP stats");
+        let (mut matches, other) = Kept::open(&home.join(MATCHES), "Your matches");
+        repair(&mut kept, &mut matches);
         let problem = problem.or(other);
         let stats = Self {
             kept,
@@ -296,8 +332,11 @@ impl Stats {
     /// A message that no player wrote.
     pub fn hear(&mut self, text: &str, me: &str, today: [i32; 3], here: &Here) -> Option<String> {
         let low = text.to_lowercase();
-        if low.contains("want to play again") {
-            let died = low.contains("you died");
+        let out = text
+            .lines()
+            .any(|l| l.trim() == "You have been eliminated!");
+        if out || low.contains("want to play again") {
+            let died = out || low.contains("you died");
             if died {
                 self.died();
             }
@@ -538,6 +577,10 @@ mod tests {
             "Alex was shot by Robin using [Bow]",
             "Alex fell to their death while escaping Robin.",
             "Alex was knocked into the void by Robin. FINAL KILL!",
+            "Alex became victim #31,738 of Robin.",
+            "Alex was Robin's final #22,707. FINAL KILL!",
+            "Alex fought to the edge with Robin.",
+            "Alex died in close combat to Robin.",
         ];
         assert!(by_me.iter().all(|t| kill(t, "Robin")));
         let not = [
@@ -546,6 +589,7 @@ mod tests {
             "Alex was invited to the party by Robin.",
             "The party was disbanded by Robin",
             "Alex joined the game",
+            "Alex is a friend of Robin.",
             "",
         ];
         assert!(not.iter().all(|t| !kill(t, "Robin")));
@@ -553,6 +597,31 @@ mod tests {
         assert_eq!(game("SKYWARS"), "Skywars");
         assert_eq!(game("BED WARS"), "Bed Wars");
         assert_eq!(game("play.example.net"), "");
+    }
+
+    #[test]
+    fn impossible_fights_are_forgotten() {
+        let dir = tempfile::tempdir().unwrap();
+        let write = |name: &str, text: &str| std::fs::write(dir.path().join(name), text).unwrap();
+        write(
+            FILE,
+            r#"{"2026-12-28": {"A": {"matches": 5, "hits": 8, "swings": 147, "combo": 4}},
+            "2026-12-30": {"A": {"matches": 20, "won": 2, "kills": 12, "hits": 3986552918, "reach": 4.4e32}}}"#,
+        );
+        write(
+            MATCHES,
+            r#"[{"won": true, "kills": 1, "hits": 1935447182, "combo": 1801680194}]"#,
+        );
+        let (s, problem) = Stats::open(dir.path());
+        assert_eq!(problem, None);
+        let (good, bad) = (
+            s.kept.value["2026-12-28"]["A"],
+            s.kept.value["2026-12-30"]["A"],
+        );
+        assert_eq!((good.hits, good.combo), (8, 4));
+        assert_eq!((bad.matches, bad.won, bad.kills), (20, 2, 12));
+        assert_eq!((bad.hits, bad.reach), (0, 0.));
+        assert_eq!((s.matches.value[0].kills, s.matches.value[0].hits), (1, 0));
     }
 
     #[test]
