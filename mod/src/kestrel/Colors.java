@@ -30,8 +30,16 @@ public final class Colors {
 
     private Colors() {}
 
+    static boolean on() {
+        return Plugins.get(kind, 0) >= 1 && program >= 0;
+    }
+
     /** In place of `Framebuffer.draw`. */
     public static void show(Object picture, int width, int height) {
+        if (Between.window) {
+            Between.window = false;
+            return;
+        }
         Framebuffer all = (Framebuffer) picture;
         int now = (int) Plugins.get(kind, 0);
         if (now > 0 && program == 0) {

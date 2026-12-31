@@ -12,6 +12,9 @@ public final class Speed {
     static final int CARD = 8;
     /** A frame is over. */
     private static final int OVER = 100;
+    /** The same, and it showed a HUD that was drawn before. */
+    private static final int PLAYED = 101;
+    static boolean played;
 
     private Speed() {}
 
@@ -23,7 +26,8 @@ public final class Speed {
 
     /** The frame is finished and goes to the display. */
     static void over() {
-        mark(OVER);
+        mark(played ? PLAYED : OVER);
+        played = false;
         mark(CARD);
     }
 

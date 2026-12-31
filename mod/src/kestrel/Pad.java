@@ -46,7 +46,7 @@ final class Pad {
     private static List<String> names = new ArrayList<String>();
     private static final List<Object[]> HINTS = new ArrayList<Object[]>();
     /** The player last used the controller, and not the keyboard or mouse. */
-    private static boolean using;
+    static boolean using;
     private static long keyed, moused;
     /** The stick moves the pointer. */
     private static boolean moving, snaps, types;

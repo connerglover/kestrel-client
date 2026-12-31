@@ -10,6 +10,7 @@ use crate::{
     discord::Discord,
     facts,
     far::Far,
+    ground::Ground,
     media::Media,
     pad::{Pad, Side},
     plain::{Plain, Sight},
@@ -73,6 +74,8 @@ const FAMILIAR: i32 = 512;
 const CLEAR: i32 = 1024;
 /// What `mark` gets when a frame is over.
 const OVER: i32 = 100;
+/// The same, for a frame that showed the HUD as it was drawn before.
+const PLAYED: i32 = 101;
 // What `tell` answers.
 const HIDE: i32 = 1;
 const USE: i32 = 2;
@@ -151,6 +154,11 @@ pub struct Host {
     pub floor: i32,
     /// The same for Minecraft's own picture. There is only one of them.
     plain: Option<Plain>,
+    /// The same in the game's own OpenGL. Outside, whether that was tried, and inside,
+    /// whether the driver can do it.
+    ground: Option<Option<Ground>>,
+    /// Which of the two draws.
+    grounded: bool,
     /// What lies beyond, for both.
     far: Far,
     /// The world the game just drew, until the hand is there too.
@@ -187,6 +195,8 @@ pub struct Host {
     /// When the last frame came, how many there were and how long each took.
     last: Option<Instant>,
     frames: i32,
+    /// When a frame was last measured on the card.
+    carded: f64,
     times: [f32; FRAMES],
     speed: Speed,
     /// The folder the game plays in.
@@ -579,6 +589,8 @@ impl Host {
             world: None,
             floor: 0,
             plain: None,
+            ground: None,
+            grounded: false,
             far,
             look: None,
             book,
@@ -598,6 +610,7 @@ impl Host {
             homely: false,
             last: None,
             frames: 0,
+            carded: 0.,
             times: [0.; FRAMES],
             speed: Speed::default(),
             game: game.into(),
@@ -658,13 +671,20 @@ impl Host {
             self.share.mark(part);
         } else if what == OVER {
             self.over();
+        } else if what == PLAYED {
+            self.speed.plays();
+            self.over();
         }
     }
     fn over(&mut self) {
-        // Every few frames are enough for the card.
-        let next = self.frames % 4 == 0;
-        let (frame, times) = self.share.frame(next);
+        self.time();
         let now = self.start.elapsed().as_secs_f64();
+        // A few frames are enough for the card.
+        let next = now - self.carded >= 1. / 15.;
+        if next {
+            self.carded = now;
+        }
+        let (frame, times) = self.share.frame(next);
         // After a change, what was measured before says nothing.
         if self.timed != self.options.revision && !self.open {
             self.options.ease(Default::default());
@@ -680,6 +700,12 @@ impl Host {
         }
         if let Some(plain) = &self.plain {
             self.speed.drew(plain.counts());
+        }
+        if let Some(Some(ground)) = self.ground.as_ref().filter(|_| self.grounded) {
+            let (sections, [draws, quads]) = ground.counts();
+            let triangles = quads * 2;
+            self.speed
+                .drew(([sections, 0], kestrel_render::Drawn { draws, triangles }));
         }
         if let Some(said) = self.speed.over(now, frame, times) {
             self.book.over(now, said);
@@ -840,6 +866,7 @@ impl Host {
         Ok(0)
     }
     pub fn atlas(&mut self, block: &mut Block, pixels: &[u8]) -> Result<i32, String> {
+        self.leave_ground();
         let (d, q) = (&self.share.device, &self.share.queue);
         // Let go of the old one first, since both can be large.
         self.world = None;
@@ -862,6 +889,29 @@ impl Host {
         crate::tape::write(b'A', &[block.since(start), pixels]);
         Ok(0)
     }
+    /// Whether the game's own OpenGL draws the blocks from here on. Only Kestrel's
+    /// device has the far view.
+    pub fn ground(&mut self) -> bool {
+        let far = self.options.lens("far_view") > 0.;
+        self.leave_ground();
+        if !self.options.shaders() && !far {
+            self.grounded = self.ground.get_or_insert_with(Ground::open).is_some();
+        }
+        if self.grounded {
+            self.world = None;
+            self.plain = None;
+        }
+        self.grounded
+    }
+    fn leave_ground(&mut self) {
+        self.grounded = false;
+        if let Some(Some(ground)) = &mut self.ground {
+            ground.clear();
+        }
+    }
+    fn on_ground(&mut self) -> Option<&mut Ground> {
+        self.ground.as_mut()?.as_mut().filter(|_| self.grounded)
+    }
     fn drawn(&mut self) -> Result<&mut World, String> {
         self.world
             .as_mut()
@@ -872,6 +922,10 @@ impl Host {
         Ok(0)
     }
     pub fn feed(&mut self, block: &mut Block) -> Result<i32, String> {
+        if let Some(ground) = self.on_ground() {
+            ground.feed(block)?;
+            return Ok(0);
+        }
         if let Some(plain) = &mut self.plain {
             plain.feed(block)?;
             return Ok(0);
@@ -886,8 +940,10 @@ impl Host {
     pub fn mesh(&mut self, block: &mut Block, data: &[u8]) -> Result<i32, String> {
         let at = [block.int()?, block.int()?, block.int()?];
         let layer = block.int()?.clamp(0, 7) as usize;
-        if let Some(plain) = &mut self.plain {
-            if layer < 4 {
+        if self.grounded || self.plain.is_some() {
+            if let (Some(ground), 0..4) = (self.on_ground(), layer) {
+                ground.mesh(at, layer, data);
+            } else if let (Some(plain), 0..4) = (&mut self.plain, layer) {
                 plain.mesh(at, layer, data);
             }
             if layer < 3 {
@@ -914,6 +970,18 @@ impl Host {
     }
     /// Draw the blocks of Minecraft's own picture, or its `water`.
     pub fn flat(&mut self, block: &mut Block, water: bool) -> Result<i32, String> {
+        if let Some(ground) = self.on_ground() {
+            if water {
+                ground.glass();
+                return Ok(0);
+            }
+            for _ in 0..2 {
+                block.int()?;
+            }
+            let sight = Sight::read(block)?;
+            ground.draw(&sight, [block.int()? as u32, block.int()? as u32]);
+            return Ok(ground.clears().into());
+        }
         let plain = self
             .plain
             .as_mut()
@@ -930,7 +998,7 @@ impl Host {
         let far = &mut self.far;
         self.share
             .blocks(size, |to| plain.draw(&sight, size, to, far))?;
-        Ok(0)
+        Ok(1)
     }
     /// Camera settings that the game applies itself.
     pub fn lens(&mut self, block: &mut Block) -> Result<i32, String> {
@@ -2545,7 +2613,6 @@ impl Host {
     /// The game drew its own HUD. Show it to the plugins and draw theirs. The main menu
     /// calls this without a world while the HUD is edited there.
     pub fn hud(&mut self, block: &mut Block) -> Result<i32, String> {
-        self.time();
         if !self.open {
             self.speed.plays();
             // `frame` does this while a menu is open, and isn't called without one.
@@ -3009,9 +3076,21 @@ impl Host {
             // The key for a plugin's screen went down.
             !self.open && self.opening.as_ref().is_some_and(|o| now - o.1 < OPENING),
             !self.safe && self.hud.covers(),
+            // It can be laid over the next frames too.
+            !self.laid.glass && !self.laid.old && !self.open,
         ];
         let bits = flags.iter().enumerate().map(|(i, on)| i32::from(*on) << i);
         Ok(bits.sum())
+    }
+
+    #[cfg(feature = "opengl")]
+    /// Show the HUD as it was drawn last. Answers 0 if it needs what is behind it.
+    pub fn laid(&mut self) -> Result<i32, String> {
+        if self.laid.glass || self.laid.old || self.open {
+            return Ok(0);
+        }
+        self.share.again()?;
+        Ok(1)
     }
 
     pub fn frame(&mut self, block: &mut Block) -> Result<i32, String> {

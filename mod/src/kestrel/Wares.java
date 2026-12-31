@@ -147,6 +147,10 @@ public final class Wares {
     }
 
     /** The game is about to draw this item, and maybe its shine after that. */
+    static boolean any() {
+        return !all.isEmpty();
+    }
+
     public static void draws(Object stack) {
         drawn = (ItemStack) stack;
     }

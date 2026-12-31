@@ -19,6 +19,8 @@ mod facts;
 mod far;
 #[cfg(feature = "opengl")]
 mod gl;
+#[cfg_attr(not(feature = "opengl"), path = "groundless.rs")]
+mod ground;
 mod hide;
 mod host;
 mod media;
@@ -289,6 +291,29 @@ mod entry {
         call(at, size, |block| {
             under(Part::Terrain, |host| host.far(block))
         })
+    }
+
+    /// Answers 1 if the blocks of Minecraft's own picture are drawn in its OpenGL from
+    /// here on, and 0 if Kestrel needs the block pictures first, see `atlas`.
+    #[unsafe(no_mangle)]
+    pub extern "system" fn Java_kestrel_Native_ground(
+        _: *mut c_void,
+        _: *mut c_void,
+        at: i64,
+        size: i32,
+    ) -> i32 {
+        call(at, size, |_| with(|host| Ok(i32::from(host.ground()))))
+    }
+
+    /// Lay the HUD over the picture as it was drawn last. Answers 0 if it can't be.
+    #[unsafe(no_mangle)]
+    pub extern "system" fn Java_kestrel_Native_laid(
+        _: *mut c_void,
+        _: *mut c_void,
+        at: i64,
+        size: i32,
+    ) -> i32 {
+        call(at, size, |_| under(Part::Hud, Host::laid))
     }
 
     /// The game is about to draw its blocks, and later its water. Kestrel does both.

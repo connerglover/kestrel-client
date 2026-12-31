@@ -110,6 +110,7 @@ Everything not listed here passed. All of it is built. The owner's second look i
 - [x] Photoreal looks strange with resource packs.
 - [x] Adaptive quality changes the light too much.
 - [x] 214 FPS on an RTX 5070 Ti with Competitive, and wrong advice about the limit.
+- [ ] 1.8.9 faster than OneClient, asked for on 2026-12-29: input delay first, 1.5 to 2 times shorter, and at least the same FPS. Offline it has more FPS and a shorter delay, but less than 1.5 times, and OneClient's slowest 1% is better ([evidence](docs/real-game.md#frames-between-two-pictures-of-the-screen)). Still open: both clients back to back on a quiet PC, a visible window, the slowest 1%, and the owner's look in real Hypixel Skywars.
 - [x] Materials and light don't work on held items.
 - [x] Remove the Classic theme.
 - [x] Clicks per second below the mouse buttons of the keystrokes.

@@ -58,21 +58,22 @@ final class Reticle {
     /** 0 before the first use, and -1 when the graphics driver doesn't take it. */
     private static int program;
     private static int behind;
+    private static boolean copied;
 
     private Reticle() {}
 
-    /** From here on, everything is black or white by what is behind it. Returns whether that works here. */
-    static boolean contrast(MinecraftClient client) {
-        if (program == 0) {
-            program = Colors.make(VERTEX, CONTRAST, "a crosshair in black or white");
-        }
-        if (program < 0) {
-            return false;
-        }
+    private static int left(MinecraftClient client) {
+        return (client.width - Math.min(FIELD, client.width)) / 2;
+    }
+
+    private static int low(MinecraftClient client) {
+        return (client.height - Math.min(FIELD, client.height)) / 2;
+    }
+
+    /** Remember what is behind the crosshair. */
+    static void copy(MinecraftClient client) {
         int wide = Math.min(FIELD, client.width);
         int high = Math.min(FIELD, client.height);
-        int left = (client.width - wide) / 2;
-        int low = (client.height - high) / 2;
         GlStateManager.activeTexture(GL13.GL_TEXTURE1);
         if (behind == 0) {
             behind = GL11.glGenTextures();
@@ -83,12 +84,30 @@ final class Reticle {
             GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_LINEAR);
         }
         GlStateManager.bindTexture(behind);
-        GL11.glCopyTexSubImage2D(GL11.GL_TEXTURE_2D, 0, 0, 0, left, low, wide, high);
+        GL11.glCopyTexSubImage2D(GL11.GL_TEXTURE_2D, 0, 0, 0, left(client), low(client), wide, high);
+        GlStateManager.activeTexture(GL13.GL_TEXTURE0);
+        copied = true;
+    }
+
+    /** From here on, everything is black or white by what is behind it. Returns whether that works here. */
+    static boolean contrast(MinecraftClient client) {
+        if (program == 0) {
+            program = Colors.make(VERTEX, CONTRAST, "a crosshair in black or white");
+        }
+        if (program < 0) {
+            return false;
+        }
+        if (!copied) {
+            copy(client);
+        }
+        copied = false;
+        GlStateManager.activeTexture(GL13.GL_TEXTURE1);
+        GlStateManager.bindTexture(behind);
         GlStateManager.activeTexture(GL13.GL_TEXTURE0);
         GL20.glUseProgram(program);
         GL20.glUniform1i(GL20.glGetUniformLocation(program, "mask"), 0);
         GL20.glUniform1i(GL20.glGetUniformLocation(program, "behind"), 1);
-        GL20.glUniform4f(GL20.glGetUniformLocation(program, "field"), left, low, FIELD, FIELD);
+        GL20.glUniform4f(GL20.glGetUniformLocation(program, "field"), left(client), low(client), FIELD, FIELD);
         return true;
     }
 

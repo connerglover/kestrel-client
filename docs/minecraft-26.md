@@ -102,6 +102,8 @@ Enhanced ran at 72 in the quick build before empty parts of the world were left 
 
 The same change reached 1.8.9: over the same six seconds in a new world, 1280 by 720 and 12 chunks, Enhanced takes 4.0 ms for a frame instead of 14.9.
 
+The faster terrain of 1.8.9 needs OpenGL, so 26.4.1 keeps drawing with Kestrel's own device. On 2026-12-30, with both in one branch, Competitive and Classic were tried again: glass that is put up and taken away, water, leaves, the sea floor, and two places far apart.
+
 ## Not tried
 
 Speed page: the time of the card with Horizon's part in it. Totems that others used up. Plugins: capes (no player had one), sparks and swirls, a selection from a real WorldEdit, skins of others, the free camera's second view, springs of the hotbar in motion.

@@ -6,7 +6,7 @@ use crate::{
     block::Block,
     far::{self, Far},
     hide::Sections,
-    pages::{Pages, Slot},
+    pages::{PAGE, Slot, give, take},
     share::FORMAT,
     world::{corners, count, seen},
 };
@@ -17,13 +17,176 @@ use wgpu as g;
 /// One corner of the game's block meshes: position, color, place on the sheet
 /// and light.
 // shortcut: 28 bytes as the game has them, pack them if memory traffic shows up.
-const CORNER: u64 = 28;
-const QUAD: u64 = CORNER * 4;
+pub const CORNER: u64 = 28;
+pub const QUAD: u64 = CORNER * 4;
 const FRAME: u64 = 192;
 /// How the card reads one draw: corners, copies, first corner, base and place.
-const DRAW: u64 = 20;
+pub const DRAW: u64 = 20;
 /// Lets a list of draws say which place each one is at.
 pub const LISTS: g::Features = g::Features::INDIRECT_FIRST_INSTANCE;
+
+/// Where each mesh is in a few large buffers, and what the picture needs of them.
+#[derive(Default)]
+pub struct Meshes {
+    /// The free parts of each buffer, in order.
+    free: Vec<Vec<Range<u32>>>,
+    sections: Sections<[Option<Slot>; 4]>,
+    /// Sections in the picture, nearest first.
+    order: Vec<[i32; 3]>,
+    /// `order` or a mesh in it changed since the lists were made.
+    stale: bool,
+    /// For each layer, which draws come from which page.
+    pub runs: [Vec<(usize, Range<u32>)>; 4],
+    pub draws: Vec<[u32; 5]>,
+}
+impl Meshes {
+    /// How many buffers there are.
+    pub fn pages(&self) -> usize {
+        self.free.len()
+    }
+    /// How many sections are in the picture.
+    pub fn shown(&self) -> u32 {
+        self.order.len() as u32
+    }
+    fn drop(&mut self, slot: Option<Slot>) {
+        if let Some(s) = slot {
+            give(&mut self.free[s.page], s.start..s.start + s.quads);
+            self.stale = true;
+        }
+    }
+    /// Forget every mesh.
+    pub fn clear(&mut self) {
+        self.sections.clear();
+        self.order.clear();
+        self.stale = true;
+        // Far less may be needed from here on.
+        self.free.truncate(1);
+        for page in &mut self.free {
+            *page = std::iter::once(0..PAGE).collect();
+        }
+    }
+    /// Take in a list of changes. `picture` gets what changed on the block sheet:
+    /// where, how large, which smaller copy and its colors.
+    pub fn feed(
+        &mut self,
+        block: &mut Block,
+        mut picture: impl FnMut([u32; 2], [u32; 2], u32, &[u8]),
+    ) -> Result<(), String> {
+        loop {
+            let kind = block.int()?;
+            match kind {
+                0 => return Ok(()),
+                4 | 5 => {
+                    let at = [block.int()?, block.int()?, block.int()?];
+                    let used = if kind == 5 { block.int()? } else { 0 };
+                    let Some(mut slots) = self.sections.remove(&at) else {
+                        continue;
+                    };
+                    for (i, slot) in slots.iter_mut().enumerate() {
+                        if used >> i & 1 == 0 {
+                            self.drop(slot.take());
+                        }
+                    }
+                    if slots.iter().any(Option::is_some) {
+                        self.sections.insert(at, slots);
+                    }
+                }
+                6 => self.clear(),
+                11 => {
+                    let at = [count(block.int()?)?, count(block.int()?)?];
+                    let size = [count(block.int()?)?, count(block.int()?)?];
+                    for level in 0..count(block.int()?)? {
+                        let [w, h] = size.map(|n| n >> level);
+                        let length = w.saturating_mul(h).saturating_mul(4);
+                        let argb = block.bytes(length as usize)?;
+                        picture(at.map(|n| n >> level), [w, h], level, argb);
+                    }
+                }
+                12 => {
+                    self.order.clear();
+                    for _ in 0..count(block.int()?)? {
+                        let (x, z) = (block.int()?, block.int()?);
+                        self.order.push([x >> 4, x & 15, z]);
+                    }
+                    self.stale = true;
+                }
+                other => return Err(format!("Unknown change {other}.")),
+            }
+        }
+    }
+    /// Find room for a mesh. It can be in a buffer that isn't there yet.
+    pub fn put(&mut self, at: [i32; 3], layer: usize, quads: u32) -> Option<Slot> {
+        let old = self.sections.get_mut(&at).and_then(|s| s[layer].take());
+        self.drop(old);
+        if quads == 0 || quads > PAGE {
+            return None;
+        }
+        let mut found = (0..)
+            .zip(&mut self.free)
+            .find_map(|(i, p)| Some((i, take(p, quads)?)));
+        if found.is_none() {
+            self.free.push(std::iter::once(quads..PAGE).collect());
+            found = Some((self.free.len() - 1, 0));
+        }
+        let (page, start) = found?;
+        let slot = Slot { page, start, quads };
+        self.sections.entry(at).or_default()[layer] = Some(slot);
+        self.stale = true;
+        Some(slot)
+    }
+    /// Find the meshes of what is in the picture. Answers whether that changed, with
+    /// where each section is.
+    pub fn list(&mut self) -> Option<Vec<u8>> {
+        if !std::mem::take(&mut self.stale) {
+            return None;
+        }
+        self.draws.clear();
+        let found: Vec<_> = self.order.iter().map(|at| self.sections.get(at)).collect();
+        let draw = |place: usize, slot: Slot| [slot.quads * 6, 1, 0, slot.start * 4, place as u32];
+        for layer in 0..4 {
+            let all = found.iter().enumerate();
+            let all = all.filter_map(|(i, s)| Some((i, (*s)?[layer]?)));
+            let runs = &mut self.runs[layer];
+            runs.clear();
+            if layer < 3 {
+                // Nearest first saves work, within what one page holds.
+                let mut pages = vec![Vec::new(); self.free.len()];
+                all.for_each(|(i, slot)| pages[slot.page].push(draw(i, slot)));
+                for (page, draws) in pages.iter().enumerate().filter(|p| !p.1.is_empty()) {
+                    let from = self.draws.len() as u32;
+                    self.draws.extend(draws);
+                    runs.push((page, from..self.draws.len() as u32));
+                }
+                continue;
+            }
+            // Clear surfaces need the opposite, one after the other.
+            for (i, slot) in all.collect::<Vec<_>>().into_iter().rev() {
+                let from = self.draws.len() as u32;
+                self.draws.push(draw(i, slot));
+                match runs.last_mut() {
+                    Some((page, run)) if *page == slot.page => run.end += 1,
+                    _ => runs.push((slot.page, from..from + 1)),
+                }
+            }
+        }
+        let places = self.order.iter().flatten();
+        Some(places.flat_map(|n| (n * 16).to_ne_bytes()).collect())
+    }
+    /// How many draws and quads some layers have.
+    pub fn counts(&self, layers: Range<usize>) -> [u32; 2] {
+        let runs = self.runs[layers].iter().flatten();
+        runs.fold([0; 2], |all, (_, run)| {
+            let draws = &self.draws[run.start as usize..run.end as usize];
+            let quads: u32 = draws.iter().map(|d| d[0] / 6).sum();
+            [all[0] + draws.len() as u32, all[1] + quads]
+        })
+    }
+    /// The draws as the card reads them.
+    pub fn bytes(&self) -> Vec<u8> {
+        let all = self.draws.iter().flatten();
+        all.flat_map(|n| n.to_ne_bytes()).collect()
+    }
+}
 
 pub struct Plain {
     device: g::Device,
@@ -38,20 +201,13 @@ pub struct Plain {
     pipes: [g::RenderPipeline; 4],
     /// Ground and water beyond the game's own.
     beyond: [g::RenderPipeline; 2],
-    pages: Pages,
+    pages: Vec<g::Buffer>,
     corners: g::Buffer,
     most: u32,
-    sections: Sections<[Option<Slot>; 4]>,
-    /// Sections in the picture, nearest first.
-    order: Vec<[i32; 3]>,
-    /// `order` or a mesh in it changed since the lists were made.
-    stale: bool,
+    meshes: Meshes,
     places: g::Buffer,
     /// The same for what lies beyond.
     beyonds: g::Buffer,
-    /// For each layer, which draws come from which page.
-    runs: [Vec<(usize, Range<u32>)>; 4],
-    draws: Vec<[u32; 5]>,
     list: Option<g::Buffer>,
     depth: Option<([u32; 2], g::TextureView)>,
     /// How many draws and quads.
@@ -60,12 +216,12 @@ pub struct Plain {
 
 /// How the game sees its world in this frame.
 pub struct Sight {
-    projection: [[f32; 4]; 4],
-    view: [[f32; 4]; 4],
+    pub projection: [[f32; 4]; 4],
+    pub view: [[f32; 4]; 4],
     /// Where the view starts, as whole blocks and the rest.
-    feet: [i32; 3],
-    rest: [f32; 3],
-    fog: [f32; 8],
+    pub feet: [i32; 3],
+    pub rest: [f32; 3],
+    pub fog: [f32; 8],
 }
 fn matrix(block: &mut Block) -> Result<[[f32; 4]; 4], String> {
     let mut m = [[0.; 4]; 4];
@@ -248,95 +404,54 @@ impl Plain {
             beyond: ["land", "lake"].map(|name| pipe(device, &module, [&layout, &shape], name)),
             shape,
             pipes,
-            pages: Pages::new(device, queue, QUAD, g::BufferUsages::empty()),
-            sections: Sections::default(),
-            order: Vec::new(),
-            stale: true,
+            pages: Vec::new(),
+            meshes: Meshes::default(),
             beyonds: buffer(device, "far places", 1024 * 12, g::BufferUsages::VERTEX),
             places: buffer(device, "places", 1024 * 12, g::BufferUsages::VERTEX),
-            runs: Default::default(),
-            draws: Vec::new(),
             list: None,
             depth: None,
             drawn: [0; 2],
         })
     }
 
-    fn drop(&mut self, slot: Option<Slot>) {
-        if let Some(s) = slot {
-            self.pages.drop(s);
-            self.stale = true;
-        }
-    }
     /// Take in a list of changes to the world.
     pub fn feed(&mut self, block: &mut Block) -> Result<(), String> {
-        loop {
-            let kind = block.int()?;
-            match kind {
-                0 => return Ok(()),
-                4 | 5 => {
-                    let at = [block.int()?, block.int()?, block.int()?];
-                    let used = if kind == 5 { block.int()? } else { 0 };
-                    let Some(mut slots) = self.sections.remove(&at) else {
-                        continue;
-                    };
-                    for (i, slot) in slots.iter_mut().enumerate() {
-                        if used >> i & 1 == 0 {
-                            self.drop(slot.take());
-                        }
-                    }
-                    if slots.iter().any(Option::is_some) {
-                        self.sections.insert(at, slots);
-                    }
-                }
-                6 => {
-                    self.sections.clear();
-                    self.order.clear();
-                    self.stale = true;
-                    self.pages.clear();
-                }
-                11 => {
-                    let at = [count(block.int()?)?, count(block.int()?)?];
-                    let size = [count(block.int()?)?, count(block.int()?)?];
-                    for level in 0..count(block.int()?)? {
-                        let [w, h] = size.map(|n| n >> level);
-                        let to = at.map(|n| n >> level);
-                        let length = w.saturating_mul(h).saturating_mul(4);
-                        let argb = block.bytes(length as usize)?;
-                        let sheet = self.sheet.size();
-                        let fits = level < self.sheet.mip_level_count()
-                            && to[0].saturating_add(w) <= sheet.width >> level
-                            && to[1].saturating_add(h) <= sheet.height >> level;
-                        if fits && w > 0 && h > 0 {
-                            write(&self.queue, &self.sheet, level, to, [w, h], &rgba(argb));
-                        }
-                    }
-                }
-                12 => {
-                    self.order.clear();
-                    for _ in 0..count(block.int()?)? {
-                        let (x, z) = (block.int()?, block.int()?);
-                        self.order.push([x >> 4, x & 15, z]);
-                    }
-                    self.stale = true;
-                }
-                other => return Err(format!("Unknown change {other}.")),
+        let (queue, sheet) = (&self.queue, &self.sheet);
+        self.meshes.feed(block, |to, [w, h], level, argb| {
+            let whole = sheet.size();
+            let fits = level < sheet.mip_level_count()
+                && to[0].saturating_add(w) <= whole.width >> level
+                && to[1].saturating_add(h) <= whole.height >> level;
+            if fits && w > 0 && h > 0 {
+                write(queue, sheet, level, to, [w, h], &rgba(argb));
             }
-        }
+        })?;
+        self.pages.truncate(self.meshes.pages());
+        Ok(())
     }
 
     pub fn mesh(&mut self, at: [i32; 3], layer: usize, data: &[u8]) {
-        let old = self.sections.get_mut(&at).and_then(|s| s[layer].take());
-        self.drop(old);
-        let Some(slot) = self.pages.put(data) else {
+        let quads = (data.len() as u64 / QUAD) as u32;
+        let Some(slot) = self.meshes.put(at, layer, quads) else {
             return;
         };
-        if slot.quads > self.most {
-            self.most = slot.quads.next_power_of_two();
+        if quads > self.most {
+            self.most = quads.next_power_of_two();
             self.corners = corners(&self.device, self.most);
         }
-        self.sections.entry(at).or_default()[layer] = Some(slot);
-        self.stale = true;
+        if slot.page == self.pages.len() {
+            self.pages
+                .push(self.device.create_buffer(&g::BufferDescriptor {
+                    label: Some("page"),
+                    size: u64::from(PAGE) * QUAD,
+                    usage: g::BufferUsages::VERTEX | g::BufferUsages::COPY_DST,
+                    mapped_at_creation: false,
+                }));
+        }
+        // Frames that still use the old mesh were sent before this is written.
+        let bytes = &data[..(u64::from(quads) * QUAD) as usize];
+        self.queue
+            .write_buffer(&self.pages[slot.page], u64::from(slot.start) * QUAD, bytes);
     }
 
     /// The game's light for each pair of levels, as it is right now.
@@ -350,7 +465,7 @@ impl Plain {
     /// Everything but water and the like, with how deep in the picture it is.
     /// `far` lies behind all of it.
     pub fn draw(&mut self, sight: &Sight, size: [u32; 2], to: [&g::TextureView; 2], far: &mut Far) {
-        far.drawn(self.sections.keys());
+        far.drawn(self.meshes.sections.keys());
         far.prepare(sight.feet, None);
         let mut fog = sight.fog;
         // The game's fog hides where its terrain ends. That is farther away now.
@@ -475,11 +590,11 @@ impl Plain {
     pub fn counts(&self) -> ([u32; 2], Drawn) {
         let [draws, quads] = self.drawn;
         let triangles = quads * 2;
-        ([self.order.len() as u32, 0], Drawn { draws, triangles })
+        ([self.meshes.shown(), 0], Drawn { draws, triangles })
     }
     /// Whether there is anything for `glass`.
     pub fn clear(&self) -> bool {
-        !self.runs[3].is_empty()
+        !self.meshes.runs[3].is_empty()
     }
     /// Water and the like, in front of what is `there` by now. It goes over that
     /// with its own opacity.
@@ -517,15 +632,15 @@ impl Plain {
 
     /// Draw some layers of everything in the picture. Answers how much that was.
     fn run(&self, pass: &mut g::RenderPass<'_>, layers: Range<usize>) -> [u32; 2] {
-        let mut drawn = [0; 2];
+        let drawn = self.meshes.counts(layers.clone());
         pass.set_bind_group(0, &self.group, &[]);
         pass.set_index_buffer(self.corners.slice(..), g::IndexFormat::Uint32);
         pass.set_vertex_buffer(1, self.places.slice(..));
         for layer in layers {
             pass.set_pipeline(&self.pipes[layer]);
-            for (page, run) in &self.runs[layer] {
-                pass.set_vertex_buffer(0, self.pages.buffer(*page).slice(..));
-                let draws = &self.draws[run.start as usize..run.end as usize];
+            for (page, run) in &self.meshes.runs[layer] {
+                pass.set_vertex_buffer(0, self.pages[*page].slice(..));
+                let draws = &self.meshes.draws[run.start as usize..run.end as usize];
                 if let Some(list) = &self.list {
                     let from = u64::from(run.start) * DRAW;
                     pass.multi_draw_indexed_indirect(list, from, draws.len() as u32);
@@ -534,67 +649,29 @@ impl Plain {
                         pass.draw_indexed(0..*corners, *base as i32, *place..place + 1);
                     }
                 }
-                drawn[0] += draws.len() as u32;
-                drawn[1] += draws.iter().map(|d| d[0] / 6).sum::<u32>();
             }
         }
         drawn
     }
 
-    /// Find the meshes of what is in the picture.
+    /// Pass on what is in the picture.
     fn list(&mut self) {
-        self.draws.clear();
-        let found: Vec<_> = self.order.iter().map(|at| self.sections.get(at)).collect();
-        let draw = |place: usize, slot: Slot| [slot.quads * 6, 1, 0, slot.start * 4, place as u32];
-        for layer in 0..4 {
-            let all = found.iter().enumerate();
-            let all = all.filter_map(|(i, s)| Some((i, (*s)?[layer]?)));
-            let runs = &mut self.runs[layer];
-            runs.clear();
-            if layer < 3 {
-                // Nearest first saves work, within what one page holds.
-                let mut pages = vec![Vec::new(); self.pages.count()];
-                all.for_each(|(i, slot)| pages[slot.page].push(draw(i, slot)));
-                for (page, draws) in pages.iter().enumerate().filter(|p| !p.1.is_empty()) {
-                    let from = self.draws.len() as u32;
-                    self.draws.extend(draws);
-                    runs.push((page, from..self.draws.len() as u32));
-                }
-                continue;
-            }
-            // Clear surfaces need the opposite, one after the other.
-            for (i, slot) in all.collect::<Vec<_>>().into_iter().rev() {
-                let from = self.draws.len() as u32;
-                self.draws.push(draw(i, slot));
-                match runs.last_mut() {
-                    Some((page, run)) if *page == slot.page => run.end += 1,
-                    _ => runs.push((slot.page, from..from + 1)),
-                }
-            }
-        }
-        let places = self.order.iter().flatten();
-        let places: Vec<u8> = places.flat_map(|n| (n * 16).to_ne_bytes()).collect();
+        let Some(places) = self.meshes.list() else {
+            return;
+        };
         fill(&self.device, &self.queue, &mut self.places, &places);
         if self.device.features().contains(LISTS) {
             let usage = g::BufferUsages::INDIRECT;
             let list = self
                 .list
                 .get_or_insert_with(|| buffer(&self.device, "draws", DRAW, usage));
-            let bytes: Vec<u8> = self
-                .draws
-                .iter()
-                .flatten()
-                .flat_map(|n| n.to_ne_bytes())
-                .collect();
-            fill(&self.device, &self.queue, list, &bytes);
+            fill(&self.device, &self.queue, list, &self.meshes.bytes());
         }
     }
 
     /// Tell the card about this frame.
     fn look(&mut self, sight: &Sight) {
-        if std::mem::take(&mut self.stale) {
-            self.list();
-        }
+        self.list();
         let numbers = sight.view.as_flattened().iter();
         let numbers = numbers.chain(sight.projection.as_flattened());
         let numbers = numbers.chain(&sight.fog).chain(&sight.rest).chain(&[0.]);

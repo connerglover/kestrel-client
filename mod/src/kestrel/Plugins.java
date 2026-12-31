@@ -200,7 +200,7 @@ public final class Plugins {
 
     // The HUD
 
-    private static boolean ran;
+    static boolean ran;
 
     /** The game drew its own HUD. Kestrel's comes on top, below any open screen. */
     static void hud(MinecraftClient client, float scale) {
@@ -251,7 +251,9 @@ public final class Plugins {
             held(b, client);
             look(b, client, now);
         }
+        Between.stop();
         int draws = Native.hud();
+        Between.items((draws & 32) != 0);
         Players.on = (draws & 1) != 0;
         Parts.on = (draws & 2) != 0;
         Parts.classic = (draws & 4) != 0;
@@ -1145,7 +1147,26 @@ public final class Plugins {
 
     // The crosshair
 
+    /** Kestrel draws its crosshair now. */
+    static boolean crosses;
+
     public static boolean crosshair(boolean usual) {
+        Between.cross();
+        crosses = true;
+        boolean games = cross(usual);
+        crosses = false;
+        // The game goes on with the same blending as before, whether it draws its own or not.
+        return games;
+    }
+
+    /** The game is about to draw the crosshair. */
+    static void behind() {
+        if (on(crossContrast)) {
+            Reticle.copy(client());
+        }
+    }
+
+    private static boolean cross(boolean usual) {
         // It is only gone for the axes that F3 shows.
         usual |= client().options.debugEnabled && !client().interactionManager.isSpectator() && Facts.keeps();
         if (get(cross, NONE) != get(cross, NONE)) {
@@ -1343,6 +1364,10 @@ public final class Plugins {
     private static int wide;
     private static int high;
     private static long blurred;
+
+    static boolean blurs() {
+        return get(blur, 0) > 0;
+    }
 
     /** Lay the last frame over this one, then keep the result for the next. */
     public static void blur() {

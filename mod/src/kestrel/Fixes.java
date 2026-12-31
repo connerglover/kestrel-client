@@ -19,6 +19,7 @@ import java.util.Map;
 import java.util.Queue;
 import java.util.Set;
 import java.util.concurrent.FutureTask;
+import com.mojang.blaze3d.platform.GlStateManager;
 import net.minecraft.block.LeavesBlock;
 import net.minecraft.block.RedstoneTorchBlock;
 import net.minecraft.client.MinecraftClient;
@@ -137,6 +138,51 @@ public final class Fixes {
     }
 
     // Tasks from the network
+
+    /** The game clears the window first, and never looks at that again when it has a picture of its own. */
+    public static void clear(int what) {
+        if (!Between.first()) {
+            GlStateManager.clear(what);
+        }
+    }
+
+    private static final boolean FEW = Runtime.getRuntime().availableProcessors() < 4;
+
+    /** The picture of all blocks is drawn without smoothing right now. */
+    private static boolean sharp;
+
+    /**
+     * The game turns smoothing off for leaves and the like, and for the cracks in a block. Kestrel's blocks don't use it,
+     * and mostly nothing has cracks. Switching costs more than drawing all players.
+     */
+    public static void sharp(Object picture, boolean blur, boolean mipmap) {
+        sharp = kestrel.World.sharpens();
+        if (sharp) {
+            ((Texture) picture).pushFilter(blur, mipmap);
+        }
+    }
+
+    public static void smooth(Object picture) {
+        if (sharp) {
+            sharp = false;
+            ((Texture) picture).pop();
+        }
+    }
+
+    public static void near(Object picture, boolean blur, boolean mipmap) {
+        Crowd.near((Texture) picture, blur, mipmap);
+    }
+
+    public static void far(Object picture) {
+        Crowd.far((Texture) picture);
+    }
+
+    /** The game lets other threads go first after each frame. They only need that when there are few cores. */
+    public static void yield() {
+        if (FEW) {
+            Thread.yield();
+        }
+    }
 
     /** The game held the list while it worked through it, and the network had to wait. */
     public static boolean none(Queue<?> tasks) {

@@ -274,7 +274,12 @@ public final class Faces {
                 GlStateManager.enableBlend();
                 GlStateManager.blendFuncSeparate(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA, GL11.GL_ONE, GL11.GL_ZERO);
             }
-            shape.render(body, a, b, c, d, e, f);
+            if (worn == null && glow == null) {
+                Crowd.draw(shape, body, a, b, c, d, e, f);
+            } else {
+                Crowd.leave();
+                shape.render(body, a, b, c, d, e, f);
+            }
             if (worn != null && worn.sheer) {
                 GlStateManager.disableBlend();
             }

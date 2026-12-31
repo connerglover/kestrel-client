@@ -42,6 +42,10 @@ final class Native {
 
     private static native int flat(long at, int size, int water);
 
+    private static native int ground(long at, int size);
+
+    private static native int laid(long at, int size);
+
     private static native int far(long at, int size);
 
     private static native int keep(long at, int size);
@@ -67,7 +71,7 @@ final class Native {
     /** While the world and the HUD are drawn, the game uses the picture of its window. */
     private static void known(boolean known) {
         Framebuffer all = MinecraftClient.getInstance().getFramebuffer();
-        target(!known || all == null ? -1 : GLX.supportsFbo() ? all.fbo : 0);
+        target(!known || all == null ? -1 : GLX.supportsFbo() && !Between.window ? all.fbo : 0);
     }
 
     /**
@@ -202,12 +206,29 @@ final class Native {
         check(changes, far(MemoryUtil.getAddress0(changes), changes.capacity()));
     }
 
-    /** Draw the blocks of Minecraft's own picture, or its water. */
-    static void flat(boolean water) {
-        known(true);
+    /** Draw the blocks of Minecraft's own picture, or its water. The first answers whether there is any of the second. */
+    static int flat(boolean water) {
+        // The game's own OpenGL draws into whatever is in use.
+        if (!World.grounded) {
+            known(true);
+        }
         int answer = flat(AT, BLOCK.capacity(), water ? 1 : 0);
-        known(false);
-        check(answer);
+        if (!World.grounded) {
+            known(false);
+        }
+        return check(answer);
+    }
+
+    /** Whether the game's own OpenGL draws the blocks of Minecraft's own picture, without `atlas`. */
+    static boolean ground() {
+        begin();
+        return check(ground(AT, BLOCK.capacity())) == 1;
+    }
+
+    /** Show the HUD as it was drawn last. */
+    static void laid() {
+        begin();
+        check(laid(AT, BLOCK.capacity()));
     }
 
     static void world() {

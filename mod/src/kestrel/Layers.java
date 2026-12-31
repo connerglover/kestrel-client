@@ -2,6 +2,7 @@ package kestrel;
 
 import com.mojang.blaze3d.platform.GlStateManager;
 import java.nio.ByteBuffer;
+import java.util.Arrays;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -38,11 +39,16 @@ public final class Layers {
         int name;
         Object picture;
         int lists;
+        /** The same for `Crowd`. */
+        final long[][] shapes = new long[AT.length][];
     }
 
     private static final Map<Object, Made> ALL = new LinkedHashMap<Object, Made>(16, 0.75f, true);
     private static final ModelPart[] PARTS = new ModelPart[AT.length];
     private static Made now;
+    /** Of the layer that is being made. */
+    private static float[] corners = new float[1 << 14];
+    private static int used;
 
     private Layers() {}
 
@@ -79,15 +85,23 @@ public final class Layers {
         if (Still.takes(part)) {
             return;
         }
-        if (now != null && !Shapes.covers(list)) {
-            for (int i = 0; i < PARTS.length; i++) {
-                if (PARTS[i] == part) {
-                    list = now.lists + i;
-                    break;
-                }
+        int own = Shapes.covers(list) ? -1 : find(part);
+        GlStateManager.callList(own < 0 ? list : now.lists + own);
+    }
+
+    /** What `Crowd` draws for this part, or null if it isn't one with real depth. */
+    static long[] shape(Object part) {
+        int own = find(part);
+        return own < 0 ? null : now.shapes[own];
+    }
+
+    private static int find(Object part) {
+        for (int i = 0; now != null && i < PARTS.length; i++) {
+            if (PARTS[i] == part) {
+                return i;
             }
         }
-        GlStateManager.callList(list);
+        return -1;
     }
 
     /** Resource packs changed, so every picture may be another one. */
@@ -96,6 +110,7 @@ public final class Layers {
             GL11.glDeleteLists(one.lists, AT.length);
         }
         ALL.clear();
+        Crowd.forget();
     }
 
     private static Made skin(MinecraftClient client, PlayerEntityModel model, Object id) {
@@ -145,9 +160,16 @@ public final class Layers {
             shows[i] = (pixels.get((x + y * wide) * 4 + 3) & 255) > 25;
         }
         for (int i = 0; i < AT.length; i++) {
-            GL11.glNewList(made.lists + i, GL11.GL_COMPILE);
-            GL11.glBegin(GL11.GL_QUADS);
+            used = 0;
             solid(box(PARTS[i]), AT[i][0], AT[i][1], i == 0 ? HAT : CLOTH, shows);
+            made.shapes[i] = Crowd.keep(Arrays.copyOf(corners, used));
+            Between.list(made.lists + i, GL11.GL_COMPILE);
+            GL11.glBegin(GL11.GL_QUADS);
+            for (int n = 0; n < used; n += Crowd.CORNER) {
+                GL11.glTexCoord2f(corners[n], corners[n + 1]);
+                GL11.glNormal3f(corners[n + 2], corners[n + 3], corners[n + 4]);
+                GL11.glVertex3f(corners[n + 5], corners[n + 6], corners[n + 7]);
+            }
             GL11.glEnd();
             GL11.glEndList();
         }
@@ -243,15 +265,24 @@ public final class Layers {
         if (long_ == 0) {
             return;
         }
-        GL11.glNormal3f(x / long_, y / long_, z / long_);
-        corner(a, u, v);
-        corner(turned ? d : b, turned ? u + size : u, turned ? v : v + size);
-        corner(c, u + size, v + size);
-        corner(turned ? b : d, turned ? u : u + size, turned ? v + size : v);
+        float[] normal = {x / long_, y / long_, z / long_};
+        corner(a, u, v, normal);
+        corner(turned ? d : b, turned ? u + size : u, turned ? v : v + size, normal);
+        corner(c, u + size, v + size, normal);
+        corner(turned ? b : d, turned ? u : u + size, turned ? v + size : v, normal);
     }
 
-    private static void corner(float[] at, float u, float v) {
-        GL11.glTexCoord2f(u, v);
-        GL11.glVertex3f(at[0] / 16, at[1] / 16, at[2] / 16);
+    private static void corner(float[] at, float u, float v, float[] normal) {
+        if (used + Crowd.CORNER > corners.length) {
+            corners = Arrays.copyOf(corners, corners.length * 2);
+        }
+        corners[used++] = u;
+        corners[used++] = v;
+        for (int i = 0; i < 3; i++) {
+            corners[used++] = normal[i];
+        }
+        for (int i = 0; i < 3; i++) {
+            corners[used++] = at[i] / 16;
+        }
     }
 }

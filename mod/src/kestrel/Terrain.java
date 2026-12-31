@@ -143,6 +143,7 @@ public final class Terrain {
         if (!World.wanted && !World.flat || !(view instanceof CullingCameraView) || get(of, "V") != null) {
             return false;
         }
+        some = null;
         WorldRenderer renderer = (WorldRenderer) of;
         MinecraftClient client = MinecraftClient.getInstance();
         Entity entity = (Entity) eye;
@@ -169,10 +170,12 @@ public final class Terrain {
         Terrain.<AbstractChunkRenderManager>get(of, "O").setViewPos(x, y, z);
 
         Set<BuiltChunk> waiting = get(of, "l");
-        boolean look = found == null || get(of, "m") != found || Terrain.<Boolean>get(of, "ac") || !waiting.isEmpty()
-                || entity.x != Terrain.<Double>get(of, "I") || entity.y != Terrain.<Double>get(of, "J")
+        BlockPos head = new BlockPos(x, y + entity.getEyeHeight(), z);
+        boolean look = found == null || get(of, "m") != found || opened
+                || (World.flat ? !head.equals(from) || !covers(5, 0.5, new double[] {x, y, z})
+                : entity.x != Terrain.<Double>get(of, "I") || entity.y != Terrain.<Double>get(of, "J")
                 || entity.z != Terrain.<Double>get(of, "K") || entity.pitch != Terrain.<Double>get(of, "L")
-                || entity.yaw != Terrain.<Double>get(of, "M");
+                || entity.yaw != Terrain.<Double>get(of, "M"));
         Reach.set(of, IN, "I", entity.x);
         Reach.set(of, IN, "J", entity.y);
         Reach.set(of, IN, "K", entity.z);
@@ -180,21 +183,25 @@ public final class Terrain {
         Reach.set(of, IN, "M", (double) entity.yaw);
         int[] at = {MathHelper.floor(x / 16), MathHelper.floor(y / 16), MathHelper.floor(z / 16)};
         if (look) {
-            BlockPos head = new BlockPos(x, y + entity.getEyeHeight(), z);
+            from = head;
+            opened = false;
             search(client, renderer, chunks, entity, part, view, spectator, head, at);
             Reach.set(of, IN, "m", found);
         }
 
         ChunkBuilder builder = get(of, "N");
         builder.clear();
+        if (!look && !dirty && waiting.isEmpty()) {
+            // Thousands of sections, and none of them waits.
+            return true;
+        }
+        dirty = false;
         Set<BuiltChunk> next = new LinkedHashSet<BuiltChunk>();
-        boolean again = false;
         for (int i = 0; i < count; i++) {
             BuiltChunk chunk = chunks.chunks[queue[i]];
             if (!chunk.method_10173() && (waiting.isEmpty() || !waiting.contains(chunk))) {
                 continue;
             }
-            again = true;
             BlockPos pos = chunk.getPos();
             if (Math.abs(at[0] * 16 - pos.getX()) <= 16 && Math.abs(at[1] * 16 - pos.getY()) <= 16
                     && Math.abs(at[2] * 16 - pos.getZ()) <= 16) {
@@ -206,8 +213,92 @@ public final class Terrain {
         }
         next.addAll(waiting);
         Reach.set(of, IN, "l", next);
-        Reach.set(of, IN, "ac", again);
+        Reach.set(of, IN, "ac", false);
         return true;
+    }
+
+    /** How far around the picture a search looks, in degrees and blocks, so that its answer holds for a while. */
+    private static final double SIDE = Math.tan(Math.toRadians(10));
+    private static final double ROOM = 1;
+    private static BlockPos from;
+    /** Whether a section changed since all of them were asked. */
+    private static volatile boolean dirty;
+
+    /**
+     * Whether a section can be seen through differently since the last search, or the game wants a new one. It also asks
+     * for one after each section it built, which changes nothing about where the others are.
+     */
+    private static volatile boolean opened;
+
+    /** Whether a section was built since `World` asked all visible ones. */
+    static volatile boolean fresh;
+
+    public static void look() {
+        opened = true;
+    }
+
+    /** A section was built. An empty one says nothing else to the game. */
+    public static void built(Object section, Object made) {
+        BuiltChunk chunk = (BuiltChunk) section;
+        ChunkAssemblyHelper old = chunk.method_10170();
+        ChunkAssemblyHelper now = (ChunkAssemblyHelper) made;
+        // The game does this next, but the search must not come in between.
+        chunk.field_11070 = now;
+        fresh = true;
+        for (Direction from : SIDES) {
+            for (Direction to : SIDES) {
+                if (old.isVisibleThrough(from, to) != now.isVisibleThrough(from, to)) {
+                    opened = true;
+                    return;
+                }
+            }
+        }
+    }
+
+    public static void dirty() {
+        dirty = true;
+    }
+
+    /** The camera of the last search: its view, lens and place. */
+    private static final float[] sight = new float[18];
+    private static final double[] stood = new double[3];
+
+    /** Turn the four sides of the picture outward. Nothing is too near or too far. */
+    private static void widen() {
+        for (int side = 0; side < 16; side += 4) {
+            for (int axis = 0; axis < 3; axis++) {
+                planes[side + axis] += planes[20 + axis] * SIDE;
+            }
+            planes[side + 3] += ROOM;
+        }
+        for (int i = 16; i < 24; i++) {
+            planes[i] = i % 4 == 3 ? 1 : 0;
+        }
+        System.arraycopy(Eye.VIEW, 0, sight, 0, 16);
+        sight[16] = Eye.LENS[0];
+        sight[17] = Eye.LENS[5];
+    }
+
+    /** Whether the last search still has everything that the camera sees now, after it turned and moved this much at most. */
+    static boolean covers(double degrees, double blocks, double[] at) {
+        double same = 0;
+        double then = 0;
+        double now = 0;
+        for (int i = 0; i < 12; i++) {
+            if (i % 4 < 3) {
+                same += sight[i] * Eye.VIEW[i];
+                then += sight[i] * sight[i];
+                now += Eye.VIEW[i] * Eye.VIEW[i];
+            }
+        }
+        double x = at[0] - stood[0];
+        double y = at[1] - stood[1];
+        double z = at[2] - stood[2];
+        // Nausea stretches the view, and then every frame needs its own search.
+        return Math.abs(then - 3) < 0.01 && Math.abs(now - 3) < 0.01
+                && (same - 1) / 2 > Math.cos(Math.toRadians(degrees))
+                && x * x + y * y + z * z < blocks * blocks
+                && Eye.LENS[0] > sight[16] * 0.98 && Eye.LENS[5] > sight[17] * 0.98;
     }
 
     private static void fit(BuiltChunkStorage chunks) {
@@ -252,9 +343,13 @@ public final class Terrain {
         for (int i = 0; i < 24; i++) {
             planes[i] = frustum.homogeneousCoordinates[i / 4][i % 4];
         }
+        if (World.flat) {
+            widen();
+        }
         String[] names = {"b", "c", "d"};
         for (int i = 0; i < 3; i++) {
             offset[i] = Reach.<Double>get(view, CullingCameraView.class, names[i]);
+            stood[i] = offset[i];
         }
         int wide = Reach.<Integer>get(chunks, BuiltChunkStorage.class, "d");
         int deep = Reach.<Integer>get(chunks, BuiltChunkStorage.class, "e");
@@ -345,6 +440,13 @@ public final class Terrain {
         count = end;
     }
 
+    /** Kestrel has those already, see `World.layers`. */
+    public static List<?> glass(List<?> all) {
+        return World.plain ? java.util.Collections.emptyList() : all;
+    }
+
+    private static List<Object> some;
+
     /**
      * The visible sections with creatures, chests or the like in them. The game
      * would look through all it sees, twice.
@@ -353,12 +455,15 @@ public final class Terrain {
         if (!World.flat || all != found || World.things.length != storage.chunks.length) {
             return all;
         }
+        if (some != null) {
+            return some;
+        }
         int wide = Reach.<Integer>get(storage, BuiltChunkStorage.class, "d");
         int deep = Reach.<Integer>get(storage, BuiltChunkStorage.class, "e");
         WorldRenderer renderer = MinecraftClient.getInstance().worldRenderer;
         // Sections in the picture have this turn's number. A bit marks those already listed.
         BitSet listed = new BitSet(infos.length);
-        List<Object> some = new ArrayList<Object>();
+        some = new ArrayList<Object>();
         for (Object each : MinecraftClient.getInstance().world.loadedEntities) {
             Entity entity = (Entity) each;
             if (entity.chunkY < 0 || entity.chunkY > 15) {
@@ -370,9 +475,9 @@ public final class Terrain {
                 some.add(info(renderer, i));
             }
         }
-        for (int n = 0; n < count; n++) {
-            if (World.things[queue[n]] && !listed.get(queue[n])) {
-                some.add(info(renderer, queue[n]));
+        for (int i = World.busy.nextSetBit(0); i >= 0; i = World.busy.nextSetBit(i + 1)) {
+            if (!listed.get(i)) {
+                some.add(info(renderer, i));
             }
         }
         return some;

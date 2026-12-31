@@ -4,14 +4,14 @@ use std::ops::Range;
 use wgpu as g;
 
 /// Quads in one buffer. A section of the world never has more.
-const PAGE: u32 = 1 << 18;
+pub const PAGE: u32 = 1 << 18;
 
 struct Page {
     buffer: g::Buffer,
     /// In order.
     free: Vec<Range<u32>>,
 }
-fn take(free: &mut Vec<Range<u32>>, size: u32) -> Option<u32> {
+pub fn take(free: &mut Vec<Range<u32>>, size: u32) -> Option<u32> {
     let i = free.iter().position(|r| r.end - r.start >= size)?;
     let start = free[i].start;
     free[i].start += size;
@@ -20,7 +20,7 @@ fn take(free: &mut Vec<Range<u32>>, size: u32) -> Option<u32> {
     }
     Some(start)
 }
-fn give(free: &mut Vec<Range<u32>>, back: Range<u32>) {
+pub fn give(free: &mut Vec<Range<u32>>, back: Range<u32>) {
     let i = free.partition_point(|r| r.start < back.start);
     free.insert(i, back);
     if i + 1 < free.len() && free[i].end == free[i + 1].start {
@@ -87,18 +87,8 @@ impl Pages {
     pub fn drop(&mut self, s: Slot) {
         give(&mut self.pages[s.page].free, s.start..s.start + s.quads);
     }
-    pub fn clear(&mut self) {
-        for page in &mut self.pages {
-            page.free = std::iter::once(0..PAGE).collect();
-        }
-        // Far less may be needed from here on.
-        self.pages.truncate(1);
-    }
     pub fn buffer(&self, page: usize) -> &g::Buffer {
         &self.pages[page].buffer
-    }
-    pub fn count(&self) -> usize {
-        self.pages.len()
     }
 }
 

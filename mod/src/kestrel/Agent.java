@@ -69,7 +69,7 @@ public final class Agent implements ClassFileTransformer {
         CALLS.put("avf", 2); // MouseInput
         CALLS.put("bct", 3); // ModelPart
         CALLS.put("bbr", 6); // PlayerEntityModel
-        CALLS.put("avn", 2); // TextRenderer
+        CALLS.put("avn", 2 + 25); // TextRenderer, and its letters
         CALLS.put("bpx", 2); // SoundSystem
         CALLS.put(ARMOR, 7);
         CALLS.put(CLIENT, 16);
@@ -78,7 +78,7 @@ public final class Agent implements ClassFileTransformer {
         CALLS.put("bnn", 1); // ReloadableResourceManagerImpl
         CALLS.put(BIPED, 2);
         CALLS.put(GAME_RENDERER, 39);
-        CALLS.put(WORLD_RENDERER, 14);
+        CALLS.put(WORLD_RENDERER, 18);
         CALLS.put("bdb", 1); // ClientWorld
         CALLS.put(CHUNK_BUILDER, 3);
         CALLS.put(DISPATCHER, 2);
@@ -120,6 +120,8 @@ public final class Agent implements ClassFileTransformer {
     }
 
     private static final String EXTRAS = "kestrel/Extras";
+    private static final String CROWD = "kestrel/Crowd";
+    private static final String BETWEEN = "kestrel/Between";
     private static final String FACES = "kestrel/Faces";
     private static final String WARES = "kestrel/Wares";
     /** Those that draw a creature's shape. */
@@ -135,6 +137,8 @@ public final class Agent implements ClassFileTransformer {
             "last", "(Ljava/util/concurrent/Future;)Ljava/lang/Object;", "1"}, // IntegratedServer.stopRunning
         {"ave.av()V", "java/util/Queue.isEmpty()Z", "none", "(Ljava/util/Queue;)Z", "1"}, // runGameLoop
         {"ave.av()V", "java/util/Queue.poll()Ljava/lang/Object;", "next", "(Ljava/util/Queue;)Ljava/lang/Object;", "1"},
+        {"ave.av()V", "bfl.m(I)V", "clear", "(I)V", "1"}, // GlStateManager.clear
+        {"ave.av()V", "java/lang/Thread.yield()V", "yield", "()V", "1"},
         {"ave.av()V", "bfw.c(II)V", "show", "(Ljava/lang/Object;II)V", "1"}, // Framebuffer.draw
         {"adm.i()V", "java/util/List.removeAll(Ljava/util/Collection;)Z", "drop", "(Ljava/util/List;Ljava/util/Collection;)Z", "3"},
         {"bew.m()V", "axu.d()Z", "keeps", "(Ljava/lang/Object;)Z", "1"}, // tickMovement: shouldPauseGame
@@ -143,6 +147,12 @@ public final class Agent implements ClassFileTransformer {
         {"bfr.a()V", "ahs.b(Z)V", "leaves", "(Ljava/lang/Object;Z)V", "2"}, // reload: LeavesBlock.setGraphics
         {"avo.a(F)V", "bew.cg()I", "slept", "(Ljava/lang/Object;)I", "2"}, // InGameHud.render: getSleepTimer
         {"bfr.a(FI)V", "bmj.a(Ljy;)V", "bind", "(Ljava/lang/Object;Ljava/lang/Object;)V", "2"}, // renderSky: bindTexture
+        {"bfk.a(IFJ)V", "bmk.b(ZZ)V", "sharp", "(Ljava/lang/Object;ZZ)V", "2"}, // renderWorld: pushFilter and popFilter
+        {"bfk.a(IFJ)V", "bmk.a()V", "smooth", "(Ljava/lang/Object;)V", "2"},
+        {"bjh.a(Lzx;Lboq;Lbgr$b;)V", "bmk.b(ZZ)V", "near", "(Ljava/lang/Object;ZZ)V", "1"}, // The same for items
+        {"bjh.a(Lzx;Lboq;Lbgr$b;)V", "bmk.a()V", "far", "(Ljava/lang/Object;)V", "1"},
+        {"bjf.a(Luz;DDDFF)V", "bmk.b(ZZ)V", "near", "(Ljava/lang/Object;ZZ)V", "1"},
+        {"bjf.a(Luz;DDDFF)V", "bmk.a()V", "far", "(Ljava/lang/Object;)V", "1"},
         {"bdd.a()Ljava/lang/String;", "java/net/IDN.toASCII(Ljava/lang/String;)Ljava/lang/String;", "ascii",
             "(Ljava/lang/String;)Ljava/lang/String;", "1"},
         {"bnm.h()Ljava/util/List;", "java/io/File.listFiles(Ljava/io/FileFilter;)[Ljava/io/File;", "packs", // getResourcePacks
@@ -211,6 +221,18 @@ public final class Agent implements ClassFileTransformer {
         CALLS.put(ITEMS, CALLS.get(ITEMS) + 4); // What glows on an item, and three parts of the color of the bar
         CALLS.put("bmc", 1); // ColorMaskTexture
         CALLS.put("ym", 1); // BannerItem
+        head("bfk.b(FJ)V", BETWEEN + " world", "(Ljava/lang/Object;F)Z", "A0F1"); // renderWorld
+        head("avo.a(F)V", BETWEEN + " hud", "()Z", ""); // InGameHud.render
+        head("bfl.a(IIII)V", BETWEEN + " blends", "(II)V", "I0I1"); // GlStateManager.blendFuncSeparate and blendFunc
+        head("bfl.b(II)V", BETWEEN + " blends", "(II)V", "I0I1");
+        head("bht.a(Lbhq;)V", "kestrel/Terrain built", "(Ljava/lang/Object;Ljava/lang/Object;)V", "A0A1"); // BuiltChunk.setCompiledChunk
+        head("bfr.a()V", "kestrel/Terrain look", "()V", ""); // WorldRenderer.reload and scheduleTerrainUpdate
+        head("bfr.m()V", "kestrel/Terrain look", "()V", "");
+        head("bht.a(Z)V", "kestrel/Terrain dirty", "()V", ""); // BuiltChunk.setNeedsUpdate
+        head("bfw.a(Z)V", BETWEEN + " bound", "(Ljava/lang/Object;)Z", "A0"); // Framebuffer.bind
+        CALLS.put(GAME_RENDERER, CALLS.get(GAME_RENDERER) + 45); // Eye, and the steps of the world
+        CALLS.put("auz", 3); // Camera.update
+        CALLS.put("bib", 2); // Frustum
         head("awm.a(Lavr;F)V", "kestrel/Plugins watching", "()Z", ""); // SpectatorHud.render, its bar and its words
         head("awm.a(Lavr;)V", "kestrel/Plugins watching", "()Z", "");
         head("ave.a(J)V", "kestrel/Plugins timed", "()Z", ""); // drawProfilerResults
@@ -264,7 +286,15 @@ public final class Agent implements ClassFileTransformer {
         head("avh.a(Lavb;)Z", FIXES + " pressed", "=(Ljava/lang/Object;)Z", "A0");
         head("pk.b(F)I", FIXES + " light", "=(Ljava/lang/Object;)I", "A0"); // getLightmapCoordinates
         head("bln.b(Lbet;)V", FIXES + " arm", "(Ljava/lang/Object;)V", "A0"); // renderRightArm
-        head("bct.a(F)V", "kestrel/Shapes part", "()V", ""); // ModelPart.render
+        head("bct.a(F)V", CROWD + " part", "(Ljava/lang/Object;F)Z", "A0F1"); // ModelPart.render
+        head("bjh.a(Lboq;ILzx;)V", CROWD + " item", "(Ljava/lang/Object;ILjava/lang/Object;)Z", "A1I2A3"); // renderBakedItemModel
+        head("bfl.E()V", CROWD + " push", "()Z", ""); // GlStateManager.pushMatrix, popMatrix, translate and scale
+        head("bfl.F()V", CROWD + " pop", "()Z", "");
+        head("bfl.b(FFF)V", CROWD + " move", "(FFF)Z", "F0F1F2");
+        head("bfl.a(FFF)V", CROWD + " size", "(FFF)Z", "F0F1F2");
+        head("bqs.a(IFF)V", CROWD + " light", "(FF)V", "F1F2"); // GLX.gl13MultiTexCoord2f
+        head("biv.a(Lpk;Ljava/lang/String;DDDI)V", CROWD + " label", // renderLabelIfPresent
+                "(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/String;DDDI)Z", "A0A1A2D3D5D7I9");
         head("bhk.a(FFFLcq;FILcom/mojang/authlib/GameProfile;I)V", "kestrel/Shapes skull", "(I)V", "I6");
         head("pk.Z()V", FIXES + " air", "(Ljava/lang/Object;)Z", "A0"); // spawnSprintingParticles
         head("ave.b(Ljava/lang/String;)V", FIXES + " calm", "()Z", ""); // setGlErrorMessage
@@ -276,6 +306,7 @@ public final class Agent implements ClassFileTransformer {
             SHAPES.add(shape);
             CALLS.put(shape, CALLS.containsKey(shape) ? CALLS.get(shape) + 1 : 1);
         }
+        CALLS.put("bct", CALLS.get("bct") + 1); // ModelPart.compileList
         CALLS.put("bfo", 1); // ItemModels
         CALLS.put(ITEMS, CALLS.get(ITEMS) + 1); // renderItem
         CALLS.put(ARMOR, CALLS.get(ARMOR) + 1); // renderGlint
@@ -299,6 +330,10 @@ public final class Agent implements ClassFileTransformer {
         CALLS.put("avf", CALLS.get("avf") + 1);
     }
 
+    private static final String LETTER = "kestrel/Letters";
+    /** TextRenderer: renderDefaultChar, renderUnicodeChar, bindGlyphPage and renderStringAtPos. */
+    private static final java.util.List<String> LETTERS =
+            Arrays.asList("avn.a(IZ)F", "avn.b(CZ)F", "avn.b(I)V", "avn.a(Ljava/lang/String;Z)V");
     private static final String HOOKS = "kestrel/Hooks";
     private static final String WORLD = "kestrel/World";
     private static final String PLUGINS = "kestrel/Plugins";
@@ -306,6 +341,20 @@ public final class Agent implements ClassFileTransformer {
     private static final String NEAR = "kestrel/Near";
     private static final String SPEED = "kestrel/Speed";
     private static final String OLD = "kestrel/Old";
+    private static final String EYE = "kestrel/Eye";
+    /** GameRenderer.setupCamera and its steps: hurt, bobbing and place. */
+    private static final java.util.List<String> CAMERA = Arrays.asList("bfk.a(FI)V", "bfk.d(F)V", "bfk.e(F)V", "bfk.f(F)V");
+    private static final Map<String, String> STEERS = new HashMap<String, String>();
+
+    static {
+        STEERS.put("bfl.n(I)V", "mode");
+        STEERS.put("bfl.D()V", "identity");
+        STEERS.put("bfl.b(FFF)V", "move");
+        STEERS.put("bfl.b(FFFF)V", "turn");
+        STEERS.put("bfl.a(FFF)V", "scale");
+        STEERS.put("bfl.a(DDD)V", "scale");
+        STEERS.put("org/lwjgl/util/glu/Project.gluPerspective(FFFF)V", "lens");
+    }
     private static final String MARKS = "kestrel/Marks";
     /** Steps that the game times itself while it draws the world, and what they are for. See clock.rs. */
     private static final Map<String, Integer> STEPS = new HashMap<String, Integer>();
@@ -614,6 +663,9 @@ public final class Agent implements ClassFileTransformer {
                     super.visitVarInsn(Opcodes.ALOAD, 1);
                     call(HOOKS, "suggested", "(Ljava/lang/Object;)V");
                     break;
+                case "bfk.a(FI)V": // setupCamera
+                    call(EYE, "begin", "()V");
+                    break;
                 case "bfk.a(IFJ)V": // renderWorld
                     super.visitVarInsn(Opcodes.FLOAD, 2);
                     call(WORLD, "begin", "(F)V");
@@ -842,9 +894,18 @@ public final class Agent implements ClassFileTransformer {
                     call(PLUGINS, "lines", "(F)V");
                 } else if ("frustum".equals(value)) {
                     call(WORLD, "camera", "()V");
+                } else if ("prepareterrain".equals(value)) {
+                    call(EYE, "leave", "()V");
+                } else if ("terrain".equals(value)) {
+                    call(BETWEEN, "terrain", "()V");
                 } else if ("hand".equals(value)) {
                     super.visitVarInsn(Opcodes.FLOAD, 2);
                     call(WORLD, "keep", "(F)V");
+                }
+            }
+            if (id.equals("bfr.a(Lpk;Lbia;F)V")) { // renderEntities
+                if ("entities".equals(value)) {
+                    call(CROWD, "begin", "()V");
                 }
             }
             super.visitLdcInsn(value);
@@ -887,6 +948,13 @@ public final class Agent implements ClassFileTransformer {
             if (id.equals("bfr.a(Lpk;Lbia;F)V") && code == Opcodes.GETFIELD && name.equals("m")) {
                 call("kestrel/Terrain", "busy", "(Ljava/util/List;)Ljava/util/List;");
             }
+            // renderLayer sorts what the player came closer to, and then collects the sections with water and glass.
+            if (id.equals("bfr.a(Ladf;DILpk;)I") && code == Opcodes.GETFIELD && name.equals("m")) {
+                if (once) {
+                    call("kestrel/Terrain", "glass", "(Ljava/util/List;)Ljava/util/List;");
+                }
+                once = true;
+            }
             // The render distance where terrain is kept, searched and ticked. Fog and lens keep the player's.
             if (code == Opcodes.GETFIELD && owner.equals("avh") && name.equals("c") && (id.equals("bdb.q()I")
                     || id.equals("bfr.a()V") || id.equals("bfr.a(Lpk;DLbia;IZ)V"))) {
@@ -924,6 +992,29 @@ public final class Agent implements ClassFileTransformer {
         @Override
         public void visitMethodInsn(int code, String owner, String name, String type, boolean shared) {
             String to = owner + "." + name + type;
+            if (id.startsWith("avn.") && LETTERS.contains(id)) {
+                switch (to) {
+                    case "bmj.a(Ljy;)V": // bindTexture
+                        call(LETTER, "bind", "(Ljava/lang/Object;Ljava/lang/Object;)V");
+                        return;
+                    case "org/lwjgl/opengl/GL11.glBegin(I)V":
+                        call(LETTER, "begin", type);
+                        return;
+                    case "org/lwjgl/opengl/GL11.glTexCoord2f(FF)V":
+                        call(LETTER, "on", type);
+                        return;
+                    case "org/lwjgl/opengl/GL11.glVertex3f(FFF)V":
+                        call(LETTER, "at", type);
+                        return;
+                    case "org/lwjgl/opengl/GL11.glEnd()V":
+                        made[0]++;
+                        return;
+                    case "bfx.a()Lbfx;": // The lines under and through letters
+                        call(LETTER, "end", "()V");
+                        break;
+                    default:
+                }
+            }
             for (String[] swap : SWAPS) {
                 if (id.equals(swap[0]) && to.equals(swap[1])) {
                     call(FIXES, swap[2], swap[3]);
@@ -942,6 +1033,20 @@ public final class Agent implements ClassFileTransformer {
                     }
                     return;
                 }
+            }
+            if (STEERS.containsKey(to) && CAMERA.contains(id)) {
+                call(EYE, STEERS.get(to), type);
+                return;
+            }
+            if (id.startsWith("auz.") || id.startsWith("bib.")) { // Camera and Frustum ask OpenGL
+                if (to.equals("bfl.a(ILjava/nio/FloatBuffer;)V") || to.equals("org/lwjgl/opengl/GL11.glGetInteger(ILjava/nio/IntBuffer;)V")) {
+                    call(EYE, name.equals("a") ? "get" : "window", type);
+                    return;
+                }
+            }
+            if (id.startsWith("bct.") && to.equals("org/lwjgl/opengl/GL11.glNewList(II)V")) { // compileList
+                call(BETWEEN, "list", type);
+                return;
             }
             if (id.equals("bfk.g(F)V") && to.equals("blz.d()V")) { // updateLightmap: upload
                 super.visitVarInsn(Opcodes.ALOAD, 0);
@@ -1123,6 +1228,9 @@ public final class Agent implements ClassFileTransformer {
                 super.visitVarInsn(Opcodes.ILOAD, 1);
                 call(TINTS, "particle", "(Ljava/lang/Object;I)V");
             }
+            if (code == Opcodes.RETURN && id.equals("avn.a(Ljava/lang/String;Z)V")) { // renderStringAtPos
+                call(LETTER, "end", "()V");
+            }
             if (code == Opcodes.RETURN && id.equals("bdn.t_()V")) { // BlockLeakParticle.tick
                 super.visitVarInsn(Opcodes.ALOAD, 0);
                 call(TINTS, "drip", "(Ljava/lang/Object;)V");
@@ -1213,6 +1321,9 @@ public final class Agent implements ClassFileTransformer {
             }
             if (code == Opcodes.RETURN) {
                 switch (id) {
+                    case "bfk.a(FI)V": // setupCamera
+                        call(EYE, "end", "()V");
+                        break;
                     case "bfk.a(IFJ)V": // renderWorld
                         call(WORLD, "finish", "()V");
                         break;
