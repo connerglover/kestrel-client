@@ -613,6 +613,8 @@ impl Host {
         host.watch_card();
         host.set_replays();
         host.choose_sky();
+        // The game may start inside of a server, before any menu asks for them.
+        host.set_options();
         Ok(host)
     }
     fn spell(&mut self) {
@@ -1042,11 +1044,23 @@ impl Host {
             Rc::make_mut(all).insert("sky".into(), menu::value(&sky));
         }
         if let Value::Map(all) = &mut game {
+            if let Some(now) = self.sky.hypixel.hud(&self.told["board"]["rows"]) {
+                Rc::make_mut(all).insert("hypixel".into(), menu::value(&now));
+            }
             let drawn = self.drawn.iter().enumerate();
             let drawn = drawn.filter_map(|(n, wide)| Some(json!({"n": n, "wide": (*wide)?})));
             Rc::make_mut(all).insert("drawn".into(), menu::value(&drawn.collect()));
         }
         self.shown.game = game;
+    }
+
+    /// With every frame, in menus and without.
+    fn show_hypixel(&mut self, now: f64) {
+        if self.sky.hypixel.tick(now) {
+            let data = menu::value(&self.sky.hypixel.data());
+            self.menu.fact("hypixel", data);
+            self.show_game();
+        }
     }
 
     /// The lines of the F3 screen, with what only Kestrel knows about itself.
@@ -1192,11 +1206,13 @@ impl Host {
             }
             "left" => {
                 self.book.left();
+                self.sky.hypixel.left();
                 self.show_book();
             }
             "title" => {
                 let now = self.start.elapsed().as_secs_f64();
                 self.book.title(word("text"), now);
+                self.sky.hypixel.title(word("text"));
             }
             "arrived" => self.book.arrived(),
             "skyblock" => {
@@ -1211,6 +1227,14 @@ impl Host {
                 seen.below = lines("under");
                 let bar = all["over"].as_str().unwrap_or_default();
                 seen.bar = kestrel_sky::text::clean(bar);
+                let (board, tab) = (seen.board.clone(), seen.tab.clone());
+                let bag = all["carries"].as_array().into_iter().flatten().map(|b| {
+                    let word = |i: usize| b[i].as_str().unwrap_or_default();
+                    let count = b[2].as_i64().unwrap_or(0) as i32;
+                    kestrel_sky::hypixel::Carried::new(word(0), word(1), count)
+                });
+                let hypixel = &mut self.sky.hypixel;
+                hypixel.see(word("title"), &board, &tab, bag.collect());
                 self.show_game();
             }
             "plays" => self.book.plays(word("text")),
@@ -1235,6 +1259,16 @@ impl Host {
                 let now = self.start.elapsed().as_secs_f64();
                 if self.book.chat(all, now) {
                     return HIDE;
+                }
+                if word("by").is_empty() {
+                    let commands = all["commands"].as_array().into_iter().flatten();
+                    let commands: Vec<_> = commands
+                        .filter_map(|c| Some(c.as_str()?.to_string()))
+                        .collect();
+                    if { &mut self.sky.hypixel }.hear(word("text"), &all["runs"], &commands) {
+                        self.book.chat.quiet();
+                        return HIDE;
+                    }
                 }
                 if self.options.on("read_chat") {
                     let words = all["text"].as_str().unwrap_or_default();
@@ -1329,6 +1363,12 @@ impl Host {
         let key = |a: &About| self.choices.value(a, &a.opener()?.id).as_i64();
         on.filter_map(|a| Some((key(a).filter(|k| *k != 0)? as i32, a.id.clone())))
             .collect()
+    }
+    /// The game wants one of the menu's pages, as if a key for it went down.
+    #[cfg(not(feature = "opengl"))]
+    pub fn open_page(&mut self, page: &str) {
+        let now = self.start.elapsed().as_secs_f64();
+        self.opening = self.menu.shows_apps().then(|| (page.into(), now));
     }
     /// Notice when the key for a plugin's screen goes down while playing.
     fn hear_openers(&mut self, held: &[i32], now: f64) {
@@ -2624,6 +2664,11 @@ impl Host {
                 self.opening = Some((id.into(), now));
             }
             say = self.book.say(&held, now).filter(|_| !self.safe);
+            self.show_hypixel(now);
+            say = self.sky.hypixel.say().or(say);
+            if self.sky.hypixel.ends() {
+                self.opening = Some((kestrel_sky::hypixel::ID.into(), now));
+            }
             let seen = self.sky.seen();
             seen.sky = game.sky;
             seen.keys.clone_from(&held);
@@ -3021,6 +3066,8 @@ impl Host {
         self.homely = kind == 1;
         self.show_widgets(now);
         self.show_accounts(&player);
+        self.sky.hypixel.player(&player);
+        self.show_hypixel(now);
         self.take_drops(now);
         self.renew(now);
         self.save_book(!open && !self.book.failing());

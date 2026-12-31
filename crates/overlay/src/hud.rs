@@ -127,6 +127,8 @@ pub enum Picture {
     Mob(i32),
     /// What a SkyBlock plugin draws itself, by its place in `kestrel_sky::DRAWN`.
     Sky(i32),
+    /// Nothing to draw, but a click here is one on that place in the open window.
+    Press(i32),
 }
 impl Picture {
     /// Its number and up to three more for the add-on.
@@ -145,6 +147,7 @@ impl Picture {
             Self::Map(across, turns) => ([10, across, turns], 0.),
             Self::Mob(id) => ([11, id, 0], 0.),
             Self::Sky(id) => ([12, id, 0], 0.),
+            Self::Press(id) => ([13, id, 0], 0.),
         }
     }
     /// From the name that themes pass on as an element's `piece`.
@@ -167,6 +170,7 @@ impl Picture {
             }),
             "effect" => Some(Self::Effect(id)),
             "slot" => Some(Self::Slot(id)),
+            "press" => Some(Self::Press(id)),
             "icon" => Some(Self::Icon(id)),
             "head" => Some(Self::Head(id)),
             "figure" => Some(Self::Figure(id)),

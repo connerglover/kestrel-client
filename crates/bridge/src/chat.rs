@@ -82,6 +82,8 @@ struct Line {
     came: f64,
     /// How often it came.
     times: u32,
+    /// Another part of the screen says it, so only the open chat shows it.
+    quiet: bool,
 }
 /// How many messages a picture of the chat has.
 const PICTURED: usize = 20;
@@ -240,12 +242,19 @@ impl Chat {
             runs,
             came: now,
             times,
+            quiet: false,
         });
         while self.lines.len() > if self.look.long { LONG } else { MOST } {
             self.lines.pop_front();
         }
         self.stale = true;
         false
+    }
+    /// Keep the message that just came out of the short list on the screen.
+    pub fn quiet(&mut self) {
+        if let Some(last) = self.lines.back_mut() {
+            last.quiet = true;
+        }
     }
     pub fn look_for(&mut self, find: &str, kind: &str) {
         (self.find, self.kind) = (find.into(), kind.into());
@@ -289,7 +298,7 @@ impl Chat {
             some => some,
         };
         let most = if self.look.peek { PEEK } else { NEW };
-        let new = self.lines.iter().rev().take(most);
+        let new = { self.lines.iter().rev() }.filter(|l| !l.quiet).take(most);
         let new: Vec<_> = new.take_while(|l| now - l.came < stays).collect();
         let line = |l: &Line| {
             // Steps, so that the HUD rests in between.
@@ -477,6 +486,13 @@ mod tests {
         let words: Vec<_> = last.list().iter().map(|r| r.field("text").text()).collect();
         let words: Vec<&str> = words.iter().map(|w| &**w).collect();
         assert_eq!(words, ["", "Alex", "  ", "<3"]);
+
+        // Said elsewhere on the screen: gone there, but still in the open chat.
+        let shown = |c: &Chat| c.new_lines(100.).list().len();
+        let before = (shown(&c), count(&mut c, "", "All"));
+        say(&mut c, "", "Alex was slain by Robin.");
+        c.quiet();
+        assert_eq!((shown(&c), count(&mut c, "", "All") - 1), before);
 
         c.save().unwrap();
         let (mut c, _) = Chat::open(dir.path());

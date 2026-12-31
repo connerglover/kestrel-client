@@ -14,7 +14,7 @@ let soft = look.words
 let accent = look.text
 
 // Plugins with a place of their own below. Others go to the end of the list.
-let known = ["fps", "cps", "ping", "coordinates", "direction", "clock", "speed", "reach", "combo", "food", "day", "memory", "address", "pack", "stopwatch", "keystrokes", "armor", "supplies", "effects", "sprint", "sneak", "graphics_card", "frame_graph", "compass", "inventory", "notifications", "playtime", "statistics", "now_playing", "own_text", "picture", "subtitles", "block_info", "item_counter", "pickups", "strokes", "warnings", "waypoints", "map", "creatures", "hotbar", "health", "hunger", "experience", "item_name", "boss_bar", "titles", "debug", "scoreboard", "tablist", "chat", "sky_hud"]
+let known = ["fps", "cps", "ping", "coordinates", "direction", "clock", "speed", "reach", "combo", "food", "day", "memory", "address", "pack", "stopwatch", "keystrokes", "armor", "supplies", "effects", "sprint", "sneak", "graphics_card", "frame_graph", "compass", "inventory", "notifications", "playtime", "statistics", "now_playing", "own_text", "picture", "subtitles", "block_info", "item_counter", "pickups", "strokes", "warnings", "waypoints", "map", "creatures", "hotbar", "health", "hunger", "experience", "item_name", "boss_bar", "titles", "debug", "scoreboard", "tablist", "chat", "sky_hud", "hypixel"]
 
 // Names and numbers are `big`, and the words beside them aren't. `z` makes both larger.
 part T(words, k, big, c, z) {
@@ -814,6 +814,86 @@ part SkyRest(p) {
   column { padding: [5 * u, (k.side + 3) * u]  gap: 2 * u  pixel: k.step * u  radius: k.corner * u  fill: k.back  border: k.line * u  border_color: k.line_color  each r in game.sky.lines { Runs(r.runs, k, 0.85) } }
 }
 
+// ---------- Hypixel ----------
+// A layout for each game in place of the scoreboard. See `game.hypixel` in docs/themes.md.
+// Small pictures of 10 by 10: the whole shape, what is darker, what is lighter, and wood.
+let hy_ingot = ["M4 2h4v1H4ZM2 3h7v1H2ZM1 4h8v1H1ZM1 5h8v1H1ZM1 6h7v1H1ZM2 7h4v1H2Z", "M8 4h1v1H8ZM7 5h2v1H7ZM5 6h3v1H5ZM2 7h4v1H2Z", "M4 3h2v1H4ZM2 4h2v1H2Z", ""]
+let hy_gem = ["M3 1h4v1H3ZM2 2h6v1H2ZM1 3h8v1H1ZM1 4h8v1H1ZM2 5h6v1H2ZM3 6h4v1H3ZM4 7h2v1H4Z", "M8 3h1v1H8ZM8 4h1v1H8ZM7 5h1v1H7ZM6 6h1v1H6ZM5 7h1v1H5Z", "M3 2h2v1H3ZM2 3h2v1H2Z", ""]
+let hy_bed = ["M0 3h10v1H0ZM0 4h10v1H0ZM0 5h10v1H0Z", "M0 5h10v1H0Z", "M0 3h3v1H0ZM0 4h3v1H0Z", "M0 6h10v1H0ZM0 7h1v1H0ZM9 7h1v1H9Z"]
+let hy_sword = ["M8 0h2v1H8ZM7 1h3v1H7ZM6 2h3v1H6ZM5 3h3v1H5ZM4 4h3v1H4ZM1 5h1v1H1ZM3 5h3v1H3ZM1 6h4v1H1ZM2 7h2v1H2ZM3 8h2v1H3Z", "M1 5h1v1H1ZM1 6h2v1H1ZM2 7h2v1H2ZM3 8h2v1H3Z", "M8 1h1v1H8ZM7 2h1v1H7ZM6 3h1v1H6ZM5 4h1v1H5ZM4 5h1v1H4ZM3 6h1v1H3Z", "M1 8h1v1H1ZM0 9h1v1H0Z"]
+let hy_armor = ["M1 0h2v1H1ZM7 0h2v1H7ZM0 1h4v1H0ZM6 1h4v1H6ZM0 2h10v1H0ZM0 3h1v1H0ZM2 3h6v1H2ZM9 3h1v1H9ZM2 4h6v1H2ZM2 5h6v1H2ZM2 6h6v1H2ZM2 7h6v1H2ZM2 8h6v1H2Z", "M9 2h1v1H9ZM9 3h1v1H9ZM7 4h1v1H7ZM7 5h1v1H7ZM7 6h1v1H7ZM7 7h1v1H7ZM6 8h2v1H6Z", "M2 1h1v1H2ZM2 2h1v1H2ZM3 4h1v1H3ZM3 5h1v1H3ZM3 6h1v1H3ZM3 7h1v1H3Z", ""]
+let hy_trap = ["M1 1h1v1H1ZM8 1h1v1H8ZM1 2h2v1H1ZM4 2h2v1H4ZM7 2h2v1H7ZM2 3h6v1H2ZM1 4h2v1H1ZM7 4h2v1H7ZM1 5h1v1H1ZM4 5h2v1H4ZM8 5h1v1H8ZM1 6h2v1H1ZM7 6h2v1H7ZM2 7h6v1H2ZM1 8h2v1H1ZM4 8h2v1H4ZM7 8h2v1H7Z", "M1 1h1v1H1ZM8 1h1v1H8ZM1 2h2v1H1ZM4 2h2v1H4ZM7 2h2v1H7ZM1 8h2v1H1ZM4 8h2v1H4ZM7 8h2v1H7Z", "M4 5h2v1H4Z", ""]
+part Sign10(s, c, u) {
+  box {
+    width: 10 * u  height: 10 * u  shrink: 0
+    icon { absolute: true  left: 0  top: 0  width: 10 * u  height: 10 * u  view: 10  path: pick(s, 0)  color: c }
+    icon { absolute: true  left: 0  top: 0  width: 10 * u  height: 10 * u  view: 10  path: pick(s, 1)  color: #00000059 }
+    icon { absolute: true  left: 0  top: 0  width: 10 * u  height: 10 * u  view: 10  path: pick(s, 2)  color: #ffffff8c }
+    if pick(s, 3) != "" { icon { absolute: true  left: 0  top: 0  width: 10 * u  height: 10 * u  view: 10  path: pick(s, 3)  color: #8a6236 } }
+  }
+}
+let hy_coins = [["iron", #d5d8dc], ["gold", #f0b93a], ["diamond", #5fd3e0], ["emerald", #43c46a]]
+part HyCoin(name, u) { each c in hy_coins { if pick(c, 0) == name { Sign10(index < 2 ? hy_ingot : hy_gem, pick(c, 1), u) } } }
+// One line on a plate, with a picture before it if there is one.
+part HySay(words, z) { row { min_height: look.tall * look.u  padding: [0, (look.side + 4) * look.u]  align: center  justify: center  pixel: look.step * look.u  radius: look.corner * look.u  fill: look.back  border: look.line * look.u  border_color: look.line_color  T(words, look, true, look.text, z) } }
+part HyTeam(t) {
+  let k = look
+  let u = k.u
+  column {
+    opacity: t.bed or t.left > 0 ? 1 : 0.55
+    row {
+      min_height: k.tall * u  padding: [0, 6 * u]  gap: 5 * u  align: center  fill: k.back
+      if t.bed { Sign10(hy_bed, t.color, 1.5 * u) }
+      T(t.name, k, true, k.text, 1)
+      if t.bed { T(t.own ? "Your bed is safe" : "Bed safe", k, false, k.good, 1) } else if t.left > 0 { T(t.left + " left", k, true, t.own ? k.warn : k.text, 1) } else { T("Out", k, false, k.words, 1) }
+    }
+    box { height: 2 * u  fill: t.color }
+  }
+}
+part HyTop(h) {
+  let u = look.u
+  column {
+    align: center  gap: 4 * u
+    if h.kind == "bedwars" { row { gap: 3 * u  wrap: true  justify: center  max_width: width - 24  each t in h.teams { HyTeam(t) } } }
+    if h.kind == "skywars" { row { gap: 3 * u  HySay(h.left + (h.left == 1 ? " player left" : " players left"), 1)  HySay(h.kills + (h.kills == 1 ? " kill" : " kills"), 1) } }
+    if h.kind == "duel" {
+      row {
+        gap: 3 * u  align: stretch
+        if len(h.goals) == 2 { HyGoals(pick(h.goals, 0)) } else { HySay("You", 1) }
+        column { min_height: look.tall * u  padding: [3 * u, 8 * u]  align: center  justify: center  fill: look.back  if len(h.goals) == 2 { T("First to " + pick(h.goals, 0).of, look, false, look.words, 1) } else { T("against", look, false, look.words, 1) }  if h.time != "" { T(h.time, look, true, look.text, 1) } }
+        if len(h.goals) == 2 { HyGoals(pick(h.goals, 1)) } else if h.foe != "" { HySay(h.foe, 1) }
+      }
+      if len(h.goals) == 2 and h.foe != "" { HySay("Against " + h.foe, 0.85) }
+    }
+    if h.kind == "wait" { column { padding: [6 * u, 12 * u]  gap: 3 * u  align: center  pixel: look.step * u  radius: look.corner * u  fill: look.back  T(h.title, look, true, look.text, 1.15)  T(h.note, look, false, look.words, 1)  if h.map != "" { T("Map: " + h.map, look, false, look.words, 1) } } }
+    if h.next { row { min_height: look.tall * u  padding: [0, 8 * u]  gap: 6 * u  align: center  pixel: look.step * u  radius: look.corner * u  fill: look.back  if h.next.coin != "" { HyCoin(h.next.coin, 1.5 * u) }  T(h.next.text, look, true, look.text, 0.9) } }
+  }
+}
+part HyGoals(g) { column { row { grow: 1  padding: [2 * look.u, 10 * look.u]  align: center  fill: look.back  T(g.count, look, true, look.text, 1.8) }  box { height: 2 * look.u  fill: g.color } } }
+part HyLobby(h) {
+  let u = look.u
+  column {
+    padding: [5 * u, 9 * u, 6 * u, 9 * u]  gap: 3 * u  align: end  pixel: look.step * u  radius: look.corner * u  fill: look.back  border: look.line * u  border_color: look.line_color
+    T(h.title, look, true, look.text, 1.4)
+    each f in h.facts { row { gap: 5 * u  align: center  T(f.name, look, false, look.words, 1)  T(f.value, look, true, look.text, 0.9) } }
+  }
+}
+part HyKeys(all) { column { gap: 3 * look.u  align: end  each k in all { row { min_height: look.tall * look.u  padding: [0, 6 * look.u]  gap: 6 * look.u  align: center  pixel: look.step * look.u  radius: look.corner * look.u  fill: look.back  T(k.name, look, true, look.text, 1)  box { padding: [2 * look.u, 5 * look.u]  fill: look.text  text { text: k.key  font: look.font  size: look.size * 0.9  weight: look.weight  line: 1  color: #1a222c } } } } } }
+part HyFeed(all) { column { gap: 3 * look.u  align: end  each f in all { row { padding: [4 * look.u, 7 * look.u]  pixel: look.step * look.u  radius: look.corner * look.u  fill: look.back  Runs(f.runs, look, 0.85) } } } }
+part HyMore(h) {
+  let u = look.u
+  column {
+    gap: 3 * u  align: end
+    if len(h.lines) { column { padding: [5 * u, (look.side + 3) * u]  gap: 2 * u  pixel: look.step * u  radius: look.corner * u  fill: look.back  each r in h.lines { Runs(r.runs, look, 0.85) } } }
+    each b in h.bought { row { min_height: look.tall * u  padding: [0, 7 * u]  gap: 6 * u  align: center  pixel: look.step * u  radius: look.corner * u  fill: look.back  T(b, look, true, look.text, 0.85)  Sign10(contains(b, "Armor") ? hy_armor : contains(b, "Sword") ? hy_sword : contains(b, "rap") ? hy_trap : hy_gem, contains(b, "rap") ? #8fb866 : #dfe3e6, 1.25 * u) } }
+    if h.tally { HySay(h.tally, 0.85) }
+    if h.kit { HySay("Kit: " + h.kit, 0.85) }
+    if h.kind == "duel" and h.mode != "" { HySay(h.mode, 0.85) }
+  }
+}
+part HyHave(all) { row { wrap: true  max_width: gui.w / 2 * gui.unit - 104 * gui.unit  gap: 3 * look.u  each h in all { row { min_height: look.tall * look.u  padding: [0, 7 * look.u]  gap: 5 * look.u  align: center  pixel: look.step * look.u  radius: look.corner * look.u  fill: look.back  HyCoin(h.coin, 1.5 * look.u)  T(h.count, look, true, look.text, 1) } } } }
+part HyParty(all) { row { gap: 3 * look.u  each p in all { if index < 5 { HySay(p.own ? "You" : p.name, 0.9) } }  if len(all) > 5 { HySay("and " + (len(all) - 5) + " more", 0.9) } } }
+
 // ---------- For a controller ----------
 let ring = ["M95.7 10.2A150 150 0 0 1 204.3 10.2L170.0 93.4A60 60 0 0 0 130.0 93.4z", "M210.4 12.7A150 150 0 0 1 287.3 89.6L204.1 124.1A60 60 0 0 0 175.9 95.9z", "M289.8 95.7A150 150 0 0 1 289.8 204.3L206.6 170.0A60 60 0 0 0 206.6 130.0z", "M287.3 210.4A150 150 0 0 1 210.4 287.3L175.9 204.1A60 60 0 0 0 204.1 175.9z", "M204.3 289.8A150 150 0 0 1 95.7 289.8L130.0 206.6A60 60 0 0 0 170.0 206.6z", "M89.6 287.3A150 150 0 0 1 12.7 210.4L95.9 175.9A60 60 0 0 0 124.1 204.1z", "M10.2 204.3A150 150 0 0 1 10.2 95.7L93.4 130.0A60 60 0 0 0 93.4 170.0z", "M12.7 89.6A150 150 0 0 1 89.6 12.7L124.1 95.9A60 60 0 0 0 95.9 124.1z"]
 let ring_at = [[0, -0.355], [0.251, -0.251], [0.355, 0], [0.251, 0.251], [0, 0.355], [-0.251, 0.251], [-0.355, 0], [-0.251, -0.251]]  // The middle of each part, from the ring's
@@ -864,6 +944,8 @@ screen hud {
   let sky = block.on and game.sky
   let low = sky ? block.look.tall * block.look.u : 0
   let corner = sky and block.opt.corner
+  // Hypixel's other games, unless their scoreboard stays.
+  let hy = game.hypixel
   let hot = corner ? 28 * gui.unit : 0
 
   // What the game has in its HUD. Its own pixels start at the top left, and the
@@ -898,7 +980,7 @@ screen hud {
     let boss = plugins.boss_bar
     if boss.on and game.boss { box { label: "Boss health"  absolute: true  left: 50%  x: -91 * u  top: plugins.compass.on ? 8 + 52 * plugins.compass.look.u : (classic ? 2 : 6) * u  box { x: aside  Boss(boss, u * boss.set.size) } } }
     let side = plugins.scoreboard
-    if side.on and side.set.hide == 0 and game.board and not sky { box { label: "Scoreboard"  absolute: true  right: u  top: (floor(gui.h / 2) + floor(len(game.board.rows) * 3) - len(game.board.rows) * 9 - 10) * u  Board(side, u * side.set.size) } }
+    if side.on and side.set.hide == 0 and game.board and not sky and not hy { box { label: "Scoreboard"  absolute: true  right: u  top: (floor(gui.h / 2) + floor(len(game.board.rows) * 3) - len(game.board.rows) * 9 - 10) * u  Board(side, u * side.set.size) } }
     // Above the hearts where long lines would cover them.
     if plugins.chat.on and messages.width { box { label: "Chat"  absolute: true  left: classic ? 2 * u : 12  bottom: max(low + (not sky and not classic and 12 + messages.width * 0.87 > width / 2 - 95 * u ? 54 : sky ? 32 : 28) * u, pad.guide ? 168 : 0)  width: classic ? (messages.wide + 4) * u * messages.scale : min(messages.width * 0.87, width - 24)  height: classic ? (messages.peek ? messages.tall : messages.rows) * 9 * u * messages.scale : messages.peek ? messages.open : messages.closed  y: below  Chat() } }
     let facts = plugins.debug
@@ -913,6 +995,22 @@ screen hud {
     }
   }
 
+  if hy {
+    let from = plugins.compass.on ? 8 + 52 * plugins.compass.look.u : 8
+    if hy.kind != "lobby" { box { label: "Hypixel game"  absolute: true  left: 50%  x: -50%  top: from + (plugins.boss_bar.on and game.boss and gui ? 24 * gui.unit : 0)  HyTop(hy) } }
+    if hy.kind == "lobby" { box { label: "Hypixel lobby"  absolute: true  right: 8  top: 8  HyLobby(hy) } }
+    if len(hy.feed) { box { label: "Hypixel events"  absolute: true  right: 8  top: 30%  HyFeed(hy.feed) } }
+    if hy.have { box { label: "Hypixel resources"  absolute: true  left: 8  bottom: 8  HyHave(hy.have) } }
+    else if len(hy.party) and hy.kind == "lobby" { box { label: "Hypixel party"  absolute: true  left: 8  bottom: 8  HyParty(hy.party) } }
+    if hy.keys { box { label: "Hypixel keys"  absolute: true  right: 8  bottom: 8  column { gap: 3 * look.u  align: end  HyMore(hy)  HyKeys(hy.keys) } } }
+    else { box { label: "Hypixel details"  absolute: true  right: 8  bottom: 8  HyMore(hy) } }
+  }
+  // Online Play: the party, and what the pause menu can answer.
+  let line = game.online
+  if line {
+    if len(line.party) > 1 and not (hy and (hy.have or len(hy.party))) { box { label: "Party"  absolute: true  left: 8  bottom: low + 8  HyParty(line.party) } }
+    if line.went or line.invite { box { label: "Party question"  absolute: true  right: 8  top: hy or sky ? 130 : 8  column { padding: [5 * look.u, 9 * look.u]  gap: 3 * look.u  align: end  pixel: look.step * look.u  radius: look.corner * look.u  fill: look.back  T(line.went ? line.went.name + " joined " + line.went.place : line.invite + " wants you in their party", look, true, look.text, 1)  T("Open the menu to answer", look, false, look.words, 1) } } }
+  }
   if sky { box { label: "SkyBlock strip"  absolute: true  left: 0  right: 0  bottom: 0  SkyStrip(block) } }
   if not game.debug {
   // The bars, and the warnings below them.

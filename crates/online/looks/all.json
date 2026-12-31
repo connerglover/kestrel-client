@@ -1,0 +1,2818 @@
+{
+ "capes": {
+  "kestrel": "iVBORw0KGgoAAAANSUhEUgAAAEAAAAAgCAYAAACinX6EAAABPUlEQVR42u2WsU6EQBCGf8RgIic2lvYml1hgQmgsjD6AXklhQ2tFrKguNlIZKloSKhLfhFBcfe9gIwcWJOSs7gJ7CJQQ/6/ZzO7MJP9kZnclAIgW8y0GcP36PsQNN7dPEiaCFC3m20vtBKoioygrFGUFVZFb7fXXD64uTnv9irLCQ7SaRBGO8M9hAVgAAIYX9jqaftxYuxiSb3Qd0CVMFNQlcEiBRjsCO2GGF+6F6MugNXC3b/pxI26SI5C69oEwUVDiWI1VPK/H1fNNpgPqwkREQV0Cu/KMkWNRWFFWuPuIGraqyAeBq7cXqIqM++CzYbf5TuoZ1JcBUtdG4li9M214IRLHQuraf94V/ArzI8QCjP8SNLwQZ9oMmyzHd5bjXJu12uvnR5h+3Ou3yXIg0tkBhBBCCCGEEEIIGSW/LoCr1Y/CVeUAAAAASUVORK5CYII=",
+  "night": "iVBORw0KGgoAAAANSUhEUgAAAEAAAAAgCAYAAACinX6EAAABF0lEQVR42u2VvWoCQRRGvxmXBYNouRYiBFbE0kpY8hg2KdLa+hB5ghQ2VoGQzkdIlc4XUMROErA1LAjL/tivKzu72+w13+lm7p0Lc2bmjgIAx/USGPD9+miShuHzp4IQlON6iWU/QDcsxFGIOAqhG1bmODj/wW62c/PiKMTv5kuEBH0rcPgYGRUwzau9gPRG+i9bowLpPGlCdNENFxUi9gkAwM9yiCpx8QJ6sx2qxMUL+A9cCdi+DUoVKruudgJG832pQmXX8QlIEJDu9vfQ/QsJSHf7e+j+mQKqnqzEm6HzTvZWd8+al3gzlON6yfF9DLRswA9w8gN0WnbmuDtd47ia5ObBD6CeFoq/ACGEEEIIIYQQQurIBQADajq/AhWbAAAAAElFTkSuQmCC",
+  "lantern": "iVBORw0KGgoAAAANSUhEUgAAAEAAAAAgCAYAAACinX6EAAAA0ElEQVR42u3XsWrCYBiF4ff/iZFI0KljXL2HIN5AQZcunboLQoUuRkeDIA4u9g7cunRw67V06B20BIIhJG6ZCmY0eJ7tgzO922cAojAoqeFlNqozY/B8NDSEicKgfOi08BxLmhekecFi/Qi+y/7tkzQv8ByL51h+/s70u+1q5zmW190EkozN6lTt0rxg/vXdiAiWO6cACqAACqAACqAACqAACqAA98lEYVDG2zH4LiQZv0lGz3f/vZfTD+L3p6s7kgwzPOgbFBEREREREZGbdAEM1kIg1al88wAAAABJRU5ErkJggg==",
+  "moss": "iVBORw0KGgoAAAANSUhEUgAAAEAAAAAgCAYAAACinX6EAAABEUlEQVR42u3XsUrDUBjF8X+MvRjioIsPoaRQKEgHlWSwBamDDgrFzcHVl/ANCsUnMIMuwaEOheIg0oIg+BIuTpfADaW+QIodDT2/7cA3XQ4HrgcQ96I5S2jFu8uccXedelSEF/ei+ebWBjXjc9Cuk1vH2+irNP98W7Z3Qgo3o5XsEYSG1+Fnac76k0o8whorbh0g6TYIQsPzwzuFm9E+b5bmdDDm+KxJbh3Dxyk143NyuV+as/4ENaAqDRhlH9SMT9JtkFu3MAO8PE0p3IzDTp0gNAtzVagB2gA1QBugBmgDtAHagJXlxb1ofnrVIggNuXXk1hGEpjSngzEXN0d/3uXWcdu5129QRERERERERP6lX1hdB+qp9pAsAAAAAElFTkSuQmCC",
+  "harbor": "iVBORw0KGgoAAAANSUhEUgAAAEAAAAAgCAYAAACinX6EAAAA4ElEQVR42u3SsWrCUBiG4TdFSAInxw6CSwfvoCAFQToIvYE6dlCn0i4WxC4OIg5O7dRMXkyhl+LQxdGTA0kmu53ZseL3rP83vfwRwGi+PnKC2fD2lBnd+8eIMxGN5uvjdatNnKTUVUldlXy+DMis4S3/pq5K4iQlTlL2vzvaN52wi5OUr+kDhfO8b3/Crq5K8sXrWUS44sIpgAIogAIogAIogAIogAIowGVqAGwmPTJrKJzn4Hw4biY9Ds7TtIbMGsarHR/P/bBrWhO2y6e7sCucJ1/oA0RERERERETkf/oDJbo/VkKp2X4AAAAASUVORK5CYII=",
+  "chess": "iVBORw0KGgoAAAANSUhEUgAAAEAAAAAgCAYAAACinX6EAAABDUlEQVR42u3XMUvDUBQF4JNXa0XSl90hprQJFLK0OnYojg7i0LXg6m/xBwhOgk5OIuJYioNbyZLJ4tCle14fokNz/QMJ7Wjo+bYDd3mPw4XrAIAfhIItPD/ebDOG/uDSQUU4fhBKfb8BpWqYTe6RGYvhxXVh/v35RuPgEHm+xvTlFp52cXJ2VZi/PtNKfILCrvODUMwyEbFzaUextDrd0uwHoYidi1km0up0pR3Fpbkq79/5BuwBQG84hlI1JNMHZMaWZgCITkfI8zXeX+/gabc0swHcAWwAdwAbwB3ABnAHsAFVuAbTjyc0tYuVsciMhafdwnwcn2ORvm2cWxkLfdTjNUhERERERERE/9If7yxNBcqsyFEAAAAASUVORK5CYII=",
+  "snow": "iVBORw0KGgoAAAANSUhEUgAAAEAAAAAgCAYAAACinX6EAAABTUlEQVR42u2WP2uDUBTFj6WgDr6pU7e0S6fSDP0S7ZBFKE5Cwanp4uQWurnEpckktEgHCQghQ6B0yJQlU0s/ynNQp3SKRPHf6KP3t8jV8x6cw33vKgHAZrvbowPvy88uMnxMJxIEQdpsd/vBxSU0xhBzjphzaIxV1r8/37i+GbbqYs4xOD8TIoQT/HMoAAoAgBdErULXDwvPJrrs17sOaDJWNtRksEtAvT0CB2NeEOVGZuGqcuHhveuHhXWikY/B+WKNLE2QpQlkRYWsqIV68vyYj8GX17danayoeHq4F28MOpZRK7JNvbE+pmmfPnJaNhZzDn/5VairGBsjaIxhvlgXauHH4CxcwTZ1OJbReqa9IIJjGbBNvfauEC6AsTHq1Orl78fr6EeIAhDsEvSCqHKcleu72yu4ftiqy9KEOoAgCIIgCIIgCIIgiN7yB9upq7FOMoIBAAAAAElFTkSuQmCC",
+  "ember": "iVBORw0KGgoAAAANSUhEUgAAAEAAAAAgCAYAAACinX6EAAABCElEQVR42u2VMQ6CQBBFP8RAYgjExEITtbCx9Rh2xsSGyiPJFSyMjY034AjeQQsLGwgN22CliYiyYMPof93uzGyy/8/OGgAQrhYZNOjP2jppmPhbA0IwwtUiG3dcuLaFOFWIUwXXtgrXx8sV0163NC9OFUbBRoQI5ruA5ztaB+jmNV6A/EWiXaJ1QD5PmiBm1QtXFUTsEwCA4fKzm2Vx8QKc9p/dLIuLF+AfeBFgMK/X1nXrGifA+VCvrevW8QlIECA/7X9h+lcSID/tf2H6FwrwrbMSO8Msc/bddC/al9gZrYdzjgUvUYgSBc+xntb3ONZXeL7zsl9Uh4C/ACGEEEIIIYQQQprJDa2uZRAoHlEpAAAAAElFTkSuQmCC"
+ },
+ "items": [
+  {
+   "format": 1,
+   "id": "hat_top",
+   "slot": "head",
+   "bone": "head",
+   "texture": {
+    "png": "iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAAA70lEQVR42u3WwQqCQBDG8d3RQ9FzBF0KvPYyPWkP0DGoS9Cb6NhJiVpldlUU+f9uDR/Oziimd0b7w6lW1b+6iLiyLJ2ItL8tuffr4d0Ax+Jcq1aBPpkL1Z/3W7CfWBuqanv433qe5+3Q1txQqpUTycz1LhLXdH1LkPim/cPF5uZegqQ17R4uJTfnEiS9aXi41NxcSzA/i6G3ezPcd92am+Jt3wwbqndex3qQ77+wvjtszU11Z2PrEvMEWIaz5payhKjTrHEJfuwvvLFzm+3O9KWXWvdu4a6XonYAAAAAAAAAAAAAAAAAAAAAAAAAYPQB1Q8Q/YRZ9yIAAAAASUVORK5CYII="
+   },
+   "parts": [
+    {
+     "name": "hat",
+     "cubes": [
+      {
+       "origin": [
+        -5,
+        -8.9,
+        -5
+       ],
+       "size": [
+        10,
+        1,
+        10
+       ],
+       "uv": [
+        0,
+        0
+       ]
+      },
+      {
+       "origin": [
+        -3,
+        -14.9,
+        -3
+       ],
+       "size": [
+        6,
+        6,
+        6
+       ],
+       "uv": [
+        40,
+        0
+       ]
+      }
+     ]
+    }
+   ],
+   "animations": []
+  },
+  {
+   "format": 1,
+   "id": "hat_crown",
+   "slot": "head",
+   "bone": "head",
+   "texture": {
+    "png": "iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAAAcElEQVR42u3UMQ2FQAwA0DsMfQMIYUMAK1YQwMaADAyQ4AAL7PdXFpggHXhv6qVN2qTNpQQAfFbZ+nIXv52PlsvShQ6S6yFH9q/Oj30+0j4fl8Vv50MWsI5N6AX82in7iAAAAAAAAAAAAAAAAICn/AGTV0Nlc4HWjwAAAABJRU5ErkJggg=="
+   },
+   "parts": [
+    {
+     "name": "hat",
+     "cubes": [
+      {
+       "origin": [
+        -4,
+        -11,
+        -4
+       ],
+       "size": [
+        8,
+        4,
+        8
+       ],
+       "uv": [
+        0,
+        0
+       ],
+       "inflate": 0.7
+      }
+     ]
+    }
+   ],
+   "animations": []
+  },
+  {
+   "format": 1,
+   "id": "hat_straw",
+   "slot": "head",
+   "bone": "head",
+   "texture": {
+    "png": "iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAAAtElEQVR42u3YsRGCMBiA0YSjo6XgHMMFHMIRHMUN7B3Aws45nIOCllpHiIeXBLj3mlRwl/++4xJiWOj9vHyGvgvjNIcS6+F0iyGDZumDJTc/TnPIZfEASm5+6Lv1DUABClCAAhSgAAUoQAEK2HYBsfStrvSaukW2x/M9pq69/0w49f7amtypr12T+2O3+QEoQAEKUMCeC6h+EMr1u/vnAmqf1mprH9dXAAAAAAAAAAAAgH36Ar3wsmZQuTxWAAAAAElFTkSuQmCC"
+   },
+   "parts": [
+    {
+     "name": "hat",
+     "cubes": [
+      {
+       "origin": [
+        -7,
+        -8.9,
+        -7
+       ],
+       "size": [
+        14,
+        1,
+        14
+       ],
+       "uv": [
+        0,
+        0
+       ]
+      },
+      {
+       "origin": [
+        -4,
+        -11.9,
+        -4
+       ],
+       "size": [
+        8,
+        3,
+        8
+       ],
+       "uv": [
+        0,
+        15
+       ]
+      }
+     ]
+    }
+   ],
+   "animations": []
+  },
+  {
+   "format": 1,
+   "id": "hat_lantern",
+   "slot": "head",
+   "bone": "head",
+   "texture": {
+    "png": "iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAABBUlEQVR42u3VPQrCMBTA8VfJLQTv4A1UOkvB0TM4ehKPIA4Ogjo4qjfoHQQPIRTqIJEYmo+WWh3+v6W8kjSvr3lpIpbpbF4WRfGOlVJixqfDNhGPyyorR8O+iIhc87uIiJjxeLH3znfl4conNi/9PD1fj+/ZA/UgV9wV17pN8zFf3pyvQoOr4qDB5HXN19Vxg6Rj7sd8eX19349d/Nc7oWkRjruNtzWUr+erimCPX6YPsXtebufPVYzYPiNizoQ2doKzAKEKhSzTrPyHndC4AK1kF+p5T1zntPcVwfWc0N+h+6au2aPf1k4BPD0fFQMAAAAAAAAAAAAAAAAAAAAAAAAAgDY8ASR34Zi+xN8SAAAAAElFTkSuQmCC"
+   },
+   "parts": [
+    {
+     "name": "hat",
+     "cubes": [
+      {
+       "origin": [
+        -2,
+        -8.8,
+        -2
+       ],
+       "size": [
+        4,
+        1,
+        4
+       ],
+       "uv": [
+        0,
+        0
+       ]
+      },
+      {
+       "origin": [
+        -2,
+        -13.8,
+        -2
+       ],
+       "size": [
+        4,
+        5,
+        4
+       ],
+       "uv": [
+        16,
+        0
+       ]
+      },
+      {
+       "origin": [
+        -3,
+        -14.8,
+        -3
+       ],
+       "size": [
+        6,
+        1,
+        6
+       ],
+       "uv": [
+        32,
+        0
+       ]
+      },
+      {
+       "origin": [
+        -1,
+        -15.8,
+        -1
+       ],
+       "size": [
+        2,
+        1,
+        2
+       ],
+       "uv": [
+        56,
+        0
+       ]
+      }
+     ]
+    }
+   ],
+   "animations": []
+  },
+  {
+   "format": 1,
+   "id": "wings_kestrel",
+   "slot": "back",
+   "bone": "body",
+   "texture": {
+    "png": "iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAAB4klEQVR42u2XzWrCQBSFb66JRdz2DQpdSUF8jy67K91k4dZN36LPUeg7dFOwINSNFCr9f4mgTZqbLiShiTNicEbH9nwQGAc5nvvj1esREd2cdTIiosuHbyIi+nyfen/5/jfefdjLSMEsEdU1RXGqvG83G8r7VsBkQv+wHRjROb2elJLguxaoTt+UThXftUD7I/X7r7pkxGcVbjcbpHr6o5RaAVN/lJbOs0SUTzicUxSnFA7npXNdfRFRPqZ8LnWALlMiCc2SxYfnFRYRimJNJnlhiFmKyjALrdI/v/sqXudnkVRT0QMjPpcSoGtdkZSimAtD+bndDDQJWLQdMxctyMylIKv6ukTW+YrV9bn2DLBdUV2gb8+PnnKW9E4yEz6XEqAbIrqKrqpEnUBz3XUx5XPjGRAOEyOBvkwnXp0EmPK58QywHagOUz5rzYDBWAqh/Gw7UB2mfC4lYDCWWhXNW23b2PLp1xXQTWnb2PLp6wR0U31X2PLp6wQ+Xp88txJgx+fW92/X8G4vupnNra+6f7uGb3u9dR3f9h7vOmx7j3e+A2xvfXuQALa6xzv/K3B03MlMBLqrf4gbd4DtPX4vZsAu1lunZsB/CBQAAAAAAAAAAAAAAAAAAAAAAAAAAAAA/iU/oLhP0RMMjBkAAAAASUVORK5CYII="
+   },
+   "parts": [
+    {
+     "name": "right",
+     "pivot": [
+      0,
+      2,
+      2.4
+     ],
+     "rotation": [
+      0,
+      14,
+      0
+     ],
+     "cubes": [
+      {
+       "origin": [
+        -3,
+        0,
+        0.0
+       ],
+       "size": [
+        2,
+        15,
+        1
+       ],
+       "uv": [
+        0,
+        0
+       ]
+      },
+      {
+       "origin": [
+        -5,
+        -2,
+        0.35
+       ],
+       "size": [
+        2,
+        14,
+        1
+       ],
+       "uv": [
+        6,
+        0
+       ]
+      },
+      {
+       "origin": [
+        -7,
+        -3,
+        0.7
+       ],
+       "size": [
+        2,
+        12,
+        1
+       ],
+       "uv": [
+        12,
+        0
+       ]
+      },
+      {
+       "origin": [
+        -9,
+        -4,
+        1.0499999999999998
+       ],
+       "size": [
+        2,
+        10,
+        1
+       ],
+       "uv": [
+        18,
+        0
+       ]
+      },
+      {
+       "origin": [
+        -11,
+        -5,
+        1.4
+       ],
+       "size": [
+        2,
+        9,
+        1
+       ],
+       "uv": [
+        24,
+        0
+       ]
+      },
+      {
+       "origin": [
+        -13,
+        -5,
+        1.75
+       ],
+       "size": [
+        2,
+        8,
+        1
+       ],
+       "uv": [
+        30,
+        0
+       ]
+      },
+      {
+       "origin": [
+        -15,
+        -4,
+        2.0999999999999996
+       ],
+       "size": [
+        2,
+        6,
+        1
+       ],
+       "uv": [
+        36,
+        0
+       ]
+      }
+     ]
+    },
+    {
+     "name": "left",
+     "pivot": [
+      0,
+      2,
+      2.4
+     ],
+     "rotation": [
+      0,
+      -14,
+      0
+     ],
+     "cubes": [
+      {
+       "origin": [
+        1,
+        0,
+        0.0
+       ],
+       "size": [
+        2,
+        15,
+        1
+       ],
+       "uv": [
+        42,
+        0
+       ]
+      },
+      {
+       "origin": [
+        3,
+        -2,
+        0.35
+       ],
+       "size": [
+        2,
+        14,
+        1
+       ],
+       "uv": [
+        48,
+        0
+       ]
+      },
+      {
+       "origin": [
+        5,
+        -3,
+        0.7
+       ],
+       "size": [
+        2,
+        12,
+        1
+       ],
+       "uv": [
+        54,
+        0
+       ]
+      },
+      {
+       "origin": [
+        7,
+        -4,
+        1.0499999999999998
+       ],
+       "size": [
+        2,
+        10,
+        1
+       ],
+       "uv": [
+        0,
+        16
+       ]
+      },
+      {
+       "origin": [
+        9,
+        -5,
+        1.4
+       ],
+       "size": [
+        2,
+        9,
+        1
+       ],
+       "uv": [
+        6,
+        16
+       ]
+      },
+      {
+       "origin": [
+        11,
+        -5,
+        1.75
+       ],
+       "size": [
+        2,
+        8,
+        1
+       ],
+       "uv": [
+        12,
+        16
+       ]
+      },
+      {
+       "origin": [
+        13,
+        -4,
+        2.0999999999999996
+       ],
+       "size": [
+        2,
+        6,
+        1
+       ],
+       "uv": [
+        18,
+        16
+       ]
+      }
+     ]
+    }
+   ],
+   "animations": [
+    {
+     "part": "left",
+     "motion": "swing",
+     "axis": "y",
+     "amplitude": 9,
+     "period": 56,
+     "phase": 0
+    },
+    {
+     "part": "right",
+     "motion": "swing",
+     "axis": "y",
+     "amplitude": 9,
+     "period": 56,
+     "phase": 0.5
+    }
+   ]
+  },
+  {
+   "format": 1,
+   "id": "wings_raven",
+   "slot": "back",
+   "bone": "body",
+   "texture": {
+    "png": "iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAAB1klEQVR42u2XzUoDMRDHZ9PZ91D3o11q2/fw4tEn9OBBwR4KCr6CIAqCKD7IplkPZZd+JNLQTBvt/weBdOgO/5lJZncSIqKTs0FDRJQVJRERPT1Mk/9sXyYpBuOGLBhjyG6fW+1K9Rx2RSH8M6dB/Hx/vq8kgWML1OU/lJ+NxMYW6HA0sdpfX56D6LT8r0e2NRxNSClFw9FkZW+Msa4sL8mYOWV5ubL39a+1tq5QOjdOgCtTWmsyxpDWuqvwwua4o2lKSvWI07SrzMLm9l/0q85/u9d17VVRX52WK2A/urquyZh5J6jdu44cM5NSipi5E8zMVPQrp39XIn2umK/OrXuAdEVdgc7ubxKb/TSvmhA6LVfAr6K/VcIn0NbvtoTSuXMPyPIySKDT2+vELwFhdH59vO3WA6QDdRFKp1cPqIbj7ne7lw7UnYAwOjeeX354m4q2R23fSOlkXweuLi2NlE52OXB19UMhpZNdDh5nd0lUCRDSuff5OzaSrDxvJKe+9fk7Nlh6vI0dlp7j17+8YkNJz/HRnwDpqS/+BAjP8dG/BS4ur5oQgR7qC3HnEyA9x/+JHnCI8TaqHnAMgQIAAAAAAAAAAAAAAAAAAAAAAAAAAADAUfIDv/rzHPxBQGwAAAAASUVORK5CYII="
+   },
+   "parts": [
+    {
+     "name": "right",
+     "pivot": [
+      0,
+      2,
+      2.4
+     ],
+     "rotation": [
+      0,
+      14,
+      0
+     ],
+     "cubes": [
+      {
+       "origin": [
+        -3,
+        0,
+        0.0
+       ],
+       "size": [
+        2,
+        15,
+        1
+       ],
+       "uv": [
+        0,
+        0
+       ]
+      },
+      {
+       "origin": [
+        -5,
+        -2,
+        0.35
+       ],
+       "size": [
+        2,
+        14,
+        1
+       ],
+       "uv": [
+        6,
+        0
+       ]
+      },
+      {
+       "origin": [
+        -7,
+        -3,
+        0.7
+       ],
+       "size": [
+        2,
+        12,
+        1
+       ],
+       "uv": [
+        12,
+        0
+       ]
+      },
+      {
+       "origin": [
+        -9,
+        -4,
+        1.0499999999999998
+       ],
+       "size": [
+        2,
+        10,
+        1
+       ],
+       "uv": [
+        18,
+        0
+       ]
+      },
+      {
+       "origin": [
+        -11,
+        -5,
+        1.4
+       ],
+       "size": [
+        2,
+        9,
+        1
+       ],
+       "uv": [
+        24,
+        0
+       ]
+      },
+      {
+       "origin": [
+        -13,
+        -5,
+        1.75
+       ],
+       "size": [
+        2,
+        8,
+        1
+       ],
+       "uv": [
+        30,
+        0
+       ]
+      },
+      {
+       "origin": [
+        -15,
+        -4,
+        2.0999999999999996
+       ],
+       "size": [
+        2,
+        6,
+        1
+       ],
+       "uv": [
+        36,
+        0
+       ]
+      }
+     ]
+    },
+    {
+     "name": "left",
+     "pivot": [
+      0,
+      2,
+      2.4
+     ],
+     "rotation": [
+      0,
+      -14,
+      0
+     ],
+     "cubes": [
+      {
+       "origin": [
+        1,
+        0,
+        0.0
+       ],
+       "size": [
+        2,
+        15,
+        1
+       ],
+       "uv": [
+        42,
+        0
+       ]
+      },
+      {
+       "origin": [
+        3,
+        -2,
+        0.35
+       ],
+       "size": [
+        2,
+        14,
+        1
+       ],
+       "uv": [
+        48,
+        0
+       ]
+      },
+      {
+       "origin": [
+        5,
+        -3,
+        0.7
+       ],
+       "size": [
+        2,
+        12,
+        1
+       ],
+       "uv": [
+        54,
+        0
+       ]
+      },
+      {
+       "origin": [
+        7,
+        -4,
+        1.0499999999999998
+       ],
+       "size": [
+        2,
+        10,
+        1
+       ],
+       "uv": [
+        0,
+        16
+       ]
+      },
+      {
+       "origin": [
+        9,
+        -5,
+        1.4
+       ],
+       "size": [
+        2,
+        9,
+        1
+       ],
+       "uv": [
+        6,
+        16
+       ]
+      },
+      {
+       "origin": [
+        11,
+        -5,
+        1.75
+       ],
+       "size": [
+        2,
+        8,
+        1
+       ],
+       "uv": [
+        12,
+        16
+       ]
+      },
+      {
+       "origin": [
+        13,
+        -4,
+        2.0999999999999996
+       ],
+       "size": [
+        2,
+        6,
+        1
+       ],
+       "uv": [
+        18,
+        16
+       ]
+      }
+     ]
+    }
+   ],
+   "animations": [
+    {
+     "part": "left",
+     "motion": "swing",
+     "axis": "y",
+     "amplitude": 9,
+     "period": 56,
+     "phase": 0
+    },
+    {
+     "part": "right",
+     "motion": "swing",
+     "axis": "y",
+     "amplitude": 9,
+     "period": 56,
+     "phase": 0.5
+    }
+   ]
+  },
+  {
+   "format": 1,
+   "id": "wings_dove",
+   "slot": "back",
+   "bone": "body",
+   "texture": {
+    "png": "iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAAB6UlEQVR42u2XMUvDUBSFTyBDmz7I4la66OYidRBERARFF+nQQXBz86+JdHIRKzqIFkQQBxUKLvYXpKRpp8YpwTZ5pY++Z5/2fNPLJRzOvTe5yXUAoN1uxwBw+/wBADg7qTn/Of4TZzgcxsghDMO8MIIgyI37vp8bF0JAh365XNaiU6lURorg2paoTF+XzjiubYnevXzmxteXl7T4zBRgkpGj7TVc3r8CQHrera7k3t9otrC3sYqbp3cASM/1/U0l/UE/Ui6Yis9MAWSVGvQjhGGYGkrOso56JQHf9+GVRGrYKwlM0r+4bqXXyTnqhUodVfWZKYDs0Y16IYIgSA0lZ1knCkUPQggUil5quFD0RpIc15cVUuUVU/U59Qww3VFZoseHW05evNPpxDp8Tj0DZB2d1AmVRBPdadHlc+YZ0Gi2tCRa26k6KgXQ5XPmGWA6URm6fGb+BGXv1uPb11wSlWHKp6sqIPtOm8aUT1dVQDalTWPKpysTkE31eWHKpysTOK0fODYVwJTPX9+/bcPpdruxya1vfP+2Ddf0ems7ruk93voCmN7jrS+A6a3P+gKY3uOt/wqcXz3EOhKd1x/izE+A6T3+T8wAm7a+ucyARUiUEEIIIYQQQgghhBBCCCGEEEIIIYQQQhaSb+m6876r4BLDAAAAAElFTkSuQmCC"
+   },
+   "parts": [
+    {
+     "name": "right",
+     "pivot": [
+      0,
+      2,
+      2.4
+     ],
+     "rotation": [
+      0,
+      14,
+      0
+     ],
+     "cubes": [
+      {
+       "origin": [
+        -3,
+        0,
+        0.0
+       ],
+       "size": [
+        2,
+        15,
+        1
+       ],
+       "uv": [
+        0,
+        0
+       ]
+      },
+      {
+       "origin": [
+        -5,
+        -2,
+        0.35
+       ],
+       "size": [
+        2,
+        14,
+        1
+       ],
+       "uv": [
+        6,
+        0
+       ]
+      },
+      {
+       "origin": [
+        -7,
+        -3,
+        0.7
+       ],
+       "size": [
+        2,
+        12,
+        1
+       ],
+       "uv": [
+        12,
+        0
+       ]
+      },
+      {
+       "origin": [
+        -9,
+        -4,
+        1.0499999999999998
+       ],
+       "size": [
+        2,
+        10,
+        1
+       ],
+       "uv": [
+        18,
+        0
+       ]
+      },
+      {
+       "origin": [
+        -11,
+        -5,
+        1.4
+       ],
+       "size": [
+        2,
+        9,
+        1
+       ],
+       "uv": [
+        24,
+        0
+       ]
+      },
+      {
+       "origin": [
+        -13,
+        -5,
+        1.75
+       ],
+       "size": [
+        2,
+        8,
+        1
+       ],
+       "uv": [
+        30,
+        0
+       ]
+      },
+      {
+       "origin": [
+        -15,
+        -4,
+        2.0999999999999996
+       ],
+       "size": [
+        2,
+        6,
+        1
+       ],
+       "uv": [
+        36,
+        0
+       ]
+      }
+     ]
+    },
+    {
+     "name": "left",
+     "pivot": [
+      0,
+      2,
+      2.4
+     ],
+     "rotation": [
+      0,
+      -14,
+      0
+     ],
+     "cubes": [
+      {
+       "origin": [
+        1,
+        0,
+        0.0
+       ],
+       "size": [
+        2,
+        15,
+        1
+       ],
+       "uv": [
+        42,
+        0
+       ]
+      },
+      {
+       "origin": [
+        3,
+        -2,
+        0.35
+       ],
+       "size": [
+        2,
+        14,
+        1
+       ],
+       "uv": [
+        48,
+        0
+       ]
+      },
+      {
+       "origin": [
+        5,
+        -3,
+        0.7
+       ],
+       "size": [
+        2,
+        12,
+        1
+       ],
+       "uv": [
+        54,
+        0
+       ]
+      },
+      {
+       "origin": [
+        7,
+        -4,
+        1.0499999999999998
+       ],
+       "size": [
+        2,
+        10,
+        1
+       ],
+       "uv": [
+        0,
+        16
+       ]
+      },
+      {
+       "origin": [
+        9,
+        -5,
+        1.4
+       ],
+       "size": [
+        2,
+        9,
+        1
+       ],
+       "uv": [
+        6,
+        16
+       ]
+      },
+      {
+       "origin": [
+        11,
+        -5,
+        1.75
+       ],
+       "size": [
+        2,
+        8,
+        1
+       ],
+       "uv": [
+        12,
+        16
+       ]
+      },
+      {
+       "origin": [
+        13,
+        -4,
+        2.0999999999999996
+       ],
+       "size": [
+        2,
+        6,
+        1
+       ],
+       "uv": [
+        18,
+        16
+       ]
+      }
+     ]
+    }
+   ],
+   "animations": [
+    {
+     "part": "left",
+     "motion": "swing",
+     "axis": "y",
+     "amplitude": 9,
+     "period": 56,
+     "phase": 0
+    },
+    {
+     "part": "right",
+     "motion": "swing",
+     "axis": "y",
+     "amplitude": 9,
+     "period": 56,
+     "phase": 0.5
+    }
+   ]
+  },
+  {
+   "format": 1,
+   "id": "wings_moth",
+   "slot": "back",
+   "bone": "body",
+   "texture": {
+    "png": "iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAAB7UlEQVR42u2Xu0oDQRSGz26GLLlsK9Y+g9jZWdn4HhaKVpIi2qQ0voNFikgIloIRcVtfQBBR8A1yY0N21yLs4u7OhAyZSUbzfzAwmeLnP5ec5FhERF73JCIiemreExHRpfdl/ef331jfr1cRcRiOJrxn6g987rtbdbjvlXKRVOhvb7lKdHYPr1NJYKYFKtJXpZOFmRZor9Hmvu+dHinxmcV2qw7xTq/Rpkq5SL1GO3Ufjibc06m3qD/wqVNvpe6y+n4Qco8qn7kOEGXKD0IajibkB2FSYT8IhRUtMZvcqkMlZieVKTGb5unfXdwmn+P7eBpKVVTWZy4BotYdT2cisaH4Lmo5pzAL1inYiWGnYKeCzOqLEinzFZP1ufAM0F1RUaBnjx8W733/3I9U+MwlQLai8yohE2isuyiqfC49Azr1lpJAjx/eLZkEqPK59AzQHagIVT6lZoDX7CZC8V13oCJU+cwlwGt2pSoat9qq0eWTyQqIprRudPlkIgHRVF8XunwykUDt+dMyKQG6fK58/zYN6+2lFunc+rL7t2kw3eut6TDde7zp2Lr3eOM7QPfWZ3wCdO/xxv8K3BzsRCoCXdc/xKU7QPce/ydmwDrWW6NmwCYECgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAbyQ+kWEI7rPOR8AAAAABJRU5ErkJggg=="
+   },
+   "parts": [
+    {
+     "name": "right",
+     "pivot": [
+      0,
+      2,
+      2.4
+     ],
+     "rotation": [
+      0,
+      14,
+      0
+     ],
+     "cubes": [
+      {
+       "origin": [
+        -3,
+        0,
+        0.0
+       ],
+       "size": [
+        2,
+        15,
+        1
+       ],
+       "uv": [
+        0,
+        0
+       ]
+      },
+      {
+       "origin": [
+        -5,
+        -2,
+        0.35
+       ],
+       "size": [
+        2,
+        14,
+        1
+       ],
+       "uv": [
+        6,
+        0
+       ]
+      },
+      {
+       "origin": [
+        -7,
+        -3,
+        0.7
+       ],
+       "size": [
+        2,
+        12,
+        1
+       ],
+       "uv": [
+        12,
+        0
+       ]
+      },
+      {
+       "origin": [
+        -9,
+        -4,
+        1.0499999999999998
+       ],
+       "size": [
+        2,
+        10,
+        1
+       ],
+       "uv": [
+        18,
+        0
+       ]
+      },
+      {
+       "origin": [
+        -11,
+        -5,
+        1.4
+       ],
+       "size": [
+        2,
+        9,
+        1
+       ],
+       "uv": [
+        24,
+        0
+       ]
+      },
+      {
+       "origin": [
+        -13,
+        -5,
+        1.75
+       ],
+       "size": [
+        2,
+        8,
+        1
+       ],
+       "uv": [
+        30,
+        0
+       ]
+      },
+      {
+       "origin": [
+        -15,
+        -4,
+        2.0999999999999996
+       ],
+       "size": [
+        2,
+        6,
+        1
+       ],
+       "uv": [
+        36,
+        0
+       ]
+      }
+     ]
+    },
+    {
+     "name": "left",
+     "pivot": [
+      0,
+      2,
+      2.4
+     ],
+     "rotation": [
+      0,
+      -14,
+      0
+     ],
+     "cubes": [
+      {
+       "origin": [
+        1,
+        0,
+        0.0
+       ],
+       "size": [
+        2,
+        15,
+        1
+       ],
+       "uv": [
+        42,
+        0
+       ]
+      },
+      {
+       "origin": [
+        3,
+        -2,
+        0.35
+       ],
+       "size": [
+        2,
+        14,
+        1
+       ],
+       "uv": [
+        48,
+        0
+       ]
+      },
+      {
+       "origin": [
+        5,
+        -3,
+        0.7
+       ],
+       "size": [
+        2,
+        12,
+        1
+       ],
+       "uv": [
+        54,
+        0
+       ]
+      },
+      {
+       "origin": [
+        7,
+        -4,
+        1.0499999999999998
+       ],
+       "size": [
+        2,
+        10,
+        1
+       ],
+       "uv": [
+        0,
+        16
+       ]
+      },
+      {
+       "origin": [
+        9,
+        -5,
+        1.4
+       ],
+       "size": [
+        2,
+        9,
+        1
+       ],
+       "uv": [
+        6,
+        16
+       ]
+      },
+      {
+       "origin": [
+        11,
+        -5,
+        1.75
+       ],
+       "size": [
+        2,
+        8,
+        1
+       ],
+       "uv": [
+        12,
+        16
+       ]
+      },
+      {
+       "origin": [
+        13,
+        -4,
+        2.0999999999999996
+       ],
+       "size": [
+        2,
+        6,
+        1
+       ],
+       "uv": [
+        18,
+        16
+       ]
+      }
+     ]
+    }
+   ],
+   "animations": [
+    {
+     "part": "left",
+     "motion": "swing",
+     "axis": "y",
+     "amplitude": 9,
+     "period": 56,
+     "phase": 0
+    },
+    {
+     "part": "right",
+     "motion": "swing",
+     "axis": "y",
+     "amplitude": 9,
+     "period": 56,
+     "phase": 0.5
+    }
+   ]
+  },
+  {
+   "format": 1,
+   "id": "emote_wave",
+   "slot": "emote",
+   "parts": [],
+   "emote": {
+    "length": 56,
+    "loop": false,
+    "blend": 5,
+    "tracks": [
+     {
+      "part": "right_arm",
+      "keys": [
+       {
+        "t": 0
+       },
+       {
+        "t": 8,
+        "rotation": [
+         0,
+         0,
+         165
+        ]
+       },
+       {
+        "t": 15,
+        "rotation": [
+         0,
+         0,
+         125
+        ]
+       },
+       {
+        "t": 22,
+        "rotation": [
+         0,
+         0,
+         165
+        ]
+       },
+       {
+        "t": 29,
+        "rotation": [
+         0,
+         0,
+         125
+        ]
+       },
+       {
+        "t": 36,
+        "rotation": [
+         0,
+         0,
+         165
+        ]
+       },
+       {
+        "t": 43,
+        "rotation": [
+         0,
+         0,
+         125
+        ]
+       },
+       {
+        "t": 56
+       }
+      ]
+     },
+     {
+      "part": "head",
+      "keys": [
+       {
+        "t": 0
+       },
+       {
+        "t": 10,
+        "rotation": [
+         0,
+         0,
+         6
+        ]
+       },
+       {
+        "t": 46,
+        "rotation": [
+         0,
+         0,
+         6
+        ]
+       },
+       {
+        "t": 56
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "format": 1,
+   "id": "emote_bow",
+   "slot": "emote",
+   "parts": [],
+   "emote": {
+    "length": 48,
+    "loop": false,
+    "blend": 5,
+    "tracks": [
+     {
+      "part": "body",
+      "keys": [
+       {
+        "t": 0
+       },
+       {
+        "t": 14,
+        "rotation": [
+         32,
+         0,
+         0
+        ],
+        "offset": [
+         0,
+         1.5,
+         -5
+        ]
+       },
+       {
+        "t": 32,
+        "rotation": [
+         32,
+         0,
+         0
+        ],
+        "offset": [
+         0,
+         1.5,
+         -5
+        ]
+       },
+       {
+        "t": 48
+       }
+      ]
+     },
+     {
+      "part": "head",
+      "keys": [
+       {
+        "t": 0
+       },
+       {
+        "t": 14,
+        "rotation": [
+         38,
+         0,
+         0
+        ],
+        "offset": [
+         0,
+         1.5,
+         -5
+        ]
+       },
+       {
+        "t": 32,
+        "rotation": [
+         38,
+         0,
+         0
+        ],
+        "offset": [
+         0,
+         1.5,
+         -5
+        ]
+       },
+       {
+        "t": 48
+       }
+      ]
+     },
+     {
+      "part": "right_arm",
+      "keys": [
+       {
+        "t": 0
+       },
+       {
+        "t": 14,
+        "rotation": [
+         -35,
+         0,
+         -45
+        ],
+        "offset": [
+         0,
+         1.5,
+         -4
+        ]
+       },
+       {
+        "t": 32,
+        "rotation": [
+         -35,
+         0,
+         -45
+        ],
+        "offset": [
+         0,
+         1.5,
+         -4
+        ]
+       },
+       {
+        "t": 48
+       }
+      ]
+     },
+     {
+      "part": "left_arm",
+      "keys": [
+       {
+        "t": 0
+       },
+       {
+        "t": 14,
+        "rotation": [
+         35,
+         0,
+         -8
+        ],
+        "offset": [
+         0,
+         1.5,
+         -4
+        ]
+       },
+       {
+        "t": 32,
+        "rotation": [
+         35,
+         0,
+         -8
+        ],
+        "offset": [
+         0,
+         1.5,
+         -4
+        ]
+       },
+       {
+        "t": 48
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "format": 1,
+   "id": "emote_clap",
+   "slot": "emote",
+   "parts": [],
+   "emote": {
+    "length": 60,
+    "loop": false,
+    "blend": 5,
+    "tracks": [
+     {
+      "part": "right_arm",
+      "keys": [
+       {
+        "t": 0
+       },
+       {
+        "t": 8,
+        "rotation": [
+         -80,
+         -12,
+         0
+        ]
+       },
+       {
+        "t": 12,
+        "rotation": [
+         -80,
+         -38,
+         0
+        ]
+       },
+       {
+        "t": 16,
+        "rotation": [
+         -80,
+         -12,
+         0
+        ]
+       },
+       {
+        "t": 20,
+        "rotation": [
+         -80,
+         -38,
+         0
+        ]
+       },
+       {
+        "t": 24,
+        "rotation": [
+         -80,
+         -12,
+         0
+        ]
+       },
+       {
+        "t": 28,
+        "rotation": [
+         -80,
+         -38,
+         0
+        ]
+       },
+       {
+        "t": 32,
+        "rotation": [
+         -80,
+         -12,
+         0
+        ]
+       },
+       {
+        "t": 36,
+        "rotation": [
+         -80,
+         -38,
+         0
+        ]
+       },
+       {
+        "t": 40,
+        "rotation": [
+         -80,
+         -12,
+         0
+        ]
+       },
+       {
+        "t": 44,
+        "rotation": [
+         -80,
+         -38,
+         0
+        ]
+       },
+       {
+        "t": 48,
+        "rotation": [
+         -80,
+         -12,
+         0
+        ]
+       },
+       {
+        "t": 52,
+        "rotation": [
+         -80,
+         -38,
+         0
+        ]
+       },
+       {
+        "t": 60
+       }
+      ]
+     },
+     {
+      "part": "left_arm",
+      "keys": [
+       {
+        "t": 0
+       },
+       {
+        "t": 8,
+        "rotation": [
+         -80,
+         12,
+         0
+        ]
+       },
+       {
+        "t": 12,
+        "rotation": [
+         -80,
+         38,
+         0
+        ]
+       },
+       {
+        "t": 16,
+        "rotation": [
+         -80,
+         12,
+         0
+        ]
+       },
+       {
+        "t": 20,
+        "rotation": [
+         -80,
+         38,
+         0
+        ]
+       },
+       {
+        "t": 24,
+        "rotation": [
+         -80,
+         12,
+         0
+        ]
+       },
+       {
+        "t": 28,
+        "rotation": [
+         -80,
+         38,
+         0
+        ]
+       },
+       {
+        "t": 32,
+        "rotation": [
+         -80,
+         12,
+         0
+        ]
+       },
+       {
+        "t": 36,
+        "rotation": [
+         -80,
+         38,
+         0
+        ]
+       },
+       {
+        "t": 40,
+        "rotation": [
+         -80,
+         12,
+         0
+        ]
+       },
+       {
+        "t": 44,
+        "rotation": [
+         -80,
+         38,
+         0
+        ]
+       },
+       {
+        "t": 48,
+        "rotation": [
+         -80,
+         12,
+         0
+        ]
+       },
+       {
+        "t": 52,
+        "rotation": [
+         -80,
+         38,
+         0
+        ]
+       },
+       {
+        "t": 60
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "format": 1,
+   "id": "emote_point",
+   "slot": "emote",
+   "parts": [],
+   "emote": {
+    "length": 56,
+    "loop": false,
+    "blend": 5,
+    "tracks": [
+     {
+      "part": "right_arm",
+      "keys": [
+       {
+        "t": 0
+       },
+       {
+        "t": 8,
+        "rotation": [
+         -95,
+         0,
+         0
+        ]
+       },
+       {
+        "t": 46,
+        "rotation": [
+         -90,
+         0,
+         0
+        ]
+       },
+       {
+        "t": 56
+       }
+      ]
+     },
+     {
+      "part": "left_arm",
+      "keys": [
+       {
+        "t": 0
+       },
+       {
+        "t": 8,
+        "rotation": [
+         10,
+         0,
+         -8
+        ]
+       },
+       {
+        "t": 46,
+        "rotation": [
+         10,
+         0,
+         -8
+        ]
+       },
+       {
+        "t": 56
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "format": 1,
+   "id": "emote_sit",
+   "slot": "emote",
+   "parts": [],
+   "emote": {
+    "length": 200,
+    "loop": false,
+    "blend": 8,
+    "tracks": [
+     {
+      "part": "root",
+      "keys": [
+       {
+        "t": 0,
+        "offset": [
+         0,
+         10,
+         0
+        ]
+       }
+      ]
+     },
+     {
+      "part": "right_leg",
+      "keys": [
+       {
+        "t": 0,
+        "rotation": [
+         -86,
+         14,
+         0
+        ]
+       }
+      ]
+     },
+     {
+      "part": "left_leg",
+      "keys": [
+       {
+        "t": 0,
+        "rotation": [
+         -86,
+         -14,
+         0
+        ]
+       }
+      ]
+     },
+     {
+      "part": "right_arm",
+      "keys": [
+       {
+        "t": 0,
+        "rotation": [
+         -34,
+         0,
+         0
+        ]
+       },
+       {
+        "t": 100,
+        "rotation": [
+         -30,
+         0,
+         0
+        ]
+       }
+      ]
+     },
+     {
+      "part": "left_arm",
+      "keys": [
+       {
+        "t": 0,
+        "rotation": [
+         -34,
+         0,
+         0
+        ]
+       },
+       {
+        "t": 100,
+        "rotation": [
+         -30,
+         0,
+         0
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "format": 1,
+   "id": "emote_dance",
+   "slot": "emote",
+   "parts": [],
+   "emote": {
+    "length": 160,
+    "loop": false,
+    "blend": 5,
+    "tracks": [
+     {
+      "part": "root",
+      "keys": [
+       {
+        "t": 0,
+        "offset": [
+         2,
+         0,
+         0
+        ]
+       },
+       {
+        "t": 10,
+        "offset": [
+         -2,
+         -1.5,
+         0
+        ]
+       },
+       {
+        "t": 20,
+        "offset": [
+         2,
+         0,
+         0
+        ]
+       },
+       {
+        "t": 30,
+        "offset": [
+         -2,
+         -1.5,
+         0
+        ]
+       },
+       {
+        "t": 40,
+        "offset": [
+         2,
+         0,
+         0
+        ]
+       },
+       {
+        "t": 50,
+        "offset": [
+         -2,
+         -1.5,
+         0
+        ]
+       },
+       {
+        "t": 60,
+        "offset": [
+         2,
+         0,
+         0
+        ]
+       },
+       {
+        "t": 70,
+        "offset": [
+         -2,
+         -1.5,
+         0
+        ]
+       },
+       {
+        "t": 80,
+        "offset": [
+         2,
+         0,
+         0
+        ]
+       },
+       {
+        "t": 90,
+        "offset": [
+         -2,
+         -1.5,
+         0
+        ]
+       },
+       {
+        "t": 100,
+        "offset": [
+         2,
+         0,
+         0
+        ]
+       },
+       {
+        "t": 110,
+        "offset": [
+         -2,
+         -1.5,
+         0
+        ]
+       },
+       {
+        "t": 120,
+        "offset": [
+         2,
+         0,
+         0
+        ]
+       },
+       {
+        "t": 130,
+        "offset": [
+         -2,
+         -1.5,
+         0
+        ]
+       },
+       {
+        "t": 140,
+        "offset": [
+         2,
+         0,
+         0
+        ]
+       },
+       {
+        "t": 150,
+        "offset": [
+         -2,
+         -1.5,
+         0
+        ]
+       }
+      ]
+     },
+     {
+      "part": "body",
+      "keys": [
+       {
+        "t": 0,
+        "rotation": [
+         0,
+         12,
+         0
+        ]
+       },
+       {
+        "t": 10,
+        "rotation": [
+         0,
+         -12,
+         0
+        ]
+       },
+       {
+        "t": 20,
+        "rotation": [
+         0,
+         12,
+         0
+        ]
+       },
+       {
+        "t": 30,
+        "rotation": [
+         0,
+         -12,
+         0
+        ]
+       },
+       {
+        "t": 40,
+        "rotation": [
+         0,
+         12,
+         0
+        ]
+       },
+       {
+        "t": 50,
+        "rotation": [
+         0,
+         -12,
+         0
+        ]
+       },
+       {
+        "t": 60,
+        "rotation": [
+         0,
+         12,
+         0
+        ]
+       },
+       {
+        "t": 70,
+        "rotation": [
+         0,
+         -12,
+         0
+        ]
+       },
+       {
+        "t": 80,
+        "rotation": [
+         0,
+         12,
+         0
+        ]
+       },
+       {
+        "t": 90,
+        "rotation": [
+         0,
+         -12,
+         0
+        ]
+       },
+       {
+        "t": 100,
+        "rotation": [
+         0,
+         12,
+         0
+        ]
+       },
+       {
+        "t": 110,
+        "rotation": [
+         0,
+         -12,
+         0
+        ]
+       },
+       {
+        "t": 120,
+        "rotation": [
+         0,
+         12,
+         0
+        ]
+       },
+       {
+        "t": 130,
+        "rotation": [
+         0,
+         -12,
+         0
+        ]
+       },
+       {
+        "t": 140,
+        "rotation": [
+         0,
+         12,
+         0
+        ]
+       },
+       {
+        "t": 150,
+        "rotation": [
+         0,
+         -12,
+         0
+        ]
+       }
+      ]
+     },
+     {
+      "part": "right_arm",
+      "keys": [
+       {
+        "t": 0,
+        "rotation": [
+         -150,
+         0,
+         12
+        ]
+       },
+       {
+        "t": 10,
+        "rotation": [
+         -40,
+         0,
+         20
+        ]
+       },
+       {
+        "t": 20,
+        "rotation": [
+         -150,
+         0,
+         12
+        ]
+       },
+       {
+        "t": 30,
+        "rotation": [
+         -40,
+         0,
+         20
+        ]
+       },
+       {
+        "t": 40,
+        "rotation": [
+         -150,
+         0,
+         12
+        ]
+       },
+       {
+        "t": 50,
+        "rotation": [
+         -40,
+         0,
+         20
+        ]
+       },
+       {
+        "t": 60,
+        "rotation": [
+         -150,
+         0,
+         12
+        ]
+       },
+       {
+        "t": 70,
+        "rotation": [
+         -40,
+         0,
+         20
+        ]
+       },
+       {
+        "t": 80,
+        "rotation": [
+         -150,
+         0,
+         12
+        ]
+       },
+       {
+        "t": 90,
+        "rotation": [
+         -40,
+         0,
+         20
+        ]
+       },
+       {
+        "t": 100,
+        "rotation": [
+         -150,
+         0,
+         12
+        ]
+       },
+       {
+        "t": 110,
+        "rotation": [
+         -40,
+         0,
+         20
+        ]
+       },
+       {
+        "t": 120,
+        "rotation": [
+         -150,
+         0,
+         12
+        ]
+       },
+       {
+        "t": 130,
+        "rotation": [
+         -40,
+         0,
+         20
+        ]
+       },
+       {
+        "t": 140,
+        "rotation": [
+         -150,
+         0,
+         12
+        ]
+       },
+       {
+        "t": 150,
+        "rotation": [
+         -40,
+         0,
+         20
+        ]
+       }
+      ]
+     },
+     {
+      "part": "left_arm",
+      "keys": [
+       {
+        "t": 0,
+        "rotation": [
+         -40,
+         0,
+         -20
+        ]
+       },
+       {
+        "t": 10,
+        "rotation": [
+         -150,
+         0,
+         -12
+        ]
+       },
+       {
+        "t": 20,
+        "rotation": [
+         -40,
+         0,
+         -20
+        ]
+       },
+       {
+        "t": 30,
+        "rotation": [
+         -150,
+         0,
+         -12
+        ]
+       },
+       {
+        "t": 40,
+        "rotation": [
+         -40,
+         0,
+         -20
+        ]
+       },
+       {
+        "t": 50,
+        "rotation": [
+         -150,
+         0,
+         -12
+        ]
+       },
+       {
+        "t": 60,
+        "rotation": [
+         -40,
+         0,
+         -20
+        ]
+       },
+       {
+        "t": 70,
+        "rotation": [
+         -150,
+         0,
+         -12
+        ]
+       },
+       {
+        "t": 80,
+        "rotation": [
+         -40,
+         0,
+         -20
+        ]
+       },
+       {
+        "t": 90,
+        "rotation": [
+         -150,
+         0,
+         -12
+        ]
+       },
+       {
+        "t": 100,
+        "rotation": [
+         -40,
+         0,
+         -20
+        ]
+       },
+       {
+        "t": 110,
+        "rotation": [
+         -150,
+         0,
+         -12
+        ]
+       },
+       {
+        "t": 120,
+        "rotation": [
+         -40,
+         0,
+         -20
+        ]
+       },
+       {
+        "t": 130,
+        "rotation": [
+         -150,
+         0,
+         -12
+        ]
+       },
+       {
+        "t": 140,
+        "rotation": [
+         -40,
+         0,
+         -20
+        ]
+       },
+       {
+        "t": 150,
+        "rotation": [
+         -150,
+         0,
+         -12
+        ]
+       }
+      ]
+     },
+     {
+      "part": "right_leg",
+      "keys": [
+       {
+        "t": 0,
+        "rotation": [
+         -22,
+         0,
+         4
+        ]
+       },
+       {
+        "t": 10,
+        "rotation": [
+         0,
+         0,
+         0
+        ]
+       },
+       {
+        "t": 20,
+        "rotation": [
+         -22,
+         0,
+         4
+        ]
+       },
+       {
+        "t": 30,
+        "rotation": [
+         0,
+         0,
+         0
+        ]
+       },
+       {
+        "t": 40,
+        "rotation": [
+         -22,
+         0,
+         4
+        ]
+       },
+       {
+        "t": 50,
+        "rotation": [
+         0,
+         0,
+         0
+        ]
+       },
+       {
+        "t": 60,
+        "rotation": [
+         -22,
+         0,
+         4
+        ]
+       },
+       {
+        "t": 70,
+        "rotation": [
+         0,
+         0,
+         0
+        ]
+       },
+       {
+        "t": 80,
+        "rotation": [
+         -22,
+         0,
+         4
+        ]
+       },
+       {
+        "t": 90,
+        "rotation": [
+         0,
+         0,
+         0
+        ]
+       },
+       {
+        "t": 100,
+        "rotation": [
+         -22,
+         0,
+         4
+        ]
+       },
+       {
+        "t": 110,
+        "rotation": [
+         0,
+         0,
+         0
+        ]
+       },
+       {
+        "t": 120,
+        "rotation": [
+         -22,
+         0,
+         4
+        ]
+       },
+       {
+        "t": 130,
+        "rotation": [
+         0,
+         0,
+         0
+        ]
+       },
+       {
+        "t": 140,
+        "rotation": [
+         -22,
+         0,
+         4
+        ]
+       },
+       {
+        "t": 150,
+        "rotation": [
+         0,
+         0,
+         0
+        ]
+       }
+      ]
+     },
+     {
+      "part": "left_leg",
+      "keys": [
+       {
+        "t": 0,
+        "rotation": [
+         0,
+         0,
+         0
+        ]
+       },
+       {
+        "t": 10,
+        "rotation": [
+         -22,
+         0,
+         -4
+        ]
+       },
+       {
+        "t": 20,
+        "rotation": [
+         0,
+         0,
+         0
+        ]
+       },
+       {
+        "t": 30,
+        "rotation": [
+         -22,
+         0,
+         -4
+        ]
+       },
+       {
+        "t": 40,
+        "rotation": [
+         0,
+         0,
+         0
+        ]
+       },
+       {
+        "t": 50,
+        "rotation": [
+         -22,
+         0,
+         -4
+        ]
+       },
+       {
+        "t": 60,
+        "rotation": [
+         0,
+         0,
+         0
+        ]
+       },
+       {
+        "t": 70,
+        "rotation": [
+         -22,
+         0,
+         -4
+        ]
+       },
+       {
+        "t": 80,
+        "rotation": [
+         0,
+         0,
+         0
+        ]
+       },
+       {
+        "t": 90,
+        "rotation": [
+         -22,
+         0,
+         -4
+        ]
+       },
+       {
+        "t": 100,
+        "rotation": [
+         0,
+         0,
+         0
+        ]
+       },
+       {
+        "t": 110,
+        "rotation": [
+         -22,
+         0,
+         -4
+        ]
+       },
+       {
+        "t": 120,
+        "rotation": [
+         0,
+         0,
+         0
+        ]
+       },
+       {
+        "t": 130,
+        "rotation": [
+         -22,
+         0,
+         -4
+        ]
+       },
+       {
+        "t": 140,
+        "rotation": [
+         0,
+         0,
+         0
+        ]
+       },
+       {
+        "t": 150,
+        "rotation": [
+         -22,
+         0,
+         -4
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  }
+ ]
+}

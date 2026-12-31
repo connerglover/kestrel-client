@@ -120,6 +120,10 @@ pub const CONTRACT: Contract = Contract {
         "media",
         // What the plugin whose own screen is open shows there.
         "app_data",
+        // Hypixel's games, party and friends.
+        "hypixel",
+        // Friends, party and looks, in builds that know Kestrel's server.
+        "online",
     ],
     actions: &[
         ("resume", 0),
@@ -290,6 +294,7 @@ pub const CONTRACT: Contract = Contract {
         ("widget_move", 2),
         ("widget_press", 2),
         ("app_press", 3),
+        ("online_do", 2),
         ("app_again", 1),
         ("colors_theme", 0),
         ("colors_restore", 0),
@@ -320,6 +325,7 @@ const FACTS: &[&str] = &[
     "progress",
     "maker",
     "replay",
+    "online",
 ];
 const MESSAGE_SECONDS: f64 = 9.;
 /// Screenshots of a large screen can take this much.
@@ -341,6 +347,102 @@ pub(crate) const SHIPPED: &[(&str, &[u8])] = &[
     (
         "Jersey15-Regular.ttf",
         include_bytes!("../../../themes/kestrel/Jersey15-Regular.ttf"),
+    ),
+    (
+        "hypixel-arcade.png",
+        include_bytes!("../../../themes/kestrel/hypixel-arcade.png"),
+    ),
+    (
+        "hypixel-bedwars.png",
+        include_bytes!("../../../themes/kestrel/hypixel-bedwars.png"),
+    ),
+    (
+        "hypixel-build.png",
+        include_bytes!("../../../themes/kestrel/hypixel-build.png"),
+    ),
+    (
+        "hypixel-duels.png",
+        include_bytes!("../../../themes/kestrel/hypixel-duels.png"),
+    ),
+    (
+        "hypixel-murder.png",
+        include_bytes!("../../../themes/kestrel/hypixel-murder.png"),
+    ),
+    (
+        "hypixel-pit.png",
+        include_bytes!("../../../themes/kestrel/hypixel-pit.png"),
+    ),
+    (
+        "hypixel-skyblock.png",
+        include_bytes!("../../../themes/kestrel/hypixel-skyblock.png"),
+    ),
+    (
+        "hypixel-skywars.png",
+        include_bytes!("../../../themes/kestrel/hypixel-skywars.png"),
+    ),
+    (
+        "look-cape-chess.png",
+        include_bytes!("../../../themes/kestrel/look-cape-chess.png"),
+    ),
+    (
+        "look-cape-ember.png",
+        include_bytes!("../../../themes/kestrel/look-cape-ember.png"),
+    ),
+    (
+        "look-cape-harbor.png",
+        include_bytes!("../../../themes/kestrel/look-cape-harbor.png"),
+    ),
+    (
+        "look-cape-kestrel.png",
+        include_bytes!("../../../themes/kestrel/look-cape-kestrel.png"),
+    ),
+    (
+        "look-cape-lantern.png",
+        include_bytes!("../../../themes/kestrel/look-cape-lantern.png"),
+    ),
+    (
+        "look-cape-moss.png",
+        include_bytes!("../../../themes/kestrel/look-cape-moss.png"),
+    ),
+    (
+        "look-cape-night.png",
+        include_bytes!("../../../themes/kestrel/look-cape-night.png"),
+    ),
+    (
+        "look-cape-snow.png",
+        include_bytes!("../../../themes/kestrel/look-cape-snow.png"),
+    ),
+    (
+        "look-hat-crown.png",
+        include_bytes!("../../../themes/kestrel/look-hat-crown.png"),
+    ),
+    (
+        "look-hat-lantern.png",
+        include_bytes!("../../../themes/kestrel/look-hat-lantern.png"),
+    ),
+    (
+        "look-hat-straw.png",
+        include_bytes!("../../../themes/kestrel/look-hat-straw.png"),
+    ),
+    (
+        "look-hat-top.png",
+        include_bytes!("../../../themes/kestrel/look-hat-top.png"),
+    ),
+    (
+        "look-wings-dove.png",
+        include_bytes!("../../../themes/kestrel/look-wings-dove.png"),
+    ),
+    (
+        "look-wings-kestrel.png",
+        include_bytes!("../../../themes/kestrel/look-wings-kestrel.png"),
+    ),
+    (
+        "look-wings-moth.png",
+        include_bytes!("../../../themes/kestrel/look-wings-moth.png"),
+    ),
+    (
+        "look-wings-raven.png",
+        include_bytes!("../../../themes/kestrel/look-wings-raven.png"),
     ),
 ];
 
@@ -2559,6 +2661,123 @@ mod tests {
         show(&mut w, lost("damaged", "Today, 7:52 PM"));
         assert!(w.click("Open the backup").is_empty());
         assert_eq!(w.click("Open it"), ["view_press"]);
+    }
+
+    #[test]
+    fn hypixels_pages_ask_for_what_their_buttons_say() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut w = Walk::new(dir.path());
+        let game = |id: &str, name: &str| {
+            serde_json::json!({"id": id, "name": name, "note": "", "star": false, "mode": "a", "facts": [{"name": "Wins", "value": "4"}],
+                "modes": [{"name": "Solo", "id": "a"}, {"name": "Doubles", "id": "b"}]})
+        };
+        let end = serde_json::json!({"won": true, "game": "Bed Wars", "mode": "Solo", "time": "1:02",
+            "counts": [{"count": 3, "name": "Kills"}], "earned": ["+12 coins"], "again": "a"});
+        let mut data = serde_json::json!({
+            "games": [game("bedwars", "Bed Wars"), game("duels", "Duels")], "level": "84", "leads": true, "listed": true,
+            "party": [{"name": "Robin", "lead": true, "own": true}, {"name": "Wren", "lead": false, "own": false}],
+            "friends": [{"name": "Finch", "place": "Lobby"}], "asks": [{"name": "Owl", "party": true}], "end": end});
+        let put = |w: &mut Walk, name: &str, all: &serde_json::Value| {
+            w.facts.insert(name.into(), value(all));
+            w.wait();
+        };
+        w.info.status = Status::Quick;
+        put(&mut w, "hypixel", &data);
+        w.ui.set_state("app", "hypixel".into());
+        w.ui.set_state("page", "app".into());
+        w.wait();
+        assert_eq!(w.click("Play again"), ["app_press", "resume"]);
+        assert!(w.click("Another game").is_empty());
+        assert_eq!(w.click("Bed Wars, Doubles"), ["app_press"]);
+        assert!(w.click("Duels").is_empty());
+        assert_eq!(w.click("Play Duels"), ["app_press", "resume"]);
+        assert!(w.click("People").is_empty());
+        assert_eq!(w.click("Remove, Wren"), ["app_press"]);
+        data["end"] = serde_json::Value::Null;
+        put(&mut w, "hypixel", &data);
+
+        // The same over the real menu, and its shop.
+        w.info.status = Status::View;
+        w.ui.set_state("hy_page", "Play".into());
+        let slot = |id: i32| serde_json::json!({"id": id, "full": false});
+        let slots = |from: i32, to: i32| (from..to).map(slot).collect::<Vec<_>>();
+        let mut view = serde_json::json!({"kind": "chest", "title": "Game Menu", "own": false, "said": "", "home": false,
+            "bag": slots(9, 36), "hot": slots(0, 9), "slots": slots(300, 354),
+            "page": {"page": "home", "slots": {"duels": 312}, "playing": {"duels": "7"}, "more": [{"id": 313, "name": "TNT Games"}]}});
+        put(&mut w, "view", &view);
+        assert_eq!(w.click("Play Duels"), ["app_press", "view_close"]);
+        let pieces = |w: &Walk| -> Vec<String> {
+            let all = w.ui.pieces().into_iter();
+            all.filter(|p| p.3).map(|p| p.0).collect()
+        };
+        assert!(pieces(&w).contains(&"press 312".into()));
+        assert!(w.click("Everything else").is_empty());
+        assert!(pieces(&w).contains(&"press 313".into()));
+        view["page"] = serde_json::json!({"page": "shop", "title": "Item shop", "tabs": [{"id": 300, "name": "Quick Buy", "on": true}],
+            "have": [{"coin": "iron", "count": 4}], "more": [], "goods": [
+                {"id": 319, "name": "Wool", "count": 16, "coin": "iron", "costs": 4, "short": 0, "note": ""},
+                {"id": 320, "name": "Shears", "count": 1, "coin": "iron", "costs": 20, "short": 16, "note": ""}]});
+        put(&mut w, "view", &view);
+        for one in ["press 300", "press 319", "slot 319", "press 320"] {
+            assert!(pieces(&w).contains(&one.into()), "{one}");
+        }
+        // The chest is one press away, and so is the way back.
+        assert!(w.click("Show the chest").is_empty());
+        assert!(pieces(&w).contains(&"slot 353".into()));
+        assert!(w.click("Show the page").is_empty());
+        assert!(!pieces(&w).contains(&"slot 353".into()));
+    }
+
+    #[test]
+    fn online_play_shows_only_where_a_server_is_known_and_asks_before_it_deletes() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut w = Walk::new(dir.path());
+        let put = |w: &mut Walk, all: &serde_json::Value| {
+            w.facts.insert("online".into(), value(all));
+            w.wait();
+        };
+        let has = |w: &Walk, what: &str| w.ui.controls().iter().any(|c| c.0 == what);
+        w.info.status = Status::Paused;
+        w.wait();
+        assert!(!has(&w, "Online Play"));
+        let person =
+            |id: &str, name: &str| serde_json::json!({"id": id, "name": name, "own": id == "1"});
+        let mut data = serde_json::json!({
+            "there": true, "state": "off", "why": "", "said": "", "me": null, "seen": true, "place": false, "show": true, "open": true,
+            "look": {"cape": "", "hat": "", "wings": ""}, "friends": [], "asks": [], "blocked": [], "invites": [], "party": [], "leads": false, "went": null});
+        put(&mut w, &data);
+        assert!(w.click("Online Play").is_empty());
+        assert_eq!(w.click("Turn on"), ["online_do"]);
+        assert!(!has(&w, "Delete everything"));
+        assert!(w.click("Friends").is_empty());
+        assert!(has(&w, "See what it does"));
+
+        data["state"] = "on".into();
+        data["party"] = serde_json::json!([person("1", "Robin"), person("2", "Wren")]);
+        data["leads"] = true.into();
+        data["asks"] = serde_json::json!([person("3", "Owl")]);
+        data["friends"] = serde_json::json!([{"id": "4", "name": "Finch", "online": true, "party": false, "place": "", "with": false}]);
+        put(&mut w, &data);
+        for one in ["Accept, Owl", "Invite, Finch", "Remove, Wren", "Leave"] {
+            assert_eq!(w.click(one), ["online_do"], "{one}");
+        }
+        assert!(w.click("Look").is_empty());
+        assert_eq!(w.click("Night"), ["online_do"]);
+        assert!(w.click("Your data").is_empty());
+        assert!(w.click("Delete everything").is_empty());
+        assert_eq!(w.click("Delete it"), ["online_do"]);
+
+        // A question of the party waits in the pause menu.
+        w.ui.set_state("page", "".into());
+        data["went"] = serde_json::json!({"name": "Wren", "place": "Hypixel"});
+        data["invites"] = serde_json::json!([person("5", "Lark")]);
+        put(&mut w, &data);
+        assert_eq!(w.click("Join, Hypixel"), ["online_do"]);
+        assert_eq!(w.click("Not now, Lark"), ["online_do"]);
+        w.ui.set_state("app", "emotes".into());
+        w.ui.set_state("page", "app".into());
+        w.wait();
+        assert_eq!(w.click("Sit"), ["online_do", "resume"]);
     }
 
     #[test]

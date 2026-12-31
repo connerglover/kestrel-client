@@ -171,6 +171,10 @@ The owner wants 0.2.0 to come with the 1.8.9 Rust port and with 26.4.1 and its S
   - [x] The parts of 1.8.9 that were overlooked: name and icon, start with the logo, places and portals behind the menu, skins, options taken over, controllers (2026-12-30, [what was tried](docs/minecraft-26.md#tried)). Owner's look open.
   - [x] Version cards on Home, approved and built on 2026-12-29: the kestrel flies over pines for 1.8.9 and over cherry trees for 26.4.1.
   - [x] Plugins for what 57 SkyBlock mods do, each thing once, in five waves (2026-12-29): [what is built and what isn't](docs/skyblock.md). Nothing plays for the player, and solvers start off.
+  - [x] [Hypixel](docs/hypixel.md) in Kestrel's look: Home, lobby, item shop, Bed Wars, SkyWars, Duels, the end of a game and a recorder for menus (2026-12-30, [what was tried](docs/hypixel.md#tried)).
+  - [ ] Hypixel: the owner plays there with Remember menus on this computer, then the forms get corrected and more pages follow. Ask Hypixel before a release. After that, 1.8.9.
+  - [x] [Online Play](server/online/README.md): server, sign-in through Mojang, looks, emotes, friends, parties and Delete everything, tried on one computer (2026-12-30, [what was tried](docs/minecraft-26.md#tried)). No build has an address, so it shows nowhere.
+  - [ ] Online Play: the owner decides about a domain, their VPS and the changed privacy promises, and asks the attorney about children. Only then a server and a build with its address.
   - [ ] Player profiles need Kestrel's own server: a key from Hypixel and an account to run server/profiles, both from the owner.
 - [x] wgpu 31 in the client (2026-12-28). Open: the private port still has wgpu 30, and the build on Mac and Linux wasn't run since.
 

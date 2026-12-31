@@ -18,8 +18,9 @@ The owner's order: Kestrel's code comes first. Horizon does what Kestrel has no 
 |Progress, replays and their videos|Kestrel's pages, over what Horizon records|
 |Server dialogs, the choice of a game mode with F3 and F4|Horizon, painted in Kestrel's colors|
 |Start with the logo, places behind the menu, portals, small messages, controllers|Kestrel|
+|[Hypixel's menus and games](hypixel.md), Online Play|Kestrel|
 
-Horizon's mod loader, its Mods pages, cosmetics, friends and online services are left out. `horizon-game/src/start.rs` starts the engine with an empty list of mods and never looks into the game's folder for any. The places where mods could join in are still in its code and do nothing.
+Horizon's mod loader, its Mods pages, cosmetics, friends and online services are left out. [Online Play](../server/online/README.md) is Kestrel's own and uses none of them. `horizon-game/src/start.rs` starts the engine with an empty list of mods and never looks into the game's folder for any. The places where mods could join in are still in its code and do nothing.
 
 ## How the owner wants it (2026-12-29)
 
@@ -68,6 +69,8 @@ All on 2026-12-28 on Windows with an RTX 5070 Ti, off-screen, with commands that
 
 - Also on 2026-12-30, in Enhanced, Fantasy and Photoreal with pictures: soul fire is blue, which was only wrong in Photoreal, and lightning has Kestrel's bolt and lights up the clouds and the ground. In Enhanced and Fantasy the game's own bolt was a dark stick, so they use Kestrel's too, also in 1.8.9, where that wasn't tried. Campfire smoke is as large as in Competitive, so an older note was wrong. This found and fixed: clouds, storm clouds and mist were 64 blocks too low, since they counted from a floor at 0.
 
+- Also on 2026-12-30, [Hypixel](hypixel.md#tried) in a world of your own, and Online Play with two games, a third player in a script, Kestrel's server and a stand-in for Mojang, all on one computer and with made-up accounts. Nothing was contacted while it was off. Turning on, the five switches, turning off, and deleting, after which neither the server's file nor any friend's list had the player. Asking by name, accepting, a party of three, blocking. A friend joined a server, and the others followed out of a world of their own and out of a server. Capes, wings, hats and all six emotes on another player, a helmet in place of a hat and an elytra in place of a cape. The server stopped and came back, and both games found it again. This found and fixed: joining a server right after leaving another one left an empty menu, an elytra that was invisible with one of Kestrel's capes, blocking somebody kept both in one party, the question to follow was missing on the page with friends, and a game that starts inside of a server had the HUD without its plugins' settings until the first menu opened.
+
 ### SkyBlock
 
 On 2026-12-29 all 48 plugins of [SkyBlock](skyblock.md) were built. These were seen in the game with pictures, in a world of your own with a made-up scoreboard, items, names above creatures and price lists:
@@ -106,6 +109,8 @@ Speed page: the time of the card with Horizon's part in it. Totems that others u
 SkyBlock plugins on the real Hypixel.
 
 Replays from a server, following another player, and a replay of someone who changes dimension. Being kicked while playing. Backing up a world from another version. The demo message. The small tests inside the fork's new files were never run, since testing all of Horizon takes too long here.
+
+Online Play on a real server, with real accounts and with more than three players. Its button in the Familiar menus, Remove, No longer friends, and small windows. The real Hypixel.
 
 Since 2026-12-30: playing with a real controller and its vibration, the sounds of the menu, another sound device, the note about a weak connection, copying a picture, and the icon on the taskbar.
 

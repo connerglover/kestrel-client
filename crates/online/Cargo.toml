@@ -1,0 +1,17 @@
+[package]
+name = "kestrel-online"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+getrandom = { version = "0.4.4", features = ["sys_rng"] }
+kestrel-store = { path = "../store" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.11"
+tungstenite = { version = "0.30", features = ["native-tls"] }
+
+[dev-dependencies]
+tempfile = "3"

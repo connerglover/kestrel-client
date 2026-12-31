@@ -787,6 +787,7 @@ part Main() {
       absolute: true  right: tiny ? 12 : 24  top: tiny ? 10 : 16  padding: 4  gap: 2  radius: 4  fill: night
       enter 320ms out { opacity: 0  y: -16 }
       row { radius: 2  on click { set page = "look" }  Flat("Settings", i_general) }
+      if online and online.there { row { radius: 2  label: "Online Play"  on click { set app = "online"  set app_from = ""  set app_set = false  set page = "app" }  Flat("Online", i_world) } }
       row {
         radius: 2  label: "Account and skin, " + world.player  on click { set page = "skin"  skin_page()  account_page() }
         row {
@@ -990,7 +991,8 @@ part Pause() {
             else if len(profiles) > 0 { ProfileButton() }
           }
         }
-        if len(profiles) > 0 and (not here or shots and not (tiny or short)) { row { ProfileButton() } }
+        if online and online.there { row { gap: 8  row { grow: 1  width: 0  radius: 2  label: "Online Play"  on click { set app = "online"  set app_from = ""  set app_set = false  set page = "app" }  Tall("Online", false, "") }  if len(profiles) > 0 and (not here or shots and not (tiny or short)) { ProfileButton() } } }
+        else if len(profiles) > 0 and (not here or shots and not (tiny or short)) { row { ProfileButton() } }
         row { radius: 2  on click { if leave_ask and here and here.server { set asking = "leave" } else { quit() } }  Tall(here and here.server ? "Disconnect" : "Save and quit", false, "") }
       }
     }
@@ -1329,6 +1331,7 @@ part OldMain() {
       row { To("Multiplayer", "servers") }
       row { gap: 9  if len(profiles) > 0 { To("Profiles", "profile") }  if len(plugins) > 0 { To("Plugins", "plugins") } }
       if shots { row { gap: 9  To("Screenshots", "shots")  To("Replays", "replays")  To("PvP stats", "stats") } }
+      if online and online.there { row { radius: 2  label: "Online Play"  on click { set app = "online"  set app_from = ""  set app_set = false  set page = "app" }  Slab("Online Play") } }
       row { gap: 9  margin: [short ? 6 : 14, 0, 0, 0]  To("Options", "options")  row { grow: 1  width: 0  radius: 2  on click { set asking = "exit" }  Slab("Quit game") } }
     }
   }
@@ -1346,6 +1349,7 @@ part OldPause() {
       row { radius: 2  autofocus: true  label: "Back to game"  on click { resume() }  Slab("Back to game") }
       row { gap: 9  margin: [short ? 6 : 14, 0, 0, 0]  To("Progress", "progress")  To(here.server ? "Server" : "This world", "here") }
       row { gap: 9  To("Options", "options")  if len(profiles) > 0 { To("Profiles", "profile") } }
+      if online and online.there { row { radius: 2  label: "Online Play"  on click { set app = "online"  set app_from = ""  set app_set = false  set page = "app" }  Slab("Online Play") } }
       if shots { row { gap: 9  To("Screenshots", "shots")  To("Notes", "notes")  To("PvP stats", "stats") } }
       row { radius: 2  margin: [short ? 6 : 14, 0, 0, 0]  label: here.server ? "Disconnect" : "Save and quit to title"  on click { if leave_ask and here and here.server { set asking = "leave" } else { quit() } }  Slab(here.server ? "Disconnect" : "Save and quit to title") }
     }
@@ -4057,6 +4061,7 @@ part Boxes() {
       row {
         gap: 8  align: center  min_height: 34
         text { text: named_box  size: 27  font: big  weight: 400  line: 1.1  wrap: true  grow: 1  width: 0 }
+        if hy_view and hy_view.page { row { radius: 2  on click { set hy_chest = false }  Small("Show the page", false) } }
         if view.sorts {
           row { radius: 2  on click { view_press("sort") }  Small("Sort", false) }
           row { radius: 2  on click { view_press("all") }  Small("Take all", false) }
@@ -4479,10 +4484,454 @@ part Offered() {
   }
 }
 
+// ---------- Hypixel ----------
+// Its menu of games and the shops of Bed Wars as pages, and how a game ended. A box with the
+// `piece` `press 5` is that slot of the real menu. Plays and the rest are commands of the server.
+state hy_page = "Play"
+state hy_game = ""      // Without one it is the first
+state hy_name = ""      // Whom to invite
+state hy_chest = false  // The chest itself shows instead
+state hy_more = false   // Another game was asked for after the last one
+let hy_view = status == "view" and view ? view.page : false  // The last menu stays known after it closed
+let hy_coins = [["iron", #d5d8dc], ["gold", #f0b93a], ["diamond", #5fd3e0], ["emerald", #43c46a]]
+// Small pictures of 10 by 10: the whole shape, what is darker, what is lighter, and wood.
+let hy_ingot = ["M4 2h4v1H4ZM2 3h7v1H2ZM1 4h8v1H1ZM1 5h8v1H1ZM1 6h7v1H1ZM2 7h4v1H2Z", "M8 4h1v1H8ZM7 5h2v1H7ZM5 6h3v1H5ZM2 7h4v1H2Z", "M4 3h2v1H4ZM2 4h2v1H2Z", ""]
+let hy_gem = ["M3 1h4v1H3ZM2 2h6v1H2ZM1 3h8v1H1ZM1 4h8v1H1ZM2 5h6v1H2ZM3 6h4v1H3ZM4 7h2v1H4Z", "M8 3h1v1H8ZM8 4h1v1H8ZM7 5h1v1H7ZM6 6h1v1H6ZM5 7h1v1H5Z", "M3 2h2v1H3ZM2 3h2v1H2Z", ""]
+let hy_pictures = [["bedwars", "hypixel-bedwars.png"], ["skywars", "hypixel-skywars.png"], ["duels", "hypixel-duels.png"], ["skyblock", "hypixel-skyblock.png"], ["murder", "hypixel-murder.png"], ["build", "hypixel-build.png"], ["arcade", "hypixel-arcade.png"], ["pit", "hypixel-pit.png"]]
+part HyPicture(id, high) { each p in hy_pictures { if pick(p, 0) == id { image { source: pick(p, 1)  width: 100%  height: high  fit: cover  crisp: true } } } }
+part Sign10(s, c, u) {
+  box {
+    width: 10 * u  height: 10 * u  shrink: 0
+    icon { absolute: true  left: 0  top: 0  width: 10 * u  height: 10 * u  view: 10  path: pick(s, 0)  color: c }
+    icon { absolute: true  left: 0  top: 0  width: 10 * u  height: 10 * u  view: 10  path: pick(s, 1)  color: #00000059 }
+    icon { absolute: true  left: 0  top: 0  width: 10 * u  height: 10 * u  view: 10  path: pick(s, 2)  color: #ffffff8c }
+    if pick(s, 3) != "" { icon { absolute: true  left: 0  top: 0  width: 10 * u  height: 10 * u  view: 10  path: pick(s, 3)  color: #8a6236 } }
+  }
+}
+part HyCoin(name) { each c in hy_coins { if pick(c, 0) == name { Sign10(index < 2 ? hy_ingot : hy_gem, pick(c, 1), 2) } } }
+part HyTab(name, on) { row { grow: 1  min_height: 40  padding: [0, 10]  radius: 2  align: center  shrink: 0  fill: on ? chosen : hover ? faint : clear  color: on or hover ? ink : soft  Name(name) } }
+part HyBox(name) { text { text: name  font: px  size: 18.667  weight: 400  line: 1.1  margin: [0, 0, 6, 0] } }
+part HyNone(words) { text { text: words  color: soft  size: 13  wrap: true  line: 1.4 } }
+// A command goes to the server after its menu is closed.
+part HyDo(what, who, name, main, small) {
+  row { radius: 2  shrink: 0  label: who != "" and what != "play" ? name + ", " + who : name  on click { app_press("hypixel", what, who)  if what == "play" or what == "lobby" { if hy_view { view_close() } else { resume() } } }  if small { Small(name, false) } else { Btn(name, main) } }
+}
+part HyHero(g) {
+  box {
+    height: clamp(height * 0.36, 200, 262)  radius: 2  clip: true  shrink: 0
+    HyPicture(g.id, 100%)
+    box { absolute: true  left: 0  top: 0  bottom: 0  width: 80%  fill: #10161ef2  fill2: #10161e00  angle: 90 }
+    column {
+      absolute: true  left: 16  top: 12  bottom: 14  right: 14
+      text { text: g.name  font: big  size: 40.5  weight: 400  line: 1 }
+      text { text: g.note  color: #d5dde4 }
+      row {
+        gap: 20  margin: [8, 0, 0, 0]
+        each f in g.facts { column { text { text: f.value  own: true  font: px  size: 24  weight: 400  line: 1.1 }  text { text: f.name  color: soft  size: 13 } } }
+        if hy_view and hy_view.playing and pick(hy_view.playing, g.id) { column { text { text: pick(hy_view.playing, g.id)  own: true  font: px  size: 24  weight: 400  line: 1.1 }  text { text: "Playing now"  color: soft  size: 13 } } }
+      }
+      box { grow: 1 }
+      if len(g.modes) > 1 { row { self: start  padding: 2  gap: 2  radius: 2  fill: night  each m in g.modes { row { radius: 2  label: g.name + ", " + m.name  on click { app_press("hypixel", "mode", m.id) }  Pill(m.name, m.id == g.mode) } } } }
+      row {
+        gap: 6  margin: [8, 0, 0, 0]
+        row { radius: 2  label: "Play " + g.name  on click { app_press("hypixel", "play", g.mode)  if hy_view { view_close() } else { resume() } }  Btn("Play", true) }
+        if hy_view and pick(hy_view.slots, g.id) { row { radius: 2  label: "Lobby of " + g.name  piece: "press " + pick(hy_view.slots, g.id)  Btn("Go to its lobby", false) } }
+        row { radius: 2  label: g.star ? "No longer first: " + g.name : "Always first: " + g.name  on click { app_press("hypixel", "star", g.id) }  row { width: 44  height: 40  radius: 2  align: center  justify: center  fill: hover ? hovered : faint  color: g.star ? lamp : #6d8798  Edge(false, false)  Glyph(i_star, 18) } }
+      }
+    }
+  }
+}
+part HyCard(g, on, wide) {
+  column {
+    width: wide  radius: 2  clip: true  shrink: 0  fill: on ? chosen : hover ? hovered : raised  border: 2  border_color: on ? accent : clear
+    label: g.name  on click { set hy_game = g.id }
+    HyPicture(g.id, clamp(height * 0.1, 52, 72))
+    row { padding: [6, 8, 8, 8]  align: center  gap: 4  text { text: g.name  font: px  size: 18.667  weight: 400  line: 1.1  grow: 1  width: 0  clip: true }  if g.star { row { color: lamp  Glyph(i_star, 12) } } }
+  }
+}
+part HyPerson(name, note) { column { grow: 1  width: 0  Theirs(name)  if note != "" { text { text: note  size: 13  color: soft  wrap: true  line: 1.3 } } } }
+part HyInvite() {
+  row {
+    gap: 6  align: center  margin: [8, 0, 0, 0]
+    box { grow: 1  width: 0  height: 34  Field()  input { bind: hy_name  height: 34  padding: [0, 10]  limit: 16  label: "Name to invite"  placeholder: "Name"  on submit { app_press("hypixel", "invite", hy_name)  set hy_name = "" } } }
+    row { radius: 2  disabled: hy_name == ""  opacity: hy_name == "" ? 0.5 : 1  on click { app_press("hypixel", "invite", hy_name)  set hy_name = "" }  Small("Invite", false) }
+  }
+}
+part HyAsks() {
+  each a in hypixel.asks {
+    column {
+      gap: 6  padding: [8, 0]
+      row { HyPerson(a.name, a.party ? "Wants you in their party" : "Wants to be friends") }
+      row { gap: 6  if a.party { HyDo("join", a.name, "Join", false, true)  HyDo("ignore", a.name, "Not now", false, true) } else { HyDo("accept", a.name, "Accept", false, true)  HyDo("deny", a.name, "No", false, true) } }
+    }
+  }
+}
+part HyPlay(wide) {
+  let first = pick(hypixel.games, 0).id
+  let which = hy_game == "" ? first : hy_game
+  let side = wide > 760 ? 196 : 0
+  row {
+    gap: 12  align: stretch  grow: 1  min_height: 0
+    column {
+      grow: 1  width: 0  gap: 12  scroll: true
+      each g in hypixel.games { if g.id == which { HyHero(g) } }
+      row { wrap: true  gap: 8  each g in hypixel.games { HyCard(g, g.id == which, floor((wide - (side > 0 ? side + 12 : 0) - 24) / 4) - 1) } }
+    }
+    if side > 0 {
+      column {
+        width: side  gap: 12  shrink: 0  scroll: true
+        if len(hypixel.asks) { column { padding: 12  radius: 2  fill: raised  shrink: 0  HyAsks() } }
+        column { padding: 12  radius: 2  fill: raised  shrink: 0  HyBox("Party")  if len(hypixel.party) == 0 { HyNone("You play alone.") }  each p in hypixel.party { row { padding: [4, 0]  HyPerson(p.own ? "You" : p.name, p.lead ? "Leads it" : "") } }  HyInvite() }
+        column { padding: 12  radius: 2  fill: raised  grow: 1  HyBox("Friends")  HyFriends(true) }
+      }
+    }
+  }
+}
+part HyFriends(short) {
+  if not hypixel.listed { HyNone("Hypixel only tells who is online when you ask.") }
+  else if len(hypixel.friends) == 0 { HyNone("Nobody is online.") }
+  each f in hypixel.friends { if not short or index < 6 { row { padding: [5, 0]  gap: 8  align: center  HyPerson(f.name, f.place)  if not short and not f.with { HyDo("invite", f.name, "Invite", false, true) } } } }
+  row { margin: [8, 0, 0, 0]  HyDo("friends", "", hypixel.listed ? "Look again" : "Who is online", false, true) }
+}
+part HyPeople(wide) {
+  let half = floor((wide - 12) / 2)
+  row {
+    gap: 12  grow: 1  min_height: 0
+    column {
+      width: half  gap: 12  scroll: true
+      column {
+        padding: 14  radius: 2  fill: raised  shrink: 0  HyBox("Your party")
+        if len(hypixel.party) == 0 { HyNone("You play alone. Invite someone, or ask Hypixel if you came here with a party.") }
+        else { HyNone(hypixel.leads ? "You lead it. Hypixel lets the leader choose the game." : "Its leader chooses the game.") }
+        each p in hypixel.party { row { padding: [6, 0]  gap: 6  align: center  HyPerson(p.own ? "You" : p.name, p.lead ? "Leader" : "")  if hypixel.leads and not p.own { HyDo("lead", p.name, "Make leader", false, true)  HyDo("remove", p.name, "Remove", false, true) } } }
+        HyInvite()
+        row { gap: 6  wrap: true  margin: [8, 0, 0, 0]  HyDo("party", "", "Look again", false, true)  if hypixel.leads { HyDo("warp", "", "Bring everyone here", false, true) }  if len(hypixel.party) { HyDo("leave", "", "Leave", false, true) } }
+      }
+      if len(hypixel.asks) { column { padding: 14  radius: 2  fill: raised  shrink: 0  HyBox("Questions for you")  HyAsks() } }
+    }
+    column { width: half  scroll: true  column { padding: 14  radius: 2  fill: raised  shrink: 0  HyBox("Friends")  HyFriends(false) } }
+  }
+}
+part HyTile(m, wide) {
+  row { width: wide  min_height: 48  padding: [6, 8]  gap: 10  radius: 2  align: center  shrink: 0  fill: hover ? hovered : raised  label: m.name  piece: "press " + m.id  box { width: 34  height: 34  shrink: 0  piece: "slot " + m.id }  text { text: m.name  own: true  font: px  size: 18.667  weight: 400  line: 1.1  grow: 1  width: 0  wrap: true } }
+}
+part HyRest(list, wide) { let n = wide > 700 ? 4 : 3  row { wrap: true  gap: 8  each m in list { HyTile(m, floor((wide - 8 * (n - 1)) / n) - 1) } } }
+part HyShown() { if hy_view { row { radius: 2  self: start  on click { set hy_chest = true }  HyTab("Show the chest", false) } } }
+part HyHome(wide) {
+  row {
+    width: wide  height: min(height - 24, 600)  radius: 4  clip: true  fill: base  piece: "window"
+    enter 160ms out { opacity: 0 }
+    column {
+      width: 168  padding: 10  gap: 2  fill: night  shrink: 0
+      text { text: "Hypixel"  font: big  size: 27  weight: 400  line: 1.1  margin: [6, 10, 10, 10] }
+      each n in hy_view and len(hy_view.more) ? ["Play", "People", "Everything else"] : ["Play", "People"] { row { radius: 2  label: n  on click { set hy_page = n }  row { grow: 1  HyTab(n, hy_page == n) } } }
+      box { grow: 1 }
+      HyShown()
+      if hypixel.level != "" { text { text: "Level " + hypixel.level  color: soft  size: 13  margin: [8, 10] } }
+    }
+    column {
+      grow: 1  width: 0  padding: 16
+      if hy_page == "People" { HyPeople(wide - 200) }
+      else if hy_page == "Everything else" and hy_view and len(hy_view.more) { column { grow: 1  min_height: 0  scroll: true  gap: 12  text { text: "What else Hypixel’s menu has"  font: big  size: 27  weight: 400  line: 1.1 }  HyRest(hy_view.more, wide - 200) } }
+      else { HyPlay(wide - 200) }
+    }
+  }
+}
+// One thing to buy. What is too dear lies lower and says how much is missing.
+part HyGood(g, wide) {
+  column {
+    let far = g.short > 0
+    width: wide  height: 98  padding: 10  radius: 2  shrink: 0  fill: far ? #1c242e : hover ? hovered : raised  piece: "press " + g.id
+    label: g.name + ", " + g.costs + " " + g.coin + (far ? ", " + g.short + " short" : "")
+    row {
+      gap: 8  grow: 1
+      box { width: 34  height: 34  shrink: 0  opacity: far ? 0.5 : 1  piece: "slot " + g.id }
+      column { grow: 1  width: 0  color: far ? soft : ink  text { text: g.name  own: true  size: 13  weight: 700  line: 1.2  wrap: true }  if g.note != "" { text { text: g.note  size: 13  color: soft  line: 1.3 } } else if g.count > 1 { text { text: g.count + " pieces"  size: 13  color: soft  line: 1.3 } } }
+    }
+    row { gap: 7  align: center  HyCoin(g.coin)  text { text: g.costs  font: px  size: 24  weight: 400  line: 1  color: far ? bad_ink : ink }  box { grow: 1 }  if far { text { text: g.short + " short"  size: 13  color: soft } } }
+  }
+}
+part HyShop(s) {
+  let wide = min(width - 24, 880)
+  let side = len(s.tabs) ? 172 : 0
+  let n = wide - side > 620 ? 4 : 3
+  let tile = floor((wide - side - 32 - 8 * (n - 1)) / n) - 1
+  row {
+    width: wide  height: min(height - 24, 560)  radius: 4  clip: true  fill: base  piece: "window"
+    enter 160ms out { opacity: 0 }
+    if side > 0 {
+      column {
+        width: side  padding: 10  gap: 2  fill: night  shrink: 0  scroll: true
+        text { text: s.title  font: big  size: 27  weight: 400  line: 1.1  margin: [6, 10, 10, 10] }
+        each t in s.tabs { row { radius: 2  shrink: 0  label: t.name  piece: "press " + t.id  row { grow: 1  min_height: 40  padding: [0, 10]  radius: 2  align: center  fill: t.on ? chosen : hover ? faint : clear  color: t.on or hover ? ink : soft  Theirs(t.name) } } }
+        box { grow: 1 }
+        HyShown()
+      }
+    }
+    column {
+      grow: 1  width: 0  padding: 16  gap: 14
+      row { gap: 8  align: center  if side == 0 { text { text: s.title  font: big  size: 27  weight: 400  line: 1.1  margin: [0, 10, 0, 0] } }  each h in s.have { row { height: 36  padding: [0, 12]  gap: 8  radius: 2  align: center  fill: sunk  label: h.coin + ", " + h.count  HyCoin(h.coin)  text { text: h.count  font: px  size: 24  weight: 400  line: 1 } } }  box { grow: 1 }  if side == 0 { HyShown() } }
+      column {
+        grow: 1  min_height: 0  scroll: true  gap: 12
+        row { wrap: true  gap: 8  each g in s.goods { HyGood(g, tile) } }
+        if len(s.more) { HyRest(s.more, wide - side - 32) }
+      }
+      if side > 0 { text { text: "Click to buy. Shift and click puts it in Quick Buy. A number puts it in that slot."  size: 13  color: soft  wrap: true } }
+    }
+  }
+}
+// How the last game went.
+part HyEnd(e) {
+  box { absolute: true  left: 0  top: 0  right: 0  bottom: 0  fill: #0b0e12b0  modal: true  enter 260ms { opacity: 0 }
+  let wide = min(width - 48, 460)
+  column {
+    absolute: true  left: max(24, width * 0.07)  top: 50%  y: -50%  width: wide
+    enter 260ms out { x: -14  opacity: 0 }
+    text { text: e.won ? "You won" : "Game over"  font: big  size: 81  weight: 400  line: 0.95 }
+    text { text: e.game + (e.mode != "" ? ", " + e.mode : "") + ", " + e.time  font: px  size: 24  weight: 400  line: 1.1  margin: [8, 0, 0, 0] }
+    row { gap: 6  margin: [22, 0, 6, 0]  each c in e.counts { column { grow: 1  width: 0  padding: [12, 14]  radius: 2  fill: base  text { text: c.count  font: big  size: 27  weight: 400  line: 1.1 }  text { text: c.name  size: 13  color: soft } } } }
+    if len(e.earned) { column { padding: 14  gap: 4  radius: 2  fill: base  text { text: "What it brought you"  weight: 700 }  each w in e.earned { text { text: w  own: true  color: good_ink } } } }
+    row {
+      gap: 8  margin: [18, 0, 0, 0]
+      if e.again != "" { HyDo("play", e.again, "Play again", true, false) }
+      row { radius: 2  on click { set hy_more = true  set hy_page = "Play" }  Btn("Another game", false) }
+      HyDo("lobby", "", "Lobby", false, false)
+      row { radius: 2  on click { app_press("hypixel", "end", "")  resume() }  Btn("Close", false) }
+    }
+  }
+  if width > 860 { box { absolute: true  right: width * 0.12  top: 50%  y: -50%  width: height * 0.32  height: height * 0.66  piece: "figure 0"  enter 260ms out { x: 14  opacity: 0 } } }
+}
+}
+part HyApp() {
+  if hypixel and hypixel.end and not hy_more { HyEnd(hypixel.end) }
+  else {
+    box {
+      absolute: true  left: 0  top: 0  right: 0  bottom: 0  align: center  justify: center  modal: true  on outside { if app_from == "key" { resume() } else { set page = app_from } }
+      if hypixel { HyHome(min(width - 24, 960)) }
+      else { column { width: min(width - 24, 420)  padding: 22  gap: 10  radius: 4  fill: base  Title2("You aren’t on Hypixel")  text { text: "This page works after you join Hypixel in Multiplayer."  color: soft  wrap: true  line: 1.4 }  row { margin: [6, 0, 0, 0]  row { radius: 2  autofocus: true  on click { if app_from == "key" { resume() } else { set page = app_from } }  Btn("Close", true) } } } }
+    }
+  }
+}
+part HyMenu() {
+  box { absolute: true  left: 0  top: 0  right: 0  bottom: 0  align: center  justify: center  if hy_view.page == "shop" { HyShop(hy_view) } else if hypixel { HyHome(min(width - 24, 960)) } }
+}
+
+// ---------- Online Play ----------
+// Friends, parties and looks, only in builds that know Kestrel's server. See `online` in docs/themes.md.
+state ol_page = "Your data"
+state ol_kind = "Capes"
+state ol_turn = 200    // Degrees; 180 is from behind
+state ol_sure = false
+state ol_name = ""
+state ol_block = ""    // The friend whose other buttons show
+let ol_capes = [["kestrel", "Kestrel", "look-cape-kestrel.png"], ["night", "Night", "look-cape-night.png"], ["lantern", "Lantern", "look-cape-lantern.png"], ["moss", "Moss", "look-cape-moss.png"], ["harbor", "Harbor", "look-cape-harbor.png"], ["chess", "Chess", "look-cape-chess.png"], ["snow", "Snow", "look-cape-snow.png"], ["ember", "Ember", "look-cape-ember.png"]]
+let ol_hats = [["top", "Top hat", "look-hat-top.png"], ["crown", "Crown", "look-hat-crown.png"], ["straw", "Straw hat", "look-hat-straw.png"], ["lantern", "Lantern", "look-hat-lantern.png"]]
+let ol_wings = [["kestrel", "Kestrel", "look-wings-kestrel.png"], ["raven", "Raven", "look-wings-raven.png"], ["dove", "Dove", "look-wings-dove.png"], ["moth", "Moth", "look-wings-moth.png"]]
+let ol_emotes = [["wave", "Wave", "Hold up a hand"], ["bow", "Bow", "A short bow"], ["clap", "Clap", "For a good round"], ["point", "Point", "Look over there"], ["sit", "Sit", "Sit down anywhere"], ["dance", "Dance", "Two steps, again and again"]]
+let ol_ring = [[0, -0.36], [0.33, -0.18], [0.33, 0.18], [0, 0.36], [-0.33, 0.18], [-0.33, -0.18]]
+let ol_on = online and online.state == "on"
+part OlDo(what, who, name, words) { row { radius: 2  shrink: 0  label: words != "" ? name + ", " + words : name  on click { online_do(what, who) }  Small(name, false) } }
+part OlDot(words, tone) { row { gap: 9  align: center  padding: [3, 0]  box { width: 8  height: 8  shrink: 0  fill: tone }  text { text: words  grow: 1  width: 0  wrap: true } } }
+part OlFlip(what, name, note, on) { row { radius: 2  label: name + (on ? ", on" : ", off")  on click { online_do(what, "") }  Flip(name, note, on) } }
+part OlData(wide) {
+  let two = wide > 560
+  let half = two ? floor((wide - 12) / 2) : wide
+  column {
+    grow: 1  min_height: 0  scroll: true  gap: 12
+    row {
+      padding: 16  gap: 16  radius: 2  align: center  fill: raised  shrink: 0
+      column {
+        grow: 1  width: 0  gap: 4  Title2("Friends, parties and looks")
+        text { color: online.state == "lost" or online.why != "" ? warn_ink : soft  wrap: true  line: 1.4  text: online.why != "" ? online.why : ol_on ? "On. Mojang confirmed your name, and Kestrel’s server never saw your sign-in." : online.state == "asks" ? "Asking Mojang whether you are you" : online.state == "lost" ? "The server doesn’t answer. Kestrel tries again by itself." : "Off. Kestrel never contacts its server until you turn this on. Everything else works without it." }
+      }
+      row { radius: 2  shrink: 0  autofocus: true  on click { online_do("on", "")  set ol_sure = false }  Btn(ol_on ? "Turn off" : online.state == "off" ? "Turn on" : "Stop", online.state == "off") }
+    }
+    row {
+      gap: 12  wrap: true  align: stretch  shrink: 0
+      column {
+        width: half  padding: 14  radius: 2  fill: raised
+        HyBox("What the server keeps")
+        OlDot("Your Minecraft ID and name", accent)
+        OlDot("Friends, requests and who you blocked", accent)
+        OlDot("The look you picked, and if anyone may ask you", accent)
+        box { height: 12 }
+        HyBox("What it never keeps")
+        OlDot("Your email, password or real name", good_ink)
+        OlDot("Your address on the internet", good_ink)
+        OlDot("When, where or how long you play", good_ink)
+        OlDot("Anything you write", good_ink)
+      }
+      column {
+        width: half  padding: 14  radius: 2  fill: raised
+        HyBox("Who sees what")
+        OlFlip("seen", "Friends see that you are online", "Forgotten the moment you leave.", online.seen)
+        OlFlip("place", "Friends see which server you are on", "Off until you want it.", online.place)
+        OlFlip("show", "Show other players’ looks", "Capes, hats, wings and emotes.", online.show)
+        OlFlip("open", "Anyone may ask to be friends", "Off: only you can ask.", online.open)
+      }
+    }
+    row {
+      gap: 8  align: center  shrink: 0
+      text { grow: 1  width: 0  wrap: true  line: 1.4  color: ol_sure ? bad_ink : soft  text: online.said != "" ? online.said : ol_sure ? "This deletes your friends and look from the server, and turns it off." : ol_on ? "The server’s code is public, so anyone can check this." : "Turn it on to delete what the server has about you." }
+      if ol_sure and ol_on { row { radius: 2  on click { set ol_sure = false }  Small("Keep it", false) }  row { radius: 2  on click { online_do("delete", "")  set ol_sure = false }  Small("Delete it", true) } }
+      else if ol_on { row { radius: 2  on click { set ol_sure = true }  Small("Delete everything", true) } }
+    }
+  }
+}
+part OlOff(words) {
+  column {
+    grow: 1  align: center  justify: center  gap: 10
+    Title2(online.state == "off" ? "Online Play is off" : "Not connected yet")
+    text { text: online.state == "off" ? words : "Kestrel keeps trying. Everything else works without it."  color: soft  wrap: true  line: 1.4  text_align: center  max_width: 340 }
+    row { radius: 2  on click { set ol_page = "Your data" }  Btn("See what it does", true) }
+  }
+}
+// Something to wear.
+part OlTile(kind, l, on, wide) {
+  column {
+    width: wide  radius: 2  shrink: 0  clip: true  padding: [6, 8, 8, 8]  fill: on ? chosen : hover ? hovered : raised  border: 2  border_color: on ? accent : clear
+    label: pick(l, 1) + (on ? ", worn" : "")  on click { online_do(kind, pick(l, 0)) }
+    box { height: clamp(height * 0.13, 56, 96)  image { source: pick(l, 2)  width: 100%  height: 100%  fit: contain  crisp: true } }
+    Name(pick(l, 1))
+    text { text: on ? "Wearing it" : " "  size: 13  color: soft }
+  }
+}
+part OlLook(wide) {
+  let side = wide > 560 ? 240 : 0
+  let room = wide - (side > 0 ? side + 14 : 0)
+  row {
+    grow: 1  min_height: 0  gap: 14  align: stretch
+    if side > 0 {
+      column {
+        width: side  padding: 10  gap: 8  radius: 2  fill: raised  shrink: 0
+        box { grow: 1  min_height: 0  piece: "figure " + (1000 + ol_turn) }
+        row { gap: 6  justify: center  row { radius: 2  on click { set ol_turn = mod(ol_turn + 45, 360) }  Small("Turn", false) }  row { radius: 2  on click { set ol_turn = mod(ol_turn + 180, 360) }  Small("Other side", false) } }
+      }
+    }
+    column {
+      grow: 1  width: 0  gap: 12
+      row { self: start  padding: 2  gap: 2  radius: 2  fill: night  shrink: 0  each k in ["Capes", "Hats", "Wings", "Emotes"] { row { radius: 2  label: k  on click { set ol_kind = k  set ol_turn = k == "Hats" or k == "Emotes" ? 25 : 200 }  Pill(k, ol_kind == k) } } }
+      column {
+        grow: 1  min_height: 0  scroll: true  gap: 12
+        let four = floor((room - 24) / 4) - 1
+        row {
+          wrap: true  gap: 8
+          if ol_kind == "Capes" { each l in ol_capes { OlTile("cape", l, online.look.cape == pick(l, 0), four) } }
+          if ol_kind == "Hats" { each l in ol_hats { OlTile("hat", l, online.look.hat == pick(l, 0), four) } }
+          if ol_kind == "Wings" { each l in ol_wings { OlTile("wings", l, online.look.wings == pick(l, 0), four) } }
+          if ol_kind == "Emotes" { each l in ol_emotes { column { width: floor((room - 8) / 2) - 1  padding: 10  gap: 2  radius: 2  shrink: 0  fill: hover ? hovered : raised  label: "Show " + pick(l, 1)  on click { online_do("emote", pick(l, 0)) }  Name(pick(l, 1))  text { text: pick(l, 2)  size: 13  color: soft } } } }
+        }
+        text { text: ol_kind == "Emotes" ? "Press B in a game to choose one. Click one here to see it on your player." : ol_kind == "Wings" ? "All of it is free. Click again to take it off. Wings go in place of a cape." : "All of it is free. Click again to take it off."  size: 13  color: soft  wrap: true }
+      }
+    }
+  }
+}
+part OlPeople(wide) {
+  let half = wide > 560 ? floor((wide - 12) / 2) : wide
+  row {
+    grow: 1  min_height: 0  gap: 12  wrap: wide <= 560  scroll: wide <= 560
+    column {
+      width: half  scroll: wide > 560
+      column {
+        padding: 14  radius: 2  fill: raised  shrink: 0  HyBox("Friends")
+        row {
+          gap: 6  align: center  margin: [0, 0, 6, 0]
+          box { grow: 1  width: 0  height: 34  Field()  input { bind: ol_name  height: 34  padding: [0, 10]  limit: 16  label: "Add by Minecraft name"  placeholder: "Add by Minecraft name"  on submit { online_do("befriend", ol_name)  set ol_name = "" } } }
+          row { radius: 2  disabled: ol_name == ""  opacity: ol_name == "" ? 0.5 : 1  on click { online_do("befriend", ol_name)  set ol_name = "" }  Small("Add", false) }
+        }
+        if online.said != "" { text { text: online.said  size: 13  color: soft  wrap: true  line: 1.4 } }
+        each p in online.asks { column { padding: [6, 0]  gap: 6  row { HyPerson(p.name, "Wants to be friends") }  row { gap: 6  OlDo("accept", p.id, "Accept", p.name)  OlDo("refuse", p.id, "No", p.name)  OlDo("block", p.id, "Block", p.name) } } }
+        each f in online.friends {
+          column {
+            padding: [6, 0]  gap: 6
+            row {
+              gap: 6  align: center
+              HyPerson(f.name, not f.online ? "Offline" : f.with ? "In your party" : f.place != "" ? "On " + f.place : f.party ? "In a party" : "Online")
+              if f.online and not f.with { OlDo("invite", f.id, "Invite", f.name) }
+              row { radius: 2  label: "More about " + f.name  on click { set ol_block = ol_block == f.id ? "" : f.id }  Small(ol_block == f.id ? "Less" : "More", false) }
+            }
+            if ol_block == f.id { row { gap: 6  OlDo("part", f.id, "No longer friends", f.name)  OlDo("block", f.id, "Block", f.name) } }
+          }
+        }
+        if len(online.friends) + len(online.asks) == 0 { HyNone("Nobody yet. Add someone by their name.") }
+        if len(online.blocked) { box { height: 10 }  HyBox("Blocked")  each p in online.blocked { row { padding: [5, 0]  align: center  HyPerson(p.name, "")  OlDo("unblock", p.id, "Unblock", p.name) } } }
+      }
+    }
+    column {
+      width: half  gap: 12  scroll: wide > 560
+      OlCards(raised)
+      column {
+        padding: 14  radius: 2  fill: raised  shrink: 0  HyBox("Your party")
+        HyNone(len(online.party) > 1 ? "When you join a server, the others get asked to follow." : "You play alone. Invite a friend who is online.")
+        if len(online.party) > 1 {
+          each p in online.party { row { padding: [6, 0]  align: center  HyPerson(p.own ? "You" : p.name, index == 0 ? "Leader" : "")  if online.leads and not p.own { OlDo("remove", p.id, "Remove", p.name) } } }
+          row { margin: [8, 0, 0, 0]  OlDo("leave", "", "Leave", "") }
+        }
+      }
+      column { padding: 14  radius: 2  fill: raised  shrink: 0  HyBox("No chat here")  HyNone("Talk in the game or in your own app. Kestrel has no messages that someone could read.") }
+    }
+  }
+}
+part OlApp() {
+  let wide = min(width - 24, 960)
+  let side = width < 700 ? 130 : 168
+  box {
+    absolute: true  left: 0  top: 0  right: 0  bottom: 0  align: center  justify: center  modal: true  on outside { set page = app_from }
+    row {
+      width: wide  height: min(height - 24, 520)  radius: 4  clip: true  fill: base  piece: "window"
+      enter 160ms out { opacity: 0 }
+      column {
+        width: side  padding: 10  gap: 2  fill: night  shrink: 0
+        text { text: "Online Play"  font: big  size: 27  weight: 400  line: 1.1  margin: [6, 10, 10, 10] }
+        each n in ["Your data", "Look", "Friends"] { row { radius: 2  label: n  on click { set ol_page = n }  row { grow: 1  HyTab(n, ol_page == n) } } }
+        box { grow: 1 }
+        row { padding: [8, 10]  gap: 8  align: center  color: soft  box { width: 8  height: 8  fill: ol_on ? good_ink : bad_ink }  text { size: 13  text: ol_on ? "Connected" : online.state == "off" ? "Off" : online.state == "lost" ? "No connection" : "Connecting" } }
+      }
+      column {
+        grow: 1  width: 0  padding: 16
+        if ol_page == "Your data" { OlData(wide - side - 32) }
+        else if not ol_on { OlOff(ol_page == "Look" ? "Your look is only seen by others who turned it on too." : "Friends and parties need it, because someone has to pass the invites on.") }
+        else if ol_page == "Look" { OlLook(wide - side - 32) }
+        else { OlPeople(wide - side - 32) }
+      }
+    }
+  }
+}
+// The emotes, around the middle.
+part OlEmotes() {
+  let size = min(420, height * 0.7)
+  box {
+    absolute: true  left: 0  top: 0  right: 0  bottom: 0  modal: true  on outside { resume() }
+    box {
+      absolute: true  left: 50%  top: 50%  x: -50%  y: -50%  width: size  height: size
+      enter 120ms out { opacity: 0  scale: 0.94 }
+      if ol_on {
+        each l in ol_emotes {
+          let at = pick(ol_ring, index)
+          row { absolute: true  left: size * (0.5 + pick(at, 0))  top: size * (0.5 + pick(at, 1))  x: -50%  y: -50%  radius: 2  label: pick(l, 1)  on click { online_do("emote", pick(l, 0))  resume() }  Btn(pick(l, 1), false) }
+        }
+      } else { column { absolute: true  left: 50%  top: 50%  x: -50%  y: -50%  align: center  gap: 10  text { text: "Emotes need Online Play."  font: px  size: 18.667 }  row { radius: 2  on click { set app = "online"  set ol_page = "Your data"  set app_from = "" }  Btn("See what it does", true) } } }
+    }
+  }
+}
+// Somebody of the party went to a server, or wants the player in theirs.
+// What friends ask for, each with its answers.
+part OlCards(tone) {
+  if online.went { column { padding: 14  gap: 10  radius: 4  fill: tone  shrink: 0  row { HyPerson(online.went.name + " joined " + online.went.place, here and not here.server ? "Go there too? Your world gets saved." : "Go there too?") }  row { gap: 6  OlDo("follow", "", "Join", online.went.place)  OlDo("not_now", "", "Not now", online.went.place) } } }
+  each p in online.invites { column { padding: 14  gap: 10  radius: 4  fill: tone  shrink: 0  row { HyPerson(p.name, "Wants you in their party") }  row { gap: 6  OlDo("come", p.id, "Join", p.name)  OlDo("stay", p.id, "Not now", p.name) } } }
+}
+part OlAsked(high) {
+  column {
+    absolute: true  right: 24  top: high  width: 300  gap: 8
+    enter 200ms out { opacity: 0  y: -10 }
+    OlCards(base)
+  }
+}
+
 part View() {
   if view.home { Home()  if not light and not view.quiet and not (stage and stage.veil == "portal") { Dim() } }
   Light()
-  if boxed { Boxes() }
+  if hy_view and hy_view.page and not hy_chest { HyMenu() } else if boxed { Boxes() }
   if kind == "chat" { Say() }
   if kind == "sign" { Sign() }
   if kind == "command" or kind == "link" or kind == "ask" or kind == "note" { Sheet() }
@@ -4712,6 +5161,9 @@ screen game {
   else if playing { if replay.filming { Filming() } else { Playing() } }
   else if here_on { Pause() }
   else if page == "worlds" or page == "servers" { if not entering and not flying { Places() } }
+  else if page == "app" and app == "hypixel" and not app_set { HyApp() }
+  else if page == "app" and app == "online" { if online { OlApp() } }
+  else if page == "app" and app == "emotes" { if online { OlEmotes() } }
   else if page == "app" { App() }
   else if page != "" { Window() }
   else if status == "home" and familiar { OldMain() }
@@ -4720,6 +5172,7 @@ screen game {
   else if status != "closed" and familiar and status == "paused" { OldPause() }
   else if status != "closed" { Pause() }
   if kind == "lost" and status == "view" or status == "home" and not entering and not on_hud and (page == "" or page == "worlds" or page == "servers" or page == "create") or (status == "paused" and (page == "" or here_on) or status == "dead") and not familiar { Toast() }
+  if online and (online.went or len(online.invites)) and page == "" and asking == "" and (status == "paused" or status == "home" and not entering and not flying) { OlAsked(status == "home" ? 76 : 20) }
   if status != "view" { PadTyping() }
   if app_ask != "" { Sure() }
   if asking == "exit" { Ask("Quit Kestrel?", "Everything is saved.", "Quit") }

@@ -39,7 +39,7 @@ pub struct Book {
     pub obey: bool,
     notes: Notes,
     stats: Stats,
-    chat: Chat,
+    pub chat: Chat,
     pub says: Says,
     pub shots: Shots,
     pub sky: sky::Reader,

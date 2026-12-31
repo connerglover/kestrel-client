@@ -6,6 +6,7 @@
 //! what [`Sky::shown`] has. Nothing in here clicks, walks or writes for the player.
 mod ctx;
 pub mod facts;
+pub mod hypixel;
 mod keep;
 mod net;
 pub mod prices;
@@ -133,6 +134,8 @@ pub struct Sky {
     had: Option<HashMap<String, i64>>,
     purse: Option<f64>,
     rooms: rooms::Rooms,
+    /// Its other games.
+    pub hypixel: hypixel::Hypixel,
 }
 
 impl Sky {
@@ -154,15 +157,17 @@ impl Sky {
             had: None,
             purse: None,
             rooms: rooms::Rooms::default(),
+            hypixel: hypixel::Hypixel::new(folder),
         }
     }
     /// Whether this plugin does its work here.
     pub fn knows(&self, id: &str) -> bool {
-        self.features.iter().any(|f| f.id() == id)
+        id == hypixel::ID || self.features.iter().any(|f| f.id() == id)
     }
     /// All plugins that are on, how they are set, and the keys among that.
     pub fn choose(&mut self, settings: Settings, keys: Vec<i32>) {
         self.keys = keys;
+        self.hypixel.choose(settings.get(hypixel::ID));
         self.rows.retain(|id, _| settings.contains_key(*id));
         self.settings = settings;
     }
@@ -389,6 +394,9 @@ impl Sky {
     }
     /// The player pressed a button on a plugin's own screen.
     pub fn press(&mut self, id: &str, button: &str, typed: &str) {
+        if id == hypixel::ID {
+            return self.hypixel.press(button, typed);
+        }
         self.each(&Nowhere, |f, c| {
             if f.id() == id {
                 f.press(c, button, typed);

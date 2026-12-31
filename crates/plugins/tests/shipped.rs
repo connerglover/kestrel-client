@@ -1048,8 +1048,15 @@ const ELSEWHERE: &[(&str, &str, &str, &str)] = &[
     ("good_game", "tips", SAYS, "on(\"tips\")"),
     ("quick_messages", "text_", SAYS, "text_{n}"),
     ("quick_messages", "key_", SAYS, "key_{n}"),
+    ("hypixel", "open", HOST, "fn openers"),
+    ("hypixel", "pages", HYPIXEL, "is(\"pages\")"),
+    ("hypixel", "layouts", HYPIXEL, "is(\"layouts\")"),
+    ("hypixel", "short", HYPIXEL, "is(\"short\")"),
+    ("hypixel", "ends", HYPIXEL, "is(\"ends\")"),
+    ("hypixel", "remember", HYPIXEL, "is(\"remember\")"),
 ];
 const FACTS: &str = "crates/bridge/src/facts.rs";
+const HYPIXEL: &str = "crates/sky/src/hypixel/mod.rs";
 const HUD: &str = "themes/kestrel/hud.kui";
 const HOST: &str = "crates/bridge/src/host.rs";
 const SAYS: &str = "crates/bridge/src/says.rs";
