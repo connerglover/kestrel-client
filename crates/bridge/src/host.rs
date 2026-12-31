@@ -1195,11 +1195,29 @@ impl Host {
             let live = self.profile_work(&asked["profile_do"]);
             return Ok(i32::from(live));
         }
-        self.menu.tell(news, &mut self.options)?;
+        let paged = self.paged(news);
+        self.menu
+            .tell(paged.as_deref().unwrap_or(news), &mut self.options)?;
         if let Some(players) = self.menu.take_players() {
             self.shown.players = players;
         }
         Ok(0)
+    }
+
+    /// The game's news with Kestrel's page in place of what lies in a menu of Hypixel. Only the
+    /// original game sends that. The newer one asks for the page itself.
+    fn paged(&mut self, news: &str) -> Option<String> {
+        if !news.contains("\"menu\":{") {
+            return None;
+        }
+        let mut all: serde_json::Value = serde_json::from_str(news).ok()?;
+        let view = all["view"].as_object_mut()?;
+        let menu = view.remove("menu")?;
+        self.sky.hypixel.carry(crate::sky::carried(&menu));
+        if let Some(page) = self.sky.hypixel.page(&crate::sky::menu(&menu)) {
+            view.insert("page".into(), page);
+        }
+        Some(all.to_string())
     }
 
     /// One of the game's own pictures, for themes that look like it.
@@ -1296,13 +1314,8 @@ impl Host {
                 let bar = all["over"].as_str().unwrap_or_default();
                 seen.bar = kestrel_sky::text::clean(bar);
                 let (board, tab) = (seen.board.clone(), seen.tab.clone());
-                let bag = all["carries"].as_array().into_iter().flatten().map(|b| {
-                    let word = |i: usize| b[i].as_str().unwrap_or_default();
-                    let count = b[2].as_i64().unwrap_or(0) as i32;
-                    kestrel_sky::hypixel::Carried::new(word(0), word(1), count)
-                });
                 let hypixel = &mut self.sky.hypixel;
-                hypixel.see(word("title"), &board, &tab, bag.collect());
+                hypixel.see(word("title"), &board, &tab, crate::sky::carried(all));
                 self.show_game();
             }
             "plays" => self.book.plays(word("text")),

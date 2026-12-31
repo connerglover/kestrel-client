@@ -31,6 +31,8 @@ const LINES: usize = 5;
 const WAITS: f64 = 2.5;
 /// Rewards that come later than this are about something else.
 const REWARDS: f64 = 20.;
+/// A reward can be heard a moment before the title that it belongs to.
+const EARLY: f64 = 1.;
 /// How long the page about a game can be opened again.
 const OVER: f64 = 180.;
 
@@ -101,6 +103,7 @@ pub struct Hypixel {
     bought: Vec<String>,
     feed: VecDeque<(f64, Value)>,
     end: Option<End>,
+    early: Vec<(f64, String)>,
     /// What `/play` calls the mode here.
     mode: String,
     says: VecDeque<String>,
@@ -223,6 +226,10 @@ impl Hypixel {
         }
     }
 
+    /// What the player carries now, for a game that says it together with the menu.
+    pub fn carry(&mut self, bag: Vec<Carried>) {
+        self.bag = bag;
+    }
     /// The page for a menu that is open, or None for a chest.
     pub fn page(&mut self, menu: &Menu) -> Option<Value> {
         if !self.on() {
@@ -286,7 +293,10 @@ impl Hypixel {
             mode: mode.or(self.board.pair("Mode")).unwrap_or_default().into(),
             time: (self.now - self.began) as i32,
             counts,
-            earned: Vec::new(),
+            earned: { std::mem::take(&mut self.early).into_iter() }
+                .filter(|e| self.now - e.0 < EARLY)
+                .map(|e| e.1)
+                .collect(),
             at: self.now,
             told: false,
         });
@@ -348,9 +358,6 @@ impl Hypixel {
     }
     fn earns(&mut self, line: &str) {
         let now = self.now;
-        let Some(end) = self.end.as_mut().filter(|e| now - e.at < REWARDS) else {
-            return;
-        };
         let Some((count, what)) = { line.strip_prefix('+') }.and_then(|l| l.split_once(' ')) else {
             return;
         };
@@ -359,12 +366,16 @@ impl Hypixel {
         let good = ["experience", "coins", "tokens", "souls"];
         if good.iter().any(|g| what.to_lowercase().ends_with(g))
             && count.bytes().all(|b| b.is_ascii_digit() || b == b',')
-            && end.earned.len() < 6
         {
-            end.earned.push(format!(
-                "+{count} {}",
-                what.replace("Experience", "experience")
-            ));
+            let earned = format!("+{count} {}", what.replace("Experience", "experience"));
+            match self.end.as_mut().filter(|e| now - e.at < REWARDS) {
+                Some(end) if end.earned.len() < 6 => end.earned.push(earned),
+                Some(_) => return,
+                None => {
+                    self.early.retain(|e| now - e.0 < EARLY);
+                    self.early.push((now, earned));
+                }
+            }
             self.new = true;
         }
     }

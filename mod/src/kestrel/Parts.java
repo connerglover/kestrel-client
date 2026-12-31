@@ -441,7 +441,8 @@ public final class Parts {
         return own == null ? board.getObjectiveForSlot(1) : own;
     }
 
-    private static JsonObject board(MinecraftClient client, ScoreboardObjective side) {
+    /** The lines that the scoreboard has room for, from the top. */
+    private static List<ScoreboardPlayerScore> rows(ScoreboardObjective side) {
         Scoreboard board = side.getScoreboard();
         Collection<ScoreboardPlayerScore> scores = board.getAllPlayerScores(side);
         List<ScoreboardPlayerScore> shown = new ArrayList<ScoreboardPlayerScore>();
@@ -454,12 +455,28 @@ public final class Parts {
             shown = Lists.newArrayList(Iterables.skip(scores, scores.size() - 15));
         }
         Collections.reverse(shown);
+        return shown;
+    }
+
+    private static String line(ScoreboardObjective side, ScoreboardPlayerScore score) {
+        return Team.decorateName(side.getScoreboard().getPlayerTeam(score.getPlayerName()), score.getPlayerName());
+    }
+
+    static List<String> lines(ScoreboardObjective side) {
+        List<String> all = new ArrayList<String>();
+        for (ScoreboardPlayerScore score : rows(side)) {
+            all.add(line(side, score));
+        }
+        return all;
+    }
+
+    private static JsonObject board(MinecraftClient client, ScoreboardObjective side) {
         JsonObject all = words(client, side.getDisplayName());
         int thin = client.textRenderer.getStringWidth(side.getDisplayName());
         int wide = thin;
         JsonArray rows = new JsonArray();
-        for (ScoreboardPlayerScore score : shown) {
-            String name = Team.decorateName(board.getPlayerTeam(score.getPlayerName()), score.getPlayerName());
+        for (ScoreboardPlayerScore score : rows(side)) {
+            String name = line(side, score);
             JsonObject row = words(client, name);
             row.addProperty("points", "" + score.getScore());
             rows.add(row);

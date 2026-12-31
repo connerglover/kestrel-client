@@ -77,11 +77,14 @@ fn a_game_ends_with_what_it_brought() {
     let hud = h.hud(&rows(BED)).unwrap();
     assert_eq!(hud["bought"], json!(["Reinforced Armor II"]));
     assert_eq!(hud["feed"].as_array().unwrap().len(), 2);
+    h.hear("+9 coins! (Kill)", &runs, &[]);
     h.tick(972.);
+    // The first reward is heard before the title.
+    h.hear("+185 Bed Wars Experience", &runs, &[]);
     h.title("§6§lVICTORY!");
     h.title("§e§lVICTORY!");
     assert!(!h.ends());
-    h.hear("+185 Bed Wars Experience\n+312 coins! (Win)", &runs, &[]);
+    h.hear("+312 coins! (Win)", &runs, &[]);
     h.hear(
         "Want to play again? CLICK HERE!",
         &runs,

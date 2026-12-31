@@ -3,7 +3,9 @@
 //! plugins get those and never the text.
 use kestrel_plugins::live::{Drop, Sky, Task, Text, Timer};
 use kestrel_sky::text::{clean, level, num, pair, part, seconds, whole};
+use kestrel_sky::{Menu, Thing, hypixel::Carried};
 use serde_json::Value as Json;
+use std::sync::Arc;
 
 /// Headings in the list of players that have lines below them.
 const PARTS: &[&str] = &[
@@ -33,6 +35,37 @@ const CROPS: &[&str] = &[
     "Moonflower",
     "Wild Rose",
 ];
+
+/// What the player carries, each as its kind, its name and how many.
+pub fn carried(all: &Json) -> Vec<Carried> {
+    let one = |b: &Json| {
+        let word = |i: usize| b[i].as_str().unwrap_or_default();
+        Carried::new(word(0), word(1), b[2].as_i64().unwrap_or(0) as i32)
+    };
+    let all = all["carries"].as_array().into_iter().flatten();
+    all.map(one).collect()
+}
+/// A menu as the original game tells it. Its things have their lines as well.
+pub fn menu(all: &Json) -> Menu {
+    let word = |v: &Json| clean(v.as_str().unwrap_or_default());
+    let thing = |t: &Json| {
+        t.is_array().then(|| {
+            Arc::new(Thing {
+                kind: word(&t[0]),
+                name: word(&t[1]),
+                count: t[2].as_i64().unwrap_or(1) as i32,
+                lore: t[3].as_array().into_iter().flatten().map(word).collect(),
+                ..Thing::default()
+            })
+        })
+    };
+    Menu {
+        title: word(&all["title"]),
+        slots: { all["slots"].as_array().into_iter().flatten() }
+            .map(thing)
+            .collect(),
+    }
+}
 
 #[derive(Default)]
 pub struct Reader {
@@ -402,6 +435,23 @@ impl Reader {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn a_menu_of_the_original_game_is_read() {
+        let all = json!({"title": "Quick Buy", "slots": [
+            null, ["wool", "§aWool", 16, ["§7Cost: §f4 Iron"]]
+        ], "carries": [["", "", 0], ["iron_ingot", "§fIron Ingot", 5]]});
+        let menu = menu(&all);
+        assert!(menu.slots[0].is_none());
+        let wool = menu.slots[1].as_ref().unwrap();
+        assert_eq!((&*wool.name, wool.count), ("Wool", 16));
+        assert_eq!(wool.line("Cost: "), Some("4 Iron"));
+        // An empty place keeps its number.
+        assert_eq!(
+            carried(&all)[1],
+            Carried::new("iron_ingot", "Iron Ingot", 5)
+        );
+    }
 
     #[test]
     fn numbers_and_times_are_read() {

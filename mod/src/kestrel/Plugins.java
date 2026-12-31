@@ -588,6 +588,9 @@ public final class Plugins {
         for (; count > 0; count--) {
             int what = b.getInt();
             int id = b.getInt();
+            if (id >= Views.PAGE && (what == Views.SLOT || what == Views.PRESS)) {
+                id -= Views.PAGE;
+            }
             int kind = b.getInt();
             float left = b.getFloat();
             for (int i = 0; i < 8; i++) {
@@ -644,6 +647,8 @@ public final class Plugins {
                 Records.mob(client, id, at[2], at[3]);
             } else if (what == Talk.LINE) {
                 Talk.over(id, kind);
+            } else if (what == Views.PRESS) {
+                Views.place(what, id, at, clip);
             } else if (what > 1 && what < 8) {
                 if (menu) {
                     Views.place(what, id, at, clip);

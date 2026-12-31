@@ -469,18 +469,24 @@ public final class Fixes {
         }
     }
 
+    /**
+     * The device's own rate. With any other number the library hands over the end of a list, not its
+     * start, and the driver reads what lies behind it. Now and then the game crashed there.
+     */
+    private static final int OWN = -1;
+
     /** Open the sound device that the player chose, or the computer's own if it is gone. */
     public static void speak() throws LWJGLException {
         String wanted = Speakers.wanted();
         if (!wanted.isEmpty()) {
             try {
-                AL.create(wanted, 44100, 60, false);
+                AL.create(wanted, OWN, 60, false);
                 return;
             } catch (LWJGLException gone) {
                 Hooks.say("The sound device " + wanted + " is not there. " + gone.getMessage());
             }
         }
-        AL.create();
+        AL.create(null, OWN, 60, false);
     }
 
     /** Asking for errors makes the driver wait, twice in each frame. */

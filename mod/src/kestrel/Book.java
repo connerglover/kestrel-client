@@ -43,6 +43,7 @@ final class Book {
         if (now != joined) {
             joined = now;
             if (now == null) {
+                Hypixel.left();
                 Native.tell(about("left").toString());
             } else if (client.isIntegratedServerRunning() && client.getServer() != null) {
                 enter(client.getServer().getLevelName(), null, client.getServer().getServerName());
@@ -53,6 +54,7 @@ final class Book {
             }
         }
         if (now != null) {
+            Hypixel.look(client);
             if (client.world != world) {
                 // Networks move the player between servers, and each match has a world of its own.
                 world = client.world;

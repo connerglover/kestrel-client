@@ -208,6 +208,9 @@ final class Boxes {
                 view.addProperty("kind", screen instanceof DispenserScreen ? "dispenser"
                         : screen instanceof HopperScreen ? "hopper" : "chest");
                 view.addProperty("sorts", client.isIntegratedServerRunning());
+                if (screen instanceof ChestScreen && Hypixel.here) {
+                    view.add("menu", Hypixel.menu(client, inside));
+                }
             }
         }
         return view;
@@ -613,8 +616,14 @@ final class Boxes {
     /** The slot below a point in the window's pixels. */
     static Slot at(HandledScreen screen, int x, int y) {
         int i = Views.over(Views.SLOT, x, y);
+        i = i < 0 ? Views.over(Views.PRESS, x, y) : i;
         List<Slot> all = screen.screenHandler.slots;
         return i >= 0 && i < all.size() ? all.get(i) : null;
+    }
+
+    /** On a server's page each click can buy something, so only real ones count there. */
+    private static boolean paged(int x, int y) {
+        return Views.over(Views.PRESS, x, y) >= 0;
     }
 
     static void mouse(HandledScreen screen, int x, int y, int button, boolean down) {
@@ -651,7 +660,12 @@ final class Boxes {
         if (button >= 0 && down) {
             pressed = button;
             since = MinecraftClient.getTime();
-            if (button == 0 && slot != null && slot.hasStack() && carried() == null && Plugins.on(quick)
+            if (button == 0 && pretend && paged(x, y) && slot != null) {
+                // The game looks at the real key.
+                press(screen, slot, 0, 1);
+                return;
+            }
+            if (button == 0 && slot != null && slot.hasStack() && carried() == null && Plugins.on(quick) && !paged(x, y)
                     && !MinecraftClient.getInstance().options.touchscreen) {
                 sweep = shift() ? MOVE : GATHER;
                 swept = slot;
@@ -661,7 +675,7 @@ final class Boxes {
                     return;
                 }
             }
-            if (button == 1 && slot != null && Plugins.on(quick) && takes(slot, carried())
+            if (button == 1 && slot != null && Plugins.on(quick) && !paged(x, y) && takes(slot, carried())
                     && !(screen instanceof CreativeInventoryScreen)
                     && !MinecraftClient.getInstance().options.touchscreen) {
                 sweep = DROP;
@@ -718,7 +732,7 @@ final class Boxes {
             }
             return;
         }
-        if (slot == null || !slot.hasStack() || !slot.canTakeItems(MinecraftClient.getInstance().player)) {
+        if (slot == null || paged(Views.mouseX, Views.mouseY) || !slot.hasStack() || !slot.canTakeItems(MinecraftClient.getInstance().player)) {
             return;
         }
         ItemStack held = carried();
@@ -743,7 +757,7 @@ final class Boxes {
     /** One step of the wheel over a slot: down gives one item to the other part, and up takes one from there. */
     static void wheel(HandledScreen screen, int x, int y, boolean gives) {
         Slot slot = at(screen, x, y);
-        if (slot == null || !slot.hasStack() || carried() != null || !Plugins.on(quick)
+        if (slot == null || paged(x, y) || !slot.hasStack() || carried() != null || !Plugins.on(quick)
                 || screen instanceof CreativeInventoryScreen) {
             return;
         }

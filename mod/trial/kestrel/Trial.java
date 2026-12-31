@@ -763,6 +763,33 @@ public final class Trial implements Runnable {
             } else if (words[0].equals("snap")) {
                 client.inGameHud.getChatHud().addMessage(net.minecraft.client.util.ScreenshotUtils.saveScreenshot(
                         client.runDirectory, client.width, client.height, client.getFramebuffer()));
+            } else if (words[0].equals("side")) {
+                // A server's scoreboard: its title and its lines, with | between and & for colors. Like large
+                // servers do it, half of each line stands before and half after a name that nobody reads.
+                net.minecraft.scoreboard.Scoreboard board = client.world.getScoreboard();
+                for (Object old : new java.util.ArrayList<Object>(board.getObjectives())) {
+                    board.removeObjective((net.minecraft.scoreboard.ScoreboardObjective) old);
+                }
+                String[] lines = rest.replace('&', '\u00a7').split("\\|", -1);
+                net.minecraft.scoreboard.ScoreboardObjective side =
+                        board.method_4884("side", net.minecraft.scoreboard.ScoreboardCriterion.DUMMY);
+                side.setDisplayName(lines[0]);
+                for (int i = 1; i < lines.length; i++) {
+                    String name = "\ud83c\udf82\u00a7" + Integer.toHexString(i);
+                    net.minecraft.scoreboard.Team team = board.getTeam("side" + i);
+                    team = team == null ? board.addTeam("side" + i) : team;
+                    int half = lines[i].length() / 2;
+                    half -= half > 0 && lines[i].charAt(half - 1) == '\u00a7' ? 1 : 0;
+                    String color = "";
+                    for (int c = 0; c + 1 < half; c++) {
+                        color = lines[i].charAt(c) == '\u00a7' ? lines[i].substring(c, c + 2) : color;
+                    }
+                    team.setPrefix(lines[i].substring(0, half));
+                    team.setSuffix(color + lines[i].substring(half));
+                    board.addPlayerToTeam(name, "side" + i);
+                    board.getPlayerScore(name, side).setScore(lines.length - i);
+                }
+                board.setObjectiveSlot(1, side);
             } else if (words[0].equals("message")) {
                 client.inGameHud.getChatHud().addMessage(new net.minecraft.text.LiteralText(rest));
             } else if (words[0].equals("build")) {

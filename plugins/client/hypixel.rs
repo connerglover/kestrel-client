@@ -3,7 +3,7 @@
 #![no_std]
 
 kestrel_sdk::plugin!(
-    r##"{"id": "hypixel", "name": "Hypixel", "note": "Hypixel's menus and games in Kestrel's own look: one page to choose games, the shop, a layout for each game and what a game brought you.", "words": "bed wars bedwars skywars duels lobby game menu item shop scoreboard party friends", "versions": ["26.4.1"], "group": "Game HUD", "on": true, "screen": {"icon": "play", "width": 960, "height": 560, "key": "open"}, "reads": ["sky"], "settings": [
+    r##"{"id": "hypixel", "name": "Hypixel", "note": "Hypixel's menus and games in Kestrel's own look: one page to choose games, the shop, a layout for each game and what a game brought you.", "words": "bed wars bedwars skywars duels lobby game menu item shop scoreboard party friends", "group": "Game HUD", "on": true, "screen": {"icon": "play", "width": 960, "height": 560, "key": "open"}, "reads": ["sky"], "settings": [
     {"id": "open", "label": "Key", "kind": "key", "default": 35},
     {"id": "pages", "label": "Kestrel's pages for menus", "note": "Turn it off to see every chest again", "kind": "toggle", "default": true},
     {"id": "layouts", "label": "Layout for each game", "note": "Takes the place of the scoreboard", "kind": "toggle", "default": true},

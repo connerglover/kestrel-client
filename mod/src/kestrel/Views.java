@@ -55,6 +55,10 @@ final class Views {
     private static final int HEAD = 4;
     private static final int FIGURE = 5;
     static final int WINDOW = 7;
+    /** A click there is a click on a slot. */
+    static final int PRESS = 13;
+    /** Pages for a server's menu count its slots from here, as the newer game does. */
+    static final int PAGE = 300;
 
     /** Whether the theme in use has a look for these. */
     static boolean on;
