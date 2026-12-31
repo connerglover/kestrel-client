@@ -46,7 +46,7 @@ impl Game<'_> {
     }
 }
 
-/// Kestrel's colors and its bird, as in `themes/kestrel/game.kui`.
+/// Sparrow's colors and its bird, as in `themes/kestrel/game.kui`.
 #[cfg(not(feature = "horizon-extras"))]
 fn kestrel(style: &mut LoadingOverlayStyle, w: f32, h: f32) -> crate::game::LoadingOverlayLogo {
     style.background = 0xFF0F_141B;

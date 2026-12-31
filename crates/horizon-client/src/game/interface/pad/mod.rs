@@ -537,7 +537,7 @@ impl Game<'_> {
             self.pad.taps_kept.reset();
             self.pad.in_use = false;
             if kestrel && !self.scripted_run() {
-                // Kestrel reads the controllers itself.
+                // Sparrow reads the controllers itself.
                 let injected = self.pad.injected;
                 self.kestrel_sticks(event_loop, &injected);
                 for button in std::mem::take(&mut self.pad.taps) {

@@ -165,7 +165,7 @@ impl Lost {
             lost.why = "version";
             lost.title = format!("{name} needs another version");
             lost.text = match version(&lost.own) {
-                Some(v) if v.starts_with("1.8") => format!("The server asks for {v}. Close the game and start 1.8.9 in Kestrel's launcher to join it."),
+                Some(v) if v.starts_with("1.8") => format!("The server asks for {v}. Close the game and start 1.8.9 in Sparrow's launcher to join it."),
                 Some(v) if v != "26.4.1" => format!("The server asks for {v}. This is 26.4.1, so you can't join it from here."),
                 _ => "This is 26.4.1, and the server doesn't take that.".into(),
             };
@@ -175,7 +175,7 @@ impl Lost {
             lost.title = if down { "Mojang's servers don't answer" } else { "Sign in again" }.into();
             lost.text = match down {
                 true => format!("{name} can't check who you are until they do. Try again in a moment."),
-                false => format!("{name} couldn't check who you are. Close the game, sign in to your account in Kestrel's launcher and start again. Your worlds and settings stay as they are."),
+                false => format!("{name} couldn't check who you are. Close the game, sign in to your account in Sparrow's launcher and start again. Your worlds and settings stay as they are."),
             };
         } else if connecting && (plain || said.is_empty() || has(&["refused", "timed out", "exception", "os error"])) || has(&["connection refused"]) {
             lost.why = "silent";

@@ -38,7 +38,7 @@ impl Faces {
     /// falls back to the grey placeholder that an installation without the
     /// imported panorama shows.
     pub fn load(root: &ResourceSource, defaults: &ResourceSource) -> Self {
-        // Kestrel's menu has the last world behind it, and the night before that is there.
+        // Sparrow's menu has the last world behind it, and the night before that is there.
         if std::env::var_os("KESTREL_ADDON").is_some() {
             return Self::colour([15, 20, 27, 255]);
         }

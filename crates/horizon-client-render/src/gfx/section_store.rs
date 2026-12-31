@@ -70,7 +70,7 @@ impl Renderer {
         let mut facts = MeshFacts::of(mesh);
         let own = kestrel_seam::world();
         if own {
-            // Kestrel draws its blocks. Here it only counts for what hides what.
+            // Sparrow draws its blocks. Here it only counts for what hides what.
             facts.empty = true;
             let blocks = kestrel_seam::Mesh {
                 solid: bytemuck::cast_slice(&mesh.solid),

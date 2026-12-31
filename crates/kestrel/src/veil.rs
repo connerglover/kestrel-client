@@ -1,5 +1,5 @@
 //! What hides the change between two worlds: the last picture of the one before, a Nether portal
-//! over the whole window, and Kestrel's logo while it fades. As `Portal.java` and `Start.java` do
+//! over the whole window, and Sparrow's logo while it fades. As `Portal.java` and `Start.java` do
 //! for 1.8.9. The game says how much of each shows.
 use image::RgbaImage;
 use kestrel_seam::{Lent, Veil};
@@ -83,7 +83,7 @@ fn texture(lent: &Lent<'_>, from: &RgbaImage) -> wgpu::TextureView {
         depth_or_array_layers: 1,
     };
     let made = lent.device.create_texture(&wgpu::TextureDescriptor {
-        label: Some("Kestrel veil"),
+        label: Some("Sparrow veil"),
         size,
         mip_level_count: 1,
         sample_count: 1,
@@ -111,7 +111,7 @@ impl Cloth {
         let device = lent.device;
         let format = lent.picture.format();
         let kept = device.create_texture(&wgpu::TextureDescriptor {
-            label: Some("Kestrel veil"),
+            label: Some("Sparrow veil"),
             size: lent.picture.size(),
             mip_level_count: 1,
             sample_count: 1,
@@ -122,17 +122,17 @@ impl Cloth {
             view_formats: &[],
         });
         let how = device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("Kestrel veil"),
+            label: Some("Sparrow veil"),
             size: 32,
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
         let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some("Kestrel veil"),
+            label: Some("Sparrow veil"),
             source: wgpu::ShaderSource::Wgsl(CODE.into()),
         });
         let pipe = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some("Kestrel veil"),
+            label: Some("Sparrow veil"),
             layout: None,
             vertex: wgpu::VertexState {
                 module: &module,
@@ -174,7 +174,7 @@ impl Cloth {
             resource: how.as_entire_binding(),
         });
         let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("Kestrel veil"),
+            label: Some("Sparrow veil"),
             layout: &pipe.get_bind_group_layout(0),
             entries: &entries,
         });
@@ -232,7 +232,7 @@ pub fn draw(own: &mut Option<Cloth>, lent: &mut Lent<'_>, ring: &RgbaImage, veil
     lent.queue.write_buffer(&cloth.how, 0, &bytes);
     let view = lent.picture.create_view(&Default::default());
     let mut pass = lent.encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-        label: Some("Kestrel veil"),
+        label: Some("Sparrow veil"),
         color_attachments: &[Some(wgpu::RenderPassColorAttachment {
             view: &view,
             depth_slice: None,

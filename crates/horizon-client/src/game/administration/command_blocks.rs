@@ -1008,7 +1008,7 @@ impl Game<'_> {
             _ => {}
         }
     }
-    /// What Kestrel's look shows of the open command block.
+    /// What Sparrow's look shows of the open command block.
     pub(super) fn kestrel_command_block(&mut self, fresh: bool) -> serde_json::Value {
         let gone = match &self.command_block_screen {
             Some(s) => self.edit_base(s).is_none(),

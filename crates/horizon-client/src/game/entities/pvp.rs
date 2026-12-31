@@ -161,7 +161,7 @@ impl Game<'_> {
             for axis in 0..3 {
                 let (u, v) = ((axis + 1) % 3, (axis + 2) % 3);
                 for high in [false, true] {
-                    // Kestrel may fill only the side that the player looks at.
+                    // Sparrow may fill only the side that the player looks at.
                     if one_side && hit.face[axis] != if high { 1 } else { -1 } {
                         continue;
                     }

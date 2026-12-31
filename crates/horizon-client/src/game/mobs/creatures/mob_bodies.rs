@@ -110,7 +110,7 @@ impl Game<'_> {
             // block stay (`render::layers` leaves out the layers that check
             // `isInvisible`), and a sulfur cube keeps its contained block
             // (`SulfurCubeInnerLayer.submit`).
-            // Kestrel shows as much as the player wants of what they ride.
+            // Sparrow shows as much as the player wants of what they ride.
             let faint = kestrel_seam::shared::MOUNT.get() == mob.id;
             let invisible = mob.is_invisible() || faint;
             // Entity.isInvisibleTo(viewer): a spectator sees it anyway, the

@@ -1,4 +1,4 @@
-//! Kestrel's menus ask for things by name and show lists that the game sends as JSON, as
+//! Sparrow's menus ask for things by name and show lists that the game sends as JSON, as
 //! `mod/src/kestrel/{News,Requests}.java` do for 1.8.9. This is the same for today's game.
 use crate::{files, hud::spans, maker, maker::Maker, paper, skins::Skins};
 use chrono::{DateTime, Datelike, Local};
@@ -173,13 +173,13 @@ fn key_label(name: &str) -> String {
     sign.into()
 }
 
-/// How a value of Kestrel's options stands in the game's file.
+/// How a value of Sparrow's options stands in the game's file.
 #[derive(Clone, Copy)]
 enum As {
     On,
     /// `ours = theirs * times + from`
     Num(f64, f64),
-    /// What Kestrel calls each of the file's words.
+    /// What Sparrow calls each of the file's words.
     Pick(&'static [(&'static str, &'static str)]),
 }
 const OPTIONS: &[(&str, &str, As)] = &[
@@ -970,7 +970,7 @@ impl Menus {
             "option" => match option_ask(&first, &ask[2]) {
                 Some((key, value)) => asks.push(Ask::Option(key, value)),
                 // Presets also set options that only the other game has.
-                None => log::debug!("Kestrel's option {first} has no place in this game."),
+                None => log::debug!("Sparrow's option {first} has no place in this game."),
             },
             "sound_use" => asks.push(Ask::Option("soundDevice".into(), first)),
             "exit" => answer.quit = true,
@@ -1180,8 +1180,8 @@ impl Menus {
             // Only the other game's menu has these.
             "home_view" | "home_sounds" | "dropped" => {}
             other => {
-                log::warn!("Kestrel's menu asked for {other}, which isn't there yet.");
-                self.say("That isn't in Kestrel for 26.4.1 yet.");
+                log::warn!("Sparrow's menu asked for {other}, which isn't there yet.");
+                self.say("That isn't in Sparrow for 26.4.1 yet.");
             }
         }
     }
@@ -1275,7 +1275,7 @@ impl Menus {
                 }
             }
             _ => {
-                self.say("That isn't in Kestrel for 26.4.1 yet.");
+                self.say("That isn't in Sparrow for 26.4.1 yet.");
                 return;
             }
         }

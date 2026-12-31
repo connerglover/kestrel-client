@@ -37,7 +37,7 @@ test = false
 
 [features]
 # horizon-client/client-lib-default: one build of the game whether or not horizon-client-lib is also named.
-# No horizon-extras: cosmetics, friends and the Mods pages are Kestrel's to offer (docs/forking.md).
+# No horizon-extras: cosmetics, friends and the Mods pages are Sparrow's to offer (docs/forking.md).
 default = ["audio", "controllers", "horizon-client/client-lib-default"]
 audio = ["horizon-client/audio"]
 controllers = ["horizon-client/controllers", "dep:horizon-gamecontroller"]

@@ -243,7 +243,7 @@ impl Inside {
         what(&mut out);
         out.int(0);
         if let Err(problem) = host.feed(&mut Block::new(&mut out.0)) {
-            log::warn!("Kestrel could not read the blocks. {problem}");
+            log::warn!("Sparrow could not read the blocks. {problem}");
         }
     }
 
@@ -280,7 +280,7 @@ impl Inside {
                     numbers,
                 }
             }
-            Err(problem) => log::warn!("Kestrel could not read the blocks' pictures. {problem}"),
+            Err(problem) => log::warn!("Sparrow could not read the blocks' pictures. {problem}"),
         }
     }
 
@@ -314,7 +314,7 @@ impl Inside {
             let mut out = Out::default();
             out.int(at[0]).int(at[1]).int(at[2]).int(layer);
             if let Err(problem) = host.mesh(&mut Block::new(&mut out.0), &data) {
-                log::warn!("Kestrel could not read a section. {problem}");
+                log::warn!("Sparrow could not read a section. {problem}");
             }
         }
         self.feed(|out| {

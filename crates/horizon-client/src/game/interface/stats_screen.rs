@@ -292,7 +292,7 @@ fn tabs(w: f32) -> (f32, f32) {
 }
 const TAB_H: f32 = 24.0;
 const FOOTER: f32 = 33.0;
-/// The numbers that stand apart from the rest on Kestrel's page.
+/// The numbers that stand apart from the rest on Sparrow's page.
 pub(super) const MAIN: [&str; 7] = [
     "play_time",
     "deaths",

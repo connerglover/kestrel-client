@@ -745,7 +745,7 @@ impl<'a> Ui<'a> {
 /// Set with the first boot frame, so that its sound plays once.
 static BOOT_START: std::sync::OnceLock<()> = std::sync::OnceLock::new();
 
-/// The boot screen while the menu is not ready yet: Kestrel's logo.
+/// The boot screen while the menu is not ready yet: Sparrow's logo.
 /// Its sound, the player's own Minecraft beacon activation from the prepared resources at
 /// `root`, starts with the first frame at `volume` (the master volume, 0..1) on the output
 /// named `device` (the player's pick; empty for the system default).
@@ -850,7 +850,7 @@ impl BootPainter {
     }
 }
 
-/// Kestrel's logo as runs of one color: left, top, width and `0xAARRGGBB`; and its size.
+/// Sparrow's logo as runs of one color: left, top, width and `0xAARRGGBB`; and its size.
 fn logo() -> &'static (Vec<[u32; 4]>, [u32; 2]) {
     static LOGO: std::sync::OnceLock<(Vec<[u32; 4]>, [u32; 2])> = std::sync::OnceLock::new();
     LOGO.get_or_init(|| {
@@ -874,7 +874,7 @@ fn logo() -> &'static (Vec<[u32; 4]>, [u32; 2]) {
     })
 }
 
-/// Kestrel's logo on its dark blue while the game loads, as in Minecraft 1.8.9
+/// Sparrow's logo on its dark blue while the game loads, as in Minecraft 1.8.9
 /// (`mod/src/kestrel/Start.java`). Whole screen pixels, so that both painters give the same.
 pub fn draw_logo(atlas: &HudAtlas, batch: &mut HudBatch) {
     let (runs, [w, h]) = logo();

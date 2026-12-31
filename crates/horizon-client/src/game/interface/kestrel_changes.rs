@@ -1,5 +1,5 @@
-//! What Kestrel's plugins change in the game. Each comes by name with a number, see `CHANGES` in
-//! Kestrel's `about.rs`, and is there for as long as the plugin wants it.
+//! What Sparrow's plugins change in the game. Each comes by name with a number, see `CHANGES` in
+//! Sparrow's `about.rs`, and is there for as long as the plugin wants it.
 use super::{Game, Screen, control::ControlCamera};
 use horizon_client::{
     actions::Action,
@@ -724,7 +724,7 @@ struct Cross {
     spread: f32,
     /// Pixels to one of the game's own.
     unit: f32,
-    /// What the player drew, as Kestrel's `sketch.rs` writes it.
+    /// What the player drew, as Sparrow's `sketch.rs` writes it.
     drawing: String,
 }
 impl Cross {

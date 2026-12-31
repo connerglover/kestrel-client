@@ -1231,7 +1231,7 @@ impl Game<'_> {
         m.body_yaw = 180.0 + x_angle * 20.0;
         m.head_yaw = m.body_yaw + x_angle * 20.0;
         m.head_pitch = -y_angle * 20.0;
-        // Kestrel's page for looks shows the player from every side.
+        // Sparrow's page for looks shows the player from every side.
         if let Some(turn) = super::kestrel_looks::turned() {
             m.body_yaw = 180.0 + turn;
             m.head_yaw = m.body_yaw;

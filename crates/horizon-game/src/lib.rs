@@ -59,7 +59,7 @@ pub fn main() {
     horizon_guest_stack::prepare_main();
     let _ = horizon_pregen_runner::register();
     let startup = horizon_client::entry::prepare();
-    // The folder that a build of Kestrel puts beside the official game: plugins and looks.
+    // The folder that a build of Sparrow puts beside the official game: plugins and looks.
     if let Some(addon) = std::env::var_os("KESTREL_ADDON") {
         let mut words = std::env::args_os().skip_while(|a| a != "--game-dir" && a != "--gameDir");
         let here = std::env::current_dir().unwrap_or_default();

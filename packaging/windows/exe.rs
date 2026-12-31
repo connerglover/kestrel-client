@@ -1,6 +1,6 @@
 //! Windows executables' resources, shared by the build scripts of the game's executables
 //! (`crates/horizon-client/build.rs`, `crates/horizon-official/build.rs`, which include it with
-//! `#[path]`). Embeds Kestrel's icon and name (`kestrel/apps/launcher/kestrel.ico`) as icon resource 1: Explorer
+//! `#[path]`). Embeds Sparrow's icon and name (`kestrel/apps/launcher/kestrel.ico`) as icon resource 1: Explorer
 //! and the task bar show it, and the window takes it as its icon. The optional Segment Heap
 //! manifest (`crates/horizon-client/windows-segment-heap.manifest`, the package's
 //! `windows-segment-heap` feature) is embedded in the same resource compilation.
@@ -57,8 +57,8 @@ pub fn resources(bin: &str) {
         // Windows shows the description as the program's name, on the task bar for one.
         resource
             .set_icon(&resource_icon)
-            .set("ProductName", "Kestrel")
-            .set("FileDescription", "Kestrel");
+            .set("ProductName", "Sparrow")
+            .set("FileDescription", "Sparrow");
         if std::env::var_os("CARGO_FEATURE_WINDOWS_SEGMENT_HEAP").is_some() {
             let manifest = manifest_dir.join("../horizon-client/windows-segment-heap.manifest");
             println!("cargo:rerun-if-changed={}", manifest.display());

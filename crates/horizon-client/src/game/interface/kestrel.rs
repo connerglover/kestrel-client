@@ -1,4 +1,4 @@
-//! Kestrel's place in the client: once a frame it hears how the game is, it takes the input
+//! Sparrow's place in the client: once a frame it hears how the game is, it takes the input
 //! while one of its menus is open, and the game carries out what it asks for.
 use super::{EventLoopCtl, Game, Screen};
 use serde_json::json;
@@ -32,7 +32,7 @@ const QUICK: Screen = Screen::Overlay("kestrel");
 
 type Pinged = (String, Option<Answered>);
 
-/// What Kestrel's side of the client remembers between frames.
+/// What Sparrow's side of the client remembers between frames.
 #[derive(Default)]
 struct State {
     menu: Menu,
@@ -60,7 +60,7 @@ struct State {
     /// How often a totem saved the player, and others that they saw: who, and their name.
     saved: i32,
     others: Vec<(i32, String, i32)>,
-    /// What SkyBlock wrote last, and when Kestrel looked.
+    /// What SkyBlock wrote last, and when Sparrow looked.
     sky: Option<(Instant, seam::Sky)>,
     /// What the game uses and what the computer has, in megabytes, and when it was asked.
     memory: Option<(Instant, [i32; 2])>,
@@ -71,7 +71,7 @@ thread_local! {
 fn state<T>(work: impl FnOnce(&mut State) -> T) -> T {
     STATE.with_borrow_mut(work)
 }
-/// Which place the player is in, as Kestrel's menu calls it.
+/// Which place the player is in, as Sparrow's menu calls it.
 pub(super) fn place_id() -> Option<String> {
     let place = state(|s| s.place.clone())?;
     Some(if place.address.is_empty() {
@@ -104,7 +104,7 @@ pub(super) fn say(text: String) {
     tell(News::Say(text));
 }
 
-/// The number that LWJGL, and so Kestrel, has for a key.
+/// The number that LWJGL, and so Sparrow, has for a key.
 fn number(key: KeyCode) -> i32 {
     use KeyCode as K;
     match key {
@@ -224,7 +224,7 @@ fn button(button: MouseButton) -> i32 {
 
 impl Game<'_> {
     /// The server that the player joined last, by name and address. One that they didn't choose
-    /// in Kestrel's list, such as from the launcher, has no name.
+    /// in Sparrow's list, such as from the launcher, has no name.
     pub(super) fn kestrel_server_name(&self) -> [String; 2] {
         let [name, address] = state(|s| s.server.clone());
         match self.last_server.address() {
@@ -232,7 +232,7 @@ impl Game<'_> {
             _ => [name, address],
         }
     }
-    /// Which of Kestrel's menus stands in for the game's own screen.
+    /// Which of Sparrow's menus stands in for the game's own screen.
     pub(super) fn kestrel_menu(&self) -> Menu {
         if !seam::on() || seam::answer(|a| a.broken) {
             return Menu::None;
@@ -270,11 +270,11 @@ impl Game<'_> {
             _ => Menu::None,
         }
     }
-    /// Kestrel draws instead of the screen that is open.
+    /// Sparrow draws instead of the screen that is open.
     pub(in crate::game) fn kestrel_covers(&self) -> bool {
         self.kestrel_menu() != Menu::None
     }
-    /// Whether Kestrel draws this part of the HUD, or hides all of it.
+    /// Whether Sparrow draws this part of the HUD, or hides all of it.
     pub(in crate::game) fn kestrel_hides(&self, layer: &str) -> bool {
         if !seam::on() {
             return false;
@@ -297,7 +297,7 @@ impl Game<'_> {
             | "minecraft:spectator_tooltip"
             | "minecraft:effects" => a.all,
             "minecraft:sleep_overlay" => a.covers,
-            // Kestrel's own shows the messages while the chat is closed.
+            // Sparrow's own shows the messages while the chat is closed.
             "minecraft:chat" => {
                 let own = a.places.get(2).is_some_and(|p| p.0 == 2);
                 own && self.screen != Screen::Chat
@@ -354,7 +354,7 @@ impl Game<'_> {
         }
         seam::with(|k| k.said(said)) == Some(true)
     }
-    /// The list of players shows, or not any more. True if Kestrel draws it.
+    /// The list of players shows, or not any more. True if Sparrow draws it.
     pub(in crate::game) fn kestrel_players(
         &self,
         list: Option<(&[horizon_client::tab_list::TabPlayer], bool)>,
@@ -584,7 +584,7 @@ impl Game<'_> {
         self.kestrel_sky(plays);
         self.kestrel_skyblock(plays);
         self.kestrel_online(plays);
-        // Files that Kestrel's look needs from the resource pack.
+        // Files that Sparrow's look needs from the resource pack.
         for name in seam::answer(|a| std::mem::take(&mut a.art)) {
             let file = self
                 .pack
@@ -825,7 +825,7 @@ impl Game<'_> {
         };
         lines.take(MOST).map(grey).collect()
     }
-    /// Hypixel says everything as text, in SkyBlock too. Kestrel reads it a few times in a second.
+    /// Hypixel says everything as text, in SkyBlock too. Sparrow reads it a few times in a second.
     fn kestrel_sky(&mut self, plays: bool) {
         use horizon_client::tab_list;
         let late = |s: &mut State| s.sky.as_ref().is_none_or(|(at, _)| at.elapsed().as_millis() >= 250);
@@ -979,7 +979,7 @@ impl Game<'_> {
         Some((name, if again { 0 } else { still.as_secs() }, again))
     }
 
-    /// What only the game can draw, where Kestrel left room for it in its last frame.
+    /// What only the game can draw, where Sparrow left room for it in its last frame.
     pub(in crate::game) fn kestrel_pictures(&mut self, batch: &mut HudBatch, menu: bool) {
         if !seam::on() {
             return;
@@ -1065,7 +1065,7 @@ impl Game<'_> {
         state(|s| s.pointer)
     }
 
-    /// An event of the window. True when Kestrel took it.
+    /// An event of the window. True when Sparrow took it.
     pub(in crate::game) fn kestrel_event(&mut self, event: &WindowEvent) -> bool {
         if !seam::on() || self.pack_reload.is_some() {
             return false;
@@ -1273,7 +1273,7 @@ impl Game<'_> {
     }
     pub(super) fn kestrel_options(&self) {
         // Horizon's friends are a service that this build leaves out, and emotes belong to
-        // Kestrel's Online Play.
+        // Sparrow's Online Play.
         let emotes = super::kestrel_looks::there();
         let keys = horizon_client::keybinds::all_mappings()
             .filter(|(id, ..)| *id != "key.friends" && (emotes || *id != "key.emote"));
@@ -1300,7 +1300,7 @@ impl Game<'_> {
         self.kestrel_here();
     }
     /// Where the player is, or nothing in a world of their own.
-    /// A server that something else than Kestrel's menu joins, such as the start of the game.
+    /// A server that something else than Sparrow's menu joins, such as the start of the game.
     pub(super) fn kestrel_joins(&self, address: &str, name: Option<&str>) {
         state(|s| {
             if s.server[1] != address {
@@ -1417,7 +1417,7 @@ impl Game<'_> {
         }
     }
 
-    /// Between frames: what the player asked for in Kestrel's menus.
+    /// Between frames: what the player asked for in Sparrow's menus.
     pub(in crate::game) fn kestrel_asks(&mut self, event_loop: &dyn EventLoopCtl) {
         if !seam::on() {
             return;
@@ -1483,7 +1483,7 @@ impl Game<'_> {
             done = self.kestrel_ask_now(event_loop, ask);
         }
         if let Err(problem) = done {
-            log::warn!("Kestrel's menu asked for something that failed. {problem:#}");
+            log::warn!("Sparrow's menu asked for something that failed. {problem:#}");
             tell(News::Say(
                 "That didn't work. The game's log says why.".into(),
             ));
@@ -1530,7 +1530,7 @@ impl Game<'_> {
             Ask::Picture(size, pixels) => {
                 let done = self.clipboard.set_picture(size, pixels);
                 if let Err(problem) = &done {
-                    log::error!("Kestrel: could not copy a picture. {problem}");
+                    log::error!("Sparrow: could not copy a picture. {problem}");
                 }
                 tell(News::Say(
                     match done {
@@ -1586,7 +1586,7 @@ impl Game<'_> {
                 let mut rules = title::WorldOptions::default().rules;
                 for (name, value) in &new.rules {
                     if !rules.set_string(name, value) {
-                        log::warn!("Kestrel: the game rule {name} can't be {value}.");
+                        log::warn!("Sparrow: the game rule {name} can't be {value}.");
                     }
                 }
                 state(|s| (s.loading, s.opening) = (true, (new.name.clone(), true)));

@@ -988,7 +988,7 @@ impl Game<'_> {
                 // The corners from the bottom left, as the world draws quads.
                 let mut corners = [quad[5], quad[2], quad[1], quad[0]];
                 if kestrel_seam::world() && corners[0].color >> 24 == 0xff {
-                    // Kestrel's renderer lights what is solid. This little less makes it glow,
+                    // Sparrow's renderer lights what is solid. This little less makes it glow,
                     // see `made_of` in its game.wgsl, so letters stay white.
                     corners.iter_mut().for_each(|v| v.color -= 5 << 24);
                 }

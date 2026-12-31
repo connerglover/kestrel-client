@@ -1,4 +1,4 @@
-//! Kestrel's look for the parts that all of the game's own screens share: buttons, sliders,
+//! Sparrow's look for the parts that all of the game's own screens share: buttons, sliders,
 //! fields, boxes to tick, tabs, scroll bars, tooltips and what lies behind. The colors are
 //! those of `themes/kestrel/game.kui`.
 use crate::hud::{HudAtlas, HudBatch, rgba};
@@ -33,7 +33,7 @@ fn of(color: u32, alpha: u8) -> u32 {
     rgba(r, g, b, alpha)
 }
 
-/// Draw this sprite in Kestrel's look. False when the game's own picture stays.
+/// Draw this sprite in Sparrow's look. False when the game's own picture stays.
 pub(super) fn draw(
     batch: &mut HudBatch,
     atlas: &HudAtlas,

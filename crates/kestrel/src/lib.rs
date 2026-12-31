@@ -1,4 +1,4 @@
-//! Kestrel inside Horizon. Horizon says what goes on in the game through `kestrel-seam`, and
+//! Sparrow inside Horizon. Horizon says what goes on in the game through `kestrel-seam`, and
 //! this passes it to the same library that runs inside the official game.
 mod blocks;
 mod book;
@@ -19,7 +19,7 @@ use kestrel_bridge::{Block, Host, Lent as Loan, Own, Share};
 use kestrel_online::Online;
 use kestrel_seam::{
     Pushed, Sticks,
-    Answer, Ask, Counted, Drawn, Eye, Input, Kestrel, Lent, Menu, Mesh, News, Now, Said, Scene,
+    Answer, Ask, Counted, Drawn, Eye, Input, Sparrow, Lent, Menu, Mesh, News, Now, Said, Scene,
     Sheet, Wears, What,
     live::{Game, Named, Wire},
 };
@@ -28,7 +28,7 @@ use names::Names;
 use sheets::Sheets;
 use std::{collections::BTreeSet, path::PathBuf, time::Instant};
 
-/// As large as the one that the official game shares with Kestrel.
+/// As large as the one that the official game shares with Sparrow.
 const ROOM: usize = 1 << 16;
 /// One of the library's answers: it wants to draw the world.
 const WORLD: i32 = 16;
@@ -70,7 +70,7 @@ struct Inside {
     host: Option<Host>,
     /// What plugins can change in the game.
     changes: Vec<String>,
-    /// Kestrel had a problem and stays off.
+    /// Sparrow had a problem and stays off.
     broken: bool,
     now: Now,
     /// Which menu was open in the last frame.
@@ -78,7 +78,7 @@ struct Inside {
     names: Names,
     /// What the player's things in this world are called.
     named: Vec<Named>,
-    /// The items that Kestrel's own counter counts.
+    /// The items that Sparrow's own counter counts.
     wishes: String,
     /// The HUD looks like Minecraft's own, with its colors.
     classic: bool,
@@ -119,11 +119,11 @@ struct Inside {
     follow: Option<(String, bool)>,
 }
 
-/// Let Kestrel take over the HUD, menus and plugins. `addon` is the folder that a build of
-/// Kestrel puts beside the official game.
+/// Let Sparrow take over the HUD, menus and plugins. `addon` is the folder that a build of
+/// Sparrow puts beside the official game.
 pub fn install(addon: PathBuf, game: PathBuf) {
     // The game asks about a narrator and teaches how to walk the first time it starts, which
-    // would come before Kestrel's own menu.
+    // would come before Sparrow's own menu.
     let options = game.join("options.txt");
     if !options.exists()
         && let Err(problem) = std::fs::write(&options, FIRST)
@@ -175,7 +175,7 @@ fn wants() -> Vec<String> {
     all
 }
 
-/// `game` without what Kestrel fills in itself, in the order that `Host::hud` reads.
+/// `game` without what Sparrow fills in itself, in the order that `Host::hud` reads.
 fn put_game(to: &mut Out, game: &Game, counted: &Counted, named: &[Named]) {
     let g = game;
     to.wire(&g.always)
@@ -253,14 +253,14 @@ impl Inside {
         let host = Host::open(share, &mut Block::new(&mut out.0))?;
         self.changes = host.change_names().split(',').map(Into::into).collect();
         self.host = Some(host);
-        log::info!("Kestrel is ready.");
+        log::info!("Sparrow is ready.");
         Ok(())
     }
     fn send(&mut self, news: &[u8]) {
         let Some(host) = &mut self.host else { return };
         let mut room = [0; 1024];
         if let Err(problem) = host.tell(&mut Block::new(&mut room), news) {
-            log::warn!("Kestrel could not read the news. {problem}");
+            log::warn!("Sparrow could not read the news. {problem}");
         }
     }
     /// Something for the player's book. Answers with what the library wants, and its words.
@@ -274,7 +274,7 @@ impl Inside {
         let done = host
             .tell(&mut block, news.as_bytes())
             .unwrap_or_else(|problem| {
-                log::warn!("Kestrel could not read the news. {problem}");
+                log::warn!("Sparrow could not read the news. {problem}");
                 0
             });
         block.rewind();
@@ -299,7 +299,7 @@ impl Inside {
         if !self.broken
             && let Err(problem) = work(self, answer)
         {
-            log::error!("Kestrel is off. {problem}");
+            log::error!("Sparrow is off. {problem}");
             self.broken = true;
             self.host = None;
             self.world = world::Sheets::default();
@@ -528,7 +528,7 @@ impl Inside {
     }
 }
 
-impl Kestrel for Inside {
+impl Sparrow for Inside {
     fn online(&mut self, name: Option<&str>, near: &[u128], address: &str) -> kestrel_seam::Online {
         let o = &mut self.online;
         o.at(address);
@@ -575,7 +575,7 @@ impl Kestrel for Inside {
     }
     fn now(&mut self, mut now: Now) {
         // The game tells this once in each frame, so the one before is over. What comes
-        // now is the game's own until Kestrel draws.
+        // now is the game's own until Sparrow draws.
         if let Some(host) = &mut self.host {
             host.mark(100);
             host.mark(0);
@@ -628,7 +628,7 @@ impl Kestrel for Inside {
     }
     fn over(&mut self, mut lent: Lent<'_>, answer: &mut Answer) {
         veil::draw(&mut self.veil, &mut lent, &self.portal, &self.now.veil);
-        // Kestrel hears once that its menu closed.
+        // Sparrow hears once that its menu closed.
         if is_open(self.now.menu) || is_open(self.open) || self.host.is_none() {
             self.checked(answer, |k, answer| k.menu(lent, answer));
         }
@@ -717,7 +717,7 @@ impl Kestrel for Inside {
         if let Some(host) = &mut self.host
             && let Err(problem) = host.input(&mut Block::new(&mut out.0))
         {
-            log::warn!("Kestrel could not take the input. {problem}");
+            log::warn!("Sparrow could not take the input. {problem}");
         }
     }
     fn sticks(&mut self, sticks: &Sticks) -> Option<Pushed> {
@@ -758,7 +758,7 @@ impl Kestrel for Inside {
             Ok::<_, String>(Some(now))
         };
         let now = read().unwrap_or_else(|problem| {
-            log::warn!("Kestrel could not read the controller. {problem}");
+            log::warn!("Sparrow could not read the controller. {problem}");
             None
         });
         self.pad = now.as_ref().is_some_and(|n| n.types || !sticks.hints.is_empty());

@@ -112,7 +112,7 @@ impl Game<'_> {
         );
         self.spectator_gui.on_mouse_scrolled(wheel, now, &live);
     }
-    /// The same menu in Kestrel's look.
+    /// The same menu in Sparrow's look.
     pub(super) fn kestrel_watch(&mut self) -> Option<(i32, f32, Text, [bool; 9])> {
         let now = self.spectator_now();
         self.spectator_gui.fade(now);

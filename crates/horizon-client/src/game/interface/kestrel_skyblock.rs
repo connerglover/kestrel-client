@@ -1,5 +1,5 @@
-//! What Kestrel's plugins for Hypixel SkyBlock see of the game, and how the game shows what they
-//! answer. The plugins themselves are in Kestrel's `crates/sky`.
+//! What Sparrow's plugins for Hypixel SkyBlock see of the game, and how the game shows what they
+//! answer. The plugins themselves are in Sparrow's `crates/sky`.
 use super::{Game, Screen, kestrel_things::Flag};
 use horizon_client::{
     clipboard::Clipboard as _,
@@ -329,7 +329,7 @@ impl Game<'_> {
         })
     }
 
-    /// The page that Kestrel has for the open menu, if it is one of Hypixel's.
+    /// The page that Sparrow has for the open menu, if it is one of Hypixel's.
     pub(super) fn kestrel_hypixel(&self) -> Option<Value> {
         if with(|s| s.hypixel.on()) != Some(true) {
             return None;
@@ -440,7 +440,7 @@ impl Game<'_> {
         if let Some(copy) = copy {
             self.clipboard.set(&copy);
         }
-        // Kestrel opens the plugin's screen as soon as nothing else is open.
+        // Sparrow opens the plugin's screen as soon as nothing else is open.
         if opens && self.screen == Screen::Inventory {
             self.close_screen();
         }

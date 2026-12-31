@@ -1,4 +1,4 @@
-//! The page about progress in Kestrel's menu: the advancements as trees, and everything that the
+//! The page about progress in Sparrow's menu: the advancements as trees, and everything that the
 //! game counts. For 1.8.9 `mod/src/kestrel/Records.java` tells the same.
 use super::{Game, Screen, advancements::text_of, stats_screen::MAIN};
 use horizon_client::{advancements::Frame, items::ItemStack, text::Text};
@@ -67,7 +67,7 @@ impl Game<'_> {
             }
         });
     }
-    /// Kestrel's page instead of the game's own screens, unless the player wants those.
+    /// Sparrow's page instead of the game's own screens, unless the player wants those.
     pub(super) fn kestrel_progress_opens(&mut self, statistics: bool) -> bool {
         if !seam::on() || seam::answer(|a| a.broken) || self.title.is_some() {
             return false;

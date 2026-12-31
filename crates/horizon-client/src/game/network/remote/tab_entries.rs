@@ -53,7 +53,7 @@ impl Remote {
 }
 
 impl Remote {
-    /// Everyone else in the list of players, for the start of a Kestrel replay.
+    /// Everyone else in the list of players, for the start of a Sparrow replay.
     pub(in crate::game) fn kestrel_everyone(&self) -> play::Clientbound {
         let others = self.tab_players.values().filter(|p| p.uuid != self.profile);
         let entry = |p: &TabPlayer| play::PlayerInfo {

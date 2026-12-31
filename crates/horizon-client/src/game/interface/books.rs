@@ -885,7 +885,7 @@ impl Game<'_> {
         }
         self.page_keep(before);
     }
-    /// The page that was written in Kestrel's look. The one before if the new one doesn't fit.
+    /// The page that was written in Sparrow's look. The one before if the new one doesn't fit.
     pub(super) fn kestrel_page(&mut self, text: &str) -> Option<String> {
         self.page_change(|edit| edit.set_value(text));
         let Some(BookScreen::Edit { page_edit, .. }) = &self.book else {

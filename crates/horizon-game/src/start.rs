@@ -1,4 +1,4 @@
-//! Starts the engine without Horizon's mods. Kestrel has plugins of its own, and two systems that
+//! Starts the engine without Horizon's mods. Sparrow has plugins of its own, and two systems that
 //! change the same things would get in each other's way, so nothing here reads, compiles or runs
 //! a Horizon mod. The engine's hook points stay: they do nothing without listeners, and keeping
 //! them keeps this fork close to the original. The counterpart is `horizon-mod-host`.
@@ -7,7 +7,7 @@ use mod_api::__private as api;
 /// Ends the program when a part of the engine can't be prepared.
 fn or_exit<T, E: std::fmt::Display>(result: Result<T, E>) -> T {
     result.unwrap_or_else(|error| {
-        eprintln!("Kestrel: {error}");
+        eprintln!("Sparrow: {error}");
         std::process::exit(1);
     })
 }

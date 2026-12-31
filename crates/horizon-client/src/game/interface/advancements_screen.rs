@@ -127,7 +127,7 @@ struct View {
     parent: Vec<Option<usize>>,
     bounds: (i32, i32, i32, i32),
 }
-/// An advancement on Kestrel's page: the one before it, and its column and row.
+/// An advancement on Sparrow's page: the one before it, and its column and row.
 pub(super) struct Node {
     pub(super) which: usize,
     pub(super) after: Option<usize>,
@@ -298,7 +298,7 @@ impl Game<'_> {
             bounds,
         }
     }
-    /// All trees for Kestrel's page, each with its root. Those that hide stay out until they are done.
+    /// All trees for Sparrow's page, each with its root. Those that hide stay out until they are done.
     pub(super) fn adv_trees(&mut self) -> Vec<(usize, Vec<Node>)> {
         let tabs = self.adv_view().tabs;
         let Some(c) = &self.adv_ui.cache else {

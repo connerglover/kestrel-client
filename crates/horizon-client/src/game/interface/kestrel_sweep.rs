@@ -1,4 +1,4 @@
-//! Holding the button while passing over slots, and the wheel, as in Kestrel's `Boxes.java`.
+//! Holding the button while passing over slots, and the wheel, as in Sparrow's `Boxes.java`.
 //! The game itself already leaves one item in each slot that a right click passes over.
 use super::{Game, Screen, kestrel_changes::on, kestrel_views::tell_note};
 use horizon_client::{items::ItemStack, menu::Input};

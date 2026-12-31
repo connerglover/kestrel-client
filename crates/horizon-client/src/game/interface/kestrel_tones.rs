@@ -1,4 +1,4 @@
-//! What Kestrel's menus sound like, as `Sounds.java` makes it for 1.8.9. Every sound is made
+//! What Sparrow's menus sound like, as `Sounds.java` makes it for 1.8.9. Every sound is made
 //! here, so nothing of the game's is used.
 use super::Game;
 use horizon_core::random::{LegacyRandom, RandomSource as _};

@@ -1,4 +1,4 @@
-//! Minecraft 1.8.9 had its icons on two sheets, and Kestrel's looks know their places there.
+//! Minecraft 1.8.9 had its icons on two sheets, and Sparrow's looks know their places there.
 //! Today each icon is a file, so this puts them back together.
 use image::{RgbaImage, imageops};
 use std::collections::HashMap;

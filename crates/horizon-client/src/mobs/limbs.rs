@@ -1,5 +1,5 @@
 //! What players do shows on their arms and legs, with no jump from one pose to the next, as in
-//! Kestrel's `Limbs.java`. What they hold can lie in the hand as 1.7 had it, as in `Old.java`.
+//! Sparrow's `Limbs.java`. What they hold can lie in the hand as 1.7 had it, as in `Old.java`.
 use super::{
     Mob,
     anim::{ArmPose, Hum, Poses, State},

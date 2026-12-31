@@ -1,5 +1,5 @@
-//! Kestrel's look for screens that the game opens while someone plays: things and chat. The
-//! game's own screen stays open and keeps its rules. A click on one of Kestrel's slots counts as
+//! Sparrow's look for screens that the game opens while someone plays: things and chat. The
+//! game's own screen stays open and keeps its rules. A click on one of Sparrow's slots counts as
 //! one on the same slot there, as in `Boxes.java` and `Views.java`.
 use super::{
     Game, HOTBAR_DIGITS, Screen,
@@ -37,7 +37,7 @@ const SAID: usize = 1000;
 #[derive(Default)]
 pub(super) struct View {
     kind: &'static str,
-    /// What Kestrel heard last.
+    /// What Sparrow heard last.
     told: String,
     tip: Vec<Vec<Run>>,
     /// What there is to choose from in creative mode, and then the other pictures.
@@ -115,7 +115,7 @@ pub(super) fn clock(ticks: i32) -> String {
         (m, s) => format!("{m} min {s} s"),
     }
 }
-/// Remember what a click on this message does. Kestrel's side counts them the same way.
+/// Remember what a click on this message does. Sparrow's side counts them the same way.
 pub(super) fn said(text: &Text) {
     if text.plain().trim().is_empty() {
         return;
@@ -162,7 +162,7 @@ pub(super) fn cut(batch: &mut HudBatch, start: usize, one: &seam::Drawn) {
 }
 
 impl Game<'_> {
-    /// Which of Kestrel's looks fits the open screen. All others look like Minecraft.
+    /// Which of Sparrow's looks fits the open screen. All others look like Minecraft.
     pub(super) fn kestrel_view_kind(&self) -> Option<&'static str> {
         if !seam::answer(|a| a.views) {
             return None;
@@ -209,7 +209,7 @@ impl Game<'_> {
     pub(in crate::game) fn kestrel_viewed(&self) -> Option<&'static str> {
         (seam::on() && self.kestrel_menu() == Menu::View).then(|| view(|v| v.kind))
     }
-    /// The slot below the pointer if Kestrel says where slots are.
+    /// The slot below the pointer if Sparrow says where slots are.
     pub(super) fn kestrel_slot(&self) -> Option<Option<usize>> {
         self.kestrel_viewed()?;
         let slot = over(self.kestrel_pointer(), |w| matches!(w, What::Slot(_) | What::Press(_)));
@@ -546,7 +546,7 @@ impl Game<'_> {
         lines
     }
 
-    /// Draw into a place that Kestrel's look left. False if it isn't about one of these screens.
+    /// Draw into a place that Sparrow's look left. False if it isn't about one of these screens.
     pub(super) fn kestrel_view_picture(&mut self, batch: &mut HudBatch, one: &seam::Drawn) -> bool {
         let scale = batch.scale;
         let [x, y, w, h] = one.at;
@@ -652,7 +652,7 @@ impl Game<'_> {
             true
         })
     }
-    /// The mouse in one of these screens, after Kestrel heard of it. True if the game's own
+    /// The mouse in one of these screens, after Sparrow heard of it. True if the game's own
     /// screen shouldn't hear of it.
     pub(super) fn kestrel_view_button(&mut self, button: MouseButton, down: bool) -> bool {
         if self.kestrel_paper_kind().is_some() {
@@ -683,7 +683,7 @@ impl Game<'_> {
         self.creative_take(Some(good), (button == MouseButton::Right).into(), input);
         true
     }
-    /// A key in one of these screens. True if Kestrel or the list of goods took it.
+    /// A key in one of these screens. True if Sparrow or the list of goods took it.
     pub(super) fn kestrel_view_key(
         &mut self,
         key: KeyCode,

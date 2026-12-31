@@ -918,7 +918,7 @@ impl Game<'_> {
         // As the packet edit above: a raw write leaves no filtered copy.
         side.filtered = Default::default();
     }
-    /// The sign for Kestrel's look: its picture, its color and, at first, its lines.
+    /// The sign for Sparrow's look: its picture, its color and, at first, its lines.
     pub(super) fn kestrel_sign(&self, fresh: bool) -> serde_json::Value {
         let Some((edit, sign)) = self.edited_sign() else {
             return serde_json::json!({});
@@ -945,7 +945,7 @@ impl Game<'_> {
             "color": format!("#{:06x}", color & 0xff_ffff),
         })
     }
-    /// A line that was written in Kestrel's look. The one before if the new one doesn't fit.
+    /// A line that was written in Sparrow's look. The one before if the new one doesn't fit.
     pub(super) fn kestrel_sign_line(&mut self, line: usize, text: &str) -> Option<String> {
         self.sign_edit.as_mut()?.line = line.min(3);
         self.sign_load();

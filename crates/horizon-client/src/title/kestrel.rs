@@ -1,4 +1,4 @@
-//! The title's questions for Kestrel's own look: their words and buttons, without a place.
+//! The title's questions for Sparrow's own look: their words and buttons, without a place.
 use super::*;
 
 /// As wide as it takes for every paragraph to stay one line.
@@ -14,7 +14,7 @@ pub struct Question {
 }
 
 impl Title {
-    /// Play in Kestrel's list, with every question that the game's own list has for this world.
+    /// Play in Sparrow's list, with every question that the game's own list has for this world.
     pub fn kestrel_play(&mut self, folder: &str) -> Action {
         match world_request_entry(&self.saves, folder) {
             Some(world) if world.locked => {
@@ -52,7 +52,7 @@ impl Title {
                     | Mode::BanNotice(_)
             )
     }
-    /// The lists that Kestrel has pages for: worlds or servers.
+    /// The lists that Sparrow has pages for: worlds or servers.
     pub fn kestrel_list(&self) -> Option<&'static str> {
         use crate::multiplayer::Screen as S;
         match &self.mode {

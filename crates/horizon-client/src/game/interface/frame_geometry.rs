@@ -35,7 +35,7 @@ impl Game<'_> {
     /// (`renderBlockDestroyAnimation`: within 32 blocks of the camera, the furthest progress on
     /// each block).
     pub(in crate::game) fn cracks(&self, camera: glam::DVec3) -> Vec<([i32; 3], CrackSprite)> {
-        // Kestrel draws them into its own blocks.
+        // Sparrow draws them into its own blocks.
         if self.mining.is_none() && self.destroying.is_empty() || kestrel_seam::world() {
             return Vec::new();
         }

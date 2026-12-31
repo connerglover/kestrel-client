@@ -1,4 +1,4 @@
-//! For a world that Kestrel draws: the client hands it the pictures of the blocks, the blocks
+//! For a world that Sparrow draws: the client hands it the pictures of the blocks, the blocks
 //! and light around the player, and in every frame how the player sees them.
 use super::{BlockStateId, Dim, Fluid, Game};
 use horizon_client::{blocks::map_color_rgba, chunk::Section, sprites::FrameBlend};
@@ -10,7 +10,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-/// How many sections Kestrel knows along x and z, and how many it has room for upward.
+/// How many sections Sparrow knows along x and z, and how many it has room for upward.
 const WIDE: i32 = 16;
 const HIGH: i32 = 24;
 /// Light may lag behind for a few frames, but the game may not.
@@ -25,7 +25,7 @@ struct Known {
     clock: u64,
     dimension: String,
     corner: [i32; 2],
-    /// The sections as Kestrel has them. One without blocks is `Weak::new()`.
+    /// The sections as Sparrow has them. One without blocks is `Weak::new()`.
     sections: Vec<Option<Weak<Section>>>,
 }
 thread_local! {
@@ -69,7 +69,7 @@ impl Game<'_> {
             if on {
                 self.kestrel_sheet();
             }
-            // Kestrel can't take merged sides.
+            // Sparrow can't take merged sides.
             self.apply_settings();
             self.all_sections_changed();
         }

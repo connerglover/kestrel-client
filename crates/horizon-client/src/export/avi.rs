@@ -1,4 +1,4 @@
-//! Kestrel's videos: an AVI file with a JPEG for each picture, as `Film.java` writes it for 1.8.9.
+//! Sparrow's videos: an AVI file with a JPEG for each picture, as `Film.java` writes it for 1.8.9.
 //! Every system and video editor can open it, and nothing else has to be installed.
 use super::FrameSink;
 use std::{

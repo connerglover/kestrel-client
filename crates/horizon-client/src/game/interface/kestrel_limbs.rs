@@ -1,4 +1,4 @@
-//! What players do and hold, for [`horizon_client::mobs::limbs`]. As in Kestrel's `Limbs.java`
+//! What players do and hold, for [`horizon_client::mobs::limbs`]. As in Sparrow's `Limbs.java`
 //! and `Old.java`.
 use super::{Game, kestrel_changes::change};
 use horizon_assets::item_model::DisplayContext;

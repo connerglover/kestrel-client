@@ -1,4 +1,4 @@
-//! The outline of what the player selected with WorldEdit, as in Kestrel's `Cut.java`. A server
+//! The outline of what the player selected with WorldEdit, as in Sparrow's `Cut.java`. A server
 //! with WorldEdit tells it to clients that ask. Without the plugin nothing is asked.
 use super::{Game, kestrel_changes::change};
 use horizon_client::gizmos::Gizmos;

@@ -362,7 +362,7 @@ enum Output {
         stop: bool,
         ready: bool,
     },
-    /// Kestrel's video of a replay.
+    /// Sparrow's video of a replay.
     Film(std::path::PathBuf),
 }
 
@@ -761,7 +761,7 @@ impl Game<'_> {
         }
     }
 
-    /// Kestrel saves a video of the replay that plays, in a window too.
+    /// Sparrow saves a video of the replay that plays, in a window too.
     pub(super) fn start_film(
         &mut self,
         spec: ExportSpec,

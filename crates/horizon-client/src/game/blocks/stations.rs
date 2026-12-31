@@ -1354,7 +1354,7 @@ impl Game<'_> {
         // A slot a mod moved (`set_screen_slot`) is clicked where it is drawn, even
         // over a station button; with no moved slot hit, buttons keep their order.
         let slot = self.slot_at(&batch, cursor.0, cursor.1);
-        // In Kestrel's look the buttons are elsewhere, and only its slots count here.
+        // In Sparrow's look the buttons are elsewhere, and only its slots count here.
         let moved_hit = slot.is_some_and(|slot| self.moved_slot(slot).is_some())
             || self.kestrel_slot().is_some();
         if let Some(kind) = self.station.as_ref().map(|s| s.kind) {

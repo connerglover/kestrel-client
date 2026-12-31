@@ -304,7 +304,7 @@ impl Game<'_> {
     /// The client streams to its chosen distance within the server's one-chunk margin.
     pub(super) fn streaming_render_distance(&self, server_distance: Option<i32>) -> i32 {
         let distance = self.settings.render_distance;
-        // Kestrel can leave out the border that the server sends too.
+        // Sparrow can leave out the border that the server sends too.
         let more = i32::from(!super::kestrel_changes::on("match_view"));
         server_distance.map_or(distance, |server| {
             distance.min(server.saturating_add(more)).max(2)

@@ -1,4 +1,4 @@
-//! Capes that hang like cloth, as in Kestrel's `Capes.java`.
+//! Capes that hang like cloth, as in Sparrow's `Capes.java`.
 use crate::mesher::Vertex;
 use kestrel_seam::shared;
 use std::{sync::LazyLock, time::Instant};

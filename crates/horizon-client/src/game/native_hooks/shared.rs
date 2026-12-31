@@ -1261,7 +1261,7 @@ impl Game<'_> {
         }
         let mut cancel = false;
         self.native_toast_add(kind, title, description, &mut cancel);
-        // Kestrel says it in a line of its own, without the hints for beginners.
+        // Sparrow says it in a line of its own, without the hints for beginners.
         if !cancel && kestrel_seam::on() {
             if !matches!(kind, mod_api::ToastKind::Tutorial | mod_api::ToastKind::Recipe) {
                 let more = description.as_ref().map(Text::plain);

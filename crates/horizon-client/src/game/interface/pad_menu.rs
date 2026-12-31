@@ -478,7 +478,7 @@ impl Game<'_> {
     /// and tabs of inventories (GUI pixels), on screen. The keyboard's
     /// focus skips what vanilla's keyboard can't reach (`key_targets`).
     pub(super) fn pad_targets(&self) -> Vec<Target> {
-        // Nothing of the game's own shows below Kestrel's menu.
+        // Nothing of the game's own shows below Sparrow's menu.
         if self.kestrel_covers() {
             return Vec::new();
         }

@@ -2162,7 +2162,7 @@ pub struct Renderer {
     spare_surface: std::sync::Mutex<Option<wgpu::Surface<'static>>>,
     /// The offscreen colour target, sized like `config`.
     offscreen: Option<wgpu::Texture>,
-    /// Commands that go before this frame's, which Kestrel may have to send early.
+    /// Commands that go before this frame's, which Sparrow may have to send early.
     kestrel_before: Vec<wgpu::CommandBuffer>,
     kestrel_layers: Option<kestrel::Layers>,
     frame_export: Option<frame_export::Readbacks>,
@@ -7295,7 +7295,7 @@ impl Renderer {
         self.executor.is_some_and(|c| c.entity_shadow)
             || self.kestrel_shadow()
     }
-    /// Whether Kestrel draws the world and has creatures cast shadows.
+    /// Whether Sparrow draws the world and has creatures cast shadows.
     pub fn kestrel_shadow(&self) -> bool {
         kestrel_seam::world() && kestrel_seam::shared::CASTS.get() == 1
     }
@@ -8900,7 +8900,7 @@ impl Renderer {
         let own_world =
             kestrel_seam::world() && !frame.title && !frame.gui_only && self.hdr.is_none();
         // TAA runs where the world post pass does, and where it resolves a native pack's world.
-        // Kestrel smooths its own world.
+        // Sparrow smooths its own world.
         let taa = !own_world
             && taa_allowed(
                 frame.title,
@@ -9025,7 +9025,7 @@ impl Renderer {
                 frame.look.hurt_texel,
                 // PvP & HUD's glint colour: entity.wgsl's `tinted_glint`, 0 for vanilla's.
                 frame.look.glint,
-                // Kestrel's color for players that were hit.
+                // Sparrow's color for players that were hit.
                 kestrel_seam::shared::HURT_PLAYERS.get(),
             ],
             emissive_layers: {
@@ -13573,7 +13573,7 @@ impl Renderer {
             }
         }
         if own_world && let Some(layers) = &self.kestrel_layers {
-            // Kestrel sends the frame so far, so what goes before it has to be ready.
+            // Sparrow sends the frame so far, so what goes before it has to be ready.
             self.uploads.finish(&mut encoder);
             let head = self.world_post.take_head();
             self.kestrel_before
@@ -14703,7 +14703,7 @@ impl Renderer {
     }
 }
 impl Renderer {
-    /// Kestrel's turn to draw.
+    /// Sparrow's turn to draw.
     fn kestrel(
         &mut self,
         encoder: &mut wgpu::CommandEncoder,
@@ -14713,7 +14713,7 @@ impl Renderer {
         if !kestrel_seam::on() || !picture.usage().contains(wgpu::TextureUsages::COPY_SRC) {
             return;
         }
-        // Kestrel may send the encoder.
+        // Sparrow may send the encoder.
         self.uploads.finish(encoder);
         let lent = kestrel_seam::Lent {
             device: &self.device,

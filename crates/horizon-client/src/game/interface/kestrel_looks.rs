@@ -1,5 +1,5 @@
 //! Online Play in the game: what Mojang is told for the sign-in, and the capes, hats, wings and
-//! emotes on players. Kestrel's `crates/online` talks to the server and knows who wears what.
+//! emotes on players. Sparrow's `crates/online` talks to the server and knows who wears what.
 //! Horizon's own cosmetics stay left out, only their models and poses are used.
 use super::{Game, Screen, cosmetics};
 use horizon_cosmetics::{Item, Playing, Slot};
@@ -18,7 +18,7 @@ use std::{
 };
 
 const ART: &str = include_str!("../../../../../kestrel/crates/online/looks/all.json");
-/// Between two times that Kestrel is asked who wears what.
+/// Between two times that Sparrow is asked who wears what.
 const EVERY: Duration = Duration::from_millis(50);
 
 struct Thing {
@@ -50,7 +50,7 @@ static ART_OF: LazyLock<Art> = LazyLock::new(|| {
             Some((thing.item.id.clone(), thing))
         }
         Err(problem) => {
-            log::error!("One of Kestrel's looks can't be read. {problem}");
+            log::error!("One of Sparrow's looks can't be read. {problem}");
             None
         }
     };
@@ -102,7 +102,7 @@ pub(super) fn on() -> bool {
     state().on
 }
 
-/// A cape from Kestrel, or None for no cape at all, because wings are in its place.
+/// A cape from Sparrow, or None for no cape at all, because wings are in its place.
 pub(in crate::game) fn cape(uuid: u128, own: bool) -> Option<Option<(String, &'static [u8])>> {
     let s = state();
     let wears = if own { s.mine.as_ref() } else { s.all.get(&uuid) }?;

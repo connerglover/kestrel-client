@@ -126,7 +126,7 @@ impl AuthSession {
 
 static CURRENT: std::sync::RwLock<Option<Arc<AuthSession>>> = std::sync::RwLock::new(None);
 
-/// The account that plays: the one this game was started with, until Kestrel's menu changes it.
+/// The account that plays: the one this game was started with, until Sparrow's menu changes it.
 pub fn set_current(session: AuthSession) {
     *CURRENT.write().unwrap() = Some(Arc::new(session));
 }

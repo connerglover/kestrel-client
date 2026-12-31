@@ -1,4 +1,4 @@
-//! What Kestrel's look shows of screens made of words: signs, books, questions, links, command
+//! What Sparrow's look shows of screens made of words: signs, books, questions, links, command
 //! blocks, credits, and the way into a world or a server and out of it. As in `Papers.java`,
 //! `Way.java` and `Views.java`. The game's own screen stays open and keeps its rules.
 use super::{
@@ -127,11 +127,11 @@ impl Game<'_> {
             _ => None,
         }
     }
-    /// Kestrel draws one of these instead of the game.
+    /// Sparrow draws one of these instead of the game.
     pub(super) fn kestrel_paper(&self) -> bool {
         self.kestrel_menu() == kestrel_seam::Menu::View && self.kestrel_paper_kind().is_some()
     }
-    /// Kestrel has its own lists of worlds and servers, so the game's never show.
+    /// Sparrow has its own lists of worlds and servers, so the game's never show.
     pub(super) fn kestrel_lists(&mut self) {
         if !seam::on() || seam::answer(|a| a.broken) {
             return;

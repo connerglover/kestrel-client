@@ -232,8 +232,8 @@ impl StudioRecorder {
         self.own_player = Some(uuid);
         self
     }
-    /// Kestrel's replays are the player's own and stay on their computer, so other players keep
-    /// their name and skin, as in Kestrel's replays of 1.8.9. Chat is still left out.
+    /// Sparrow's replays are the player's own and stay on their computer, so other players keep
+    /// their name and skin, as in Sparrow's replays of 1.8.9. Chat is still left out.
     pub fn with_everyone(mut self, whole: bool) -> Self {
         self.whole = whole;
         self

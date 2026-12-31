@@ -2536,7 +2536,7 @@ pub struct HudBatch {
     pub(crate) text_blocks: Vec<[u8; 256]>,
     /// Screen's first vertex: the preceding HUD is part of its blurred background.
     pub blur_at: u32,
-    /// The first vertex of what goes over Kestrel's menu, if any does.
+    /// The first vertex of what goes over Sparrow's menu, if any does.
     pub over_menu: Option<u32>,
     /// Player object profiles encountered while painting text this frame.
     pub inline_profiles: Vec<std::sync::Arc<serde_json::Value>>,

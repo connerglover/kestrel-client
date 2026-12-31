@@ -1,4 +1,4 @@
-//! Kestrel's replays. Horizon records what a server sends and plays it back
+//! Sparrow's replays. Horizon records what a server sends and plays it back
 //! (`runtime/replay.rs`). This records worlds and servers by itself, notes their moments, moves
 //! the camera and saves videos, as `Tape.java`, `Replay.java` and `Film.java` do for 1.8.9.
 use super::{Game, Screen, control::ControlCamera};
@@ -484,7 +484,7 @@ impl Game<'_> {
         }
     }
 
-    /// Whether a replay runs that Kestrel shows.
+    /// Whether a replay runs that Sparrow shows.
     pub(in crate::game) fn kestrel_watching(&self) -> bool {
         self.replay.playing()
             && (super::kestrel_stage::staged() || state(|s| s.show.is_some()))

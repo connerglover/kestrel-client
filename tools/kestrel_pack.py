@@ -1,4 +1,4 @@
-"""Collects what Kestrel's launcher needs to start this build, into .local/kestrel-26.4.1.
+"""Collects what Sparrow's launcher needs to start this build, into .local/kestrel-26.4.1.
 
 The launcher finds the build by its program's name. Beside it are the program that prepares
 Minecraft's files on the player's computer and what that one reads: only Horizon's own code,
@@ -36,7 +36,7 @@ def main():
     shutil.copy2(built / f"horizon-prepare{end}", out / f"horizon-prepare{end}")
     for name in ["research-lock.json", "LICENSE"]:
         shutil.copy2(ROOT / name, out / name)
-    # Kestrel's part is under the GPL, Horizon's under the LGPL, and both build on others.
+    # Sparrow's part is under the GPL, Horizon's under the LGPL, and both build on others.
     shutil.rmtree(out / "licenses", ignore_errors=True)
     shutil.copytree(ROOT / "LICENSES", out / "licenses")
     shutil.copy2(ROOT / "THIRD_PARTY_NOTICES.md", out / "licenses")

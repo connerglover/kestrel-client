@@ -1,4 +1,4 @@
-//! What Kestrel's plugins change about the creatures and things in the world: which ones show,
+//! What Sparrow's plugins change about the creatures and things in the world: which ones show,
 //! how large they are, what is written above them, and the places the player marked.
 use super::{
     Game, Vertex,
@@ -399,7 +399,7 @@ impl Game<'_> {
                 continue;
             }
             let near = if far > end { end / far } else { 1. };
-            // Kestrel's renderer needs a distance for letters, and what has one can be hidden.
+            // Sparrow's renderer needs a distance for letters, and what has one can be hidden.
             // So there they are right in front of the eye, just as large.
             let close = if seam::world() {
                 1. / (far * near).max(0.01)

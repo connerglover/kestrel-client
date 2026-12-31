@@ -1523,7 +1523,7 @@ impl Loading {
             }
             return;
         };
-        // Kestrel's own menu comes with the game, which is still loading.
+        // Sparrow's own menu comes with the game, which is still loading.
         if kestrel_seam::on() && self.menu.win.is_none() {
             horizon_client::ui_theme::draw_logo(&gui.atlas, batch);
             let (bars, lines) = super::startup_progress::shown();

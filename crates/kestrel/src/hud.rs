@@ -1,4 +1,4 @@
-//! What the game's own HUD would show, in the words that Kestrel's themes read. The places of
+//! What the game's own HUD would show, in the words that Sparrow's themes read. The places of
 //! icons are Minecraft's own, as `mod/src/kestrel/Parts.java` works them out for 1.8.9.
 use crate::names::{Names, armor};
 use chrono::{Datelike, Local, Timelike};
@@ -8,7 +8,7 @@ use kestrel_seam::{
 };
 use serde_json::{Map, Value, json};
 
-/// The game's sixteen colors, and how Kestrel's own look shows them.
+/// The game's sixteen colors, and how Sparrow's own look shows them.
 const COLORS: [(u32, u32); 16] = [
     (0x000000, 0x5f6675),
     (0x0000aa, 0x6f8fff),
@@ -408,7 +408,7 @@ fn facts(now: &Now, g: &Game) -> Value {
     all
 }
 
-/// Fill in what plugins know by numbers. `wishes` are the items that Kestrel's counter counts.
+/// Fill in what plugins know by numbers. `wishes` are the items that Sparrow's counter counts.
 pub fn number(now: &mut Now, names: &mut Names, wishes: &str) -> Vec<Named> {
     let Now { live, stuff, .. } = now;
     let Some(g) = live else {

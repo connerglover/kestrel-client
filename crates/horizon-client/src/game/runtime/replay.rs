@@ -482,7 +482,7 @@ impl Game<'_> {
     /// pre-replay world must remain intact. A failed rebuild, or a failed forward read of an
     /// in-world replay, ends the replay (`fail_studio_replay`) and its error is returned.
     pub(super) fn seek_studio_replay(&mut self, target_ms: u32) -> std::io::Result<()> {
-        // A world built anew closes every screen, and Kestrel's bar stays below a replay.
+        // A world built anew closes every screen, and Sparrow's bar stays below a replay.
         let bar = self.kestrel_watching() && self.screen == Screen::Paused;
         let current_ms = self
             .replay

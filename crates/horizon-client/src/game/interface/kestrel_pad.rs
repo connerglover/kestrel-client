@@ -1,4 +1,4 @@
-//! Plays with a controller, as `Pad.java` does it for 1.8.9. Kestrel reads the controllers and says
+//! Plays with a controller, as `Pad.java` does it for 1.8.9. Sparrow reads the controllers and says
 //! what the player set. In a world its buttons press the game's own keys, so a server sees nothing
 //! that a keyboard can't do. In menus the left stick moves the pointer and the cross moves between
 //! the controls.
@@ -275,7 +275,7 @@ impl Game<'_> {
             }
         };
         if let Err(problem) = done {
-            log::warn!("Kestrel's controller had a problem. {problem}");
+            log::warn!("Sparrow's controller had a problem. {problem}");
         }
         PAD.set(pad);
     }

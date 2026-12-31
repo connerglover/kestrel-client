@@ -696,7 +696,7 @@ impl Game<'_> {
             );
         }
     }
-    /// The animal in the room that Kestrel's look has for it.
+    /// The animal in the room that Sparrow's look has for it.
     pub(super) fn kestrel_animal(&self, batch: &mut HudBatch, [x, y, w, h]: [f32; 4]) {
         let id = self.mount_menu.opened_mob();
         if let Some(m) = self.mobs.iter().find(|m| Some(m.id) == id) {

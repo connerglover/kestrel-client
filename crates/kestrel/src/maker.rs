@@ -1,5 +1,5 @@
 //! The layers of a new flat world. Its preset code is what the player shares and pastes: today's
-//! `layers;biome`, and the one from Minecraft 1.8.9 that Kestrel's presets are written in.
+//! `layers;biome`, and the one from Minecraft 1.8.9 that Sparrow's presets are written in.
 use kestrel_seam::Flat;
 use serde_json::{Value, json};
 

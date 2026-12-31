@@ -110,7 +110,7 @@ impl Game<'_> {
             return false;
         }
         if self.kestrel_covers() {
-            // Kestrel draws what is in front of it.
+            // Sparrow draws what is in front of it.
             let reason = r.level_load.reason;
             if loading && reason != horizon_client::level_loading::Reason::Other {
                 self.draw_level_loading_background(batch, reason);

@@ -42,7 +42,7 @@ impl Wash {
         let device = lent.device;
         let format = lent.picture.format();
         let copy = device.create_texture(&wgpu::TextureDescriptor {
-            label: Some("Kestrel wash"),
+            label: Some("Sparrow wash"),
             size: lent.picture.size(),
             mip_level_count: 1,
             sample_count: 1,
@@ -53,13 +53,13 @@ impl Wash {
             view_formats: &[],
         });
         let how = device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("Kestrel wash"),
+            label: Some("Sparrow wash"),
             size: 16,
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
         let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some("Kestrel wash"),
+            label: Some("Sparrow wash"),
             source: wgpu::ShaderSource::Wgsl(CODE.into()),
         });
         let blend = wgpu::BlendComponent {
@@ -68,7 +68,7 @@ impl Wash {
             operation: wgpu::BlendOperation::Add,
         };
         let pipe = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some("Kestrel wash"),
+            label: Some("Sparrow wash"),
             layout: None,
             vertex: wgpu::VertexState {
                 module: &module,
@@ -98,7 +98,7 @@ impl Wash {
         });
         let view = copy.create_view(&Default::default());
         let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("Kestrel wash"),
+            label: Some("Sparrow wash"),
             layout: &pipe.get_bind_group_layout(0),
             entries: &[
                 wgpu::BindGroupEntry {
@@ -131,7 +131,7 @@ impl Wash {
         lent.queue.write_buffer(&self.how, 0, &bytes);
         let view = lent.picture.create_view(&Default::default());
         let mut pass = lent.encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-            label: Some("Kestrel wash"),
+            label: Some("Sparrow wash"),
             color_attachments: &[Some(wgpu::RenderPassColorAttachment {
                 view: &view,
                 depth_slice: None,

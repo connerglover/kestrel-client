@@ -490,7 +490,7 @@ impl Settings {
         });
         // `horizon-controller.txt`, through its store, as the seat whose turn it is.
         let controller = crate::gamepad::store::loaded();
-        // Kestrel: no Horizon mod is ever on, whatever a folder from Horizon says.
+        // Sparrow: no Horizon mod is ever on, whatever a folder from Horizon says.
         let mods = crate::mod_list::ModList::default();
         let mut settings = match fs::read(path) {
             Ok(bytes) => {

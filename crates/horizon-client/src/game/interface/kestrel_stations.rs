@@ -1,4 +1,4 @@
-//! What Kestrel's look shows of stations and mounts, and what its buttons do there, as in
+//! What Sparrow's look shows of stations and mounts, and what its buttons do there, as in
 //! `Boxes.java`. The words and shapes are those of 1.8.9. Blocks that came later share one look.
 use super::{
     Game,

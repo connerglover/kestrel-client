@@ -1,12 +1,12 @@
-//! What Horizon and Kestrel know of each other. Horizon describes the game here and asks what
-//! to leave out. Kestrel answers from its own crate, so a change there builds in no time.
+//! What Horizon and Sparrow know of each other. Horizon describes the game here and asks what
+//! to leave out. Sparrow answers from its own crate, so a change there builds in no time.
 use std::cell::{Cell, RefCell};
 
 pub use kestrel_sdk::live;
-/// What the plugins for SkyBlock see and show. They run where Kestrel is.
+/// What the plugins for SkyBlock see and show. They run where Sparrow is.
 pub use kestrel_sky as sky;
 
-/// The game's commands and picture, while Kestrel draws.
+/// The game's commands and picture, while Sparrow draws.
 pub struct Lent<'a> {
     pub device: &'a wgpu::Device,
     pub queue: &'a wgpu::Queue,
@@ -96,7 +96,7 @@ pub struct Casters<'a> {
     pub still: Vec<(&'a wgpu::Buffer, &'a wgpu::Buffer, u32)>,
     pub still_corners: &'a wgpu::Buffer,
 }
-/// What the game drew of a world that Kestrel draws.
+/// What the game drew of a world that Sparrow draws.
 pub struct Scene<'a> {
     pub casters: Casters<'a>,
     /// Color and depth of mobs, particles and so on. Near is 1 and nothing is 0.
@@ -112,7 +112,7 @@ pub struct Scene<'a> {
     pub hand_depth: [f32; 2],
 }
 
-/// Which of Kestrel's menus is open. The numbers are Kestrel's own.
+/// Which of Sparrow's menus is open. The numbers are Sparrow's own.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Menu {
     #[default]
@@ -120,12 +120,12 @@ pub enum Menu {
     Home = 1,
     Paused = 2,
     Dead = 3,
-    /// One of the game's screens that Kestrel only draws.
+    /// One of the game's screens that Sparrow only draws.
     View = 4,
     Quick = 5,
 }
 
-/// What Kestrel counts for the player's own stats. Plugins never see it.
+/// What Sparrow counts for the player's own stats. Plugins never see it.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Counted {
     pub won: i32,
@@ -386,7 +386,7 @@ pub enum News {
     Sky(Sky),
     /// A server put the player into another world.
     Arrived,
-    /// One of the game's own screens that Kestrel draws, as JSON the way its look reads it.
+    /// One of the game's own screens that Sparrow draws, as JSON the way its look reads it.
     /// Effects have their name as `id`.
     View(String),
     /// What the thing below the pointer is, line by line.
@@ -447,7 +447,7 @@ pub enum Ask {
     Check,
     /// One of the game's own screens by name.
     Screen(&'static str),
-    /// Change to another profile, in the words of Kestrel's menu. The options file changes in
+    /// Change to another profile, in the words of Sparrow's menu. The options file changes in
     /// between.
     Profile(String),
     /// The difficulty of the open world by the game's name for it.
@@ -458,7 +458,7 @@ pub enum Ask {
     Open,
     /// Something in one of the game's own screens: what it is, and two words about it.
     View([String; 3]),
-    /// Something about the place behind the main menu, in the words of Kestrel's menu.
+    /// Something about the place behind the main menu, in the words of Sparrow's menu.
     Home(Vec<String>),
     /// Another skin for the player there, and whether they turn around for it.
     Skin(std::sync::Arc<Skin>, bool),
@@ -496,7 +496,7 @@ pub struct Flat {
     pub lakes: bool,
 }
 
-/// What lies over the game's picture and below Kestrel's menu while the player goes somewhere.
+/// What lies over the game's picture and below Sparrow's menu while the player goes somewhere.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Veil {
     /// Remember the world as it is in this frame.
@@ -534,7 +534,7 @@ pub struct Now {
     pub player: String,
     pub mode: String,
     pub chat: Chat,
-    /// A world is open. What Kestrel knows itself stays empty.
+    /// A world is open. What Sparrow knows itself stays empty.
     pub live: Option<Box<live::Game>>,
     pub stuff: Stuff,
     /// None unless it may have changed.
@@ -544,7 +544,7 @@ pub struct Now {
     pub held: Vec<i32>,
 }
 
-/// What the player does in one of Kestrel's menus. Places are in the window's pixels.
+/// What the player does in one of Sparrow's menus. Places are in the window's pixels.
 #[derive(Clone, Debug)]
 pub enum Input {
     Pointer {
@@ -584,7 +584,7 @@ pub struct Sticks {
     pub using: bool,
     /// Its cross chose the control, and not the pointer.
     pub crossed: bool,
-    /// What can be felt, by its number in Kestrel, with how strong it is.
+    /// What can be felt, by its number in Sparrow, with how strong it is.
     pub felt: Vec<(i32, f32)>,
     /// What the buttons do right now.
     pub hints: Vec<(i32, String)>,
@@ -644,10 +644,10 @@ pub struct Drawn {
     pub turn: f32,
 }
 
-/// What Kestrel wants, as of its last frame.
+/// What Sparrow wants, as of its last frame.
 #[derive(Default)]
 pub struct Answer {
-    /// Kestrel draws all parts of the HUD, so the game leaves them out.
+    /// Sparrow draws all parts of the HUD, so the game leaves them out.
     pub all: bool,
     /// It also draws what lies over the whole window.
     pub covers: bool,
@@ -671,20 +671,20 @@ pub struct Answer {
     pub resume: bool,
     pub quit: bool,
     pub respawn: bool,
-    /// Kestrel's renderer draws the world, or at least its blocks.
+    /// Sparrow's renderer draws the world, or at least its blocks.
     pub world: bool,
     pub flat: bool,
-    /// Kestrel draws the game's own screens too.
+    /// Sparrow draws the game's own screens too.
     pub views: bool,
-    /// Kestrel failed, so the game's own menus are back.
+    /// Sparrow failed, so the game's own menus are back.
     pub broken: bool,
     /// Nothing of the HUD shows behind the menu.
     pub clear: bool,
     pub typing: bool,
     pub editing: bool,
-    /// Files of the resource pack that Kestrel needs, below assets/minecraft.
+    /// Files of the resource pack that Sparrow needs, below assets/minecraft.
     pub art: Vec<String>,
-    /// The crosshair that the player drew, as Kestrel's `sketch.rs` writes it.
+    /// The crosshair that the player drew, as Sparrow's `sketch.rs` writes it.
     pub cross: String,
     /// Places the player marked, and their names.
     pub marks: Vec<([f64; 3], String)>,
@@ -697,7 +697,7 @@ impl Answer {
     }
 }
 
-/// What somebody wears in Online Play, by Kestrel's own names. An empty one is nothing.
+/// What somebody wears in Online Play, by Sparrow's own names. An empty one is nothing.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Wears {
     pub id: u128,
@@ -720,7 +720,7 @@ pub struct Online {
     pub all: Vec<Wears>,
 }
 
-pub trait Kestrel {
+pub trait Sparrow {
     fn now(&mut self, now: Now);
     /// Below the game's own HUD.
     fn under(&mut self, lent: Lent<'_>, answer: &mut Answer);
@@ -756,26 +756,26 @@ pub trait Kestrel {
     /// An empty one has only the sky's light.
     fn cells(&mut self, at: [i32; 3], blocks: Result<(&[u32; 4096], &[u8; 4096]), u8>);
     fn eye(&mut self, eye: Eye);
-    /// The plugins for SkyBlock, once Kestrel runs.
+    /// The plugins for SkyBlock, once Sparrow runs.
     fn sky(&mut self) -> Option<&mut sky::Sky>;
     /// Many times a second: the name of whoever is signed in to Minecraft, the players around
     /// and the address of the server, or nothing in a world of their own.
     fn online(&mut self, name: Option<&str>, near: &[u128], address: &str) -> Online;
     /// Whether Mojang took what `Online::join` said.
     fn joined(&mut self, well: bool);
-    /// One of Kestrel's pages, over the running game.
+    /// One of Sparrow's pages, over the running game.
     fn open(&mut self, page: &str);
     fn world(&mut self, lent: Lent<'_>, scene: Scene<'_>, answer: &mut Answer);
 }
 
 thread_local! {
-    static KESTREL: RefCell<Option<Box<dyn Kestrel>>> = const { RefCell::new(None) };
+    static KESTREL: RefCell<Option<Box<dyn Sparrow>>> = const { RefCell::new(None) };
     static ANSWER: RefCell<Answer> = RefCell::new(Answer::default());
     static WORLD: Cell<bool> = const { Cell::new(false) };
 }
 
 /// Before the game starts, on the thread it draws with.
-pub fn install(kestrel: Box<dyn Kestrel>) {
+pub fn install(kestrel: Box<dyn Sparrow>) {
     KESTREL.set(Some(kestrel));
 }
 /// After the last picture, while every thread still runs. Left to the end of the program, the
@@ -783,8 +783,8 @@ pub fn install(kestrel: Box<dyn Kestrel>) {
 pub fn close() {
     drop(KESTREL.take());
 }
-/// Nothing happens without Kestrel, such as in tests.
-pub fn with<T>(work: impl FnOnce(&mut dyn Kestrel) -> T) -> Option<T> {
+/// Nothing happens without Sparrow, such as in tests.
+pub fn with<T>(work: impl FnOnce(&mut dyn Sparrow) -> T) -> Option<T> {
     KESTREL.with_borrow_mut(|k| k.as_mut().map(|k| work(&mut **k)))
 }
 pub fn on() -> bool {
@@ -793,7 +793,7 @@ pub fn on() -> bool {
 pub fn answer<T>(work: impl FnOnce(&mut Answer) -> T) -> T {
     ANSWER.with_borrow_mut(work)
 }
-/// Whether Kestrel draws the world. The game follows [`Answer::world`] with this, since all
+/// Whether Sparrow draws the world. The game follows [`Answer::world`] with this, since all
 /// sections have to be made again then.
 pub fn world() -> bool {
     WORLD.get()
@@ -859,7 +859,7 @@ pub fn loudness() -> [f32; 2] {
         [all, if quiet { 0. } else { 1. }]
     })
 }
-/// When Kestrel draws in a frame.
+/// When Sparrow draws in a frame.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Turn {
     Under,
@@ -914,7 +914,7 @@ pub mod shared {
     pub static SNAP: Number = Number::new(0);
     /// How long the graphics card took for a whole frame, in milliseconds.
     pub static CARD: Number = Number::new(0);
-    /// 1 while Kestrel's renderer has creatures cast shadows.
+    /// 1 while Sparrow's renderer has creatures cast shadows.
     pub static CASTS: Number = Number::new(0);
     /// 1 while it draws lightning too.
     pub static BOLTS: Number = Number::new(0);

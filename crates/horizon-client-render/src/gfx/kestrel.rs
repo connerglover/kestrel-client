@@ -1,4 +1,4 @@
-//! For a world that Kestrel draws: what Horizon still draws of it goes into pictures of their
+//! For a world that Sparrow draws: what Horizon still draws of it goes into pictures of their
 //! own, mobs and particles into one and the hand into another.
 pub(super) struct Layers {
     size: [u32; 2],
@@ -22,7 +22,7 @@ pub(super) fn fit(
     }
     let view = |format| {
         let texture = device.create_texture(&wgpu::TextureDescriptor {
-            label: Some("Kestrel's layer"),
+            label: Some("Sparrow's layer"),
             size: wgpu::Extent3d {
                 width: size[0],
                 height: size[1],
