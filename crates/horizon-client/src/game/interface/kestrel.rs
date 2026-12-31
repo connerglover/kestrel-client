@@ -840,7 +840,11 @@ impl Game<'_> {
         let mut now = seam::Sky::default();
         let here = |(title, lines): &(String, Vec<String>)| {
             title.to_uppercase().contains("SKYBLOCK")
-                || lines.iter().any(|l| l.trim_end().ends_with("hypixel.net"))
+                || lines.iter().any(|l| {
+                    // A picture that no letter stands for can be in the middle of it.
+                    let shown = |c: &char| c.is_ascii();
+                    l.chars().filter(shown).collect::<String>().trim_end().ends_with("hypixel.net")
+                })
         };
         if let Some((title, board)) = board.filter(here) {
             if !title.to_uppercase().contains("SKYBLOCK") {
