@@ -515,7 +515,7 @@ part Aside(off) {
       height: 52  padding: [0, 16]  gap: 10  align: center  shrink: 0  fill: hover ? raised : clear
       on click { set log = not log }
       Glyph(i_shield, 16)
-      Words("What left this computer", len(connections) == 0 ? "Nothing today" : (len(connections) == 1 ? "1 connection" : len(connections) + " connections") + ", none to Sparrow")
+      Words("What left this computer", len(connections) == 0 ? "Nothing today" : (len(connections) == 1 ? "1 connection" : len(connections) + " connections") + " from the launcher")
       Glyph(log ? i_down : i_up, 16)
     }
     if log {
@@ -530,7 +530,7 @@ part Aside(off) {
           }
         }
         Rule()
-        text { text: "This is what the launcher sent today. The game itself also talks to Mojang and to the servers you join. Sparrow has no server that collects anything about you."  size: 13  color: soft  wrap: true  margin: [8, 0, 0, 0] }
+        text { text: "This is what the launcher sent today. The game itself also talks to Mojang and to the servers you join. Sparrow collects nothing about you unless you turn on Online Play."  size: 13  color: soft  wrap: true  margin: [8, 0, 0, 0] }
       }
     }
   }
@@ -1726,7 +1726,7 @@ part AccountsPage() {
   if len(accounts) == 0 { Player()  Rule() }
   box { height: 12 }
   SignIn()
-  column { margin: [12, 0, 0, 0]  Note("You sign in on Microsoft's page. Sparrow never sees your password and has no accounts of its own.") }
+  column { margin: [12, 0, 0, 0]  Note("You sign in on Microsoft's page. Sparrow never sees your password and needs no account of its own.") }
 }
 part SignIn() {
   if account.state == "waiting" {
@@ -1924,7 +1924,7 @@ part UpdatesPage() {
   }
 }
 part PrivacyPage() {
-  Fact("Sparrow collects nothing", "It has no accounts of its own, no ads, no statistics and no hidden reports. What you do stays on this computer.")
+  Fact("Sparrow collects nothing by itself", "No ads, no statistics and no hidden reports. What you do stays on this computer unless you turn on Online Play.")
   Heading("Who gets something, and when")
   Fact("Mojang", "The files of Minecraft when you first play, news on Home, and your name and skin when you are signed in. Names and skins of players come from there too.")
   Fact("Azul and GitHub", "Java and a part of Minecraft's window, only on a Mac with Apple's chip, since Mojang doesn't have them for it. They come when you first play.")
@@ -1934,6 +1934,7 @@ part PrivacyPage() {
   Fact("Modrinth", "The words you search for and which resource packs you get, only when you open Get more on the page of your packs. Nothing about you or the packs you already had.")
   Fact("mclo.gs", "Your report after a crash, if you choose to share it. Names, sign-ins and addresses are taken out first.")
   Fact("Discord", "That you play and for how long, only if you turn on the plugin Discord status. It goes to the Discord app on this computer, which shows it to others. The name of a server only if you turn that on too.")
+  Fact("Sparrow's server for Online Play", "Only if you turn it on in the game. It keeps your Minecraft name and ID, your friends, requests and who you blocked, and your look. It never gets your email, password or sign-in, and it has no chat. Delete everything in the game removes it at once.")
   Fact("Where Sparrow's updates are", "Only when you look for one, or if you turned on looking when Sparrow opens.")
   Heading("On this computer")
   Fact("Your sign-in", "It is encrypted for you by Windows, or kept in the keyring of your Linux desktop. Signing out deletes it. Profiles you share never have it.")
@@ -1945,7 +1946,7 @@ part AboutPage() {
   Fact("Made for players", "Sparrow is free, and all of it is yours to use, read, change and share. Its code has the GPL 3 license.")
   Heading("What we hold on to")
   Fact("Nothing is for sale", "No premium version, no paid cosmetics, no sponsored servers and no ads. Nobody plays better because they paid.")
-  Fact("Your computer is yours", "Sparrow works without an account of its own and without a service that could close one day. Nothing is replaced without asking you.")
+  Fact("Your computer is yours", "Sparrow needs no account of its own and no service that could close one day. Online Play is optional. Nothing is replaced without asking you.")
   Fact("Fair play", "Nothing in Sparrow plays for you or shows what the game hides. Where a server forbids something, Sparrow turns it off there when it knows.")
   Fact("Easy first, deep later", "Everything works as it comes. When you want more, you can change every screen, color, widget and shader.")
   Heading("What it is made of")
@@ -2617,6 +2618,6 @@ part SetupAccount() {
   row {
     padding: [12, 14]  gap: 14  margin: [10, 0]  radius: 2  fill: sunk  shrink: 0
     Glyph(i_shield, 16)
-    text { text: "You sign in on Microsoft's page in your browser, so Sparrow never sees your password. Sparrow has no accounts of its own and sends nothing about you to anyone. Home shows every connection it made."  size: 13  color: soft  wrap: true  grow: 1  width: 0 }
+    text { text: "You sign in on Microsoft's page in your browser, so Sparrow never sees your password. It needs no account of its own and sends nothing about you to anyone unless you turn on Online Play. Home shows every connection the launcher made."  size: 13  color: soft  wrap: true  grow: 1  width: 0 }
   }
 }

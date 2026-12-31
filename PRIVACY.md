@@ -1,8 +1,8 @@
 # Privacy
 
-This is the privacy policy of Sparrow, also called Sparrow Client in the Microsoft Store, published by CG Software. In force since 26 December 2026.
+This is the privacy policy of Sparrow, also called Sparrow Client in the Microsoft Store, published by CG Software. In force since 31 December 2026.
 
-**Sparrow collects nothing.** It has no accounts of its own, no ads, no statistics and no hidden reports. Its makers get no data about you, so there is none to sell, share or delete.
+**Sparrow collects nothing unless you turn on Online Play.** It is off until you do, and nothing contacts its server before. No ads, no statistics, no hidden reports. Nothing is ever sold.
 
 ## Who gets something, and when
 
@@ -19,6 +19,7 @@ Sparrow talks to these from your computer. Like every service on the internet, t
 | Discord | That you play and for how long, only if you turn on the plugin Discord status, and the server's name or your place, purse and slayer quest in SkyBlock only if you turn that on too. It goes to the Discord app on your computer, which shows it to others |
 | Hypixel | Requests for its public lists of prices, auctions, items and events, only while you play SkyBlock with a plugin that needs them. Nothing about you is in them |
 | Sparrow's own server for player profiles | The name of a player you look up in the plugin Player profiles, only when you ask. It gets the profile from Hypixel and keeps it for a few hours. It keeps no list of who asked |
+| Sparrow's own server for Online Play | Only if you turn it on. It keeps your Minecraft ID and name, your friends, requests and who you blocked, your look, and whether anyone may ask to be friends. While you are connected it knows that, your party, which players are around you (by a shortened code), and the server you are on if you let friends see it. It never gets your email, password or sign-in, keeps no internet addresses or times, and has no chat. Delete everything in the game removes it at once |
 | GitHub | Lists of SkyBlock's items and places, only while you play SkyBlock with a plugin that needs them. With the setting Show all secrets of a room, also the notes about the dungeon room you are in, once in 30 days for each room. A request for the list of versions, or for a new version, only when you look for one or turned on looking when Sparrow opens. The version from the Microsoft Store is updated by the Store |
 
 ## What stays on your computer

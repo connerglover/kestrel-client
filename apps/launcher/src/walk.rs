@@ -1547,7 +1547,7 @@ fn home_opens_worlds_and_servers_and_tells_what_went_out() {
     let asks = vec![w.desk.look_home()];
     w.look(asks);
     assert!(w.sees("Birch hill") && w.sees("Server, you left just now"));
-    assert!(w.sees("2 connections, none to Sparrow"));
+    assert!(w.sees("2 connections from the launcher"));
     w.click("What left this computer");
     assert!(w.sees("To sign you in") && w.sees("Your name and skin"));
 

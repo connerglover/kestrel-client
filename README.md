@@ -43,7 +43,7 @@
 - **Accessible**: screen readers, larger text, color help, controllers and less motion
 - English, Deutsch, Español, Français and Português
 
-**Private by design.** No ads, no tracking, no Sparrow account and nothing to buy. The launcher lists every connection it made, and looks for updates only when you ask it to.
+**Private by design.** No ads, no tracking, no account needed and nothing to buy. Friends, parties and looks are there if you turn them on, and one button deletes them again. The launcher lists every connection it made, and looks for updates only when you ask it to.
 
 | Plugins | Profiles |
 | :---: | :---: |

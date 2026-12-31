@@ -1040,7 +1040,7 @@ It changes how things look and sound on this server only. Some servers don’t l
 It doesn't run	Não roda
 It gets the whole command after its own options	Recebe o comando inteiro depois das próprias opções
 It has a file for another folder.	Tem um arquivo para outra pasta.
-It has no accounts of its own, no ads, no statistics and no hidden reports. What you do stays on this computer.	Não tem contas próprias, anúncios, estatísticas nem relatórios escondidos. O que você faz fica neste computador.
+No ads, no statistics and no hidden reports. What you do stays on this computer unless you turn on Online Play.	Sem anúncios, sem estatísticas e sem relatórios escondidos. O que você faz fica neste computador, a menos que você ative o Online Play.
 It has no launcher.	Não tem launcher.
 It has no pages.	Não tem páginas.
 It has no screen called {SCREEN}.	Não tem uma tela chamada {SCREEN}.
@@ -1178,7 +1178,7 @@ Sparrow asks	O Sparrow pergunta
 Sparrow can't change its own folder, {}. {}	O Sparrow não pode mudar a própria pasta, {}. {}
 Sparrow checks which launchers are here and only reads the one you choose. Nothing there is changed.	O Sparrow verifica quais launchers há aqui e só lê o que você escolher. Nada lá é alterado.
 Sparrow chooses the memory	O Sparrow escolhe a memória
-Sparrow collects nothing	O Sparrow não coleta nada
+Sparrow collects nothing by itself	O Sparrow não coleta nada por conta própria
 Sparrow could not find the graphics card the game uses.	O Sparrow não encontrou a placa de vídeo que o jogo usa.
 Sparrow couldn't read what this computer has, so your other settings stay as they are.	O Sparrow não conseguiu ler o que este computador tem, então suas outras configurações ficam como estão.
 Sparrow doesn't know that launcher.	O Sparrow não conhece esse launcher.
@@ -1209,7 +1209,7 @@ Sparrow sounds	Sons do Sparrow
 Sparrow starts	O Sparrow abre
 Sparrow theme	Tema do Sparrow
 Sparrow watches {} and loads it again whenever you build it.	O Sparrow observa {} e carrega de novo sempre que você compila.
-Sparrow works without an account of its own and without a service that could close one day. Nothing is replaced without asking you.	O Sparrow funciona sem conta própria e sem um serviço que poderia fechar um dia. Nada é substituído sem perguntar a você.
+Sparrow needs no account of its own and no service that could close one day. Online Play is optional. Nothing is replaced without asking you.	O Sparrow não precisa de uma conta própria nem de um serviço que poderia fechar um dia. O Online Play é opcional. Nada é substituído sem perguntar a você.
 Sparrow {}	Sparrow {}
 Sparrow {} on {} {}\nThe game ran for {} minutes	Sparrow {} em {} {}\nO jogo rodou por {} minutos
 Sparrow's	Do Sparrow
@@ -2582,7 +2582,7 @@ This graphics driver can't show the world.	Este driver gráfico não pode mostra
 This graphics driver doesn't say how long its work takes.	Este driver gráfico não diz quanto tempo o trabalho dele leva.
 This is the newest version	Esta é a versão mais nova
 This is the skin you wear.	Esta é a skin que você usa.
-This is what the launcher sent today. The game itself also talks to Mojang and to the servers you join. Sparrow has no server that collects anything about you.	Isto é o que o launcher enviou hoje. O jogo em si também fala com a Mojang e com os servidores em que você entra. O Sparrow não tem nenhum servidor que colete algo sobre você.
+This is what the launcher sent today. The game itself also talks to Mojang and to the servers you join. Sparrow collects nothing about you unless you turn on Online Play.	Isto é o que o launcher enviou hoje. O jogo em si também fala com a Mojang e com os servidores em que você entra. O Sparrow não coleta nada sobre você, a menos que você ative o Online Play.
 This is {}	Isto é {}
 This item can't be enchanted.	Este item não pode ser encantado.
 This item is already enchanted.	Este item já está encantado.
@@ -2913,8 +2913,8 @@ You need {}	Você precisa de {}
 You play as {} without an account. Servers that check who you are won't let you in.	Você joga como {} sem conta. Servidores que verificam quem você é não vão deixar você entrar.
 You play without one, and this server only lets in players it can check. Go to {}	Você joga sem conta, e este servidor só deixa entrar jogadores que ele pode verificar. Vá para {}
 You played	Você jogou
-You sign in on Microsoft's page in your browser, so Sparrow never sees your password. Sparrow has no accounts of its own and sends nothing about you to anyone. Home shows every connection it made.	Você faz login na página da Microsoft no seu navegador, então o Sparrow nunca vê sua senha. O Sparrow não tem contas próprias e não envia nada sobre você a ninguém. O Início mostra cada conexão que ele fez.
-You sign in on Microsoft's page. Sparrow never sees your password and has no accounts of its own.	Você faz login na página da Microsoft. O Sparrow nunca vê sua senha e não tem contas próprias.
+You sign in on Microsoft's page in your browser, so Sparrow never sees your password. It needs no account of its own and sends nothing about you to anyone unless you turn on Online Play. Home shows every connection the launcher made.	Você faz login na página da Microsoft no seu navegador, então o Sparrow nunca vê sua senha. Ele não precisa de uma conta própria e não envia nada sobre você a ninguém, a menos que você ative o Online Play. O Início mostra cada conexão que o launcher fez.
+You sign in on Microsoft's page. Sparrow never sees your password and needs no account of its own.	Você faz login na página da Microsoft. O Sparrow nunca vê sua senha e não precisa de uma conta própria.
 You stopped it before it was open	Você parou antes de abrir
 You wear this skin now. Others may see it only after they or you join again.	Você usa esta skin agora. Outros talvez só a vejam depois que eles ou você entrarem de novo.
 You whisper to {}	Você sussurra para {}
@@ -3047,7 +3047,10 @@ your position and condition	sua posição e condição
 {} changed	{} mudou
 {} chunks	{} chunks
 {} colors	{} cores
-{} connections, none to Sparrow	{} conexões, nenhuma ao Sparrow
+{} connections from the launcher	{} conexões do launcher
+1 connection from the launcher	1 conexão do launcher
+Sparrow's server for Online Play	O servidor do Sparrow para o Online Play
+Only if you turn it on in the game. It keeps your Minecraft name and ID, your friends, requests and who you blocked, and your look. It never gets your email, password or sign-in, and it has no chat. Delete everything in the game removes it at once.	Só se você ativar no jogo. Ele guarda seu nome e ID do Minecraft, seus amigos, pedidos e quem você bloqueou, e seu visual. Ele nunca recebe seu e-mail, senha ou login, e não tem chat. Apagar tudo no jogo remove isso na hora.
 {} corners	{} cantos
 {} day ago	há {} dia
 {} days ago	há {} dias
