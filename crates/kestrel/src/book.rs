@@ -24,6 +24,8 @@ pub fn sky(s: &Sky) -> Value {
     news["tab"] = json!(s.tab);
     news["under"] = json!(s.below);
     news["over"] = json!(s.action);
+    // The library knows news by its first word, and the words are sorted.
+    news["carries"] = json!(s.bag);
     news
 }
 fn plain(words: &Words) -> String {

@@ -329,6 +329,15 @@ impl Game<'_> {
         })
     }
 
+    /// The page that Kestrel has for the open menu, if it is one of Hypixel's.
+    pub(super) fn kestrel_hypixel(&self) -> Option<Value> {
+        if with(|s| s.hypixel.on()) != Some(true) {
+            return None;
+        }
+        let menu = self.sky_menu()?;
+        with(|s| s.hypixel.page(&menu)).flatten()
+    }
+
     /// The map in the hotbar. In dungeons that is the one of the dungeon.
     fn sky_chart(&self) -> Option<Chart> {
         let bar = self.inventory.iter().take(9).rev().flatten();

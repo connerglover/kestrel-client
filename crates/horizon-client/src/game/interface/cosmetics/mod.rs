@@ -32,7 +32,7 @@ pub(super) struct Cosmetics {
     /// Item files from a folder (`HORIZON_COSMETICS_LOCAL`): mannequins wear them too.
     local: bool,
     /// Emotes: those the wheel offers and the one playing (`cosmetics/emotes.rs`).
-    emotes: emotes::Emotes,
+    pub(super) emotes: emotes::Emotes,
 }
 
 /// The emote the player plays, told to the service: the last wish sent (`Some(None)`: stopped),
@@ -280,7 +280,7 @@ fn own_uuid(
 const LOOP_AGAIN: Duration = Duration::from_secs(30);
 
 /// The texture in the top-left corner of a skin slot's 64×64 RGBA.
-fn slot_image(item: &Item) -> Vec<u8> {
+pub(super) fn slot_image(item: &Item) -> Vec<u8> {
     let t = &item.texture;
     let mut rgba = vec![0; 64 * 64 * 4];
     for y in 0..t.height as usize {
@@ -375,7 +375,7 @@ struct Kept {
 }
 
 /// The hooks' model of an item's part.
-fn mesh(p: &horizon_cosmetics::Part) -> Mesh {
+pub(super) fn mesh(p: &horizon_cosmetics::Part) -> Mesh {
     let quads = p.faces.iter().map(|f| Quad::new(f.normal, f.vertices));
     Mesh::new(
         p.name.clone(),
@@ -386,7 +386,7 @@ fn mesh(p: &horizon_cosmetics::Part) -> Mesh {
 }
 
 /// The hooks' name of a bone.
-fn bone(b: horizon_cosmetics::Bone) -> Bone {
+pub(super) fn bone(b: horizon_cosmetics::Bone) -> Bone {
     use horizon_cosmetics::Bone as B;
     match b {
         B::Head => Bone::Head,

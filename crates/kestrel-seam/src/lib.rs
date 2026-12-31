@@ -348,7 +348,7 @@ pub struct Place {
     pub name: String,
 }
 
-/// What Hypixel SkyBlock writes around the picture. All of it is empty anywhere else.
+/// What Hypixel writes around the picture. All of it is empty anywhere else.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Sky {
     /// Over the lines beside the picture.
@@ -359,6 +359,9 @@ pub struct Sky {
     pub below: Vec<String>,
     /// Above the hotbar.
     pub action: String,
+    /// What the player carries, from the hotbar on: its kind, its name and how many. Not in SkyBlock,
+    /// where that goes to the plugins as it is.
+    pub bag: Vec<(String, String, u32)>,
 }
 /// What menus list. It comes when a menu opens and after a change.
 #[derive(Clone, Debug)]
@@ -629,6 +632,8 @@ pub enum What {
     Line(u32, usize),
     /// What a SkyBlock plugin draws itself, by its place in `sky::DRAWN`.
     Sky(usize),
+    /// Nothing to draw, but a click here is one on that slot.
+    Press(usize),
 }
 #[derive(Clone, Debug, PartialEq)]
 pub struct Drawn {
@@ -692,6 +697,29 @@ impl Answer {
     }
 }
 
+/// What somebody wears in Online Play, by Kestrel's own names. An empty one is nothing.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Wears {
+    pub id: u128,
+    pub cape: String,
+    pub hat: String,
+    pub wings: String,
+    /// The emote they do, and for how many seconds already.
+    pub emote: Option<(String, f32)>,
+}
+#[derive(Clone, Debug, Default)]
+pub struct Online {
+    /// This build knows a server.
+    pub there: bool,
+    /// The player is signed in there.
+    pub on: bool,
+    /// Mojang should be told that the player joins a server of this name.
+    pub join: Option<String>,
+    pub mine: Option<Wears>,
+    /// Of the players around, those who wear or do something.
+    pub all: Vec<Wears>,
+}
+
 pub trait Kestrel {
     fn now(&mut self, now: Now);
     /// Below the game's own HUD.
@@ -730,6 +758,13 @@ pub trait Kestrel {
     fn eye(&mut self, eye: Eye);
     /// The plugins for SkyBlock, once Kestrel runs.
     fn sky(&mut self) -> Option<&mut sky::Sky>;
+    /// Many times a second: the name of whoever is signed in to Minecraft, the players around
+    /// and the address of the server, or nothing in a world of their own.
+    fn online(&mut self, name: Option<&str>, near: &[u128], address: &str) -> Online;
+    /// Whether Mojang took what `Online::join` said.
+    fn joined(&mut self, well: bool);
+    /// One of Kestrel's pages, over the running game.
+    fn open(&mut self, page: &str);
     fn world(&mut self, lent: Lent<'_>, scene: Scene<'_>, answer: &mut Answer);
 }
 

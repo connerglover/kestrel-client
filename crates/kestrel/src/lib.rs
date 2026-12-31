@@ -16,10 +16,11 @@ mod wash;
 mod world;
 
 use kestrel_bridge::{Block, Host, Lent as Loan, Own, Share};
+use kestrel_online::Online;
 use kestrel_seam::{
     Pushed, Sticks,
     Answer, Ask, Counted, Drawn, Eye, Input, Kestrel, Lent, Menu, Mesh, News, Now, Said, Scene,
-    Sheet, What,
+    Sheet, Wears, What,
     live::{Game, Named, Wire},
 };
 use menus::Menus;
@@ -112,6 +113,10 @@ struct Inside {
     usual: String,
     /// The pack's portal, one picture below the other.
     portal: image::RgbaImage,
+    online: Online,
+    began: Instant,
+    /// A server to join once the player left where they are, and whether they leave already.
+    follow: Option<(String, bool)>,
 }
 
 /// Let Kestrel take over the HUD, menus and plugins. `addon` is the folder that a build of
@@ -128,6 +133,9 @@ pub fn install(addon: PathBuf, game: PathBuf) {
     menus::take_over(&game);
     kestrel_seam::install(Box::new(Inside {
         menus: Menus::new(game.clone()),
+        online: Online::new(&game),
+        began: Instant::now(),
+        follow: None,
         folders: [addon, game],
         host: None,
         changes: Vec::new(),
@@ -217,6 +225,7 @@ fn pictures(
             6 => Some(What::Line(id as u32, kind.max(0) as usize)),
             7 => Some(What::Window),
             12 => usize::try_from(id).ok().map(What::Sky),
+            13 => usize::try_from(id).ok().map(What::Press),
             _ => None,
         };
         Ok(what.map(|what| Drawn {
@@ -480,6 +489,12 @@ impl Inside {
             let asks: Vec<serde_json::Value> =
                 serde_json::from_str(&block.text()?).map_err(|e| e.to_string())?;
             for ask in &asks {
+                if ask[0] == "online_do" {
+                    if let Some(address) = self.online_do(ask) {
+                        self.follow = Some((address, false));
+                    }
+                    continue;
+                }
                 self.menus.ask(ask, answer);
             }
             let art = std::mem::take(&mut answer.art);
@@ -506,7 +521,55 @@ fn is_open(menu: Menu) -> bool {
     menu != Menu::None
 }
 
+impl Inside {
+    fn online_do(&mut self, ask: &serde_json::Value) -> Option<String> {
+        let word = |at: usize| ask[at].as_str().unwrap_or_default().trim();
+        self.online.press(word(1), word(2))
+    }
+}
+
 impl Kestrel for Inside {
+    fn online(&mut self, name: Option<&str>, near: &[u128], address: &str) -> kestrel_seam::Online {
+        let o = &mut self.online;
+        o.at(address);
+        if o.tick(self.began.elapsed().as_secs_f64(), name.unwrap_or_default(), name.is_some()) {
+            self.menus.tell("online", o.data());
+        }
+        // Whoever follows somebody leaves first, and the world is saved on the way.
+        if self.now.menu == Menu::Home {
+            if let Some((address, _)) = self.follow.take() {
+                self.menus.join(&address, &mut self.asks);
+            }
+        } else if let Some((_, leaves @ false)) = &mut self.follow {
+            *leaves = true;
+            kestrel_seam::answer(|a| a.quit = true);
+        }
+        let ids: Vec<_> = near.iter().map(|id| format!("{id:032x}")).collect();
+        o.near(&ids);
+        let wears = |id: u128, (look, emote): (kestrel_online::talk::Look, Option<(String, f64)>)| Wears {
+            id,
+            cape: look.cape,
+            hat: look.hat,
+            wings: look.wings,
+            emote: emote.map(|(name, since)| (name, since as f32)),
+        };
+        let all = near.iter().zip(&ids);
+        kestrel_seam::Online {
+            there: o.there(),
+            on: o.on(),
+            join: o.join(),
+            mine: o.mine().map(|m| wears(0, m)),
+            all: all.filter_map(|(id, text)| Some(wears(*id, o.look(text)?))).collect(),
+        }
+    }
+    fn joined(&mut self, well: bool) {
+        self.online.joined(well);
+    }
+    fn open(&mut self, page: &str) {
+        if let Some(host) = &mut self.host {
+            host.open_page(page);
+        }
+    }
     fn sky(&mut self) -> Option<&mut kestrel_seam::sky::Sky> {
         self.host.as_mut().map(|h| &mut h.sky)
     }
@@ -531,7 +594,9 @@ impl Kestrel for Inside {
                 [hud::board_wide(title, rows)[1] + 4., rows.len() as f32]
             });
             if self.host.is_some() {
-                let news = self.bars.game(&now, &hud, game, self.classic).to_string();
+                let mut news = self.bars.game(&now, &hud, game, self.classic);
+                news["game"]["online"] = self.online.hud();
+                let news = news.to_string();
                 if news != self.told {
                     self.send(news.as_bytes());
                     self.told = news;

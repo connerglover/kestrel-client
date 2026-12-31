@@ -1222,7 +1222,7 @@ impl Menus {
         self.tell("loading", name);
         asks.push(Ask::Play(folder.into()));
     }
-    fn join(&mut self, address: &str, asks: &mut Vec<Ask>) {
+    pub fn join(&mut self, address: &str, asks: &mut Vec<Ask>) {
         let known = self.servers.iter().find(|s| s.address == address);
         let name = known.map_or(address, |s| &s.name).to_string();
         self.open.clear();

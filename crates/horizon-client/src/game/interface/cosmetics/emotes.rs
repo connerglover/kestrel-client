@@ -142,7 +142,7 @@ impl Game<'_> {
         let Some(p) = self.player.as_ref() else {
             return false;
         };
-        super::enabled()
+        (super::enabled() || super::super::kestrel_looks::on())
             && self.player_model.is_some()
             && !p.health.dead_or_dying()
             && !p.fall_flying

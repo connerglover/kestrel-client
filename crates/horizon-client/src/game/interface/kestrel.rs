@@ -583,6 +583,7 @@ impl Game<'_> {
         self.kestrel_stays(plays);
         self.kestrel_sky(plays);
         self.kestrel_skyblock(plays);
+        self.kestrel_online(plays);
         // Files that Kestrel's look needs from the resource pack.
         for name in seam::answer(|a| std::mem::take(&mut a.art)) {
             let file = self
@@ -824,7 +825,7 @@ impl Game<'_> {
         };
         lines.take(MOST).map(grey).collect()
     }
-    /// Hypixel SkyBlock says everything as text. Kestrel reads it a few times in a second.
+    /// Hypixel says everything as text, in SkyBlock too. Kestrel reads it a few times in a second.
     fn kestrel_sky(&mut self, plays: bool) {
         use horizon_client::tab_list;
         let late = |s: &mut State| s.sky.as_ref().is_none_or(|(at, _)| at.elapsed().as_millis() >= 250);
@@ -837,7 +838,20 @@ impl Game<'_> {
             (plain(&title), lines.iter().map(|l| plain(&l.name)).collect())
         });
         let mut now = seam::Sky::default();
-        if let Some((title, board)) = board.filter(|b| b.0.to_uppercase().contains("SKYBLOCK")) {
+        let here = |(title, lines): &(String, Vec<String>)| {
+            title.to_uppercase().contains("SKYBLOCK")
+                || lines.iter().any(|l| l.trim_end().ends_with("hypixel.net"))
+        };
+        if let Some((title, board)) = board.filter(here) {
+            if !title.to_uppercase().contains("SKYBLOCK") {
+                let thing = |s: &Option<ItemStack>| {
+                    s.as_ref().map_or_else(Default::default, |s| {
+                        let kind = s.item.trim_start_matches("minecraft:").to_string();
+                        (kind, self.real_stack_name(s).plain(), s.count)
+                    })
+                };
+                now.bag = self.inventory.iter().take(36).map(thing).collect();
+            }
             (now.title, now.board) = (title, board);
             if let Some((players, ..)) = self.remote_tab_players() {
                 let board = &self.score.board;
@@ -1253,10 +1267,12 @@ impl Game<'_> {
         horizon_client::telemetry::note_player(&me.name);
         self.kestrel_me();
     }
-    fn kestrel_options(&self) {
-        // Horizon's friends and emotes are services that this build leaves out.
+    pub(super) fn kestrel_options(&self) {
+        // Horizon's friends are a service that this build leaves out, and emotes belong to
+        // Kestrel's Online Play.
+        let emotes = super::kestrel_looks::there();
         let keys = horizon_client::keybinds::all_mappings()
-            .filter(|(id, ..)| !["key.friends", "key.emote"].contains(id));
+            .filter(|(id, ..)| *id != "key.friends" && (emotes || *id != "key.emote"));
         let keys = keys.map(|(id, usual, group)| Key {
             id: (*id).into(),
             label: horizon_client::lang::tr(id, &[]),
@@ -1278,6 +1294,19 @@ impl Game<'_> {
             server.call(change);
         }
         self.kestrel_here();
+    }
+    /// Where the player is, or nothing in a world of their own.
+    /// A server that something else than Kestrel's menu joins, such as the start of the game.
+    pub(super) fn kestrel_joins(&self, address: &str, name: Option<&str>) {
+        state(|s| {
+            if s.server[1] != address {
+                s.server = [name.unwrap_or(address), address].map(Into::into);
+            }
+        });
+    }
+    pub(super) fn kestrel_address(&self) -> String {
+        let away = self.remote.as_ref().is_some_and(|r| r.external_server);
+        if away { state(|s| s.server[1].clone()) } else { String::new() }
     }
     pub(in crate::game) fn kestrel_here(&self) {
         let plays = self.title.is_none() && !super::kestrel_stage::staged();

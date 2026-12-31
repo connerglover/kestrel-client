@@ -25,6 +25,9 @@ pub(crate) fn register() {
     if let Err(e) = super::cosmetics::register() {
         log::error!("Cosmetics: their hooks came too late: {e}");
     }
+    if let Err(e) = super::kestrel_looks::register() {
+        log::error!("Online Play: its hooks came too late: {e}");
+    }
     // Fullbright key mapping (#18700): always registered, as the emote key is.
     static FULLBRIGHT: &horizon_hooks::actions::Mappings =
         &[("key.fullbright", "key.keyboard.unknown", "misc")];

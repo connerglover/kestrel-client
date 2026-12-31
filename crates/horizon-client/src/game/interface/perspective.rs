@@ -1229,10 +1229,16 @@ impl Game<'_> {
         // The render state: still, facing out, the head toward the cursor.
         m.previous = m.position;
         m.body_yaw = 180.0 + x_angle * 20.0;
-        m.previous_body_yaw = m.body_yaw;
         m.head_yaw = m.body_yaw + x_angle * 20.0;
-        m.previous_head_yaw = m.head_yaw;
         m.head_pitch = -y_angle * 20.0;
+        // Kestrel's page for looks shows the player from every side.
+        if let Some(turn) = super::kestrel_looks::turned() {
+            m.body_yaw = 180.0 + turn;
+            m.head_yaw = m.body_yaw;
+            m.head_pitch = 0.0;
+        }
+        m.previous_body_yaw = m.body_yaw;
+        m.previous_head_yaw = m.head_yaw;
         m.previous_head_pitch = m.head_pitch;
         m.position.y += 0.125 * f64::from(u8::from(m.extra.crouching));
         m.previous = m.position;
@@ -1621,6 +1627,8 @@ impl Game<'_> {
         }) else {
             return;
         };
+        // Online Play's capes have no elytra on them.
+        let cape = cape.filter(|c| !c.starts_with("capes/online-"));
         let rule = stack.and_then(|s| self.cit_worn_rule(horizon_client::cit::Kind::Elytra, s));
         let rule_rect = horizon_client::cit_armor::wings(rule, cape, |s| sprites.get(s));
         let drawn_texture = custom

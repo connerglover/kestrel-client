@@ -11,6 +11,7 @@ flate2 = { version = "1.1.10", default-features = false, features = ["zlib-rs", 
 image = { version = "0.25", default-features = false, features = ["png"] }
 kestrel-account = { path = "../../kestrel/crates/account" }
 kestrel-bridge = { path = "../../kestrel/crates/bridge", default-features = false, features = ["pads"] }
+kestrel-online = { path = "../../kestrel/crates/online" }
 kestrel-seam = { path = "../kestrel-seam" }
 kestrel-store = { path = "../../kestrel/crates/store" }
 log = "0.4"

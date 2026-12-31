@@ -58,6 +58,9 @@ impl Game<'_> {
                 horizon_client::lang::get("horizon.developer_offline.single_player").into(),
             );
         }
+        if local.is_none() {
+            self.kestrel_joins(address, server_name);
+        }
         self.connect_remote_session(address, name, local, cookies, lan, realm, server_name)
     }
 }

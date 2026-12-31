@@ -378,6 +378,21 @@ impl Game<'_> {
                 }
             }
         }
+        // Capes of Online Play. Wings take the place of any cape.
+        let around = { self.remote.iter() }.flat_map(|r| r.level_players.iter().map(|(_, uuid)| *uuid));
+        let around: Vec<u128> = around.filter(|uuid| *uuid != local).chain([local]).collect();
+        for uuid in around {
+            match crate::game::kestrel_looks::cape(uuid, uuid == local) {
+                Some(Some((name, rgba))) => {
+                    if !self.skin_slots.contains(&name) || !self.gui.atlas.sprites.contains_key(&name) {
+                        self.store_skin(name.clone(), rgba.to_vec());
+                    }
+                    capes.insert(uuid, name);
+                }
+                Some(None) => _ = capes.remove(&uuid),
+                None => {}
+            }
+        }
         // PlayerInfo.getSkin: the downloaded skin and its model, else the
         // profile's default skin (DefaultPlayerSkin.get), slim or wide.
         let skin_of = |skins: &HashMap<u128, String>, uuid: u128| match skins.get(&uuid) {

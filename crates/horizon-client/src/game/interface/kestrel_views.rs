@@ -90,7 +90,7 @@ fn over([x, y]: [f32; 2], fits: impl Fn(&What) -> bool) -> Option<What> {
 pub(super) fn slots() -> Vec<[f32; 4]> {
     let goods = view(|v| v.goods);
     let slot = |w: &What| match w {
-        What::Slot(_) => true,
+        What::Slot(_) | What::Press(_) => true,
         What::Icon(at) => *at < goods,
         _ => false,
     };
@@ -212,9 +212,9 @@ impl Game<'_> {
     /// The slot below the pointer if Kestrel says where slots are.
     pub(super) fn kestrel_slot(&self) -> Option<Option<usize>> {
         self.kestrel_viewed()?;
-        let slot = over(self.kestrel_pointer(), |w| matches!(w, What::Slot(_)));
+        let slot = over(self.kestrel_pointer(), |w| matches!(w, What::Slot(_) | What::Press(_)));
         Some(match slot {
-            Some(What::Slot(slot)) if slot != BIN => Some(slot),
+            Some(What::Slot(slot) | What::Press(slot)) if slot != BIN => Some(slot),
             _ => None,
         })
     }
@@ -225,9 +225,9 @@ impl Game<'_> {
     }
     /// Whether something lies in the slot at the pointer, if it is over one.
     pub(super) fn kestrel_over(&self) -> Option<bool> {
-        let slot = |w: &What| matches!(w, What::Slot(n) if *n != BIN);
+        let slot = |w: &What| matches!(w, What::Slot(n) | What::Press(n) if *n != BIN);
         match over(self.kestrel_pointer(), slot) {
-            Some(What::Slot(n)) => Some(self.slot_view(n).is_some()),
+            Some(What::Slot(n) | What::Press(n)) => Some(self.slot_view(n).is_some()),
             _ => self.kestrel_good().map(|_| true),
         }
     }
@@ -337,6 +337,11 @@ impl Game<'_> {
             "sorts": matches!(kind, "chest" | "hopper" | "dispenser") && self.kestrel_sorts(),
         });
         now["dress"] = (kind == "chest" && super::kestrel_skyblock::dresses()).into();
+        if kind == "chest"
+            && let Some(page) = self.kestrel_hypixel()
+        {
+            now["page"] = page;
+        }
         let armor = self.player.as_ref().map(|p| p.attribute("minecraft:armor"));
         let armor = armor.and_then(Result::ok);
         match kind {
@@ -495,13 +500,13 @@ impl Game<'_> {
         if self.carried.is_some() {
             return Vec::new();
         }
-        let thing = |w: &What| matches!(w, What::Slot(_) | What::Icon(_));
+        let thing = |w: &What| matches!(w, What::Slot(_) | What::Press(_) | What::Icon(_));
         let stack = match over(self.kestrel_pointer(), thing) {
             Some(What::Slot(BIN)) => {
                 let bin = self.translate_with_fallback("inventory.binSlot", "Destroy Item");
                 return kestrel_lines(&Text::literal(bin));
             }
-            Some(What::Slot(slot)) => self.slot_view(slot),
+            Some(What::Slot(slot) | What::Press(slot)) => self.slot_view(slot),
             Some(What::Icon(at)) => {
                 let goods = view(|v| v.goods);
                 let tab = { self.creative_screen.tabs.iter() }.nth(at.wrapping_sub(goods));
@@ -551,7 +556,7 @@ impl Game<'_> {
             [at(x, w), at(y, h)]
         };
         match one.what {
-            What::Slot(BIN) | What::Window | What::Line(..) => {}
+            What::Slot(BIN) | What::Press(_) | What::Window | What::Line(..) => {}
             What::Slot(slot) => {
                 let by = step(w);
                 let stack = self.slot_view(slot);
@@ -576,8 +581,10 @@ impl Game<'_> {
                     self.kestrel_animal(batch, [x, y, w, h]);
                     return true;
                 }
+                // From 1000 on it says how far the player is turned.
+                super::kestrel_looks::turn(which.checked_sub(1000).map(|n| n as f32));
                 // In the wardrobe each column has a set from the helmet down.
-                if let Some(column) = which.checked_sub(10) {
+                if let Some(column) = which.checked_sub(10).filter(|n| *n < 990) {
                     let set = [0, 9, 18, 27].map(|row| {
                         let stack = self.slot_view(300 + row + column);
                         // An empty place has a pane of glass that says so.
@@ -588,9 +595,12 @@ impl Game<'_> {
                     }
                     super::kestrel_skyblock::dress(Some(set));
                 }
-                let size = (h / 2.23).min(w / 0.9);
+                // Wings and hats need more room.
+                let room = if which >= 1000 { 1.4 } else { 1. };
+                let size = (h / 2.23).min(w / 0.9) / room;
                 self.draw_player_preview(batch, x, y, x + w, y + h, size, 0.0625);
                 super::kestrel_skyblock::dress(None);
+                super::kestrel_looks::turn(None);
             }
             _ => return false,
         }

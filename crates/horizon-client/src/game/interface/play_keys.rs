@@ -76,6 +76,10 @@ impl Game<'_> {
         if key == KeyCode::Escape && self.mod_browser_back() {
             return Ok(false);
         }
+        // Whatever key is set for emotes arrives as this one.
+        if key == KeyCode::KeyB {
+            self.kestrel_emote_key();
+        }
         if self.remote.is_some() && self.remote_key(key)? {
             return Ok(false);
         }

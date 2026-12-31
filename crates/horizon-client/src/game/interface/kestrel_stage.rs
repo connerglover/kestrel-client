@@ -548,7 +548,8 @@ impl Game<'_> {
             return Some(ask);
         }
         let mut s = STAGE.with_borrow_mut(std::mem::take);
-        if s.goes.is_some() || s.closing && !s.below {
+        // The portal is also closed after a server, where the next one may be asked for at once.
+        if s.goes.is_some() || s.closing && !s.below && self.kestrel_on_way() {
             // It is on its way already.
             STAGE.set(s);
             return None;
