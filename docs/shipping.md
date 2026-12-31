@@ -1,6 +1,17 @@
 # Packages and updates
 
-The first test version, 0.1.0-dev.1, was published on 2026-12-27. This is how Kestrel becomes something to install, and how it replaces itself.
+The first test version, 0.1.0-dev.1, was published on 2026-12-27. This is how Sparrow becomes something to install, and how it replaces itself.
+
+## The name
+
+Sparrow was called Kestrel until 2026-12-30. The owner changed it, because other Minecraft projects have that name and one of them makes cheats. Only what people read is new. These keep the old name on purpose, so that nobody loses anything:
+
+- The folder with worlds, profiles and settings, the folder of the program, and the entries of the sign-in.
+- The program `kestrel-launcher`, the names of packages, the address for updates and the repository.
+- The crates, the Java package, the ids in saved files and the variables for a build.
+- The Microsoft Store's package. Its name has to be reserved in Partner Center first, then `tools/msix` and the variable `KESTREL_STORE_SHOWN` can follow.
+
+What only the owner can change: the name of the app that Microsoft shows at the sign-in, the app at Discord that shows what someone plays, and the Store's page.
 
 ## Release a version
 
@@ -34,16 +45,16 @@ Uninstalling leaves profiles, worlds and settings alone. Windows usually deletes
 
 The window of the disk image is drawn by the launcher, from [tools/dmg/theme.kui](../tools/dmg/theme.kui).
 
-**On a Mac, Kestrel draws with Metal** and shares its pictures with the game through the system's surfaces ([how, and what was tried](real-game.md#on-a-mac)). On Apple's processors the launcher gets Java from Azul and LWJGL from GitHub instead of Mojang's, which are made for Intel, so nothing needs Rosetta.
+**On a Mac, Sparrow draws with Metal** and shares its pictures with the game through the system's surfaces ([how, and what was tried](real-game.md#on-a-mac)). On Apple's processors the launcher gets Java from Azul and LWJGL from GitHub instead of Mojang's, which are made for Intel, so nothing needs Rosetta.
 
 ## Other launchers
 
-`kestrel-VERSION.jar` adds Kestrel to Minecraft 1.8.9 in a launcher that isn't Kestrel's. It is a Java agent and not a Forge mod, so it doesn't go into the `mods` folder. It is made for the plain game, without Forge or OptiFine.
+`kestrel-VERSION.jar` adds Sparrow to Minecraft 1.8.9 in a launcher that isn't Sparrow's. It is a Java agent and not a Forge mod, so it doesn't go into the `mods` folder. It is made for the plain game, without Forge or OptiFine.
 
 - **Prism Launcher:** edit an instance with 1.8.9, open Version, choose Add Agents and pick the jar.
 - **Any other launcher:** add `-javaagent:/full/path/to/kestrel-VERSION.jar` to the Java arguments, in quotes if the path has spaces.
 
-At the first start it unpacks its library and plugins into `kestrel addon` in the game's folder, and a newer version replaces them. Profiles, sign-in, updates and starting into a world belong to Kestrel's launcher, so they are missing there.
+At the first start it unpacks its library and plugins into `kestrel addon` in the game's folder, and a newer version replaces them. Profiles, sign-in, updates and starting into a world belong to Sparrow's launcher, so they are missing there.
 
 Tried on 2026-12-26 on Windows: the game with nothing but this jar as its agent, a second start, and a newer jar in place of an older one. Not tried: Prism itself, Linux and a Mac.
 
@@ -57,10 +68,10 @@ Everything here is optional. Without it the packages are still built, and the ru
 | | Secret | `MAC_CERTIFICATE_PASSWORD` | The password of that file |
 | | Secret | `MAC_NOTARY_KEY` | The text of the .p8 file of a team key from App Store Connect, Users and Access, Integrations |
 | | Secret | `MAC_NOTARY_ID`, `MAC_NOTARY_ISSUER` | Its Key ID and the Issuer ID above the list |
-| Store | Variable | `KESTREL_STORE_NAME`, `KESTREL_STORE_PUBLISHER`, `KESTREL_STORE_SHOWN` | Package/Identity/Name, Package/Identity/Publisher and PublisherDisplayName, from the app's Product identity page in Partner Center. The names in `tools/msix/AppxManifest.xml` have to be the one reserved there, Kestrel Client |
+| Store | Variable | `KESTREL_STORE_NAME`, `KESTREL_STORE_PUBLISHER`, `KESTREL_STORE_SHOWN` | Package/Identity/Name, Package/Identity/Publisher and PublisherDisplayName, from the app's Product identity page in Partner Center. The names in `tools/msix/AppxManifest.xml` have to be the one reserved there, Sparrow Client |
 | Updates | Variable | `KESTREL_UPDATE_KEY` | What `pack.py key` prints |
 | | Secret | `KESTREL_SIGNING_KEY` | The text of the file that it makes |
-| Discord | Variable | `KESTREL_DISCORD` | The number of Kestrel's app on Discord, for the plugin Discord status. Without it each player enters one |
+| Discord | Variable | `KESTREL_DISCORD` | The number of Sparrow's app on Discord, for the plugin Discord status. Without it each player enters one |
 
 The first submission to the Store, 0.1.0-dev.1, went in on 2026-12-27 and passed the same day, including `runFullTrust` and `unvirtualizedResources`. It is free, only the owner's own group can see it, and it is in the Store since the same day. Nobody has installed it from there yet. The listing is in English only.
 
@@ -72,7 +83,7 @@ The Mac's secrets are only used for tags, and when **Release** is started by han
 
 ## Updates
 
-`python -B tools/pack.py key FILE` makes the key once. Whoever has this file can replace everyone's Kestrel, so keep a copy somewhere safe and offline. If it is lost, players have to get the next version by hand. A build without `KESTREL_UPDATE_KEY` has no updates, and says so.
+`python -B tools/pack.py key FILE` makes the key once. Whoever has this file can replace everyone's Sparrow, so keep a copy somewhere safe and offline. If it is lost, players have to get the next version by hand. A build without `KESTREL_UPDATE_KEY` has no updates, and says so.
 
 With both parts of the key on GitHub, the workflow signs the list of versions and puts it in the release. Publishing the release starts [offer.yml](../.github/workflows/offer.yml), which copies the list to a release that is always called `updates`. The launcher looks there, and offers test versions only to players who turned them on. Leave that release alone: without it nobody finds a new version. To take a version back, put the `updates.json` and `updates.json.sig` of the version before it there.
 
@@ -88,10 +99,10 @@ The launcher only looks when the player asks, or when it opens if they turned th
 - A new version waits in `next` beside the program, and beside an AppImage in the folder `.kestrel-update`. Restarting swaps it with the old one, which stays in `before`. Settings offer to change back at any time.
 - The old version waits until the new one shows its window. If that closes before, the old one comes back and says so. The same happens when two starts were cut off, and a swap that was cut off is undone.
 
-Tried on 2026-12-25 with packages built here and a list in a local folder. On Linux: updating, a version that quits at once, changing back by hand, installing and removing. The Windows build under Wine: the installer's window, installing, being refused while Kestrel is open, updating and uninstalling. Not tried: Windows itself, a list on the internet, GitHub's machines, a Mac, and Linux systems other than Ubuntu 24.04.
+Tried on 2026-12-25 with packages built here and a list in a local folder. On Linux: updating, a version that quits at once, changing back by hand, installing and removing. The Windows build under Wine: the installer's window, installing, being refused while Sparrow is open, updating and uninstalling. Not tried: Windows itself, a list on the internet, GitHub's machines, a Mac, and Linux systems other than Ubuntu 24.04.
 
 On 2026-12-25 the package was also installed on Linux into an empty home folder. The first setup opened in a real window, and removing it left only the player's data. No file of Minecraft was in it.
 
-Before shipping, `cargo audit` compares `Cargo.lock` with the list of known security problems. On 2026-12-25 it found one, in the library that checks the signature of updates (RUSTSEC-2026-0620). The version with the fix is in use since then. Four warnings are left: `ttf-parser`, `zbus_names`, `zvariant` and `zvariant_derive` aren't maintained anymore, and have no known problem. This looks only at Rust libraries, and isn't a review of Kestrel's own code.
+Before shipping, `cargo audit` compares `Cargo.lock` with the list of known security problems. On 2026-12-25 it found one, in the library that checks the signature of updates (RUSTSEC-2026-0620). The version with the fix is in use since then. Four warnings are left: `ttf-parser`, `zbus_names`, `zvariant` and `zvariant_derive` aren't maintained anymore, and have no known problem. This looks only at Rust libraries, and isn't a review of Sparrow's own code.
 
 On 2026-12-25 GitHub's machines tried the packages: Windows installed, opened and removed the MSIX, signed with a certificate only that machine trusts, and what was in the data folder stayed. A Mac with an Apple processor opened the disk image and the launcher from it, and the signature was valid but not Apple's. An offline game was started from the AppImage on the test machine, and the AppImage updated and went back to the old version when the new one was broken. Later that day the app and the disk image were signed with the Developer ID certificate, Apple accepted both, and macOS there accepted the app as notarized. On 2026-12-27 the owner couldn't click anything in the launcher on a Mac. Real clicks on GitHub's Mac did nothing in the old version either, and work since the launcher stopped asking on every frame whether its window fills the screen: Plugins, Settings, Home, maximizing, restoring and Close. The owner confirmed it on their Mac. Every Mac package now has to close by a click before the run is green. Not tried: the Store, downloading the signed app on someone's own Mac, an Intel Mac, and playing on Windows or a Mac from these packages.

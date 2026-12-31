@@ -70,7 +70,7 @@ final class Overlay {
         + "  adds = texelFetch(black, at, 0);\n"
         + "  leaves = vec4(texelFetch(white, at, 0).rgb - adds.rgb, 1.0);\n"
         + "}";
-    /** Neither the game nor Kestrel's blocks use these places for pictures. */
+    /** Neither the game nor Sparrow's blocks use these places for pictures. */
     private static final int PLACE = 4;
     /** 0 before the first use, and -1 when the graphics driver doesn't take it. */
     private static int program;

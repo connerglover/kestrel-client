@@ -15,13 +15,13 @@ use wgpu::hal::{self, metal::Api};
 /// The only order that Apple's OpenGL shares.
 pub const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Bgra8Unorm;
 pub const NAME: &str = "Metal";
-const LOST: &str = "Kestrel needs a Mac with Metal.";
+const LOST: &str = "Sparrow needs a Mac with Metal.";
 
 /// A Mac's surfaces work on every card it has, so this takes the strongest.
 pub fn open(_: &Gl) -> Result<(wgpu::Device, wgpu::Queue), String> {
     let mut wanted = wgpu::InstanceDescriptor::new_without_display_handle();
     wanted.backends = wgpu::Backends::METAL;
-    // Kestrel makes every list of draws itself, so nothing in them needs checking.
+    // Sparrow makes every list of draws itself, so nothing in them needs checking.
     wanted
         .flags
         .remove(wgpu::InstanceFlags::VALIDATION_INDIRECT_CALL);

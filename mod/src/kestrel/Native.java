@@ -9,7 +9,7 @@ import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gl.Framebuffer;
 import org.lwjgl.MemoryUtil;
 
-/** Calls into Kestrel's own library. Values travel in one shared buffer, in order. */
+/** Calls into Sparrow's own library. Values travel in one shared buffer, in order. */
 final class Native {
     private static final ByteBuffer BLOCK = ByteBuffer.allocateDirect(1 << 16).order(ByteOrder.nativeOrder());
     private static final long AT = MemoryUtil.getAddress0(BLOCK);
@@ -180,7 +180,7 @@ final class Native {
         check(tell(AT, BLOCK.capacity(), MemoryUtil.getAddress0(all), all.capacity()));
     }
 
-    /** The text that Kestrel left at the block's current place. */
+    /** The text that Sparrow left at the block's current place. */
     static String read() {
         byte[] text = new byte[Math.max(0, Math.min(BLOCK.getInt(), BLOCK.remaining()))];
         BLOCK.get(text);

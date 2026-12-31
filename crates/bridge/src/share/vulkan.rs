@@ -6,7 +6,7 @@ use wgpu::hal::{self, vulkan::Api};
 
 pub const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 pub const NAME: &str = "Vulkan";
-const LOST: &str = "Kestrel needs a Vulkan graphics driver.";
+const LOST: &str = "Sparrow needs a Vulkan graphics driver.";
 
 #[cfg(windows)]
 mod handles {
@@ -112,7 +112,7 @@ pub fn open(gl: &Gl) -> Result<(wgpu::Device, wgpu::Queue), String> {
     let (cards, signals) = (gl.cards(), gl.signals());
     let mut wanted = wgpu::InstanceDescriptor::new_without_display_handle();
     wanted.backends = wgpu::Backends::VULKAN;
-    // Kestrel makes every list of draws itself, so nothing in them needs checking.
+    // Sparrow makes every list of draws itself, so nothing in them needs checking.
     wanted
         .flags
         .remove(wgpu::InstanceFlags::VALIDATION_INDIRECT_CALL);
@@ -130,7 +130,7 @@ pub fn open(gl: &Gl) -> Result<(wgpu::Device, wgpu::Queue), String> {
             })
         }
     });
-    let adapter = found.ok_or("Kestrel could not find the graphics card the game uses.")?;
+    let adapter = found.ok_or("Sparrow could not find the graphics card the game uses.")?;
     let mut wants = kestrel_render::wants(&adapter, true);
     wants.required_features |= crate::plain::LISTS & adapter.features();
     let (features, limits) = (wants.required_features, wants.required_limits.clone());
@@ -165,7 +165,7 @@ pub fn open(gl: &Gl) -> Result<(wgpu::Device, wgpu::Queue), String> {
     }
 }
 
-/// The game is ready, and Kestrel is done, each for Vulkan and OpenGL.
+/// The game is ready, and Sparrow is done, each for Vulkan and OpenGL.
 pub struct Signals([(vk::Semaphore, u32); 2]);
 impl Signals {
     pub fn open(gl: &Gl, device: &wgpu::Device) -> Result<Option<Self>, String> {
@@ -187,7 +187,7 @@ impl Signals {
         }
         Ok(())
     }
-    /// The next submission says that Kestrel is done.
+    /// The next submission says that Sparrow is done.
     pub fn after(&self, queue: &wgpu::Queue) -> Result<(), String> {
         // SAFETY: as above. The empty submission carries the signal.
         unsafe {

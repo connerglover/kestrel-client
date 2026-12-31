@@ -1,7 +1,7 @@
 //! Resource packs from Modrinth. Nothing is asked for until the player opens the list.
 //!
 //! Every file has to have the SHA-512 that Modrinth lists for it. What came from there is
-//! noted beside the packs, so that Kestrel can look for newer versions of only those.
+//! noted beside the packs, so that Sparrow can look for newer versions of only those.
 use crate::{
     files::{self, file_name},
     library::{Result, write_whole},
@@ -165,7 +165,7 @@ fn same(bytes: &[u8], file: &PackFile) -> bool {
 /// Get a file into the folder, under a name of its own.
 fn come(file: &PackFile, folder: &Path) -> Result<tempfile::NamedTempFile> {
     if file.size > PACK_LIMIT {
-        return Err("It is larger than Kestrel gets.".into());
+        return Err("It is larger than Sparrow gets.".into());
     }
     let bytes = fetch(&file.url, file.size)?;
     if !same(&bytes, file) {
@@ -305,7 +305,7 @@ impl Shop {
     }
     pub fn update(&mut self, folder: PathBuf) -> Result<Job> {
         if std::mem::replace(&mut self.updating, true) {
-            return Err("Kestrel is already looking.".into());
+            return Err("Sparrow is already looking.".into());
         }
         self.look(&folder);
         Ok(Job::Update(self.mine.clone(), folder))
@@ -383,7 +383,7 @@ impl Shop {
         let bytes = serde_json::to_vec_pretty(&all).map_err(|e| e.to_string())?;
         self.mine = all;
         write_whole(&folder.join(NOTE), &bytes)
-            .map_err(|e| format!("Kestrel could not note where it came from. {e}"))
+            .map_err(|e| format!("Sparrow could not note where it came from. {e}"))
     }
     fn wants(&self, from: usize) -> Option<Job> {
         let all = self.hits.iter().enumerate().skip(from);

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-//! Only its description. Kestrel itself does the work, in `crates/sky`.
+//! Only its description. Sparrow itself does the work, in `crates/sky`.
 #![no_std]
 
 kestrel_sdk::plugin!(

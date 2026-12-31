@@ -137,7 +137,7 @@ pub fn enter(web: &dyn Web, grant: Grant) -> Result<Account> {
     let reply = web.send(MINECRAFT, Body::Json(json!({"identityToken": identity})))?;
     if reply.status == 403 {
         return other(
-            "Microsoft signed you in, but Mojang hasn't approved Kestrel yet. It works once they do.",
+            "Microsoft signed you in, but Mojang hasn't approved Sparrow yet. It works once they do.",
         );
     }
     let started = now();
@@ -268,7 +268,7 @@ mod tests {
             "child account",
         );
         says((XSTS, 401, json!({"XErr": 1})), "code 401");
-        says((MINECRAFT, 403, json!({})), "hasn't approved Kestrel");
+        says((MINECRAFT, 403, json!({})), "hasn't approved Sparrow");
         says((MINECRAFT, 429, json!({})), "Wait a few minutes");
         says((PROFILE, 404, json!({})), "Java Edition");
         let down = says((XBOX, 503, json!({})), "having problems");

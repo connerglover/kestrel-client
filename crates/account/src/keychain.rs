@@ -55,7 +55,7 @@ fn make() -> io::Result<()> {
         .stderr(Stdio::null())
         .spawn()?;
     // Not as an argument, which every program could read.
-    let line = format!("add-generic-password {NAME} -l \"Kestrel sign-in\" -w {key}\n");
+    let line = format!("add-generic-password {NAME} -l \"Sparrow sign-in\" -w {key}\n");
     let told = tool.stdin.take().unwrap().write_all(line.as_bytes());
     tool.wait()?;
     told

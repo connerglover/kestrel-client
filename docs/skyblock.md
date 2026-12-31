@@ -1,6 +1,6 @@
 # SkyBlock plugins
 
-What the SkyBlock mods and modpacks offer, each thing once, as Kestrel plugins for Minecraft 26.4.1. Collected on 2026-12-29 from the mods' own pages, not from trying them. The owner wanted all of it "in a Kestrel way", with as little overlap as possible. All five waves are built since 2026-12-29: 48 plugins, nearly all with one engine, `crates/sky`.
+What the SkyBlock mods and modpacks offer, each thing once, as Sparrow plugins for Minecraft 26.4.1. Collected on 2026-12-29 from the mods' own pages, not from trying them. The owner wanted all of it "in a Sparrow way", with as little overlap as possible. All five waves are built since 2026-12-29: 48 plugins, nearly all with one engine, `crates/sky`.
 
 **None of it was tried on the real Hypixel.** That needs the owner's account. It is tested with text written after Hypixel's format, and a part of it with made-up data in the game. [What was seen there](minecraft-26.md#skyblock) and what wasn't is in the notes about 26.4.1.
 
@@ -51,7 +51,7 @@ A plugin's file in `plugins/client/sky_*.rs` has only its name, its words and it
 ### Dungeons
 - **Dungeon**, **Dungeon map**, **Dungeon loot**, **Dungeon bosses**.
 - **Dungeon puzzles**: ten puzzles, the terminals and three devices of floor 7, with practice.
-- **Dungeon secrets**: remembers what you found in each room, routes that you record, and all secrets of a room from the notes of Skyblocker's people. The player's computer gets those from GitHub, one room at a time, and Kestrel has none of them in it.
+- **Dungeon secrets**: remembers what you found in each room, routes that you record, and all secrets of a room from the notes of Skyblocker's people. The player's computer gets those from GitHub, one room at a time, and Sparrow has none of them in it.
 
 ### Gathering
 - **Garden** with medals of Jacob's contests, **Mines** with where to dig for a fossil, **Fishing**, **Foraging** with the desert temple, the pitch of the Moonglade Beacon and what fusing shards is worth, **Things to find**.
@@ -61,7 +61,7 @@ A plugin's file in `plugins/client/sky_*.rs` has only its name, its words and it
 
 ### Chat and people
 - **SkyBlock chat**, **SkyBlock party**, **Scam warnings**, **Discord status** with place, purse and slayer.
-- **Player profiles**: skills, slayers, dungeons, worth, weight, pets and missing accessories. It needs Kestrel's own small server, `server/profiles`, which isn't running yet. Until then the plugin says so.
+- **Player profiles**: skills, slayers, dungeons, worth, weight, pets and missing accessories. It needs Sparrow's own small server, `server/profiles`, which isn't running yet. Until then the plugin says so.
 
 ## What is already there for every server
 
@@ -86,8 +86,8 @@ From memory, so check these first when something is wrong: the dance of the Mirr
 
 ## Rules
 
-- Hypixel says that anything that automates a player's action is forbidden, that whatever doesn't clearly fit an allowed group counts as forbidden, and that it approves no mods. Its article refuses automated reading, so this comes from what a search engine quotes of it; read [the page](https://support.hypixel.net/hc/en-us/articles/6472550754962/) before this is released. Solvers, marks through walls and stopped clicks in puzzles are common in popular mods and still not clearly allowed. In Kestrel they start off, say so, and never show what is hidden behind walls unless it is a known fixed place or something the player found.
-- [Hypixel's API policy](https://developer.hypixel.net/policies): bazaar, auctions and news work without a key and may be asked again and again. Everything about players needs a key, which must never be inside a mod. So only Kestrel's own server has one. It keeps answers for hours, and nobody is looked up by itself.
-- The same policy forbids that an AI assistant asks the API or reads its answers. Agents who work on Kestrel use the documentation and made-up data in `skyblock/made-up`. On 2026-12-29 an agent asked six addresses only whether they answer, before it had read this, and kept none of the content.
+- Hypixel says that anything that automates a player's action is forbidden, that whatever doesn't clearly fit an allowed group counts as forbidden, and that it approves no mods. Its article refuses automated reading, so this comes from what a search engine quotes of it; read [the page](https://support.hypixel.net/hc/en-us/articles/6472550754962/) before this is released. Solvers, marks through walls and stopped clicks in puzzles are common in popular mods and still not clearly allowed. In Sparrow they start off, say so, and never show what is hidden behind walls unless it is a known fixed place or something the player found.
+- [Hypixel's API policy](https://developer.hypixel.net/policies): bazaar, auctions and news work without a key and may be asked again and again. Everything about players needs a key, which must never be inside a mod. So only Sparrow's own server has one. It keeps answers for hours, and nobody is looked up by itself.
+- The same policy forbids that an AI assistant asks the API or reads its answers. Agents who work on Sparrow use the documentation and made-up data in `skyblock/made-up`. On 2026-12-29 an agent asked six addresses only whether they answer, before it had read this, and kept none of the content.
 - Licenses: MIT, BSD, Apache and Zlib code may be used with its notice. Places, rooms and puzzles are partly from Odin, with its notice in `crates/sky/data/LICENSE-Odin` and in every package. Code under MPL, LGPL, GPL or AGPL, or without a license, was only read for what it does.
-- Kestrel isn't affiliated with Hypixel.
+- Sparrow isn't affiliated with Hypixel.

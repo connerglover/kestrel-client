@@ -76,7 +76,7 @@ enum End {
     Lost(String),
 }
 fn lost(_: impl std::fmt::Debug) -> End {
-    End::Lost("Kestrel’s server doesn’t answer. It is tried again by itself.".into())
+    End::Lost("Sparrow’s server doesn’t answer. It is tried again by itself.".into())
 }
 type Socket = WebSocket<MaybeTlsStream<TcpStream>>;
 
@@ -155,7 +155,7 @@ impl Work {
             match socket.read() {
                 Ok(Message::Text(text)) => {
                     heard = Instant::now();
-                    // A newer server may say more than this Kestrel knows.
+                    // A newer server may say more than this Sparrow knows.
                     if let Ok(tell) = serde_json::from_str(&text) {
                         let why = match &tell {
                             Tell::Bye { why } => Some(why.clone()),

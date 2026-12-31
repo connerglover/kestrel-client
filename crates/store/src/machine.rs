@@ -194,7 +194,7 @@ impl Machine {
                 on(mine.wait),
             ),
         ];
-        // Minecraft's own drawing has nothing that Kestrel could lower.
+        // Minecraft's own drawing has nothing that Sparrow could lower.
         if !looks::plain(&mine.look.0) {
             let note = "Lowers effects for a moment instead of dropping frames";
             all.push(line("Adaptive quality", note, on(true), on(mine.adaptive)));

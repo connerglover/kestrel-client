@@ -1,4 +1,4 @@
-//! Shortcuts that open Kestrel, or start a profile, world or server right away.
+//! Shortcuts that open Sparrow, or start a profile, world or server right away.
 use crate::library::Result;
 use std::path::{Path, PathBuf};
 
@@ -47,7 +47,7 @@ fn file_name(name: &str) -> String {
     };
     let name: String = name.chars().map(safe).take(80).collect();
     match name.trim_matches([' ', '.']) {
-        "" => "Kestrel".into(),
+        "" => "Sparrow".into(),
         name => name.into(),
     }
 }
@@ -151,7 +151,7 @@ fn shortcuts_keep_odd_names_together() {
     assert_eq!(quoted(r#"a\"b\"#), r#""a\\\"b\\""#);
     assert_eq!(quoted(r"C:\x y"), r#""C:\x y""#);
     assert_eq!(file_name("a/b: \"c\"."), "a b   c");
-    assert_eq!(file_name(".."), "Kestrel");
+    assert_eq!(file_name(".."), "Sparrow");
     let dir = tempfile::tempdir().unwrap();
     let program = dir.path().join("my kestrel");
     let args = ["--profile".to_string(), "50% \"$HOME\"".into()];

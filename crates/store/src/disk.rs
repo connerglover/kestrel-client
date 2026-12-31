@@ -242,7 +242,7 @@ pub(super) fn publish_bytes(
     stage.write_all(bytes)?;
     stage.as_file().sync_all()?;
     // Check after staging and flushing. This also catches external edits made
-    // while encoding a large preview to disk. Concurrent Kestrel writes are
+    // while encoding a large preview to disk. Concurrent Sparrow writes are
     // serialized by the lock above. Initial publication never replaces a file.
     if snapshot_bytes(&path, limit)?.as_deref() != expected {
         return Err(Error::Conflict);
@@ -307,13 +307,13 @@ pub fn recycle(path: &Path) -> std::result::Result<(), String> {
 pub fn recycle(path: &Path) -> std::result::Result<(), String> {
     put_away(path)
 }
-/// Move one of Kestrel's files into its own folder for deleted ones.
+/// Move one of Sparrow's files into its own folder for deleted ones.
 pub fn put_away(path: &Path) -> std::result::Result<(), String> {
-    // Kestrel's data is the folder with the launcher's own settings in it.
+    // Sparrow's data is the folder with the launcher's own settings in it.
     let root = path
         .ancestors()
         .find(|p| p.join("launcher.json").is_file())
-        .ok_or("It isn't one of Kestrel's files.")?;
+        .ok_or("It isn't one of Sparrow's files.")?;
     let bin = root.join("deleted files");
     let name = path.file_name().unwrap_or_default().to_string_lossy();
     let gone = fs::create_dir_all(&bin)

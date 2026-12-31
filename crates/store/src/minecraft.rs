@@ -179,7 +179,7 @@ pub fn foreign(text: &[u8]) -> Vec<(String, String)> {
             let number = key_number(first).map(|n| n.to_string());
             value = number.unwrap_or(first.into());
         }
-        // Kestrel's own key isn't part of another game.
+        // Sparrow's own key isn't part of another game.
         if key != "key_Quick menu" && fits(key, &value) {
             out.retain(|l| l.0 != key);
             out.push((key.into(), value));
@@ -187,7 +187,7 @@ pub fn foreign(text: &[u8]) -> Vec<(String, String)> {
     }
     out
 }
-/// Settings from a file that someone shared, which can have Kestrel's key too.
+/// Settings from a file that someone shared, which can have Sparrow's key too.
 pub fn known(text: &[u8]) -> Vec<u8> {
     let good = lines(text).filter(|(key, line)| {
         let value = std::str::from_utf8(&line[key.len() + 1..]);

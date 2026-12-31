@@ -12,7 +12,7 @@ import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL12;
 import org.lwjgl.opengl.GL13;
 
-/** Kestrel's logo, in place of Mojang's, while the game loads. It goes out over the first menu. */
+/** Sparrow's logo, in place of Mojang's, while the game loads. It goes out over the first menu. */
 public final class Start {
     /** Seconds. */
     private static final float FADE = 0.3f;

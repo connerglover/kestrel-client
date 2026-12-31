@@ -277,7 +277,7 @@ jobs:
           case $(gh release view "$TAG" --json isDraft -q .isDraft 2> /dev/null) in
             false) echo "::error::$TAG is published already."; exit 1 ;;
             true) ;;
-            *) gh release create "$TAG" --verify-tag --draft --generate-notes --title "Kestrel ${TAG#v}" $test
+            *) gh release create "$TAG" --verify-tag --draft --generate-notes --title "Sparrow ${TAG#v}" $test
                echo NEW=1 >> "$GITHUB_ENV" ;;
           esac
       - name: Add the packages

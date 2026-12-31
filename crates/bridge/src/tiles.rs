@@ -1,5 +1,5 @@
 //! Cuts the game's sheet of block pictures into the separate tiles that
-//! Kestrel's renderer uses.
+//! Sparrow's renderer uses.
 use kestrel_render::matter::{self, Maps, Rules};
 use std::collections::HashMap;
 use wgpu as g;

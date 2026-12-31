@@ -52,7 +52,7 @@ import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.profiler.Profiler;
 
 /**
- * What the game's own HUD would show, for Kestrel's themes to draw. Places are
+ * What the game's own HUD would show, for Sparrow's themes to draw. Places are
  * in the game's own pixels, so a theme can look exactly like the game.
  */
 public final class Parts {
@@ -684,7 +684,7 @@ public final class Parts {
         }
     }
 
-    /** Pictures of the resource pack that Kestrel's look uses, and which of them were sent. */
+    /** Pictures of the resource pack that Sparrow's look uses, and which of them were sent. */
     private static final java.util.Map<String, Boolean> WANTED = new java.util.LinkedHashMap<String, Boolean>();
 
     /** Themes come from anyone, so they only get pictures of the pack. */

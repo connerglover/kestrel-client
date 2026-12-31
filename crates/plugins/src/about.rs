@@ -13,7 +13,7 @@ use wasmparser::{Parser, Payload};
 
 pub const MODULE_LIMIT: u64 = 512 * 1024;
 const ABOUT_LIMIT: usize = 32 * 1024;
-/// How many settings a plugin can have. Its code gets the first `SETTINGS`, and Kestrel and
+/// How many settings a plugin can have. Its code gets the first `SETTINGS`, and Sparrow and
 /// the theme read the rest.
 const MOST: usize = 160;
 const _: () = assert!(MOST > SETTINGS);
@@ -29,7 +29,7 @@ pub const READS: &[(&str, &str)] = &[
     ("frames", "how long frames take"),
     ("card", "how busy your graphics card is"),
     ("places", "the places you marked in your notes"),
-    ("news", "short messages from Kestrel"),
+    ("news", "short messages from Sparrow"),
     ("wheel", "when you turn the mouse wheel"),
     ("sounds", "which sounds you hear"),
     ("block", "the block in front of you"),
@@ -143,13 +143,13 @@ pub const CHANGES: &[(&str, f32, f32)] = &[
     ("loud_fireworks", 0., 2.),
     ("loud_pistons", 0., 2.),
     ("loud_carts", 0., 2.),
-    // Slots react to passing over them and to the wheel. Kestrel sets it from its own setting.
+    // Slots react to passing over them and to the wheel. Sparrow sets it from its own setting.
     ("quick_items", 0., 1.),
-    // No terrain beyond what the server sends. Kestrel's own setting too. See Terrain.java.
+    // No terrain beyond what the server sends. Sparrow's own setting too. See Terrain.java.
     ("match_view", 0., 1.),
-    // How far the player looks up and down next to left and right, from Kestrel's own setting.
+    // How far the player looks up and down next to left and right, from Sparrow's own setting.
     ("up_down", 0.1, 2.),
-    // Minecraft's music stops. Kestrel sets it while the player listens to something else.
+    // Minecraft's music stops. Sparrow sets it while the player listens to something else.
     ("quiet", 0., 1.),
     // 1 hides the player's own name, and 2 everyone's.
     ("hide_names", 0., 2.),
@@ -190,8 +190,8 @@ pub const CHANGES: &[(&str, f32, f32)] = &[
     ("marks_size", 0.5, 2.),
     ("marks_color", 0., 16777215.),
     ("marks_far", 0., 10000.),
-    // The pointer stays where it was between two screens, and Kestrel is quieter while
-    // another window is in front. Both are Kestrel's own settings.
+    // The pointer stays where it was between two screens, and Sparrow is quieter while
+    // another window is in front. Both are Sparrow's own settings.
     ("keep_cursor", 0., 1.),
     // The F3 screen opens by itself, with its frame graph (1) and where the time goes (2), and
     // the crosshair stays while it is open. See Facts.java.
@@ -221,7 +221,7 @@ pub const CHANGES: &[(&str, f32, f32)] = &[
     ("chat_peek", 0., 1.),
     // The same message again joins the last one.
     ("chat_compact", 0., 1.),
-    // Kestrel writes in the chat what the player set up in one of its own plugins. See says.rs.
+    // Sparrow writes in the chat what the player set up in one of its own plugins. See says.rs.
     ("speaks", 0., 1.),
     ("hand_x", -50., 50.),
     ("hand_y", -50., 50.),
@@ -250,7 +250,7 @@ pub enum Kind {
     /// Lines and circles as in `sketch`, or 15 by 15 points as 57 hexadecimal digits. The
     /// choices are ones to begin with.
     Drawing,
-    /// Words of the player's own. Only Kestrel reads them.
+    /// Words of the player's own. Only Sparrow reads them.
     Text,
 }
 /// How long those can be, which is what a chat message has room for.
@@ -315,8 +315,8 @@ pub struct Setting {
     #[serde(skip)]
     pub hidden: bool,
 }
-/// A screen of a plugin's own. It always has Kestrel's frame, with the plugin's
-/// name on it, so that nothing can pose as Kestrel or as the game.
+/// A screen of a plugin's own. It always has Sparrow's frame, with the plugin's
+/// name on it, so that nothing can pose as Sparrow or as the game.
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Screen {
@@ -341,7 +341,7 @@ pub struct About {
     /// What else people call it, for the search.
     #[serde(default)]
     pub words: String,
-    /// Such as 1.2.0. Kestrel only shows it.
+    /// Such as 1.2.0. Sparrow only shows it.
     #[serde(default)]
     pub version: String,
     #[serde(default)]
@@ -382,7 +382,7 @@ pub struct About {
     pub quick: bool,
 }
 
-/// What every plugin on the HUD has after its own settings. Kestrel adds them and
+/// What every plugin on the HUD has after its own settings. Sparrow adds them and
 /// hands them to the theme, and the plugin itself doesn't know about them.
 const LOOK: &str = r##"[
     {"id": "look_label", "label": "Name", "kind": "toggle", "default": true},
@@ -397,7 +397,7 @@ pub const ICONS: [&str; 16] = [
     "plugin", "check", "chest", "clock", "eye", "heart", "map", "music", "note", "play", "player",
     "shield", "star", "stats", "trophy", "world",
 ];
-/// The versions of Minecraft that Kestrel has.
+/// The versions of Minecraft that Sparrow has.
 pub const GAMES: [&str; 2] = ["1.8.9", "26.4.1"];
 /// The group of plugins that show in the pause menu instead of on the HUD.
 pub const PAUSE: &str = "Pause menu";
@@ -610,7 +610,7 @@ impl About {
                 return Err("It describes itself twice.".into());
             }
         }
-        let text = found.ok_or("It has no description, so it isn't a Kestrel plugin.")?;
+        let text = found.ok_or("It has no description, so it isn't a Sparrow plugin.")?;
         if text.len() > ABOUT_LIMIT {
             return Err("Its description is too long.".into());
         }
@@ -730,7 +730,7 @@ impl About {
         self.setting(&self.screen.as_ref()?.key)
     }
     /// Whether changing one of its settings turns it on, so that the change shows. Not
-    /// for what others see, what some servers forbid and what only Kestrel itself does.
+    /// for what others see, what some servers forbid and what only Sparrow itself does.
     pub fn wakes(&self) -> bool {
         let asks = |c: &String| ["speaks", "look_around", "free_camera"].contains(&&**c);
         let shows = self.hud() || self.group == "Game HUD";
@@ -778,7 +778,7 @@ pub fn load(path: &Path) -> Result<Vec<u8>> {
 }
 
 /// Every plugin in some folders, by group and name. The first of two with one
-/// id counts, so an added file can't replace one of Kestrel's.
+/// id counts, so an added file can't replace one of Sparrow's.
 pub fn folder(folders: &[&Path]) -> (Vec<(About, Vec<u8>)>, Vec<String>) {
     let (mut found, mut problems) = (Vec::<(About, Vec<u8>)>::new(), Vec::new());
     for folder in folders {
@@ -802,7 +802,7 @@ pub fn folder(folders: &[&Path]) -> (Vec<(About, Vec<u8>)>, Vec<String>) {
     (found, problems)
 }
 
-/// Kestrel's own plugins together with those the player added.
+/// Sparrow's own plugins together with those the player added.
 #[derive(Default)]
 pub struct Found {
     pub all: Vec<(About, Vec<u8>)>,
@@ -832,7 +832,7 @@ pub fn gather(own: &Path, added: &Path) -> Found {
 pub fn check(bytes: &[u8], own: &[&About]) -> Result<About> {
     let about = About::read(bytes)?;
     if own.iter().any(|a| a.id == about.id) {
-        return Err(format!("{} already comes with Kestrel.", about.name));
+        return Err(format!("{} already comes with Sparrow.", about.name));
     }
     crate::Guest::new(about.clone(), bytes)?;
     Ok(about)

@@ -1,6 +1,6 @@
 # Themes
 
-The launcher has no look of its own. Everything on screen comes from a theme: layout, colors, text, pictures, animation, shortcuts and which pages exist. The Kestrel design is one theme that comes with the launcher, and it loads through the same code as yours.
+The launcher has no look of its own. Everything on screen comes from a theme: layout, colors, text, pictures, animation, shortcuts and which pages exist. The Sparrow design is one theme that comes with the launcher, and it loads through the same code as yours.
 
 ## Make one
 
@@ -8,13 +8,13 @@ The launcher has no look of its own. Everything on screen comes from a theme: la
 2. Choose **Open themes folder** and edit `theme.kui` in the new folder with any text editor.
 3. Save. The launcher shows the change right away. If there is a mistake, the last working version stays up and a message gives the line and column.
 
-If a theme ever hides the way out, press **Ctrl+Shift+Backspace** to return to the Kestrel theme.
+If a theme ever hides the way out, press **Ctrl+Shift+Backspace** to return to the Sparrow theme.
 
 To check a theme without opening it, run `kestrel-launcher --check FOLDER`. To draw it to a picture, run `kestrel-launcher --theme "my/NAME" --capture out.png`.
 
 ## Edit it on screen
 
-Choose **Edit this theme** in Settings, or press Ctrl+E. A theme that comes with Kestrel is copied first, so the original stays. The editor changes the same `theme.kui` that you can open in a text editor. Your comments and formulas stay, and a change made in either place shows in the other.
+Choose **Edit this theme** in Settings, or press Ctrl+E. A theme that comes with Sparrow is copied first, so the original stays. The editor changes the same `theme.kui` that you can open in a text editor. Your comments and formulas stay, and a change made in either place shows in the other.
 
 - Click to select, double-click to go further in, Ctrl+click for the innermost element, Shift+click to add. Drag to move, reorder or resize.
 - V move, H move the canvas. The other tools draw a box, row, column, text or icon. Ctrl+wheel zooms and the middle button moves the canvas.
@@ -97,7 +97,7 @@ A theme is a folder with `theme.kui` and any fonts (`.ttf`, `.otf`) and pictures
 | Border picture | `border_picture` is a picture whose corners keep their size while the rest fits the element. `edge` is how much of the picture's sides the corners take, in its pixels (16 without it). `edges: "repeat"` repeats the sides instead of stretching them |
 | Glass | `glass` is the blur strength. It blurs whatever is behind the element. `saturate` adjusts its color. `bend` makes it a pane with a round edge that refracts what is behind: `bend` is its thickness, `bevel` the width of the round edge, `shine` the highlight and `fringe` the color split |
 | Movement | `x` `y` `scale`. A percentage in `x` or `y` is of the element's own size, so `left: 50%  x: -50%` centers it |
-| Text | `text` or `runs` `own` `size` `weight` `color` `font` `line` `spacing` `text_align` `wrap` `shadow`. `runs` is a list of pieces, each with `text` `color` and, if needed, `bold` `slanted` `under` `struck`. Pieces with `name: true` use `name_font`, a third larger, and `name_color`. `shadow` is how far down and right a copy lies, in `shadow_color`. With `shadow_tint: 0.25` the copy has each piece's own color, that much as bright. Themes are written in English, and Kestrel translates `text`, `label` and `placeholder` as it draws them. `own: true` keeps what a person named or wrote as it is, and `runs` always stay |
+| Text | `text` or `runs` `own` `size` `weight` `color` `font` `line` `spacing` `text_align` `wrap` `shadow`. `runs` is a list of pieces, each with `text` `color` and, if needed, `bold` `slanted` `under` `struck`. Pieces with `name: true` use `name_font`, a third larger, and `name_color`. `shadow` is how far down and right a copy lies, in `shadow_color`. With `shadow_tint: 0.25` the copy has each piece's own color, that much as bright. Themes are written in English, and Sparrow translates `text`, `label` and `placeholder` as it draws them. `own: true` keeps what a person named or wrote as it is, and `runs` always stay |
 | Icon | `path` (SVG path data) `view` `stroke`. A stroke of 0 fills the shape |
 | Image | `source` `fit` `zoom` `focus_x` `focus_y`. `cut: [x, y, width, height]` shows a part of the picture, measured as if the whole were `cut_of` wide (256 without it). `crisp: true` keeps its pixels sharp. `pack: "gui/widgets"` takes that picture from the player's resource pack, or from Minecraft, and shows `source` or `border_picture` when neither has it. This works in the HUD and the menus in the game |
 | Input | `bind` (a state) `placeholder` `limit` `autofocus` `text_align`. `lines: true` takes several lines. `caret: "end"` starts after the text instead of selecting it |
@@ -147,7 +147,7 @@ A theme is a folder with `theme.kui` and any fonts (`.ttf`, `.otf`) and pictures
 | `listening` | The setting that waits for a key |
 | `servers` | `id` `name` `address` `status` (such as `12 of 100 playing, 34 ms`, after `servers_ask()`) |
 | `rules` | Which profile the game picks: `on` and `list`, each with `id` `server` (empty for the player's own worlds) `world` and `world_name` (empty for all of them) `profile` `profile_id` |
-| `client` | `"java"` for the official game with Kestrel added, `"rust"` for any other build |
+| `client` | `"java"` for the official game with Sparrow added, `"rust"` for any other build |
 | `build` `builds` | `id` `name` `note` `options` `terminal` `ready` `official`. The official game is downloaded from Mojang |
 | `download` | `on` and `percent` while the official game is being prepared. `running` is true then too |
 | `themes` | `id` `name` `note` `here` `own` (in the player's themes folder, so it can be shared) |
@@ -159,13 +159,13 @@ A theme is a folder with `theme.kui` and any fonts (`.ttf`, `.otf`) and pictures
 | `settings.larger` | How large the launcher is: 100, 125 or 150 percent |
 | `settings.updates` `settings.tests` | Look for a new version when the launcher opens, offer test versions |
 | `settings.keep` | How many automatic backups to keep for each profile: 10, 30, or 0 for all |
-| `setup` | `on` while the first setup should show, `look` (the shader: `competitive`, `classic`, `enhanced`, `fantasy` or `photoreal`, or empty), `best` (the one of these to recommend), `looks` (a picture of each of the five), `hud` (`Kestrel`, `Classic`, `Minecraft` or another theme of the HUD), `imported` (an import put settings in the profile) and `machine`: empty, or `name` `note` `strong` (has its own graphics card) `chunks` `frames` `frames_note` `same` (nothing would change) `rows` (as in the game's [`advice`](#in-game-menus)) |
+| `setup` | `on` while the first setup should show, `look` (the shader: `competitive`, `classic`, `enhanced`, `fantasy` or `photoreal`, or empty), `best` (the one of these to recommend), `looks` (a picture of each of the five), `hud` (`Sparrow`, `Classic`, `Minecraft` or another theme of the HUD), `imported` (an import put settings in the profile) and `machine`: empty, or `name` `note` `strong` (has its own graphics card) `chunks` `frames` `frames_note` `same` (nothing would change) `rows` (as in the game's [`advice`](#in-game-menus)) |
 | `controls` | The settings players change most, to show like the [options of a plugin](#plugins-in-menus) |
 | `launchers` | `id` `name` `note` `there` (false once its folder turned out to be missing) of launchers to import from |
 | `import` | `state`: empty, `looking`, `choose` (with `places`), `nothing`, `found` (with `parts`), `copying` or `over`. `from` `note` `places` (`id` `name` `note`) `parts` (`id` `name` `note` `on`). While copying: `title` `name` and `at`, from 0 to 1. `stopped` is true when it is over because the player stopped it |
 | `file_kinds` | `id` `name` `count` (empty until it is known, or if there are none) |
 | `packs` | Resource packs on Modrinth: `looking` `problem` `more` `mine` (how many came from there) `updating` and `rows`: `id` `name` `author` `note` `downloads` `picture` `have` `coming` |
-| `files` | `kind` `count` `more` `total` `looking` `bin` (where deleted files go) `large` (the picture that `file_look` asked for, or empty) and `rows`: `id` `name` `note` `picture` (comes a few at a time, or empty) `fixed` (comes with Kestrel) `held` (what uses it) `world` (a world backup) `backup` `profile` `gone` (for a profile backup, as in `backups`) |
+| `files` | `kind` `count` `more` `total` `looking` `bin` (where deleted files go) `large` (the picture that `file_look` asked for, or empty) and `rows`: `id` `name` `note` `picture` (comes a few at a time, or empty) `fixed` (comes with Sparrow) `held` (what uses it) `world` (a world backup) `backup` `profile` `gone` (for a profile backup, as in `backups`) |
 | `share` | Empty, or `name` and `parts` of the profile that is about to be saved as a file |
 | `shared` | Empty, or a file someone shared: `problem`, or `name` `profile` (false for a theme) `size` `parts` `missing` `missing_names` (plugins the player doesn't have) |
 | `news` `news_state` | Mojang's latest Java Edition news: `title` `date` `kind` (`release`, `snapshot` or `news`) `text` (paragraphs) `link`. The state is `loading`, `offline` or empty. The launcher only asks Mojang when the theme uses `news` |
@@ -174,16 +174,16 @@ A theme is a folder with `theme.kui` and any fonts (`.ttf`, `.otf`) and pictures
 | `backups_gone` `backups_broken` | How many backups belong to deleted profiles, and how many can't be read |
 | `restore` | After `backup_look`: `backup` `to` (the profile) `damaged` `changes`, each with `name` and `note` |
 | `damaged` | Empty, or what couldn't be read and was set aside |
-| `settings.start` | How the official game starts here: `memory` (in gigabytes, 0 is Kestrel's choice) `automatic` (what Kestrel chooses, such as 2.5) `memories` (what this computer has enough for) `size` (empty is Minecraft's own) `sizes` `strong` with `cards` (whether it can be chosen) `gamemode` `overlay`, each with `has_` in front for whether this computer has it, `java` `environment` `through` |
+| `settings.start` | How the official game starts here: `memory` (in gigabytes, 0 is Sparrow's choice) `automatic` (what Sparrow chooses, such as 2.5) `memories` (what this computer has enough for) `size` (empty is Minecraft's own) `sizes` `strong` with `cards` (whether it can be chosen) `gamemode` `overlay`, each with `has_` in front for whether this computer has it, `java` `environment` `through` |
 | `crash` | Empty, or `profile` `safe` `minutes` `plugins` `names` (the plugins in one text) `reason` `advice` (both empty when nobody knows why) when the last game crashed. `plugins` were turned on since a game last closed normally |
 | `launch` | Empty, or the start that launch control shows: `state` (`starting`, `open`, `stopped`, `forced` or `crashed`) `opened` (every step is done) `profile` `step` `seconds` `steps`, each with `name` `state` (`done`, `now`, `wait` or `bad`) `time`, and the log: `lines`, each with `time` `kind` (`plain`, `kestrel`, `warning` or `error`) `text`, `more` (earlier lines that don't show) `find` `show`. Builds that aren't the official game have no steps. A theme that uses `launch` gets its state `page` set to `"launch"` when a game starts, crashes or was stopped, and to `"home"` when it closed normally. Its state `log_find` is emptied at each start. The launcher then stays until the game is open before it hides. With `settings.launch` off, the page never opens by itself and the launcher hides right away |
 | `running` `notice` `notice_act` `notice_log` `blur` `maximized` | Current situation. `notice_act` is the name of a button for the notice, `Undo` or `Show it`, or empty. Show `notice` somewhere, since errors arrive there |
 
-Actions: `play()` `play_safe()` (without plugins) `play_with("java" or "rust")` (for one game) `join(server)` `world_play(folder)` `shot_show(index)` (in its folder) `shortcut("profile" or "server", id)` (on the desktop) `update_look()` `update_get()` `update_use()` (restarts) `update_back()` (restarts) `update_skip(version)` `start_set(name, value)` (one of `settings.start`) `report_save()` `report_share()` (puts the crash report on mclo.gs, so ask first) `sign_in()` (also adds another account) `sign_cancel()` `sign_out()` (the one in use) `account_use(id)` `account_remove(id)` `profile_use(id)` `profile_step(n)` `profile_add(name)` (a copy of the one in use) `profile_new(name)` (Kestrel's defaults) `profile_duplicate(id, name)` `profile_rename(id, name)` `profile_remove(id)` (keeps a last backup) `profile_erase(id)` (keeps none) `profile_account(id, account)` (`""` for whoever is signed in) `profile_copy(part, from, to)` (`"game"`, `"look"` or `"hud"`, and backs up first) `hud_reset(id)` `rules_use(on)` `rule_set(id, server, world, name, profile)` (0 for a new one. The world is its folder) `rule_remove(id)` `backup_make(profile)` `backup_look(backup, profile)` (fills `restore`) `backup_restore(backup, profile)` `backup_add(backup)` (as a new profile) `backup_remove(backup)` `backups_open()` `damaged_open()` `damaged_clear()` `crash_clear()` `plugin_set(id, on)` `plugin_reset(id)` `plugin_add()` `plugin_remove(id)` `source_add(address)` `source_remove(address)` `source_refresh()` `source_get(address, id)` `option_press(id)` `option_choose(id, choice)` `option_slide(id, at)` `option_type(id, text)` `option_reset(id)` `key_listen(id)` `server_add(name, address)` `server_remove(id)` `servers_ask()` `client_use("java" or "rust")` `build_add()` `build_use(id)` `build_remove(id)` `build_options(id, text)` `build_terminal(id, on)` `player_set(name)` `setting(name, value)` `theme_use(id)` `theme_copy(id)` `theme_edit()` `themes_open()` `theme_share(id)` `profile_share(id)` (fills `share`) `share_save()` `share_clear()` `shared_add()` (asks for a file and fills `shared`) `shared_take()` `shared_clear()` `tick(list, id)` (a part of `"import"`, `"share"` or `"shared"`) `import_from(id)` `import_folder()` `import_place(id)` `import_copy()` `import_stop()` `import_clear()` (copying goes on) `plugin_take()` and `plugin_leave()` (answer `adding`) `plugin_back(id, file)` `making_pick()` `making_stop()` `design_packs()` `design_new()` `design_open(id)` `design_page(index)` `design_page_add(name)` `design_page_remove()` `design_move(id, place)` `design_put(id, label, kind, low, high, step, choices, when)` `design_remove(id)` `design_save()` `design_close()` `design_file()` `packs_find(text)` (resource packs on Modrinth, which fills `packs`) `packs_more()` `pack_get(id)` `packs_update()` `files_show(kind)` `files_find(text)` `files_more()` `files_open()` `file_show(id)` `file_look(id)` (fills `files.large`) `file_open(id)` (a log) `file_delete(id)` `file_restore(id)` (a world backup) `setup_look(shader)` (a name such as `"enhanced"`) `setup_hud(name)` (`"Kestrel"`, `"Classic"` or `"Minecraft"`) `setup_speed()` `speed_use()` (the recommended settings, after a backup) `setup_done()` `log_open()` `launch_stop()` (cancels a start, or ends the game at once, so ask first when it is open) `launch_find(text)` `launch_show("all", "warnings" or "errors")` `launch_copy()` `link_open(address)` (Minecraft's own and well-known community sites only) `notice_act()` (does what the button says) `notice_clear()` `window_minimize()` `window_maximize()` `window_close()`.
+Actions: `play()` `play_safe()` (without plugins) `play_with("java" or "rust")` (for one game) `join(server)` `world_play(folder)` `shot_show(index)` (in its folder) `shortcut("profile" or "server", id)` (on the desktop) `update_look()` `update_get()` `update_use()` (restarts) `update_back()` (restarts) `update_skip(version)` `start_set(name, value)` (one of `settings.start`) `report_save()` `report_share()` (puts the crash report on mclo.gs, so ask first) `sign_in()` (also adds another account) `sign_cancel()` `sign_out()` (the one in use) `account_use(id)` `account_remove(id)` `profile_use(id)` `profile_step(n)` `profile_add(name)` (a copy of the one in use) `profile_new(name)` (Sparrow's defaults) `profile_duplicate(id, name)` `profile_rename(id, name)` `profile_remove(id)` (keeps a last backup) `profile_erase(id)` (keeps none) `profile_account(id, account)` (`""` for whoever is signed in) `profile_copy(part, from, to)` (`"game"`, `"look"` or `"hud"`, and backs up first) `hud_reset(id)` `rules_use(on)` `rule_set(id, server, world, name, profile)` (0 for a new one. The world is its folder) `rule_remove(id)` `backup_make(profile)` `backup_look(backup, profile)` (fills `restore`) `backup_restore(backup, profile)` `backup_add(backup)` (as a new profile) `backup_remove(backup)` `backups_open()` `damaged_open()` `damaged_clear()` `crash_clear()` `plugin_set(id, on)` `plugin_reset(id)` `plugin_add()` `plugin_remove(id)` `source_add(address)` `source_remove(address)` `source_refresh()` `source_get(address, id)` `option_press(id)` `option_choose(id, choice)` `option_slide(id, at)` `option_type(id, text)` `option_reset(id)` `key_listen(id)` `server_add(name, address)` `server_remove(id)` `servers_ask()` `client_use("java" or "rust")` `build_add()` `build_use(id)` `build_remove(id)` `build_options(id, text)` `build_terminal(id, on)` `player_set(name)` `setting(name, value)` `theme_use(id)` `theme_copy(id)` `theme_edit()` `themes_open()` `theme_share(id)` `profile_share(id)` (fills `share`) `share_save()` `share_clear()` `shared_add()` (asks for a file and fills `shared`) `shared_take()` `shared_clear()` `tick(list, id)` (a part of `"import"`, `"share"` or `"shared"`) `import_from(id)` `import_folder()` `import_place(id)` `import_copy()` `import_stop()` `import_clear()` (copying goes on) `plugin_take()` and `plugin_leave()` (answer `adding`) `plugin_back(id, file)` `making_pick()` `making_stop()` `design_packs()` `design_new()` `design_open(id)` `design_page(index)` `design_page_add(name)` `design_page_remove()` `design_move(id, place)` `design_put(id, label, kind, low, high, step, choices, when)` `design_remove(id)` `design_save()` `design_close()` `design_file()` `packs_find(text)` (resource packs on Modrinth, which fills `packs`) `packs_more()` `pack_get(id)` `packs_update()` `files_show(kind)` `files_find(text)` `files_more()` `files_open()` `file_show(id)` `file_look(id)` (fills `files.large`) `file_open(id)` (a log) `file_delete(id)` `file_restore(id)` (a world backup) `setup_look(shader)` (a name such as `"enhanced"`) `setup_hud(name)` (`"Sparrow"`, `"Classic"` or `"Minecraft"`) `setup_speed()` `speed_use()` (the recommended settings, after a backup) `setup_done()` `log_open()` `launch_stop()` (cancels a start, or ends the game at once, so ask first when it is open) `launch_find(text)` `launch_show("all", "warnings" or "errors")` `launch_copy()` `link_open(address)` (Minecraft's own and well-known community sites only) `notice_act()` (does what the button says) `notice_clear()` `window_minimize()` `window_maximize()` `window_close()`.
 
 ## In-game menus
 
-A theme can also have a `game.kui` with a screen called `game`. It replaces the main menu, worlds, servers, settings, pause menu and death screen. The launcher passes a personal theme's folder to the game. Without the file, the game uses [Kestrel's](../themes/kestrel/game.kui).
+A theme can also have a `game.kui` with a screen called `game`. It replaces the main menu, worlds, servers, settings, pause menu and death screen. The launcher passes a personal theme's folder to the game. Without the file, the game uses [Sparrow's](../themes/kestrel/game.kui).
 
 | Data | Contents |
 | --- | --- |
@@ -221,7 +221,7 @@ A theme can also have a `game.kui` with a screen called `game`. It replaces the 
 | `minecraft` | The version of Minecraft that runs, such as `1.8.9` |
 | `hud` | [The theme of the HUD](#the-theme-of-the-hud) |
 | `fonts` | Every font on this computer, each with `name` |
-| `style` | `accent` `base` `deep` (Kestrel's colors, always the same) `creative` (`Items`, `Split` or `Inventory`) `classic` (the HUD looks like Minecraft's) |
+| `style` | `accent` `base` `deep` (Sparrow's colors, always the same) `creative` (`Items`, `Split` or `Inventory`) `classic` (the HUD looks like Minecraft's) |
 | `profiles` | `id` `index` `name` `here` (in use) `look` `plugins` (how many are on) `account`. Empty when the game can't switch |
 | `profile` | `id` and `name` of the one in use |
 | `backups` `themes` | Backups of profiles, as in the launcher, and the themes the profile can use: `id` `name` `note` `here` |
@@ -245,13 +245,13 @@ A theme can also have a `game.kui` with a screen called `game`. It replaces the 
 | `hypixel` | Only on Hypixel in 26.4.1 with its plugin: `games` (`id` `name` `note` `star` `mode` and `modes` with `name` `id`, `facts` with `name` `value`) `level` `party` (`name` `lead` `own`) `leads` `friends` (`name` `place` `with`, in the party) `listed` (somebody asked for the list) `asks` (`name` `party`) and `end`, how the last game went: `won` `game` `mode` `time` `counts` `earned` `again` |
 | `online` | Only in 26.4.1. `there` (this build knows a server) `state` (`off` `asks` `on` `lost`) `why` `said`, the switches `seen` `place` `show` `open`, `look` (`cape` `hat` `wings`) `friends` (`id` `name` `online` `party` `place` `with`) `asks` `blocked` `invites` `party` (`id` `name` `own`, the first one leads) `leads` and `went` (`name` `place`), somebody of the party who joined a server |
 | `calm` | Reduced motion |
-| `looks` | Kestrel draws the world, so shader choices have an effect |
+| `looks` | Sparrow draws the world, so shader choices have an effect |
 
 A control has `id`, `label`, `kind`, `on`, `text`, `at`, `step`, `choices`, `note`, `warn`, `changed` and `idle`, which says that it does nothing until another setting changes. A game that does not share its worlds, keys or packs leaves those lists empty.
 
 Actions: `resume`, `respawn`, `quit`, `save`, `discard`, `option_press(id)`, `option_choose(id, value)`, `option_slide(id, at)`, `shader_pack(id)`, `shader_preset(id)`, `options_reset`, `option_type(id, text)`, `option_reset(id)`, `favorite(id)`, `message_clear`, `copy(text, message)`, `exit`, `app_press(name, line, text)` (a button, tick or field on a plugin's screen), `app_again()` (starts a stopped plugin again), `app_press("hypixel", what, which)` with `play` `mode` `star` `lobby` `friends` `party` `invite` `accept` `deny` `join` `ignore` `lead` `remove` `warp` `leave` or `end`, `online_do(what, which)` with `on` `seen` `place` `show` `open` `cape` `hat` `wings` `emote` `befriend` `accept` `refuse` `part` `block` `unblock` `invite` `come` `stay` `remove` `leave` `delete` `follow` or `not_now`.
 
-A menu of Hypixel that Kestrel knows has `view.page` beside its slots: `page` is `home` (`slots`, the slot of each game, `playing` and `more`) or `shop` (`title` `tabs` `have` `goods` `more`). A box with the `piece` `press 312` clicks the slot 312 and nothing else. A theme that doesn't use `view.page` shows the chest. `figure 0` as a `piece` is the player, looking at the pointer, and `figure 1180` the player turned by 180 degrees.
+A menu of Hypixel that Sparrow knows has `view.page` beside its slots: `page` is `home` (`slots`, the slot of each game, `playing` and `more`) or `shop` (`title` `tabs` `have` `goods` `more`). A box with the `piece` `press 312` clicks the slot 312 and nothing else. A theme that doesn't use `view.page` shows the chest. `figure 0` as a `piece` is the player, looking at the pointer, and `figure 1180` the player turned by 180 degrees.
 
 Looks: `look_undo`, `look_save`, `look_new`, `look_rename(name)`, `look_delete`. Worlds: `world_play(id)`, `world_erase(id)` and `trash_erase(id)` without a way back, `place_star(id)` with `world:` or `server:` before the id, `world_create(name, mode, level, type, code, seed, built, chest, cheats, rules)`, `world_rename(id, name)`, `world_delete(id)`, `world_restore(id)`, `world_copy(id)`, `world_backup(id)`, `world_folder(id)`, `trash_folder`. Servers: `server_join(address)`, `server_add(address)`, `server_edit(id, name, address)`, `server_packs(id, choice)`, `server_move(id, by)`, `server_remove(id)`, `server_restore` (the last one removed, when `undo` is `server`), `servers_check`. Keys, packs and language: `key_listen(id)`, `key_reset(id)`, `keys_reset`, `pad_bind(id, what)` for a button of the controller or a part of its radial menu, `pad_own(on)`, `pad_measure`, `pad_use(id)`, `pack_use(id, on)`, `pack_move(id, by)`, `packs_folder`, `language_use(id)`, `sound_use(id)`. The open world: `here_level(name)`, `here_rule(id, on)`, `here_open`, `here_delete(at_once)`, `here_packs(choice)` (for the open server), `progress_check`. World types: `maker_open(kind, code)`, `maker_add(id)`, `maker_layer(index, by)`, `maker_move(index, by)`, `maker_slide(id, at)`, `maker_flip(id)`, `maker_reset(id)`, `maker_random`. They keep the code in the theme's state called `c_code`. Profiles: `profile_use(id)`, `profile_new(name)`, `profile_duplicate(id, name)`, `profile_rename(id, name)`, `profile_remove(id)` (keeps a last backup), `profile_backup`, `profile_restore(backup)`, `profile_unsave(backup)`, `profile_theme(id)`, `rules_use(on)`, `rule_here(profile, all)` (`all` for every own world), `rule_remove(id)`. Notes: `note_write(place, text)`, `note_mark(name)`, `note_unmark(place, index)`. Screenshots: `shot_show(id)`, `shot_copy(id)`, `shot_delete(id)`, `shot_folder(id)` (shows the file), `shots_more`, `shots_folder`. Widgets: `widget_add(id)`, `widget_remove(id)`, `widget_restore` (the last one removed, when `undo` is `widget`), `widget_size(id)` (the next one), `widget_move(id, place)`, `widget_press(id, button)`, `timer_add(seconds)` (0 stops it) and `media_do(what, value)` with `play`, `next`, `previous`, `shuffle`, `repeat`, `app` and its id, or `seek` and `volume` from 0 to 1. Chat: `chat_older`, `chat_picture` (copies the newest 20 of what was found as a picture), `chat_find(text, kind)` with `All`, `Players`, `Server`, `Private` or `Mentions`, `chat_hide(kind, text)` and `chat_unhide(kind, text)` with `word` or `player`. Stats: `stats_clear`. Speed: `speed_lower`, `speed_use`, `speed_record` (starts or stops), `speed_save`.
 
@@ -263,7 +263,7 @@ A theme chooses where the camera of the main menu stands with `let home_view`: `
 
 ## The quick menu
 
-A theme that sets `let hud_hidden` to true has no HUD behind its menu, neither Kestrel's nor the game's. The Kestrel theme does that for the pause menu, the death screen, signs, books and the credits. The HUD comes back when the menu closes.
+A theme that sets `let hud_hidden` to true has no HUD behind its menu, neither Sparrow's nor the game's. The Sparrow theme does that for the pause menu, the death screen, signs, books and the credits. The HUD comes back when the menu closes.
 
 With `let split_at`, a page compares the world with how it was before a setting changed. Everything left of it, from 0 to 1 of the window, is the older picture. Below 0 it shows nothing and waits for the first change, and it is `""` on every page without a comparison. `compare_again()` starts from how it is now.
 
@@ -297,7 +297,7 @@ With `screen over` in `game.kui`, the theme also shows inventories, chat, signs,
 | `pack` | A server's resource pack. `view_press` takes `yes` and `no`, and `yes 1` or `no 1` to remember it |
 | `credits` | `lines` `at`. A line with `head` is a heading |
 
-Every screen with items also has `bag` and `hot`, the player's own slots. `own` is true in the player's own worlds. Kestrel lays out recipes, puts in ingredients and pays for trades only there, so on a server a theme should only show the lists. `said` is a short message about the last press, empty after three seconds. A slot has `id` and `full`. The game draws these wherever a box has them as `piece`:
+Every screen with items also has `bag` and `hot`, the player's own slots. `own` is true in the player's own worlds. Sparrow lays out recipes, puts in ingredients and pays for trades only there, so on a server a theme should only show the lists. `said` is a short message about the last press, empty after three seconds. A slot has `id` and `full`. The game draws these wherever a box has them as `piece`:
 
 | `piece` | What appears |
 | --- | --- |
@@ -314,7 +314,7 @@ Every screen with items also has `bag` and `hot`, the player's own slots. `own` 
 | `media` | What plays in another app while Now playing is on, or nothing: `title` `artist` `picture` `playing` `at` `now` `whole` |
 | `messages` | The chat, drawn by Minecraft. A theme that uses the [`messages`](#hud) data draws it itself instead |
 
-Actions: `view_press(name)`, `view_text(field, text)`, `view_send(text)`, `view_scroll(at)` and `view_close`. See how [Kestrel's own theme](../themes/kestrel/game.kui) uses them.
+Actions: `view_press(name)`, `view_text(field, text)`, `view_send(text)`, `view_scroll(at)` and `view_close`. See how [Sparrow's own theme](../themes/kestrel/game.kui) uses them.
 
 # Plugins in menus
 
@@ -326,7 +326,7 @@ The launcher and the game's menu both have `plugins`, a list with these fields:
 | `on` `changed` | Whether it is on, and whether a setting differs from how it came |
 | `group` `first` | Its heading, and whether it is the first one below it |
 | `added` | The player added it, so it can be removed |
-| `author` `version` | Empty for Kestrel's own |
+| `author` `version` | Empty for Sparrow's own |
 | `opens` `screen` | Only in the game: whether its screen can be opened now, and the screen's `icon` `width` `height` `key` |
 | `sees` | A sentence that says what it can see |
 | `find` `part` | Only in the launcher: its name, note and settings in one text for searching, and the number of its heading |
@@ -336,7 +336,7 @@ A setting's `id` works with `option_press` (toggle), `option_choose` (choice, or
 
 # HUD
 
-`hud.kui` with a screen called `hud` is what shows while playing. It has no actions. Without the file, the game uses [Kestrel's](../themes/kestrel/hud.kui). `on` says whether a plugin or situation provides that value.
+`hud.kui` with a screen called `hud` is what shows while playing. It has no actions. Without the file, the game uses [Sparrow's](../themes/kestrel/hud.kui). `on` says whether a plugin or situation provides that value.
 
 | Data | Contents |
 | --- | --- |
@@ -350,7 +350,7 @@ A setting's `id` works with `option_press` (toggle), `option_choose` (choice, or
 | `pad` | For a controller, or nothing while none is used: `guide` with `left` and `right` (each `glyph` and `text`, as in menus), and `wheel` while the radial menu is open, eight parts from the top on around with `name` and `on` |
 | `messages` | The chat: `lines` (`id` `time` `runs` `mention` `left`, which fades from 1 to 0), and what the player chose: `size` `width` `closed` `open` `opacity` `times` `clear`, or `scale` `wide` `rows` in the game's own pixels |
 | `game` | [What Minecraft's own HUD would show](#minecrafts-own-parts) |
-| `message` | What Kestrel says for a moment, such as which profile is in use now |
+| `message` | What Sparrow says for a moment, such as which profile is in use now |
 | `speed` | Empty unless the player shows speed while playing: `fps` `ms` `bars` `rows` (`name` `time`) `lowered` (what adaptive quality does, or empty) `recording` |
 | `players` | Empty unless the player holds the key for the list: `count`, `all` with `name` (pieces of text) `ping` `score` `own` `away`, and the server's lines `above` and `below`. A theme that doesn't use it leaves the list to Minecraft |
 | `shown` | Names of the plugins that show something now |
@@ -364,7 +364,7 @@ each r in plugins.armor.rows { box { piece: r.picture  width: 20  height: 20 } }
 
 ## The theme of the HUD
 
-Players choose how the whole HUD looks, or make a theme of their own with any color and any font on their computer. One plugin can have a look for itself. Kestrel's `hud.kui` draws whatever they choose, and so can yours. Lengths are in the HUD's own units, which grow with the window.
+Players choose how the whole HUD looks, or make a theme of their own with any color and any font on their computer. One plugin can have a look for itself. Sparrow's `hud.kui` draws whatever they choose, and so can yours. Lengths are in the HUD's own units, which grow with the window.
 
 | `look` | Contents |
 | --- | --- |
@@ -384,7 +384,7 @@ Actions: `hud_theme(id)` `hud_make()` (a copy of the one in use) `hud_rename(nam
 
 ## Minecraft's own parts
 
-A theme whose `hud.kui` uses `game` draws the whole HUD, and Minecraft leaves its own out. Each part has a plugin in the group Game HUD, which says whether it shows and with which settings. `item_name.turn` changes with each new name and `experience.up` is true for a moment after a new level, for a theme that moves them. Kestrel's theme draws all of them in two looks. With `style.classic` they match Minecraft's, pixel by pixel.
+A theme whose `hud.kui` uses `game` draws the whole HUD, and Minecraft leaves its own out. Each part has a plugin in the group Game HUD, which says whether it shows and with which settings. `item_name.turn` changes with each new name and `experience.up` is true for a moment after a new level, for a theme that moves them. Sparrow's theme draws all of them in two looks. With `style.classic` they match Minecraft's, pixel by pixel.
 
 | `game` | Contents |
 | --- | --- |
@@ -398,8 +398,8 @@ A theme whose `hud.kui` uses `game` draws the whole HUD, and Minecraft leaves it
 | `board` | `runs` and `rows`, each with `runs` and `points`. `full` and `thin` are its width with and without points |
 | `debug` | `left` and `right`, the lines of the F3 screen. Each has `runs` and, in groups, `name` with its color `tint` and `value`, which are the texts before and after the colon. An empty line is the space between two groups. With Alt also `frames` (milliseconds), and with Shift `time`: `name` `whole` and `all`, each with `name` `part` `whole` `color` |
 | `weak` | While a server says nothing for more than 3 seconds, and shortly after: `server` `seconds` `again` |
-| `sky` | Only in SkyBlock, for a theme that hides the scoreboard and `action` there: `lines` of the scoreboard (each with `runs`) and the `rest` of the action that Kestrel's SkyBlock HUD doesn't show itself. The plugin `sky_hud` has the other values |
-| `hypixel` | Only on Hypixel outside of SkyBlock, for a theme that hides the scoreboard then: `kind` (`lobby` `wait` `bedwars` `skywars` or `duel`), `lines` of the scoreboard that Kestrel doesn't know, `feed` (who beat whom, each with `runs`), `party`, `next` (`coin` `text`), and by kind `title` `facts` `note` `map` `keys`, `teams` (`name` `color` `bed` `left` `own`) `have` `bought` `tally`, `left` `kills` `kit`, `time` `mode` `goals` (`count` `of` `color`) `foe` |
+| `sky` | Only in SkyBlock, for a theme that hides the scoreboard and `action` there: `lines` of the scoreboard (each with `runs`) and the `rest` of the action that Sparrow's SkyBlock HUD doesn't show itself. The plugin `sky_hud` has the other values |
+| `hypixel` | Only on Hypixel outside of SkyBlock, for a theme that hides the scoreboard then: `kind` (`lobby` `wait` `bedwars` `skywars` or `duel`), `lines` of the scoreboard that Sparrow doesn't know, `feed` (who beat whom, each with `runs`), `party`, `next` (`coin` `text`), and by kind `title` `facts` `note` `map` `keys`, `teams` (`name` `color` `bed` `left` `own`) `have` `bought` `tally`, `left` `kills` `kit`, `time` `mode` `goals` (`count` `of` `color`) `foe` |
 | `online` | While connected to Online Play with a party or a question: `party`, `went` and `invite` (a name) |
 | `drawn` | Maps of SkyBlock plugins that are on: each has its number `n` and how `wide` the player wants it. A box with the `piece` `sky 0` (dungeon), `sky 1` (Crystal Hollows) or `sky 2` (island) gets it |
 | `overlays` | What lies over the whole window, in a theme that uses it: `pumpkin` (worn on the head), `portal` (from 0 to 1) with the `frame` of its picture and how many `frames` lie below each other in it, and `sleep` (from 0 to 1). Without it Minecraft draws them |
@@ -416,7 +416,7 @@ Go through `shown` for plugins your theme doesn't know, so that added ones show 
 
 # Game builds
 
-**Minecraft 1.8.9** is always in the list. The launcher gets it from Mojang the first time and adds Kestrel to it as it starts. See [the real game](real-game.md).
+**Minecraft 1.8.9** is always in the list. The launcher gets it from Mojang the first time and adds Sparrow to it as it starts. See [the real game](real-game.md).
 
 The launcher's **Java** and **Rust** switch picks what Play starts. Java is Minecraft 1.8.9. Rust is the build you used last out of the ones you added.
 

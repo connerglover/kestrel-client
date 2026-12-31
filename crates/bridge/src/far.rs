@@ -272,7 +272,7 @@ fn section(nbt: &mut Nbt<'_>, to: &mut [Option<Vec<u16>>; 16]) -> Option<()> {
     }
     let half = |list: &[u8], i: usize| list.get(i / 2).map_or(0, |b| b >> (i % 2 * 4) & 15);
     let all = ids.iter().enumerate().map(|(i, id)| {
-        // Kestrel's table ends where the game's own blocks do.
+        // Sparrow's table ends where the game's own blocks do.
         let id = if half(more, i) > 0 { 0 } else { u16::from(*id) };
         id << 4 | u16::from(half(data, i))
     });
@@ -300,7 +300,7 @@ impl Reader {
         let (ask, end) = (wanted.clone(), stop.clone());
         // Without a thread there is only less to see.
         let _ = std::thread::Builder::new()
-            .name("Kestrel far view".into())
+            .name("Sparrow far view".into())
             .spawn(move || read(&folder, &table, &ask, &end, &send));
         Self { wanted, stop, done }
     }

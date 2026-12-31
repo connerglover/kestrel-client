@@ -1,10 +1,10 @@
 # Hypixel
 
-The plugin Hypixel puts Hypixel's menus, scoreboards and results outside of SkyBlock into Kestrel's own look. For 1.8.9 and 26.4.1. The owner approved the preview on 2026-12-30. The code is in `crates/sky/src/hypixel`, the pages are in `themes/kestrel/game.kui` (parts that begin with `Hy`) and `hud.kui`.
+The plugin Hypixel puts Hypixel's menus, scoreboards and results outside of SkyBlock into Sparrow's own look. For 1.8.9 and 26.4.1. The owner approved the preview on 2026-12-30. The code is in `crates/sky/src/hypixel`, the pages are in `themes/kestrel/game.kui` (parts that begin with `Hy`) and `hud.kui`.
 
 ## The rules
 
-- Kestrel reads the menu that the server opened and draws a page over it. One click on the page is one click on the same slot. Nothing is clicked, bought or queued by itself.
+- Sparrow reads the menu that the server opened and draws a page over it. One click on the page is one click on the same slot. Nothing is clicked, bought or queued by itself.
 - A menu that it doesn't know, or that has an unexpected shape, stays an ordinary chest. Every page has a button to show the chest.
 - Some buttons, such as Play again, send the command that a player would type, once for each press.
 - It shows nothing that the player couldn't see, and doesn't ask Hypixel's API.
@@ -31,7 +31,7 @@ The setting **Remember menus on this computer** is off at first. While it is on,
 
 ## Tried
 
-On 2026-12-30 in a world of your own, with scoreboards, chests, titles and messages written after Hypixel's: the main lobby, waiting, Bed Wars, SkyWars and Duels, Home from the chest and with the key, the item shop with a real click on its slot, people with a party and requests, everything else, showing the chest and the page again, the end of a game won and lost, and a menu that Kestrel doesn't know, which stayed a chest. The buttons sent `/play bedwars_eight_one`, `/party transfer` and `/friend deny`. The file of the recorder had no name in it. This found and fixed: the recorder kept a command that was typed wrong, with the name in it.
+On 2026-12-30 in a world of your own, with scoreboards, chests, titles and messages written after Hypixel's: the main lobby, waiting, Bed Wars, SkyWars and Duels, Home from the chest and with the key, the item shop with a real click on its slot, people with a party and requests, everything else, showing the chest and the page again, the end of a game won and lost, and a menu that Sparrow doesn't know, which stayed a chest. The buttons sent `/play bedwars_eight_one`, `/party transfer` and `/friend deny`. The file of the recorder had no name in it. This found and fixed: the recorder kept a command that was typed wrong, with the name in it.
 
 Later that day in 1.8.9, in the same way: the six layouts, Murder Mystery and SkyBlock with their ordinary scoreboards, Home from the chest and with the key, a card and a buy with a click on the right slot, Shift and click, the words over an item, showing the chest, an unknown menu, who beat whom at the side, both ends of a game with Play again and Lobby, and the recorder's file without the player's name. With another server's address in the scoreboard nothing of it shows. The wheel and quick moves of the inventory plugins do nothing on these pages, because each click can buy something. This found and fixed: a reward that comes in the same moment as the title was missing at the end, a controller's button for Shift did nothing on a page, and Minecraft's sound library could crash the game while it starts.
 

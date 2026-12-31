@@ -1,4 +1,4 @@
-// The Kestrel scene: one flight that lasts as long as the day does. Nothing in it is a loop or a fixed state.
+// The Sparrow scene: one flight that lasts as long as the day does. Nothing in it is a loop or a fixed state.
 // scene(canvas, {bird, still, sun}) returns draw(hour, seconds, days): `clear` keeps clouds off that part of the
 // left side, where words go. The hour sets the light, the seconds
 // move the bird over the land, the days since 1970 set the moon. `cherry`

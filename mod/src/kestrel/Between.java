@@ -18,7 +18,7 @@ import org.lwjgl.opengl.GL11;
  * screen, the frames in between use that again, with a new camera and the terrain drawn from there.
  */
 public final class Between {
-    // What is kept, in the order it is drawn. Kestrel's own blocks, players, water and HUD come between these.
+    // What is kept, in the order it is drawn. Sparrow's own blocks, players, water and HUD come between these.
     private static final int CLEAR = 0;
     static final int SKY = 1;
     static final int THINGS = 2;
@@ -229,12 +229,12 @@ public final class Between {
         if (lists == 0) {
             lists = GL11.glGenLists(ITEMS + 1);
         }
-        // Only compiling is a little faster, but the game and Kestrel ask OpenGL where they are in between.
+        // Only compiling is a little faster, but the game and Sparrow ask OpenGL where they are in between.
         GL11.glNewList(lists + part, GL11.GL_COMPILE_AND_EXECUTE);
         now = part;
     }
 
-    /** Kestrel does something of its own next, or the part is over. */
+    /** Sparrow does something of its own next, or the part is over. */
     static void stop() {
         if (now >= 0) {
             GL11.glEndList();
@@ -391,7 +391,7 @@ public final class Between {
         return true;
     }
 
-    /** Kestrel drew its HUD. That can only be used again if it doesn't depend on what is behind it. */
+    /** Sparrow drew its HUD. That can only be used again if it doesn't depend on what is behind it. */
     static void items(boolean again) {
         if (again) {
             keep(ITEMS);

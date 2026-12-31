@@ -37,7 +37,7 @@ public final class Hooks {
     private static final int FAMILIAR = 512;
     /** Nothing of the HUD shows behind the menu. */
     private static final int CLEAR = 1024;
-    /** Kestrel draws the blocks of Minecraft's own picture. */
+    /** Sparrow draws the blocks of Minecraft's own picture. */
     private static final int FLAT = 2048;
     /** Marks the quick menu's own key for the native half. */
     private static final int QUICK = 1 << 20;
@@ -57,7 +57,7 @@ public final class Hooks {
     private Hooks() {}
 
     static void say(String text) {
-        System.out.println("[Kestrel] " + text);
+        System.out.println("[Sparrow] " + text);
     }
 
     /**
@@ -142,7 +142,7 @@ public final class Hooks {
         return key;
     }
 
-    /** Give the window Kestrel's icon, small for its title bar and large for the taskbar. */
+    /** Give the window Sparrow's icon, small for its title bar and large for the taskbar. */
     static void icon() {
         try {
             ByteBuffer[] all = new ByteBuffer[2];
@@ -223,7 +223,7 @@ public final class Hooks {
         Plugins.stop();
         Stage.drop(MinecraftClient.getInstance());
         Portal.drop();
-        say("Kestrel is off. " + (problem.getMessage() == null ? problem : problem.getMessage()));
+        say("Sparrow is off. " + (problem.getMessage() == null ? problem : problem.getMessage()));
         MinecraftClient client = MinecraftClient.getInstance();
         if (client.currentScreen instanceof MenuScreen) {
             original();
@@ -233,7 +233,7 @@ public final class Hooks {
         }
     }
 
-    /** The game is about to show a screen. Its pause menu becomes Kestrel's. */
+    /** The game is about to show a screen. Its pause menu becomes Sparrow's. */
     /** Keys that are still down after a screen closes keep working, as in later versions. */
     public static void held() {
         MinecraftClient client = MinecraftClient.getInstance();
@@ -263,7 +263,7 @@ public final class Hooks {
         if (!outside(pack.getURL())) {
             return false;
         }
-        say("A server asked for a file outside of the worlds. Kestrel declined.");
+        say("A server asked for a file outside of the worlds. Sparrow declined.");
         ((net.minecraft.client.network.ClientPlayNetworkHandler) to).getClientConnection().send(
                 new net.minecraft.network.packet.c2s.play.ResourcePackStatusC2SPacket(pack.getHash(),
                         net.minecraft.network.packet.c2s.play.ResourcePackStatusC2SPacket.Status.FAILED_DOWNLOAD));
@@ -363,7 +363,7 @@ public final class Hooks {
     /** For tests, which can take a picture then. */
     static boolean opening;
 
-    /** The game reports how far it is with a world. Answers whether Kestrel showed it. */
+    /** The game reports how far it is with a world. Answers whether Sparrow showed it. */
     public static boolean progress(Object renderer, int percent) {
         MinecraftClient client = MinecraftClient.getInstance();
         if (!ready || !Views.on || !Reach.<Boolean>get(client, MinecraftClient.class, "B") || !client.isOnThread()) {
@@ -490,7 +490,7 @@ public final class Hooks {
             menu = MenuScreen.VIEW;
         }
         if (menu == 0 && wasOpen == 0) {
-            // Kestrel hears once that its menu closed.
+            // Sparrow hears once that its menu closed.
             Portal.draw(client);
             return;
         }
@@ -655,7 +655,7 @@ public final class Hooks {
         Native.input();
     }
 
-    /** The game draws the open screen, unless Kestrel does. */
+    /** The game draws the open screen, unless Sparrow does. */
     public static void render(Object screen, int mouseX, int mouseY, float part) {
         if (!Views.owns(screen)) {
             ((Screen) screen).render(mouseX, mouseY, part);
@@ -676,7 +676,7 @@ public final class Hooks {
         }
     }
 
-    /** The player holds the key for the player list. Answers whether Kestrel shows it. */
+    /** The player holds the key for the player list. Answers whether Sparrow shows it. */
     public static boolean players(Object list, Object objective) {
         if (!ready || !Players.on) {
             return false;

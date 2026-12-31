@@ -58,7 +58,7 @@ pub fn begin() -> bool {
         let works = SDL_Init(SDL_INIT_GAMEPAD);
         if !works {
             let why = CStr::from_ptr(SDL_GetError()).to_string_lossy();
-            println!("[Kestrel] Controllers can't be used. {why}");
+            println!("[Sparrow] Controllers can't be used. {why}");
         }
         works
     }
@@ -141,7 +141,7 @@ impl Pads {
                         if !at.is_null() && self.all.iter().all(|p| p.id != id) {
                             self.last = self.all.len();
                             let pad = Pad::new(id, at);
-                            println!("[Kestrel] Controller connected: {}", pad.name());
+                            println!("[Sparrow] Controller connected: {}", pad.name());
                             self.all.push(pad);
                         }
                     }

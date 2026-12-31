@@ -103,7 +103,7 @@ void main() {
   tint = gl_Color;
   on = (gl_TextureMatrix[0] * gl_MultiTexCoord0).xy;
   gl_Position = gl_ProjectionMatrix * v;
-  // The first row is on top for Kestrel.
+  // The first row is on top for Sparrow.
   gl_Position.y = -gl_Position.y;
 }"
 );
@@ -241,7 +241,7 @@ pub fn find(name: &CStr) -> Result<*const c_void, String> {
         return Ok(p);
     }
     Err(format!(
-        "This graphics driver can't share pictures with Kestrel ({} is missing).",
+        "This graphics driver can't share pictures with Sparrow ({} is missing).",
         name.to_string_lossy()
     ))
 }
@@ -283,7 +283,7 @@ calls! {
 
 /// Most marks in one frame.
 const STAMPS: usize = 64;
-/// How long the card took for the game's own work. Kestrel runs without it too.
+/// How long the card took for the game's own work. Sparrow runs without it too.
 struct Stamps {
     stamp: unsafe extern "system" fn(u32, u32),
     number: unsafe extern "system" fn(u32, u32, *mut i32),
@@ -609,7 +609,7 @@ impl Gl {
             (self.use_program)(0);
         }
     }
-    /// Wait for a picture of Kestrel's and lay it over what the game has drawn.
+    /// Wait for a picture of Sparrow's and lay it over what the game has drawn.
     /// With `depth` the game's next things can be behind it. `done` is the signal for a new
     /// picture, or nothing if this one was laid before.
     pub fn lay(
@@ -836,7 +836,7 @@ impl Gl {
     }
     /// The game says which picture it draws into, or `None` if that could be any.
     /// Asking OpenGL makes the game wait until its driver has done everything it
-    /// was told so far, which takes longer than all of Kestrel's own work.
+    /// was told so far, which takes longer than all of Sparrow's own work.
     pub fn draws_into(&self, frame: Option<u32>) {
         self.known.set(frame);
     }

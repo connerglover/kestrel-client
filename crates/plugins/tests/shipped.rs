@@ -957,7 +957,7 @@ fn skyblock(s: &mut Sky, dice: &mut Dice) {
     }
 }
 
-/// Settings that the plugin itself doesn't use, because the theme or Kestrel reads them.
+/// Settings that the plugin itself doesn't use, because the theme or Sparrow reads them.
 /// Next to each is a piece of the code that does.
 const ELSEWHERE: &[(&str, &str, &str, &str)] = &[
     ("chat", "slide", HUD, "chat.opt.slide"),
@@ -1071,7 +1071,7 @@ fn every_choice_of_every_setting_does_something() {
         let text = std::fs::read_to_string(root.join(file)).unwrap();
         assert!(text.contains(piece), "Nothing reads {id}.{setting}.");
     }
-    // Kestrel does the work of most SkyBlock plugins itself, each in one file.
+    // Sparrow does the work of most SkyBlock plugins itself, each in one file.
     let engine = std::fs::read_dir(root.join("crates/sky/src/features")).unwrap();
     let engine = engine.map(|f| std::fs::read_to_string(f.unwrap().path()).unwrap());
     let engine: Vec<_> = engine.collect();
@@ -1182,7 +1182,7 @@ fn every_change_reaches_the_game() {
     }
     code += &std::fs::read_to_string(root.join(HOST)).unwrap();
     for (name, ..) in kestrel_plugins::about::CHANGES {
-        // Kestrel reads whether a plugin speaks from its description alone.
+        // Sparrow reads whether a plugin speaks from its description alone.
         // Only 26.4.1 has another hand, and its own code reads these.
         let known = *name == "speaks"
             || name.starts_with("other_")

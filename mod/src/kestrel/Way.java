@@ -133,7 +133,7 @@ final class Way {
         return screen != null || now - entered > (bare ? 1000 : LONGEST) || now - entered > 300 && Stage.built(client);
     }
 
-    /** The game closes this screen while it draws it, which Kestrel does instead. */
+    /** The game closes this screen while it draws it, which Sparrow does instead. */
     static void close(MinecraftClient client) {
         if (client.currentScreen instanceof ProgressScreen
                 && Reach.<Boolean>get(client.currentScreen, ProgressScreen.class, "h")) {

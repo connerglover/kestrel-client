@@ -139,7 +139,7 @@ pub fn check(account: Option<&Account>) -> Checked {
     }
 }
 
-/// Kestrel's add-on for the original game. It sits beside the launcher, or where an app
+/// Sparrow's add-on for the original game. It sits beside the launcher, or where an app
 /// of a Mac keeps what isn't a program.
 pub fn addon() -> Result<PathBuf> {
     let program = std::env::current_exe().map_err(|e| e.to_string())?;
@@ -161,7 +161,7 @@ pub fn addon() -> Result<PathBuf> {
     }
     if !beside.is_file() {
         return Err(format!(
-            "{} is missing. Install Kestrel again.",
+            "{} is missing. Install Sparrow again.",
             beside.display()
         ));
     }

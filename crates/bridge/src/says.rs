@@ -1,4 +1,4 @@
-//! What Kestrel writes in the chat for the player: words when a match begins or
+//! What Sparrow writes in the chat for the player: words when a match begins or
 //! ends, messages on a key, tips, and answers to invites. Each belongs to a
 //! plugin that is off until the player wants it. The words are always the player's own.
 use kestrel_plugins::{About, Choices};

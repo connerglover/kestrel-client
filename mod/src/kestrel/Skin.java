@@ -246,7 +246,7 @@ final class Skin {
         looking = 3;
         for (int i = 0; i < 3; i++) {
             final int first = i;
-            Thread thread = new Thread("Kestrel skins") {
+            Thread thread = new Thread("Sparrow skins") {
                 @Override
                 public void run() {
                     known(client, first);
@@ -321,7 +321,7 @@ final class Skin {
             return;
         }
         busy = true;
-        Thread asking = new Thread("Kestrel skin file") {
+        Thread asking = new Thread("Sparrow skin file") {
             @Override
             public void run() {
                 String said = "";

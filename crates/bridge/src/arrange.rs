@@ -15,7 +15,7 @@ use std::{
 pub struct Looks {
     /// The theme folder that the launcher chose, if it has one.
     theme: Option<PathBuf>,
-    /// The profile's folder, or Kestrel's without a launcher. Changes go here when the theme has no file for them.
+    /// The profile's folder, or Sparrow's without a launcher. Changes go here when the theme has no file for them.
     home: PathBuf,
 }
 impl Looks {
@@ -26,23 +26,23 @@ impl Looks {
     fn in_theme(&self, file: &str) -> Option<&Path> {
         self.theme.as_deref().filter(|f| f.join(file).is_file())
     }
-    /// The folder to load a file from. `None` stands for Kestrel's own.
+    /// The folder to load a file from. `None` stands for Sparrow's own.
     pub fn folder(&self, file: &str) -> Option<&Path> {
         let own = || self.changed(file).then_some(&*self.home);
         self.in_theme(file).or_else(own)
     }
-    /// Whether the player changed Kestrel's own version.
+    /// Whether the player changed Sparrow's own version.
     pub fn changed(&self, file: &str) -> bool {
         self.in_theme(file).is_none() && self.home.join(file).is_file()
     }
-    /// Go back to Kestrel's own version. The player's is kept under another name.
+    /// Go back to Sparrow's own version. The player's is kept under another name.
     pub fn original(&self, file: &str) -> Result<String, String> {
         let kept = format!("old-{file}");
         fs::rename(self.home.join(file), self.home.join(&kept))
             .map_err(|e| format!("Could not put it back. {e}"))?;
         Ok(kept)
     }
-    /// Bring what is new in Kestrel's file into the player's copy of it. The copy as
+    /// Bring what is new in Sparrow's file into the player's copy of it. The copy as
     /// it was stays beside it. Returns whether something changed.
     pub fn update(&self, file: &str) -> Result<bool, String> {
         if !self.changed(file) {
@@ -149,7 +149,7 @@ pub struct After {
 impl Arrange {
     pub fn open(what: What, looks: &Looks, ui: &mut Ui, stage: Stage) -> Result<Self, String> {
         let file = what.file();
-        // Kestrel's own takes the place of a file that isn't there yet.
+        // Sparrow's own takes the place of a file that isn't there yet.
         let folder = looks.place(file).to_path_buf();
         let text = menu::read(Some(&folder), file).map_err(|e| e.to_string())?;
         let text = String::from_utf8(text).map_err(|e| e.to_string())?;

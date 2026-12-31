@@ -110,7 +110,7 @@ fn other_places_and_games_keep_their_scoreboard() {
     let other = ["Role: Innocent", "Time Left: 3:12", "www.hypixel.net"];
     h.see("MURDER MYSTERY", &lines(&other), &tab(), Vec::new());
     assert!(h.on() && h.hud(&rows(&other)).is_none());
-    // A game with this name somewhere else is none of Kestrel's business.
+    // A game with this name somewhere else is none of Sparrow's business.
     h.see("BED WARS", &lines(&BED[..13]), &tab(), Vec::new());
     assert!(!h.on() && h.data().is_null());
     h.see("SKYBLOCK", &lines(&["www.hypixel.net"]), &tab(), Vec::new());

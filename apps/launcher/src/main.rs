@@ -1,5 +1,5 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
-//! Kestrel's launcher. Its look comes entirely from a theme.
+//! Sparrow's launcher. Its look comes entirely from a theme.
 mod aloud;
 mod bring;
 mod capture;
@@ -63,7 +63,8 @@ pub fn data_folder() -> Result<PathBuf> {
     } else {
         from("XDG_DATA_HOME").or_else(|| from("HOME").map(|h| h.join(".local/share")))
     };
-    let base = base.ok_or("Could not find a folder for Kestrel's data. Use --data.")?;
+    let base = base.ok_or("Could not find a folder for Sparrow's data. Use --data.")?;
+    // The name from before 2026-12-30. Another one would leave everybody's worlds and settings behind.
     Ok(base.join("Kestrel"))
 }
 
@@ -184,7 +185,7 @@ fn main() {
         #[cfg(not(debug_assertions))]
         if std::env::args().len() == 1 {
             rfd::MessageDialog::new()
-                .set_title("Kestrel could not start")
+                .set_title("Sparrow could not start")
                 .set_description(&e)
                 .set_level(rfd::MessageLevel::Error)
                 .show();

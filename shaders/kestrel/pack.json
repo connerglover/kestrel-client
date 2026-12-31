@@ -1,5 +1,5 @@
 {
-  "name": "Kestrel",
+  "name": "Sparrow",
   "pages": [
     {"id": "camera", "label": "Camera", "controls": [
       {"id": "fov", "label": "Field of view", "kind": "slider", "min": 30, "max": 120, "step": 1, "default": 70},

@@ -1,4 +1,4 @@
-//! Finds and loads themes. The ones that ship with Kestrel have no special powers.
+//! Finds and loads themes. The ones that ship with Sparrow have no special powers.
 use crate::library::Result;
 use kestrel_interface::{Contract, Theme, Value, theme::ENTRY};
 use std::{
@@ -218,7 +218,7 @@ macro_rules! files {
 const SHIPPED: &[(&str, &str, Files)] = &[
     (
         "kestrel",
-        "Kestrel",
+        "Sparrow",
         files!(
             "kestrel",
             "theme.kui",
@@ -270,7 +270,7 @@ pub fn load(root: &Path, id: &str) -> Result<Theme> {
     Ok(theme)
 }
 
-/// Names of the themes that come with Kestrel.
+/// Names of the themes that come with Sparrow.
 pub fn shipped() -> impl Iterator<Item = &'static str> {
     SHIPPED.iter().map(|t| t.1)
 }
@@ -354,7 +354,7 @@ pub fn list(root: &Path, current: &str) -> Value {
     names.truncate(100);
     SHIPPED
         .iter()
-        .map(|t| entry(t.0, t.1, "Comes with Kestrel"))
+        .map(|t| entry(t.0, t.1, "Comes with Sparrow"))
         .chain(
             names
                 .iter()

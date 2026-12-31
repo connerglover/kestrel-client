@@ -1,12 +1,12 @@
-"""Build Kestrel's add-on for the official Minecraft 1.8.9.
+"""Build Sparrow's add-on for the official Minecraft 1.8.9.
 
     python -B mod/build.py [--game FOLDER] [--trial] [--release] [--target TRIPLE] [--no-library]
 
-FOLDER is where Kestrel installed the game. Without it, what this needs comes from Mojang
+FOLDER is where Sparrow installed the game. Without it, what this needs comes from Mojang
 into out/mod/game. The result goes to out/mod/addon. Everything but the library is the same
 on every system, and --no-library makes only that.
 Readable names and the renamed game are only used here, on this computer. The
-finished add-on holds Kestrel's own classes and the ASM library, nothing from
+finished add-on holds Sparrow's own classes and the ASM library, nothing from
 Minecraft.
 """
 import argparse

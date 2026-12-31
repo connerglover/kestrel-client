@@ -14,7 +14,7 @@ const MOST: usize = 32;
 const NAME: usize = 24;
 const FONT: &str = "Installed";
 
-/// Everything a theme decides, as it is in Kestrel's own.
+/// Everything a theme decides, as it is in Sparrow's own.
 const FIELDS: &str = r##"[
     {"id": "text", "label": "Text", "kind": "color", "default": "#f2e6cf"},
     {"id": "back", "label": "Background", "kind": "color", "default": "#0f141b"},
@@ -39,9 +39,9 @@ const FIELDS: &str = r##"[
     {"id": "classic", "under": "Hotbar and hearts", "label": "Like Minecraft's", "note": "Also the player list and the chat. Uses the pictures of your resource pack.", "kind": "toggle", "default": false}
 ]"##;
 const SCALE: &str = r#"{"id": "scale", "label": "Scale of the HUD", "kind": "slider", "default": 1.0, "min": 0.5, "max": 3, "step": 0.05, "unit": "x"}"#;
-/// Kestrel's themes with what is different from the list above.
+/// Sparrow's themes with what is different from the list above.
 const BASES: [(&str, &str, &str); 3] = [
-    ("Kestrel", "Made for this client", "{}"),
+    ("Sparrow", "Made for this client", "{}"),
     (
         "Classic",
         "Like most clients",
@@ -122,6 +122,13 @@ fn field(id: &str) -> Option<&'static Setting> {
 impl Hud {
     /// Drop what doesn't fit, such as from a file someone edited.
     pub fn settle(&mut self) {
+        // Sparrow's name until 2026-12-30, in what players saved and share.
+        let looks = self.mine.values_mut().chain(self.plugins.values_mut());
+        for name in looks.map(|l| &mut l.from).chain([&mut self.theme]) {
+            if name == "Kestrel" {
+                *name = OWN[0].0.into();
+            }
+        }
         self.scale = SIZE
             .fit(&self.scale.into())
             .and_then(|v| v.as_f64())
@@ -151,7 +158,7 @@ impl Hud {
     fn name(&self, familiar: bool) -> &str {
         match &*self.theme {
             "" if familiar => "Minecraft",
-            "" => "Kestrel",
+            "" => "Sparrow",
             name => name,
         }
     }
@@ -460,7 +467,7 @@ pub(crate) fn readable(color: &Value, back: &Value) -> Value {
     let [r, g, b] = now.map(|x| x as f32);
     Value::Color([r, g, b, 1.])
 }
-/// What is good, a warning and bad: like Minecraft's colors, or Kestrel's own for a
+/// What is good, a warning and bad: like Minecraft's colors, or Sparrow's own for a
 /// dark or a light background, made easier to read where that is needed.
 fn grades(classic: bool, back: &Value) -> [Value; 3] {
     let all = if light(parts(back)) > 0.3 {
@@ -606,13 +613,13 @@ mod tests {
     #[test]
     fn a_theme_can_be_made_changed_and_thrown_away() {
         let mut h = Hud::default();
-        assert_eq!((h.name(false), h.name(true)), ("Kestrel", "Minecraft"));
+        assert_eq!((h.name(false), h.name(true)), ("Sparrow", "Minecraft"));
         assert!(h.classic(true) && !h.classic(false));
         let mut go = |action: &str, args: &[Value]| {
             assert!(h.act(action, args, false), "{action}");
             h.clone()
         };
-        // Kestrel's own never change.
+        // Sparrow's own never change.
         assert_eq!(
             go("option_choose", &["hud.text".into(), "#123456".into()]),
             Hud::default()
@@ -642,7 +649,7 @@ mod tests {
         let back = go("hud_copy", &["reach".into(), "cps".into()]);
         assert!(!back.plugins.contains_key("cps"));
         let mut last = go("hud_delete", &[]);
-        assert_eq!(last.name(false), "Kestrel");
+        assert_eq!(last.name(false), "Sparrow");
         assert_eq!(text(&last.looks(false)["fps"], "font"), "Comic Sans MS");
         // The same again after a restart.
         let file = serde_json::to_string(&last).unwrap();

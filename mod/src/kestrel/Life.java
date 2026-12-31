@@ -31,7 +31,7 @@ final class Life {
             }
             file = lock;
             write("open");
-            Runtime.getRuntime().addShutdownHook(new Thread("Kestrel's goodbye") {
+            Runtime.getRuntime().addShutdownHook(new Thread("Sparrow's goodbye") {
                 @Override
                 public void run() {
                     end();

@@ -1,4 +1,4 @@
-//! Kestrel's menu, HUD and plugins, driven by the official game.
+//! Sparrow's menu, HUD and plugins, driven by the official game.
 use crate::{
     accounts::{self, Accounts},
     arrange::{Arrange, Looks, Own, What, examples, mods},
@@ -56,9 +56,9 @@ use std::{
 const RESUME: i32 = 1;
 const QUIT: i32 = 2;
 const RESPAWN: i32 = 8;
-/// The player chose a look that Kestrel draws.
+/// The player chose a look that Sparrow draws.
 const WORLD: i32 = 16;
-/// Kestrel draws the blocks of Minecraft's own picture.
+/// Sparrow draws the blocks of Minecraft's own picture.
 const FLAT: i32 = 2048;
 /// Requests follow in the block, as a JSON list of names and values.
 const ASKS: i32 = 32;
@@ -282,7 +282,7 @@ fn long<T: Wire>() -> usize {
     length
 }
 /// The game as the add-on wrote it down. Settings are filled in for each plugin,
-/// and Kestrel itself knows everything after `aim`.
+/// and Sparrow itself knows everything after `aim`.
 fn game(block: &mut Block) -> Result<Game, String> {
     let own = SETTINGS * 5;
     // Counted from the front, because new groups are added at the end.
@@ -649,7 +649,7 @@ impl Host {
         let names: Vec<_> = CHANGES.iter().map(|c| c.0).collect();
         names.join(",")
     }
-    /// Do some work of Kestrel's that counts as this part of the frame.
+    /// Do some work of Sparrow's that counts as this part of the frame.
     pub fn under<T>(&mut self, part: Part, work: impl FnOnce(&mut Self) -> T) -> T {
         let before = self.share.mark(part);
         let done = work(self);
@@ -706,7 +706,7 @@ impl Host {
             self.book.over(now, said);
         }
         let [game, own] = self.share.answers();
-        for (from, all) in [(From::Game, game), (From::Kestrel, own)] {
+        for (from, all) in [(From::Game, game), (From::Sparrow, own)] {
             for (frame, times) in all {
                 self.speed.card(frame, from, times);
             }
@@ -835,7 +835,7 @@ impl Host {
     fn clear(&self) -> bool {
         self.open && self.menu.hides_hud()
     }
-    /// Whether Kestrel should draw the world.
+    /// Whether Sparrow should draw the world.
     pub fn wants(&self) -> i32 {
         [
             (self.options.shaders(), WORLD),
@@ -884,7 +884,7 @@ impl Host {
         crate::tape::write(b'A', &[block.since(start), pixels]);
         Ok(0)
     }
-    /// Whether the game's own OpenGL draws the blocks from here on. Only Kestrel's
+    /// Whether the game's own OpenGL draws the blocks from here on. Only Sparrow's
     /// device has the far view.
     pub fn ground(&mut self) -> bool {
         let far = self.options.lens("far_view") > 0.;
@@ -1126,7 +1126,7 @@ impl Host {
         }
     }
 
-    /// The lines of the F3 screen, with what only Kestrel knows about itself.
+    /// The lines of the F3 screen, with what only Sparrow knows about itself.
     fn arrange_facts(&self, game: &mut serde_json::Value) {
         let Some(about) = self.plugins.all().find(|a| a.id == "debug") else {
             return;
@@ -1199,7 +1199,7 @@ impl Host {
         Ok(0)
     }
 
-    /// The game's news with Kestrel's page in place of what lies in a menu of Hypixel. Only the
+    /// The game's news with Sparrow's page in place of what lies in a menu of Hypixel. Only the
     /// original game sends that. The newer one asks for the page itself.
     fn paged(&mut self, news: &str) -> Option<String> {
         if !news.contains("\"menu\":{") {
@@ -2912,7 +2912,7 @@ impl Host {
             changes.remove("free_camera");
             changes.remove("free_set");
         }
-        // Kestrel's own light has this already.
+        // Sparrow's own light has this already.
         if !self.options.shaders() {
             let now = changes.entry("bright").or_insert(0.);
             *now = now.max(self.options.lens("fullbright"));

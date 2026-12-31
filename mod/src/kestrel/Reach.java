@@ -8,7 +8,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Private members of the game's classes. They go by their official names, since
- * only Kestrel's own code is renamed when the add-on is built.
+ * only Sparrow's own code is renamed when the add-on is built.
  */
 final class Reach {
     private static final Map<String, Field> FIELDS = new ConcurrentHashMap<String, Field>();

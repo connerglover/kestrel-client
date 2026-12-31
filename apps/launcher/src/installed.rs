@@ -1,4 +1,4 @@
-//! How this Kestrel got here. A folder can be replaced by Kestrel itself. The others
+//! How this Sparrow got here. A folder can be replaced by Sparrow itself. The others
 //! can't be written to. The files in an AppImage stay until both the launcher and a game
 //! that it started are closed.
 use crate::library::Result;
@@ -46,7 +46,7 @@ fn kind_of(program: &Path, inside: Option<PathBuf>, image: Option<PathBuf>) -> K
     }
 }
 
-/// What starts Kestrel again later, for shortcuts.
+/// What starts Sparrow again later, for shortcuts.
 pub fn program() -> Result<PathBuf> {
     let program = std::env::current_exe().map_err(|e| e.to_string())?;
     Ok(match kind() {
@@ -66,11 +66,11 @@ mod tests {
     #[test]
     fn an_appimage_is_known_by_its_place() {
         let kind = |program: &str, inside: &str| {
-            let image = Some("/home/me/Kestrel.AppImage".into());
+            let image = Some("/home/me/Sparrow.AppImage".into());
             kind_of(Path::new(program), Some(inside.into()), image)
         };
         if cfg!(unix) {
-            let image = Kind::AppImage("/home/me/Kestrel.AppImage".into());
+            let image = Kind::AppImage("/home/me/Sparrow.AppImage".into());
             assert_eq!(
                 kind("/tmp/.mount_K/kestrel-launcher", "/tmp/.mount_K"),
                 image

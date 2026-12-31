@@ -1,4 +1,4 @@
-//! Online Play: friends, parties and looks through Kestrel's own server. Until the player turns it
+//! Online Play: friends, parties and looks through Sparrow's own server. Until the player turns it
 //! on, no connection is made and nothing is asked. What it says stands in `talk`.
 mod link;
 pub mod talk;
@@ -12,7 +12,7 @@ use std::{
 };
 use talk::{Ask, Friend, Look, Person, Tell};
 
-/// Where Kestrel's server is. A build without it has nowhere to go.
+/// Where Sparrow's server is. A build without it has nowhere to go.
 const ADDRESS: Option<&str> = option_env!("KESTREL_ONLINE");
 /// How long a message and a question stay, in seconds.
 const SAID: f64 = 6.;
@@ -140,7 +140,7 @@ impl Online {
         self.new = true;
         let bytes = serde_json::to_vec_pretty(&self.kept).unwrap_or_default();
         if let Err(e) = kestrel_store::write_whole(&self.file, &bytes) {
-            self.say(format!("Kestrel could not remember this. {e}"));
+            self.say(format!("Sparrow could not remember this. {e}"));
         }
     }
     fn say(&mut self, text: String) {
@@ -223,7 +223,7 @@ impl Online {
         }
         std::mem::take(&mut self.new)
     }
-    /// What Mojang should be told, once. Kestrel answers with `joined`. The sign-in itself stays with
+    /// What Mojang should be told, once. Sparrow answers with `joined`. The sign-in itself stays with
     /// the game: neither this nor the server ever sees it.
     pub fn join(&mut self) -> Option<String> {
         self.join.take()

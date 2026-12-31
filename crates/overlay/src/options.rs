@@ -552,7 +552,7 @@ impl Options {
         let values = self.values(false);
         values.get(id).and_then(|v| v.as_str()).unwrap_or_default()
     }
-    /// Kestrel's colors and what else the menus and the HUD have in common. Themes
+    /// Sparrow's colors and what else the menus and the HUD have in common. Themes
     /// from before the HUD had its own take their colors from here.
     pub fn style(&self) -> Value {
         let color = |hex: &str| kestrel_plugins::panel::shade(&hex.into());
@@ -613,7 +613,7 @@ impl Options {
         let found = self.packs.iter().find(|p| p.id == self.saved.pack);
         found.unwrap_or(&self.packs[0])
     }
-    /// Whether the world has Kestrel's light. Otherwise it looks like Minecraft's.
+    /// Whether the world has Sparrow's light. Otherwise it looks like Minecraft's.
     pub fn shaders(&self) -> bool {
         !self.pack().plain
     }
@@ -901,7 +901,7 @@ impl Options {
         look
     }
     /// Use one of the shader's presets, one of the player's own looks, or a preset
-    /// of another one of Kestrel's shaders.
+    /// of another one of Sparrow's shaders.
     pub fn preset(&mut self, id: &str) {
         let own = self.saved.own.iter().find(|o| o.id == id);
         let pack = own.map(|o| o.pack.clone()).unwrap_or_else(|| {

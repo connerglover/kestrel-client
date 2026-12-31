@@ -234,7 +234,7 @@ impl Feature for Islands {
         }
         nothing(
             out,
-            "Kestrel learns which ones you have when you click them.",
+            "Sparrow learns which ones you have when you click them.",
         );
         button(out, "I have all here");
         button(out, "Forget what I found here");

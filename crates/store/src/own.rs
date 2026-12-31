@@ -1,4 +1,4 @@
-//! Every profile's own files: how the launcher looks, Kestrel's options, its part
+//! Every profile's own files: how the launcher looks, Sparrow's options, its part
 //! of Minecraft's options, and the HUD and menus the player arranged.
 //!
 //! ```text
@@ -35,7 +35,7 @@ const ABOUT: &str = "backup.json";
 /// Names the profile whose settings are in the game's folder.
 const MARK: &str = "kestrel-profile";
 const LIMIT: usize = 8 << 20;
-/// How many backups Kestrel keeps that it made by itself, for each profile,
+/// How many backups Sparrow keeps that it made by itself, for each profile,
 /// unless the player wants more.
 pub const AUTOMATIC: usize = 10;
 const DAY: u64 = 24 * 60 * 60;
@@ -118,7 +118,7 @@ pub struct Checked {
 /// Camera settings. They are the player's own, so they go with the game settings
 /// and not with the look they are saved beside.
 pub const CAMERA: [&str; 6] = ["fov", "bobbing", "distance", "shoulder", "hand", "hand_fov"];
-/// What Kestrel's options hold about the look, and about the game.
+/// What Sparrow's options hold about the look, and about the game.
 const LOOKS: [&str; 7] = ["pack", "preset", "shader", "looks", "own", "last", "taken"];
 /// Of these, what says nothing about how the look is.
 const ASIDE: [&str; 3] = ["shader", "last", "taken"];
@@ -259,7 +259,7 @@ fn move_part(from: &Files, to: &mut Files, part: Part) -> Result<()> {
 /// What a file for other people can have.
 pub(crate) const SHARED_FILES: [&str; 4] = [KESTREL, MINECRAFT, "hud.kui", "game.kui"];
 /// Take out everything that says something about the player or their computer, or
-/// that Kestrel doesn't know.
+/// that Sparrow doesn't know.
 pub(crate) fn clean(files: &mut Files) -> Result<()> {
     files.retain(|name, _| SHARED_FILES.contains(&&**name) || is_picture(name));
     if let Some(lines) = files.get_mut(MINECRAFT) {
@@ -275,7 +275,7 @@ pub(crate) fn clean(files: &mut Files) -> Result<()> {
     }
     Ok(())
 }
-/// The folder of the shader pack that a look uses. Empty for Kestrel's.
+/// The folder of the shader pack that a look uses. Empty for Sparrow's.
 pub(crate) fn pack_of(files: &Files) -> String {
     let all = kestrel(files).unwrap_or_default();
     let pack = all.get("pack").and_then(Json::as_str);
@@ -325,7 +325,7 @@ pub struct Own {
     /// The game is another version. Its options have other names and values than those that
     /// profiles keep, so neither side may take over the other's.
     pub other: bool,
-    /// How many of its own backups Kestrel keeps for a profile.
+    /// How many of its own backups Sparrow keeps for a profile.
     pub keep: usize,
 }
 
@@ -550,7 +550,7 @@ impl Own {
         put_look(&folder, look)
     }
 
-    /// A profile with Kestrel's and Minecraft's own defaults.
+    /// A profile with Sparrow's and Minecraft's own defaults.
     pub fn fresh(&self, id: u64, look: &Look) -> Result<()> {
         self.replace(id, &BTreeMap::new())?;
         self.set_look(id, look)
@@ -646,7 +646,7 @@ impl Own {
         let own = read(&self.folder(id).join(MINECRAFT))?;
         Ok(minecraft::own(&own.unwrap_or_default()))
     }
-    /// Change Kestrel's options of a profile.
+    /// Change Sparrow's options of a profile.
     pub fn set_kestrel(&self, id: u64, edit: impl FnOnce(&mut Map<String, Json>)) -> Result<()> {
         self.change(id, |files| {
             let mut all = match files.get(KESTREL) {
@@ -662,12 +662,12 @@ impl Own {
             Ok(())
         })
     }
-    /// Kestrel's options of a profile.
+    /// Sparrow's options of a profile.
     pub fn kestrel(&self, id: u64) -> Map<String, Json> {
         let files = self.files(id).unwrap_or_default();
         kestrel(&files).unwrap_or_default()
     }
-    /// Go back to Kestrel's own HUD and menus.
+    /// Go back to Sparrow's own HUD and menus.
     pub fn plain_hud(&self, id: u64) -> Result<()> {
         self.change(id, |files| move_part(&Files::new(), files, Part::Hud))
     }

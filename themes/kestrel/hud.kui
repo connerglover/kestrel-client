@@ -1,6 +1,6 @@
-// What Kestrel shows over the game while you play.
+// What Sparrow shows over the game while you play.
 // Each part appears when its plugin is on and has something to show.
-theme { api: 1  name: "Kestrel"  author: "Kestrel" }
+theme { api: 1  name: "Sparrow"  author: "Sparrow" }
 font "Manrope.ttf"
 font "Jersey10-Regular.ttf"
 font "Jersey15-Regular.ttf"
@@ -268,7 +268,7 @@ part Told(p) {
 }
 
 // ---------- What the game has in its HUD ----------
-// Each part has two looks: Kestrel's own, and one that is exactly like Minecraft's
+// Each part has two looks: Sparrow's own, and one that is exactly like Minecraft's
 // and uses the pictures and letters of the game that is running. `s` is how
 // large one of the game's pixels is.
 
@@ -1134,7 +1134,7 @@ screen hud {
     }
   }
 
-  // What Kestrel itself has to say, such as which profile a server switched to.
+  // What Sparrow itself has to say, such as which profile a server switched to.
   if message != "" {
     row {
       absolute: true  left: 50%  x: -50%  top: game.weak ? 96 : 64  min_height: 40  max_width: min(width - 32, 560)  padding: [6, 16]  pixel: look.step  radius: look.corner  align: center

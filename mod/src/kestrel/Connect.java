@@ -708,7 +708,7 @@ public final class Connect {
                 throw new IOException("Its pattern has no size.");
             }
         } else {
-            throw new IOException("Kestrel doesn't know the method " + way + ".");
+            throw new IOException("Sparrow doesn't know the method " + way + ".");
         }
 
         int kinds = p.containsKey("metadata") ? bits(p.getProperty("metadata")) : 0xffff;

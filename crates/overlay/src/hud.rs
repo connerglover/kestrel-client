@@ -49,7 +49,7 @@ pub struct Shown {
     pub options: BTreeMap<String, Value>,
     /// Everyone on the server while the player holds the key for it.
     pub players: Value,
-    /// What Kestrel says for a moment, such as which profile is in use now.
+    /// What Sparrow says for a moment, such as which profile is in use now.
     pub message: String,
     /// How fast the game runs, if the player wants to see that.
     pub speed: Value,

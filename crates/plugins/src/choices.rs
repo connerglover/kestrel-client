@@ -20,7 +20,7 @@ const LIMIT: u64 = 1 << 20;
 struct One {
     on: BTreeMap<String, bool>,
     set: BTreeMap<String, BTreeMap<String, Value>>,
-    /// Which of Kestrel's plugins existed when this was saved. See `settle`.
+    /// Which of Sparrow's plugins existed when this was saved. See `settle`.
     age: u32,
     /// Looks that plugins had before the HUD had themes, until the game made
     /// them into looks of their own. See `take_looks`.

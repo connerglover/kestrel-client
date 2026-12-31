@@ -1,4 +1,4 @@
-//! Interface text in other languages. Themes, plugins and Kestrel itself are written in
+//! Interface text in other languages. Themes, plugins and Sparrow itself are written in
 //! English. What a screen shows is looked up here right before it is drawn, so nothing
 //! that a theme compares or sends ever changes.
 use crate::syntax::Name;
@@ -75,7 +75,7 @@ impl Words {
         if deep == 0 {
             return None;
         }
-        // Sentences that Kestrel puts one after the other.
+        // Sentences that Sparrow puts one after the other.
         if let Some((first, rest)) = text.split_once(". ")
             && let Some(first) = self.find(&format!("{first}."), deep)
             && let Some(rest) = self.find(rest, deep)
@@ -86,7 +86,7 @@ impl Words {
             let found = holes(from, text)?;
             // "{} of {}" is for "3 of 5", not for every sentence with "of" in it.
             let fixed = from.replace("{}", "");
-            // The same goes for what Kestrel puts after "It can".
+            // The same goes for what Sparrow puts after "It can".
             let loose =
                 from.starts_with("{}") && fixed.trim().len() < 5 || from.starts_with("It can");
             let fits = |t: &&str| t.contains(char::is_numeric) || self.find(t, deep - 1).is_some();

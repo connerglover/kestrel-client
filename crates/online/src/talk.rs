@@ -1,4 +1,4 @@
-//! What Kestrel and its server say to each other. Everything the server can ever get stands here.
+//! What Sparrow and its server say to each other. Everything the server can ever get stands here.
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
@@ -49,7 +49,7 @@ pub struct Friend {
     pub place: String,
 }
 
-/// What a player's Kestrel says.
+/// What a player's Sparrow says.
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(tag = "say", rename_all = "snake_case")]
 pub enum Ask {
@@ -172,7 +172,7 @@ pub fn proof(address: &str, nonce: &str, salt: &str) -> String {
     let all = format!("kestrel online\n{address}\n{nonce}\n{salt}");
     hex(&Sha256::digest(all)[..20])
 }
-/// By what players are known when it is about their looks. Kestrel asks for all keys that begin
+/// By what players are known when it is about their looks. Sparrow asks for all keys that begin
 /// like those of the players around, so the server can't tell who is near whom. And whoever goes
 /// through all keys finds no list of players.
 pub fn key(id: &str) -> String {

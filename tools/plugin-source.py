@@ -1,4 +1,4 @@
-"""Make a source: the JSON file that lets others add your plugins to Kestrel.
+"""Make a source: the JSON file that lets others add your plugins to Sparrow.
 
 Put your built .wasm files in one folder and run
 
@@ -37,7 +37,7 @@ def about(data):
             if data[start:start + length] == b"kestrel":
                 return json.loads(data[start + length:at + size])
         at += size
-    raise ValueError("it has no Kestrel description")
+    raise ValueError("it has no Sparrow description")
 
 
 def main():

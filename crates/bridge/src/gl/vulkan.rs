@@ -157,7 +157,7 @@ impl Gl {
             glFlush();
         }
     }
-    /// Until Kestrel's part is done. Without a signal it is by now.
+    /// Until Sparrow's part is done. Without a signal it is by now.
     pub(super) fn wait(&self, done: Option<u32>, all: &[&Picture]) {
         if let (Some(s), Some(done)) = (&self.signals, done) {
             let names: Vec<u32> = all.iter().map(|p| p.texture).collect();

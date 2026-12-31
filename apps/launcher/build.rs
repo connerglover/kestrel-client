@@ -5,8 +5,8 @@ fn main() {
         let mut about = winresource::WindowsResource::new();
         about
             .set_icon_with_id("kestrel.ico", "1")
-            .set("ProductName", "Kestrel")
-            .set("FileDescription", "Kestrel");
+            .set("ProductName", "Sparrow")
+            .set("FileDescription", "Sparrow");
         about
             .compile()
             .expect("the Windows SDK or MinGW adds the icon");

@@ -65,7 +65,7 @@ fn settings(doc: &Json) -> Result<Settings> {
     all.validate()?;
     Ok(all)
 }
-/// A new pack that starts with everything Kestrel's own has.
+/// A new pack that starts with everything Sparrow's own has.
 fn create(folder: &Path) -> Result<PathBuf> {
     let free = |n: &u32| !folder.join(called(*n).0).exists();
     let (id, name) = called((1..).find(free).unwrap_or(1));
@@ -591,7 +591,7 @@ mod tests {
         assert_eq!(on_disk(&d)["pages"], before["pages"]);
         assert_eq!(on_disk(&d)["presets"], before["presets"]);
 
-        // Something Kestrel doesn't show has to survive.
+        // Something Sparrow doesn't show has to survive.
         d.doc["passes"] = json!([{"name": "tint", "file": "tint.wgsl", "after": "finish"}]);
         d.carry("fov", 2).unwrap();
         d.add_page("My weather").unwrap();

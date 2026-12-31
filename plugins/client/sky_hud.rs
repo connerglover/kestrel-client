@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //! The theme draws it, in place of Minecraft's hearts, its scoreboard and the line above
-//! the hotbar. Kestrel adds what those say beyond this.
+//! the hotbar. Sparrow adds what those say beyond this.
 #![no_std]
 use core::fmt;
 use kestrel_sdk::live::Span;

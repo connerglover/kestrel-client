@@ -301,7 +301,7 @@ impl From<accesskit_winit::Event> for Event {
     }
 }
 
-/// Returns whether another version of Kestrel takes over.
+/// Returns whether another version of Sparrow takes over.
 pub fn run(desk: Desk) -> Result<bool> {
     let events = EventLoop::<Event>::with_user_event()
         .build()
@@ -709,7 +709,7 @@ impl App {
                     let dialog = rfd::AsyncFileDialog::new()
                         .set_parent(&window)
                         .set_title("Choose a profile or theme")
-                        .add_filter("Kestrel profiles and themes", &["kprofile", "ktheme"]);
+                        .add_filter("Sparrow profiles and themes", &["kprofile", "ktheme"]);
                     self.pick(dialog.pick_file(), Event::PickedShared);
                 }
                 Ask::PickPicture => {
@@ -722,9 +722,9 @@ impl App {
                 Ask::Save(name, bytes) => {
                     let end = name.rsplit('.').next().unwrap_or_default().to_string();
                     let kind = match &*end {
-                        "ktheme" => "Kestrel theme",
+                        "ktheme" => "Sparrow theme",
                         "txt" => "Text",
-                        _ => "Kestrel profile",
+                        _ => "Sparrow profile",
                     };
                     let dialog = rfd::AsyncFileDialog::new()
                         .set_parent(&window)
@@ -752,14 +752,14 @@ impl App {
                     let dialog = rfd::AsyncFileDialog::new()
                         .set_parent(&window)
                         .set_title("Choose a plugin")
-                        .add_filter("Kestrel plugins", &["wasm"]);
+                        .add_filter("Sparrow plugins", &["wasm"]);
                     self.pick(dialog.pick_file(), Event::PickedPlugin);
                 }
                 Ask::PickOwn => {
                     let dialog = rfd::AsyncFileDialog::new()
                         .set_parent(&window)
                         .set_title("Choose the plugin you are building")
-                        .add_filter("Kestrel plugins", &["wasm"]);
+                        .add_filter("Sparrow plugins", &["wasm"]);
                     self.pick(dialog.pick_file(), Event::PickedOwn);
                 }
                 Ask::Try(stop) => {
@@ -1061,7 +1061,7 @@ impl ApplicationHandler<Event> for App {
         }
         let spec = self.desk.window;
         let mut look = Window::default_attributes()
-            .with_title("Kestrel")
+            .with_title("Sparrow")
             .with_visible(false)
             .with_decorations(false)
             .with_transparent(true)

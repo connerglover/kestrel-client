@@ -5,7 +5,7 @@ use kestrel_interface::Value;
 use serde::{Deserialize, Serialize};
 use std::{path::PathBuf, process::Command, sync::LazyLock};
 
-/// What the memory list offers, in gigabytes. 0 lets Kestrel decide.
+/// What the memory list offers, in gigabytes. 0 lets Sparrow decide.
 const MEMORY: [u32; 7] = [0, 1, 2, 3, 4, 6, 8];
 /// What the window list offers. Nothing is Minecraft's own size.
 const SIZES: [[u32; 2]; 6] = [
@@ -50,7 +50,7 @@ static HAS: LazyLock<Option<u64>> = LazyLock::new(|| {
     }
 });
 
-/// How many megabytes Java may use when the player leaves it to Kestrel.
+/// How many megabytes Java may use when the player leaves it to Sparrow.
 /// `packs` is how many bytes the resource packs in use have on the disk.
 pub fn automatic(packs: u64) -> u32 {
     fitting(*HAS, packs)
@@ -74,7 +74,7 @@ fn offered(has: Option<u64>, now: u32) -> impl Iterator<Item = u32> {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Start {
-    /// In gigabytes, or 0 for Kestrel's choice.
+    /// In gigabytes, or 0 for Sparrow's choice.
     memory: u32,
     /// The window, or zeros for Minecraft's own size.
     pub size: [u32; 2],

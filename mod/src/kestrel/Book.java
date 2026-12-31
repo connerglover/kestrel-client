@@ -15,7 +15,7 @@ import net.minecraft.text.ClickEvent;
 import net.minecraft.text.Text;
 import net.minecraft.text.TranslatableText;
 
-/** Tells Kestrel's library what it keeps for the player: where they are, chat, results and screenshots. */
+/** Tells Sparrow's library what it keeps for the player: where they are, chat, results and screenshots. */
 final class Book {
     private static final int HIDE = 1;
     private static final int USE = 2;

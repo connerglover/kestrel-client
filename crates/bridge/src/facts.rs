@@ -20,7 +20,7 @@ fn line(name: &str, tint: &Json, value: Vec<Json>) -> Json {
 }
 
 /// Put the add-on's `facts` in groups on both sides, and take away what covers them. `own` is
-/// what only Kestrel knows. A fact has the id of the switch that shows it.
+/// what only Sparrow knows. A fact has the id of the switch that shows it.
 pub fn arrange(
     game: &mut Json,
     about: &About,

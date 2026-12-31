@@ -377,7 +377,7 @@ public final class Agent implements ClassFileTransformer {
         try {
             unpack(jar);
         } catch (IOException problem) {
-            Hooks.say("Could not unpack Kestrel. " + problem);
+            Hooks.say("Could not unpack Sparrow. " + problem);
         }
         game.addTransformer(new Agent());
         Life.begin();
@@ -437,7 +437,7 @@ public final class Agent implements ClassFileTransformer {
         try {
             return change(name, bytes);
         } catch (Throwable problem) {
-            Hooks.say("Could not add Kestrel to " + name + ". " + problem);
+            Hooks.say("Could not add Sparrow to " + name + ". " + problem);
             return null;
         }
     }

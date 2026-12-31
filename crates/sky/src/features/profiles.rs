@@ -1,4 +1,4 @@
-//! What a player has reached. Kestrel's own server asks Hypixel, as that needs a key.
+//! What a player has reached. Sparrow's own server asks Hypixel, as that needs a key.
 use super::pre::*;
 
 pub struct Profiles {
@@ -365,7 +365,7 @@ impl Feature for Profiles {
         if !crate::net::PEOPLE_KNOWN && !cfg!(test) {
             nothing(
                 out,
-                "This build of Kestrel can't look up players yet. It needs a server that isn't running so far.",
+                "This build of Sparrow can't look up players yet. It needs a server that isn't running so far.",
             );
             return;
         }
@@ -373,7 +373,7 @@ impl Feature for Profiles {
         if self.who.is_empty() {
             nothing(
                 out,
-                "The name goes to Kestrel's own server, which asks Hypixel. Hypixel isn't affiliated with Kestrel.",
+                "The name goes to Sparrow's own server, which asks Hypixel. Hypixel isn't affiliated with Sparrow.",
             );
             return;
         }

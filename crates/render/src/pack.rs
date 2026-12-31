@@ -14,7 +14,7 @@ use std::{
 
 pub const MANIFEST: &str = "pack.json";
 const MATERIALS: &str = "materials.json";
-/// Files that may be left out of a pack. Kestrel's own take their place.
+/// Files that may be left out of a pack. Sparrow's own take their place.
 macro_rules! shipped {
     ($($name:literal),*) => {
         &[$(($name, include_str!(concat!("../../../shaders/kestrel/", $name)))),*]
@@ -43,7 +43,7 @@ const SHIPPED: &[(&str, &str)] = shipped!(
     "game.wgsl",
     "lens.wgsl"
 );
-/// Kestrel's own shaders from the lightest to the heaviest: their manifest, and
+/// Sparrow's own shaders from the lightest to the heaviest: their manifest, and
 /// how they draw what others leave to `art.wgsl`.
 const OWN: [(&str, &str, Option<&str>); 5] = [
     (
@@ -158,7 +158,7 @@ pub struct Step {
     /// Compared to the picture.
     #[serde(default = "whole")]
     pub size: f32,
-    /// Kestrel's pictures that it needs.
+    /// Sparrow's pictures that it needs.
     #[serde(default)]
     pub reads: Vec<String>,
     #[serde(default)]
@@ -191,7 +191,7 @@ pub struct Pack {
     pub name: String,
     /// What it is about, in a few words.
     pub note: String,
-    /// The picture is Minecraft's own, without any light of Kestrel's.
+    /// The picture is Minecraft's own, without any light of Sparrow's.
     pub plain: bool,
     /// Settings of the game itself that go with it and aren't offered.
     pub game: Values,
@@ -368,7 +368,7 @@ impl Pack {
     pub fn shipped() -> Self {
         BASE.clone()
     }
-    /// One of Kestrel's own shaders.
+    /// One of Sparrow's own shaders.
     pub fn own(id: &str) -> Option<Self> {
         let (id, manifest, art) = OWN.iter().find(|o| o.0 == id)?;
         let mut files = BASE.files.clone();
@@ -376,7 +376,7 @@ impl Pack {
         if let Some(art) = art {
             files.insert("art.wgsl".into(), (*art).into());
         }
-        Some(Self::parse((*id).into(), None, files).expect("Kestrel's own shaders are valid"))
+        Some(Self::parse((*id).into(), None, files).expect("Sparrow's own shaders are valid"))
     }
     pub fn open(folder: &Path) -> Result<Self, String> {
         let mut files = BTreeMap::new();
@@ -396,7 +396,7 @@ impl Pack {
         let id = folder.file_name().unwrap_or_default().to_string_lossy();
         Self::parse(id.into(), Some(folder.into()), files)
     }
-    /// Every usable pack in a folder of packs, after Kestrel's own.
+    /// Every usable pack in a folder of packs, after Sparrow's own.
     pub fn all(folder: &Path) -> (Vec<Self>, Vec<String>) {
         let own = OWN.iter().filter_map(|o| Self::own(o.0));
         let (mut packs, mut problems) = (own.collect::<Vec<_>>(), Vec::new());
@@ -533,7 +533,7 @@ impl Pack {
         for c in self.controls() {
             let _ = write!(text, " {}: f32,", c.id);
         }
-        // Kestrel's own passes must still compile in a pack with few settings.
+        // Sparrow's own passes must still compile in a pack with few settings.
         for id in self.missing() {
             let _ = write!(text, " {id}: f32,");
         }
@@ -584,7 +584,7 @@ impl Pack {
     }
 }
 
-/// Chosen settings by name, with Kestrel's defaults for anything a pack leaves out.
+/// Chosen settings by name, with Sparrow's defaults for anything a pack leaves out.
 pub fn value(pack: &Pack, values: &Values, id: &str) -> f32 {
     if let Some(c) = pack.settings.control(id) {
         return number(c, values);

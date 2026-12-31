@@ -1,6 +1,6 @@
-// Kestrel's default theme. It uses only what every theme can use.
+// Sparrow's default theme. It uses only what every theme can use.
 // See docs/themes.md for the language. Copy this theme in Settings to change it.
-theme { api: 1  name: "Kestrel"  author: "Kestrel" }
+theme { api: 1  name: "Sparrow"  author: "Sparrow" }
 window { width: 1260  height: 790  min_width: 720  min_height: 480  blur: false }
 font "Manrope.ttf"
 font "Jersey10-Regular.ttf"
@@ -298,7 +298,7 @@ screen launcher {
       row {
         padding: [0, small ? 6 : 18, 0, 14]  gap: 10  align: center
         icon { path: i_mark  view: [16, 11]  width: 32  height: 22 }
-        if not small { text { text: "Kestrel"  font: big  size: 27  weight: 400  line: 1 } }
+        if not small { text { text: "Sparrow"  font: big  size: 27  weight: 400  line: 1 } }
       }
       if not setup.on { each entry in pages { Tab(entry) } }
       box { grow: 1 }
@@ -336,7 +336,7 @@ screen launcher {
     }
     if pop == "accounts" { Accounts() }
   }
-  if opening.on { image { flow: 0  absolute: true  left: 0  top: 0  width: opening.w  height: opening.h  source: opening.picture  crisp: true  label: "Kestrel starts" } }
+  if opening.on { image { flow: 0  absolute: true  left: 0  top: 0  width: opening.w  height: opening.h  source: opening.picture  crisp: true  label: "Sparrow starts" } }
 
   if dropping {
     column {
@@ -371,7 +371,7 @@ part Home() {
         column {
           margin: [0, 0, 6, 0]
           text { text: now ? "Minecraft 26.4.1" : "Minecraft 1.8.9"  font: big  size: small or short ? 37.333 : 74.667  weight: 400  line: 1  shadow: 3  wrap: true }
-          if not short { text { text: now ? "The newest blocks, creatures and servers such as SkyBlock. Built on Horizon, an open-source Minecraft in Rust." : "The version for PvP servers, with all of Kestrel's plugins."  max_width: 470  wrap: true  shadow: 1  margin: [4, 0, 0, 0] } }
+          if not short { text { text: now ? "The newest blocks, creatures and servers such as SkyBlock. Built on Horizon, an open-source Minecraft in Rust." : "The version for PvP servers, with all of Sparrow's plugins."  max_width: 470  wrap: true  shadow: 1  margin: [4, 0, 0, 0] } }
         }
       }
       row { gap: 10  wrap: account.needed  align: end  PlayButton()  ProfileButton() }
@@ -381,7 +381,7 @@ part Home() {
           on outside { set pop = "" }
           row { radius: 2  label: "Start without plugins"  on click { set pop = ""  play_safe() }  Entry("Without plugins", "For this game only. Your choices stay as they are.", false) }
           if client == "java" { row { radius: 2  label: "Start with the Rust client"  on click { set pop = ""  play_with("rust") }  Entry("With the Rust client", "Still in the making. Parts of the game are missing.", false) } }
-          if client == "rust" { row { radius: 2  label: "Start with the Java client"  on click { set pop = ""  play_with("java") }  Entry("With Minecraft 1.8.9", "The original game with Kestrel in it.", false) } }
+          if client == "rust" { row { radius: 2  label: "Start with the Java client"  on click { set pop = ""  play_with("java") }  Entry("With Minecraft 1.8.9", "The original game with Sparrow in it.", false) } }
         }
       }
       if pop == "profiles" {
@@ -515,7 +515,7 @@ part Aside(off) {
       height: 52  padding: [0, 16]  gap: 10  align: center  shrink: 0  fill: hover ? raised : clear
       on click { set log = not log }
       Glyph(i_shield, 16)
-      Words("What left this computer", len(connections) == 0 ? "Nothing today" : (len(connections) == 1 ? "1 connection" : len(connections) + " connections") + ", none to Kestrel")
+      Words("What left this computer", len(connections) == 0 ? "Nothing today" : (len(connections) == 1 ? "1 connection" : len(connections) + " connections") + ", none to Sparrow")
       Glyph(log ? i_down : i_up, 16)
     }
     if log {
@@ -530,7 +530,7 @@ part Aside(off) {
           }
         }
         Rule()
-        text { text: "This is what the launcher sent today. The game itself also talks to Mojang and to the servers you join. Kestrel has no server that collects anything about you."  size: 13  color: soft  wrap: true  margin: [8, 0, 0, 0] }
+        text { text: "This is what the launcher sent today. The game itself also talks to Mojang and to the servers you join. Sparrow has no server that collects anything about you."  size: 13  color: soft  wrap: true  margin: [8, 0, 0, 0] }
       }
     }
   }
@@ -799,7 +799,7 @@ part Side(shape, name, count, here) {
 
 // ---------- Profiles ----------
 let reasons = ["Made by you", "Before the update to profiles", "Before a change", "Made once a day", "Before it was deleted"]
-let own_hud = ["As Kestrel has it", "Arranged by you"]
+let own_hud = ["As Sparrow has it", "Arranged by you"]
 part Profiles() {
   row {
     grow: 1  min_height: 0
@@ -852,7 +852,7 @@ part Profiles() {
         Fold("kept", "All backups", len(backups) == 0 ? "" : len(backups))
         if contains(folds, "kept") {
           each b in backups { Kept(b) }
-          if len(backups) == 0 { Note("None yet. Kestrel makes one before every larger change.") }
+          if len(backups) == 0 { Note("None yet. Sparrow makes one before every larger change.") }
           if backups_broken > 0 { column { margin: [10, 0, 0, 0]  Note((backups_broken == 1 ? "One more backup" : backups_broken + " more backups") + " in the folder can't be read. Nothing was done to it.") } }
         }
       }
@@ -924,7 +924,7 @@ part Profile(p) {
       row {
         min_height: 50  gap: 8  align: center  padding: [7, 0]  shrink: 0
         Words("HUD", pick(own_hud, p.hud ? 1 : 0))
-        if p.hud { row { radius: 2  label: "Go back to Kestrel's HUD"  on click { set asking = "hud" }  Square(i_undo) } }
+        if p.hud { row { radius: 2  label: "Go back to Sparrow's HUD"  on click { set asking = "hud" }  Square(i_undo) } }
         if others { row { radius: 2  label: "Copy the HUD from another profile"  on click { set what = "hud"  set asking = "copy" }  Button("Copy from", false) } }
       }
       Rule()
@@ -953,7 +953,7 @@ part Profile(p) {
       row {
         gap: 12  align: center  margin: [14, 0, 0, 0]  shrink: 0
         row { radius: 2  label: "Delete this profile"  disabled: not others  on click { set keep = true  set asking = "delete" }  Push(i_trash, "Delete", others ? "bad" : "off") }
-        if not others { Tag("Kestrel needs one profile.") }
+        if not others { Tag("Sparrow needs one profile.") }
       }
     }
   }
@@ -1022,7 +1022,7 @@ part Yours() {
           }
         }
       }
-      if len(plugins) == 0 { Empty(i_plugins, "No plugins", "Install Kestrel again to get its own, or add one.") }
+      if len(plugins) == 0 { Empty(i_plugins, "No plugins", "Install Sparrow again to get its own, or add one.") }
       else if len(found) == 0 {
         column { align: center  gap: 12  padding: [26, 0]  Tag("Nothing here matches.")  row { radius: 2  on click { set seek = ""  set show = "All" }  Button("Show all", false) } }
       }
@@ -1084,7 +1084,7 @@ part Plugin(p) {
       row { margin: [14, 0, 0, 0]  shrink: 0  row { radius: 2  label: "Remove " + p.name  on click { set asking = "unplug" }  Push(i_trash, "Remove", "bad") } }
     } else {
       Rule()
-      column { margin: [12, 0, 0, 0]  shrink: 0  Note("Comes with Kestrel.") }
+      column { margin: [12, 0, 0, 0]  shrink: 0  Note("Comes with Sparrow.") }
     }
   }
 }
@@ -1130,7 +1130,7 @@ part More() {
       }
       if len(sources) > 0 {
         Heading("Sources")
-        Note("Lists that people put online. Kestrel doesn't check them, but every plugin says what it can see.")
+        Note("Lists that people put online. Sparrow doesn't check them, but every plugin says what it can see.")
         each s in sources {
           row { min_height: 50  gap: 8  align: center  padding: [7, 0]  shrink: 0  Words(s.name, s.address)  row { radius: 2  label: "Remove " + s.name  on click { source_remove(s.address) }  Square(i_cross) } }
           Rule()
@@ -1183,7 +1183,7 @@ part Making(m) {
     }
     column {
       grow: 1  min_height: 0  scroll: true  padding: [0, 6, 18, 10]  margin: [0, 0, 0, -10]
-      Note("Kestrel watches " + m.file + " and loads it again whenever you build it.")
+      Note("Sparrow watches " + m.file + " and loads it again whenever you build it.")
       if m.state == "waiting" { Told("Waiting for the first build", "It starts as soon as the file is there.", soft) }
       if m.state == "good" { Told((m.again ? "Loaded again " : "Loaded ") + m.when, running ? "The open game uses it too." : "", good) }
       if m.state == "odd" { Told("Loaded, but one part is left out", "See the messages.", lamp) }
@@ -1546,7 +1546,7 @@ part Files() {
             box { height: 10  shrink: 0 }
             row {
               min_height: 50  gap: 10  align: center  padding: [7, 0]  shrink: 0
-              Words("Keep for each profile", "Older ones that Kestrel made by itself are deleted")
+              Words("Keep for each profile", "Older ones that Sparrow made by itself are deleted")
               row {
                 radius: 2  padding: 2  gap: 2  fill: sunk  shrink: 0
                 each k in [["10", "10", 10], ["30", "30", 30], ["0", "All", 0]] { row { radius: 2  label: "Keep " + lower(pick(k, 1))  on click { setting("keep", pick(k, 0))  files_show("backups") }  Choice(pick(k, 1), settings.keep == pick(k, 2)) } }
@@ -1564,7 +1564,7 @@ part Packs() {
   if packs.mine > 0 {
     row {
       min_height: 50  gap: 10  align: center  padding: [7, 0]  margin: [0, 0, 8, 0]  shrink: 0
-      Words(packs.mine == 1 ? "You have 1 pack from here" : "You have " + packs.mine + " packs from here", "Kestrel only looks for newer versions when you ask")
+      Words(packs.mine == 1 ? "You have 1 pack from here" : "You have " + packs.mine + " packs from here", "Sparrow only looks for newer versions when you ask")
       row { radius: 2  disabled: packs.updating  on click { packs_update() }  Push("", packs.updating ? "Looking" : "Update them", packs.updating ? "off" : "") }
     }
   }
@@ -1610,7 +1610,7 @@ part FileRow(f) {
 }
 
 // ---------- Settings ----------
-let parts = [["General", i_settings], ["Accounts", i_person], ["Theme", i_look], ["Game", i_play], ["Servers", i_server], ["Updates", i_down], ["Privacy", i_shield], ["About Kestrel", i_mark]]
+let parts = [["General", i_settings], ["Accounts", i_person], ["Theme", i_look], ["Game", i_play], ["Servers", i_server], ["Updates", i_down], ["Privacy", i_shield], ["About Sparrow", i_mark]]
 part Settings() {
   row {
     grow: 1  min_height: 0
@@ -1633,7 +1633,7 @@ part Settings() {
           if tab == "Servers" { ServersPage() }
           if tab == "Updates" { UpdatesPage() }
           if tab == "Privacy" { PrivacyPage() }
-          if tab == "About Kestrel" { AboutPage() }
+          if tab == "About Sparrow" { AboutPage() }
         }
       }
     }
@@ -1666,7 +1666,7 @@ part General() {
   Rule()
   row {
     min_height: 50  gap: 10  align: center  padding: [7, 0]
-    Words("Language", "The language of this launcher. In the game, Kestrel follows the one you chose in Minecraft")
+    Words("Language", "The language of this launcher. In the game, Sparrow follows the one you chose in Minecraft")
     Drop("language", "Language", pick(pick(filter(settings.languages, "on", true), 0), "name"))
   }
   if dropped == "language" {
@@ -1726,7 +1726,7 @@ part AccountsPage() {
   if len(accounts) == 0 { Player()  Rule() }
   box { height: 12 }
   SignIn()
-  column { margin: [12, 0, 0, 0]  Note("You sign in on Microsoft's page. Kestrel never sees your password and has no accounts of its own.") }
+  column { margin: [12, 0, 0, 0]  Note("You sign in on Microsoft's page. Sparrow never sees your password and has no accounts of its own.") }
 }
 part SignIn() {
   if account.state == "waiting" {
@@ -1746,7 +1746,7 @@ state player_name = account.guest
 part Ways() {
   row {
     gap: 8  margin: [4, 0, 10, 0]
-    each w in [["kestrel", "Kestrel", "Its own menus, inventory and HUD"], ["familiar", "Familiar", "Where Minecraft has everything"]] {
+    each w in [["kestrel", "Sparrow", "Its own menus, inventory and HUD"], ["familiar", "Familiar", "Where Minecraft has everything"]] {
       column {
         let here = settings.menus == pick(w, 0)
         label: pick(w, 1) + " menus in the game" + (here ? ", chosen" : "")
@@ -1808,7 +1808,7 @@ part GamePage() {
 state start_java = settings.start.java
 state start_environment = settings.start.environment
 state start_through = settings.start.through
-part Gigabytes(n) { row { radius: 2  shrink: 0  label: n == 0 ? "Kestrel chooses the memory" : "Up to " + n + " GB of memory"  on click { start_set("memory", n)  set dropped = "" }  Option(n == 0 ? "Automatic (" + settings.start.automatic + " GB)" : n + " GB", settings.start.memory == n) } }
+part Gigabytes(n) { row { radius: 2  shrink: 0  label: n == 0 ? "Sparrow chooses the memory" : "Up to " + n + " GB of memory"  on click { start_set("memory", n)  set dropped = "" }  Option(n == 0 ? "Automatic (" + settings.start.automatic + " GB)" : n + " GB", settings.start.memory == n) } }
 part Starting() {
   let s = settings.start
   Heading("How Minecraft 1.8.9 starts")
@@ -1831,7 +1831,7 @@ part Starting() {
   }
   Fold("expert", "For people who know Java", s.java + s.environment + s.through == "" ? "" : "Changed")
   if contains(folds, "expert") {
-    Words("Java options", "They come after Kestrel's own, so yours win. Minecraft may not start with wrong ones")
+    Words("Java options", "They come after Sparrow's own, so yours win. Minecraft may not start with wrong ones")
     row {
       gap: 8  margin: [6, 0, 14, 0]
       box { height: 40  grow: 1  width: 0  Field()  input { bind: start_java  label: "Java options"  placeholder: "None"  height: 40  padding: [0, 12]  limit: 1000  on submit { start_set("java", start_java) } } }
@@ -1894,7 +1894,7 @@ part UpdatesPage() {
   let n = update.next
   row {
     min_height: 56  gap: 10  align: center  padding: [8, 0]
-    Words("Kestrel " + update.version, update.by == "store" ? "The Microsoft Store brings new versions" : update.by == "mac" ? "Get new versions where you got this one, and put them in Applications" : not update.on ? "This one was built without a place for updates. Get new versions where you got this one." : update.busy ? "One moment" : n and not n.skipped ? "" : update.looked ? "This is the newest version" : "Kestrel only looks for a new version when you ask")
+    Words("Sparrow " + update.version, update.by == "store" ? "The Microsoft Store brings new versions" : update.by == "mac" ? "Get new versions where you got this one, and put them in Applications" : not update.on ? "This one was built without a place for updates. Get new versions where you got this one." : update.busy ? "One moment" : n and not n.skipped ? "" : update.looked ? "This is the newest version" : "Sparrow only looks for a new version when you ask")
     if update.on and not update.busy { row { radius: 2  on click { update_look() }  Button("Look for updates", not n) } }
   }
   Rule()
@@ -1913,7 +1913,7 @@ part UpdatesPage() {
     }
   }
   if update.on {
-    row { min_height: 50  gap: 10  align: center  padding: [7, 0]  Words("Look when Kestrel opens", "It never gets or uses a new version by itself")  row { radius: 2  label: "Look for updates when Kestrel opens" + (settings.updates ? ", on" : ", off")  on click { setting("updates", not settings.updates) }  Switch(settings.updates) } }
+    row { min_height: 50  gap: 10  align: center  padding: [7, 0]  Words("Look when Sparrow opens", "It never gets or uses a new version by itself")  row { radius: 2  label: "Look for updates when Sparrow opens" + (settings.updates ? ", on" : ", off")  on click { setting("updates", not settings.updates) }  Switch(settings.updates) } }
     Rule()
     row { min_height: 50  gap: 10  align: center  padding: [7, 0]  Words("Test versions", "New things sooner, with more mistakes in them")  row { radius: 2  label: "Offer test versions" + (settings.tests ? ", on" : ", off")  on click { setting("tests", not settings.tests) }  Switch(settings.tests) } }
     Rule()
@@ -1924,17 +1924,17 @@ part UpdatesPage() {
   }
 }
 part PrivacyPage() {
-  Fact("Kestrel collects nothing", "It has no accounts of its own, no ads, no statistics and no hidden reports. What you do stays on this computer.")
+  Fact("Sparrow collects nothing", "It has no accounts of its own, no ads, no statistics and no hidden reports. What you do stays on this computer.")
   Heading("Who gets something, and when")
   Fact("Mojang", "The files of Minecraft when you first play, news on Home, and your name and skin when you are signed in. Names and skins of players come from there too.")
   Fact("Azul and GitHub", "Java and a part of Minecraft's window, only on a Mac with Apple's chip, since Mojang doesn't have them for it. They come when you first play.")
-  Fact("Microsoft", "Your sign-in, in your own browser. Kestrel never sees your password. It asks again before you play when the sign-in is about to run out.")
+  Fact("Microsoft", "Your sign-in, in your own browser. Sparrow never sees your password. It asks again before you play when the sign-in is about to run out.")
   Fact("Servers in your list", "The menus of the game ask them who is playing and how fast they answer. The launcher only does when you ask it to. A server you join gets what Minecraft always sends.")
   Fact("Sources of plugins", "Only the ones you add, and only when you look at them or get a plugin.")
   Fact("Modrinth", "The words you search for and which resource packs you get, only when you open Get more on the page of your packs. Nothing about you or the packs you already had.")
   Fact("mclo.gs", "Your report after a crash, if you choose to share it. Names, sign-ins and addresses are taken out first.")
   Fact("Discord", "That you play and for how long, only if you turn on the plugin Discord status. It goes to the Discord app on this computer, which shows it to others. The name of a server only if you turn that on too.")
-  Fact("Where Kestrel's updates are", "Only when you look for one, or if you turned on looking when Kestrel opens.")
+  Fact("Where Sparrow's updates are", "Only when you look for one, or if you turned on looking when Sparrow opens.")
   Heading("On this computer")
   Fact("Your sign-in", "It is encrypted for you by Windows, or kept in the keyring of your Linux desktop. Signing out deletes it. Profiles you share never have it.")
   Fact("Plugins", "They can't read files, use the internet or act in the game for you. Each one says what it reads and changes before you add it.")
@@ -1942,15 +1942,15 @@ part PrivacyPage() {
   Fact("What left this computer today", "Home has the list. It goes back a week, and nobody else gets it.")
 }
 part AboutPage() {
-  Fact("Made for players", "Kestrel is free, and all of it is yours to use, read, change and share. Its code has the GPL 3 license.")
+  Fact("Made for players", "Sparrow is free, and all of it is yours to use, read, change and share. Its code has the GPL 3 license.")
   Heading("What we hold on to")
   Fact("Nothing is for sale", "No premium version, no paid cosmetics, no sponsored servers and no ads. Nobody plays better because they paid.")
-  Fact("Your computer is yours", "Kestrel works without an account of its own and without a service that could close one day. Nothing is replaced without asking you.")
-  Fact("Fair play", "Nothing in Kestrel plays for you or shows what the game hides. Where a server forbids something, Kestrel turns it off there when it knows.")
+  Fact("Your computer is yours", "Sparrow works without an account of its own and without a service that could close one day. Nothing is replaced without asking you.")
+  Fact("Fair play", "Nothing in Sparrow plays for you or shows what the game hides. Where a server forbids something, Sparrow turns it off there when it knows.")
   Fact("Easy first, deep later", "Everything works as it comes. When you want more, you can change every screen, color, widget and shader.")
   Heading("What it is made of")
-  Fact("Minecraft 26.4.1", "Built on Horizon, a Minecraft client in Rust by the Horizon project, under the LGPL 3 license. Kestrel adds its own renderer, HUD, menus and plugins. The Horizon project has no part in Kestrel. Theirs is at playhorizon.dev.")
-  Fact("Version " + update.version, "Kestrel is not made by Mojang or Microsoft, and they have not approved it. The folder licenses beside the program names everyone whose work is in it.")
+  Fact("Minecraft 26.4.1", "Built on Horizon, a Minecraft client in Rust by the Horizon project, under the LGPL 3 license. Sparrow adds its own renderer, HUD, menus and plugins. The Horizon project has no part in Sparrow. Theirs is at playhorizon.dev.")
+  Fact("Version " + update.version, "Sparrow is not made by Mojang or Microsoft, and they have not approved it. The folder licenses beside the program names everyone whose work is in it.")
 }
 
 // ---------- Messages and search ----------
@@ -1982,7 +1982,7 @@ part Hit(name, kind, lit) {
   }
 }
 // What a word can lead to besides the names of things.
-let ways_there = [["General", "Settings", "launch control log motion larger text size language crash backup recommended first setup"], ["Accounts", "Settings", "sign in out microsoft player"], ["Theme", "Settings", "menus familiar kestrel look"], ["Game", "Settings", "build java rust launch options memory ram gigabytes gb window size graphics card"], ["Servers", "Settings", "address"], ["Updates", "Settings", "new version go back test"], ["Privacy", "Settings", "data connections tracking"], ["About Kestrel", "Settings", "philosophy license version"]]
+let ways_there = [["General", "Settings", "launch control log motion larger text size language crash backup recommended first setup"], ["Accounts", "Settings", "sign in out microsoft player"], ["Theme", "Settings", "menus familiar kestrel look"], ["Game", "Settings", "build java rust launch options memory ram gigabytes gb window size graphics card"], ["Servers", "Settings", "address"], ["Updates", "Settings", "new version go back test"], ["Privacy", "Settings", "data connections tracking"], ["About Sparrow", "Settings", "philosophy license version"]]
 part Search() {
   let all = "main start presets configs instances mods addons modules hud worlds saves maps textures shaders screenshots backups logs folder options preferences config updates new version go back test privacy data connections tracking about kestrel philosophy license play home profiles plugins files settings general accounts theme game servers import from a launcher add a server launch control log motion crash backup recommended first setup sign in out microsoft player menus familiar kestrel look build java rust launch options memory ram gigabytes gb window size graphics card address lunar badlion feather prism modrinth"
   let any = contains(all, query) or len(filter(profiles, "name", query)) > 0 or len(filter(plugins, len(query) > 2 ? "find" : "name", query)) > 0 or len(filter(places, "name", query)) > 0 or len(filter(file_kinds, "name", query)) > 0
@@ -1993,7 +1993,7 @@ part Search() {
     column {
       width: 100%  max_width: 560  padding: 10  radius: 4  fill: base
       on outside { set finding = false }
-      box { height: 40  shrink: 0  Field()  Lens()  input { bind: query  label: "Search Kestrel"  placeholder: "Search Kestrel"  autofocus: true  height: 40  padding: [0, 12, 0, 38] } }
+      box { height: 40  shrink: 0  Field()  Lens()  input { bind: query  label: "Search Sparrow"  placeholder: "Search Sparrow"  autofocus: true  height: 40  padding: [0, 12, 0, 38] } }
       column {
         margin: [8, 0, 0, 0]  max_height: 320  scroll: true
         if contains("Play", query) { row { radius: 2  shrink: 0  label: "Play"  default: true  let lit = primed  on click { set finding = false  if account.needed { sign_in() } else { if build.ready { play() } else { build_add() } } }  Hit("Play", "Start the game", lit) } }
@@ -2068,7 +2068,7 @@ part AskReport() {
   Dialog("Show others what happened")
   Note("A report has the game's log, the crash and which plugins are on. Your name, sign-in, home folder and server addresses that are numbers are taken out. Look through it if you wrote something private in the chat.")
   box { height: 8 }
-  Note("Online, it goes to mclo.gs, a site that Kestrel doesn't run. Everyone with the link can read it there.")
+  Note("Online, it goes to mclo.gs, a site that Sparrow doesn't run. Everyone with the link can read it there.")
   row {
     gap: 8  wrap: true  justify: end  margin: [16, 0, 0, 0]
     Cancel()
@@ -2090,7 +2090,7 @@ part AskSource() {
   Dialog("Add a source")
   text { text: "Address"  font: px  size: 18.667  weight: 400  line: 1.1  margin: [0, 0, 6, 0] }
   box { height: 40  margin: [0, 0, 10, 0]  Field()  input { bind: new_address  label: "Address"  placeholder: "https://example.com/source.json"  autofocus: true  height: 40  padding: [0, 12]  limit: 400 } }
-  Note("Anyone can make one, and Kestrel doesn't check them. Plugins can't open files or use the internet, and each says what it can see.")
+  Note("Anyone can make one, and Sparrow doesn't check them. Plugins can't open files or use the internet, and each says what it can see.")
   row {
     gap: 8  margin: [14, 0, 0, 0]
     row { radius: 2  default: true  disabled: not fine  on click { source_add(new_address)  set asking = "" }  Push("", "Add", fine ? "main" : "off") }
@@ -2262,7 +2262,7 @@ part AskCopy(p) {
   row { margin: [14, 0, 0, 0]  shrink: 0  Cancel() }
 }
 part AskHud(p) {
-  Dialog("Go back to Kestrel's HUD?")
+  Dialog("Go back to Sparrow's HUD?")
   Note("Your HUD and menus are backed up first, so you can restore them.")
   row {
     gap: 8  margin: [14, 0, 0, 0]
@@ -2374,7 +2374,7 @@ part Ticks(list, all) {
 // ---------- Bringing things from another launcher ----------
 part AskImport() {
   Dialog("Import")
-  if import.state == "" { column { margin: [0, 0, 10, 0]  shrink: 0  Note("Kestrel checks which launchers are here and only reads the one you choose. Nothing there is changed.") } }
+  if import.state == "" { column { margin: [0, 0, 10, 0]  shrink: 0  Note("Sparrow checks which launchers are here and only reads the one you choose. Nothing there is changed.") } }
   column { scroll: true  min_height: 0  shrink: 1  margin: [0, -8, 0, 0]  padding: [0, 8, 0, 0]  Bringing() }
   row {
     gap: 8  margin: [14, 0, 0, 0]  shrink: 0
@@ -2458,7 +2458,7 @@ part AskShared() {
     }
   } else {
     Dialog("Add the " + shared.name + " theme?")
-    Note("From a file on this computer, " + shared.size + ". It changes how Kestrel looks and can't run anything.")
+    Note("From a file on this computer, " + shared.size + ". It changes how Sparrow looks and can't run anything.")
     row {
       gap: 8  margin: [14, 0, 0, 0]
       row { radius: 2  label: "Add theme"  default: true  on click { shared_take()  set asking = ""  set tab = "Theme"  set page = "settings" }  Button("Add", true) }
@@ -2500,7 +2500,7 @@ part Setup() {
         grow: 1  width: 0  min_height: 0  padding: small ? [16, 10, 12, 16] : [22, 14, 16, 24]
         column {
           grow: 1  min_height: 0  scroll: true  padding: [0, 6, 12, 0]
-          if step == 0 { SetupTitle("Bring your things along?", "Kestrel checks which launchers are here and only reads the one you choose. Nothing there is changed.")  Bringing()  if import.state == "found" { row { margin: [14, 0, 0, 0]  gap: 8  shrink: 0  Bring() } } }
+          if step == 0 { SetupTitle("Bring your things along?", "Sparrow checks which launchers are here and only reads the one you choose. Nothing there is changed.")  Bringing()  if import.state == "found" { row { margin: [14, 0, 0, 0]  gap: 8  shrink: 0  Bring() } } }
           if step == 1 { SetupHud() }
           if step == 2 { SetupWorld() }
           if step == 3 { SetupTitle("Check your controls", "These are the ones players change most.")  each c in controls { Control(c)  Rule() }  Calm() }
@@ -2543,7 +2543,7 @@ part SetupHud() {
   SetupTitle("How should your HUD look?", "You can change this at any time, for everything or one plugin at a time.")
   row {
     gap: 8  shrink: 0
-    each h in [["Kestrel", "Made for this client"], ["Classic", "Like most clients"], ["Minecraft", "Like the game itself"]] {
+    each h in [["Sparrow", "Made for this client"], ["Classic", "Like most clients"], ["Minecraft", "Like the game itself"]] {
       column {
         let here = setup.hud == pick(h, 0)
         label: pick(h, 0) + " HUD" + (here ? ", chosen" : "")
@@ -2561,18 +2561,18 @@ part SetupHud() {
 part HudPicture(kind) {
   box {
     let key = small ? 22 : 26
-    let back = kind == "Kestrel" ? #1a222cd9 : #00000066
+    let back = kind == "Sparrow" ? #1a222cd9 : #00000066
     height: short ? 92 : 108  clip: true  fill: #8fb0ff
     column {
       absolute: true  left: 8  top: 8  gap: 3
       each l in [["240", "FPS"], ["7", "CPS"], ["38", "ms"]] {
-        row { width: small ? 66 : 86  height: key  align: center  justify: center  gap: 4  radius: kind == "Kestrel" ? 2 : 0  fill: back  HudWord(kind, pick(l, 0), false)  HudWord(kind, pick(l, 1), true) }
+        row { width: small ? 66 : 86  height: key  align: center  justify: center  gap: 4  radius: kind == "Sparrow" ? 2 : 0  fill: back  HudWord(kind, pick(l, 0), false)  HudWord(kind, pick(l, 1), true) }
       }
     }
     column {
       absolute: true  left: small ? 80 : 104  top: 8  gap: 3  align: center
-      row { width: key  height: key  align: center  justify: center  radius: kind == "Kestrel" ? 2 : 0  fill: kind == "Kestrel" ? accent : #ffffff  color: on_accent  text { text: "W"  font: kind == "Classic" ? "Manrope" : px  size: kind == "Classic" ? 13 : 18.667  weight: kind == "Classic" ? 700 : 400  line: 1 } }
-      row { gap: 3  each k in ["A", "S", "D"] { row { width: key  height: key  align: center  justify: center  radius: kind == "Kestrel" ? 2 : 0  fill: back  HudWord(kind, k, false) } } }
+      row { width: key  height: key  align: center  justify: center  radius: kind == "Sparrow" ? 2 : 0  fill: kind == "Sparrow" ? accent : #ffffff  color: on_accent  text { text: "W"  font: kind == "Classic" ? "Manrope" : px  size: kind == "Classic" ? 13 : 18.667  weight: kind == "Classic" ? 700 : 400  line: 1 } }
+      row { gap: 3  each k in ["A", "S", "D"] { row { width: key  height: key  align: center  justify: center  radius: kind == "Sparrow" ? 2 : 0  fill: back  HudWord(kind, k, false) } } }
     }
   }
 }
@@ -2580,7 +2580,7 @@ part HudWord(kind, words, unit) {
   box {
     // Minecraft puts a shadow behind its letters.
     if kind == "Minecraft" { text { text: words  absolute: true  left: 1.5  top: 1.5  font: px  size: 18.667  weight: 400  line: 1  color: #3f3f3f } }
-    text { text: words  font: kind == "Classic" ? "Manrope" : px  size: kind == "Classic" ? 13 : unit and kind == "Kestrel" ? 14 : 18.667  weight: kind == "Classic" ? 700 : 400  line: 1  color: kind != "Kestrel" ? #ffffff : unit ? soft : ink }
+    text { text: words  font: kind == "Classic" ? "Manrope" : px  size: kind == "Classic" ? 13 : unit and kind == "Sparrow" ? 14 : 18.667  weight: kind == "Classic" ? 700 : 400  line: 1  color: kind != "Sparrow" ? #ffffff : unit ? soft : ink }
   }
 }
 part SetupWorld() {
@@ -2605,7 +2605,7 @@ part SetupWorld() {
       Words("Use the recommended settings", use_advice ? "Render distance " + setup.machine.chunks + " chunks, frame rate limit " + lower(setup.machine.frames) : setup.imported ? "The ones you imported stay" : "Your settings stay as they are")
       row { radius: 2  label: "Use the recommended settings" + (use_advice ? ", on" : ", off")  on click { set advice = use_advice ? "no" : "yes"  set look_pick = look_now }  Switch(use_advice) }
     }
-  } else { column { margin: [14, 0, 0, 0]  Note("Kestrel couldn't read what this computer has, so your other settings stay as they are.") } }
+  } else { column { margin: [14, 0, 0, 0]  Note("Sparrow couldn't read what this computer has, so your other settings stay as they are.") } }
 }
 part SetupAccount() {
   SetupTitle("Sign in to play", "You need a Microsoft account that owns Minecraft.")
@@ -2617,6 +2617,6 @@ part SetupAccount() {
   row {
     padding: [12, 14]  gap: 14  margin: [10, 0]  radius: 2  fill: sunk  shrink: 0
     Glyph(i_shield, 16)
-    text { text: "You sign in on Microsoft's page in your browser, so Kestrel never sees your password. Kestrel has no accounts of its own and sends nothing about you to anyone. Home shows every connection it made."  size: 13  color: soft  wrap: true  grow: 1  width: 0 }
+    text { text: "You sign in on Microsoft's page in your browser, so Sparrow never sees your password. Sparrow has no accounts of its own and sends nothing about you to anyone. Home shows every connection it made."  size: 13  color: soft  wrap: true  grow: 1  width: 0 }
   }
 }

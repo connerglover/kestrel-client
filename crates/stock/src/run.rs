@@ -38,11 +38,11 @@ impl Session {
 pub struct Launch<'a> {
     /// The player's own worlds, options and screenshots.
     pub folder: &'a Path,
-    /// Kestrel's add-on, or none for the plain game.
+    /// Sparrow's add-on, or none for the plain game.
     pub addon: Option<PathBuf>,
     pub session: Session,
     pub server: Option<&'a str>,
-    /// More options for Java. They come after Kestrel's own.
+    /// More options for Java. They come after Sparrow's own.
     pub java: Vec<String>,
     /// The window's size, or zeros for Minecraft's own.
     pub size: [u32; 2],

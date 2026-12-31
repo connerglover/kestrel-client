@@ -1,4 +1,4 @@
-//! Pictures that both the game's OpenGL and Kestrel's own device can use
+//! Pictures that both the game's OpenGL and Sparrow's own device can use
 //! without passing through the processor.
 use crate::{
     card::Which,
@@ -102,7 +102,7 @@ impl Share {
         self.gl.frame(self.clock.samples().then_some(over + 1));
         (over, times)
     }
-    /// What the card spent on earlier frames: the game's part, then Kestrel's.
+    /// What the card spent on earlier frames: the game's part, then Sparrow's.
     pub fn answers(&self) -> [Vec<(u64, Times)>; 2] {
         [self.gl.answers(), self.clock.answers()]
     }
@@ -363,7 +363,7 @@ impl Share {
     fn names(&self) -> [Option<u32>; 2] {
         { self.signals.as_ref() }.map_or([None; 2], |s| s.names().map(Some))
     }
-    /// Run Kestrel's drawing between the game's and the game's next.
+    /// Run Sparrow's drawing between the game's and the game's next.
     fn turn(&self, draw: impl FnOnce()) -> Result<(), String> {
         if let Some(signals) = &self.signals {
             signals.before(&self.queue)?;

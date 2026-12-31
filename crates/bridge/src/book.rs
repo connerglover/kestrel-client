@@ -1,4 +1,4 @@
-//! What Kestrel keeps for the player while they play: notes, stats, chat
+//! What Sparrow keeps for the player while they play: notes, stats, chat
 //! filters, screenshots and the rules that pick a profile.
 use crate::{
     chat::{Chat, Look},
@@ -29,7 +29,7 @@ const NO_AIM: &[&str] = &["hypixel.net"];
 /// Seconds between two saves, and between two messages for the plugins.
 const SAVE: f64 = 2.;
 const NEXT: f64 = 0.3;
-/// How long a message of Kestrel's own stays over the game.
+/// How long a message of Sparrow's own stays over the game.
 const STAY: f64 = 6.;
 pub const MATCH: i32 = 1;
 pub const PLUGIN: i32 = 2;
@@ -74,7 +74,7 @@ pub enum Then {
 const GONE: &str = if cfg!(windows) {
     "It is in the Recycle Bin."
 } else {
-    "It is in the folder called deleted files, where Kestrel keeps its data."
+    "It is in the folder called deleted files, where Sparrow keeps its data."
 };
 /// Every action that `act` knows.
 const ACTIONS: &[&str] = &[
@@ -246,7 +246,7 @@ impl Book {
         Some(Stop { all, text })
     }
 
-    /// The game as it is now. Fills in what only Kestrel knows.
+    /// The game as it is now. Fills in what only Sparrow knows.
     pub fn see(&mut self, now: f64, game: &mut Game, seen: Seen) {
         let a = &game.always;
         self.today = [a.year, a.month, a.day];

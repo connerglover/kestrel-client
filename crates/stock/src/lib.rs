@@ -1,6 +1,6 @@
 //! The original Minecraft 1.8.9, downloaded from Mojang on the player's computer.
 //!
-//! Kestrel ships none of these files. Every file is checked against Mojang's
+//! Sparrow ships none of these files. Every file is checked against Mojang's
 //! checksums and stays unmodified on disk. The add-on changes classes in
 //! memory while the game starts.
 mod fetch;

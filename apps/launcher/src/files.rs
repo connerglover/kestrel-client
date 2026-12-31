@@ -49,7 +49,7 @@ pub struct Row {
     art: PathBuf,
     bytes: u64,
     when: u64,
-    /// It comes with Kestrel, so it can't go.
+    /// It comes with Sparrow, so it can't go.
     fixed: bool,
     /// Something uses it, so it has to stay for now. Says what.
     pub held: String,
@@ -113,7 +113,7 @@ pub enum Work {
     },
     /// Read a profile or theme that someone shared.
     Read(PathBuf),
-    /// Look for a new version of Kestrel, or get it.
+    /// Look for a new version of Sparrow, or get it.
     Update(crate::update::Job),
     /// Who is playing on these.
     Ping(Vec<Server>),
@@ -480,12 +480,12 @@ fn list(l: &Listing, whole: bool) -> Vec<Row> {
     let shipped = |name: &str| Row {
         id: format!("kestrel/{name}"),
         name: name.into(),
-        note: "Comes with Kestrel".into(),
+        note: "Comes with Sparrow".into(),
         fixed: true,
         ..Row::default()
     };
     match &*l.kind {
-        "shaders" => rows.insert(0, shipped("Kestrel")),
+        "shaders" => rows.insert(0, shipped("Sparrow")),
         "themes" => {
             for (at, name) in themes::shipped().enumerate() {
                 rows.insert(at, shipped(name));
@@ -681,7 +681,7 @@ fn read_shared(path: &Path) -> Result<Shared> {
     // A theme has to work here before it can be added.
     if !shared.theme_files.is_empty() {
         themes::try_out(&shared.theme_files)
-            .map_err(|e| format!("Its theme doesn't work with this Kestrel. {e}"))?;
+            .map_err(|e| format!("Its theme doesn't work with this Sparrow. {e}"))?;
     }
     Ok(shared)
 }
@@ -706,7 +706,7 @@ fn take(path: &Path, root: &Path, play: &Path) -> Result<(String, &'static str)>
         return Ok((say, "themes"));
     }
     Err(format!(
-        "Kestrel doesn't know what to do with {name}. It takes worlds, resource packs, plugins, profiles and themes."
+        "Sparrow doesn't know what to do with {name}. It takes worlds, resource packs, plugins, profiles and themes."
     ))
 }
 

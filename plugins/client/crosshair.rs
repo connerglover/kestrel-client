@@ -2,7 +2,7 @@
 #![no_std]
 
 const SHAPE: usize = 0;
-// Kestrel itself reads the drawing, which is setting 1.
+// Sparrow itself reads the drawing, which is setting 1.
 const COLOR: usize = 2;
 const SIZE: usize = 3;
 const GAP: usize = 4;

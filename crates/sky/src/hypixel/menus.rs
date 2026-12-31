@@ -1,4 +1,4 @@
-//! Pages for the menus that Kestrel knows. Everything in them is one of the menu's own slots, and
+//! Pages for the menus that Sparrow knows. Everything in them is one of the menu's own slots, and
 //! a click on it is a click on that slot.
 use super::{Carried, games};
 use crate::{Menu, Thing, seen::MENU};

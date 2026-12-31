@@ -41,7 +41,7 @@ pub struct Sum {
     /// What the graphics card spent, if it can tell. The game's half includes
     /// gaps in which the card waits for more.
     pub card: Option<Times>,
-    /// Kestrel's half of that, which comes in one piece.
+    /// Sparrow's half of that, which comes in one piece.
     pub own: Option<f32>,
 }
 impl Sum {
@@ -141,7 +141,7 @@ impl Default for Speed {
 #[derive(Clone, Copy, PartialEq)]
 pub enum From {
     Game,
-    Kestrel,
+    Sparrow,
 }
 
 impl Speed {
@@ -163,7 +163,7 @@ impl Speed {
         let built = self.frames.iter().filter(|f| f.built).count();
         built * 2 > self.frames.len()
     }
-    /// What Kestrel drew in this frame.
+    /// What Sparrow drew in this frame.
     pub fn drew(&mut self, (sections, drawn): ([u32; 2], Drawn)) {
         (self.sections, self.drawn) = (sections, drawn);
     }
@@ -203,7 +203,7 @@ impl Speed {
         self.kept = self.record.take();
         Some("The recording is done. Save it from Speed in the menu.".into())
     }
-    /// The card finished a frame. The game's half and Kestrel's come on their own.
+    /// The card finished a frame. The game's half and Sparrow's come on their own.
     pub fn card(&mut self, frame: u64, from: From, times: Times) {
         let at = self.halves.iter().position(|h| h.frame == frame);
         let at = at.unwrap_or_else(|| {
@@ -929,7 +929,7 @@ mod tests {
             s.over(*at, number, cpu);
             if let Some(card) = card.filter(|_| i % 4 == 0) {
                 s.card(number, From::Game, [0.; PARTS]);
-                s.card(number, From::Kestrel, card);
+                s.card(number, From::Sparrow, card);
             }
         }
     }
@@ -945,7 +945,7 @@ mod tests {
             at += 0.03;
             s.over(at, 7, [0.; PARTS]);
             s.card(7, From::Game, [9.; PARTS]);
-            s.card(7, From::Kestrel, [9.; PARTS]);
+            s.card(7, From::Sparrow, [9.; PARTS]);
         }
         assert!(s.cards.is_empty(), "The menu's own frames don't count");
         play(&mut s, &mut at, 10, 20., [0.; PARTS], None);
@@ -1029,7 +1029,7 @@ mod tests {
         let (title, note, step) = said(&o, 4.5, &[(Part::Card, 2.5)], None);
         assert_eq!(title, "Your graphics card is the limit");
         assert!(note.contains("doesn't say") && step.is_some());
-        // The original look has no shadows of Kestrel's to lower.
+        // The original look has no shadows of Sparrow's to lower.
         let plain = options(|o| o.preset("fancy"));
         assert!(lower(Part::Shadows, &plain).is_none() && lower(Part::Light, &plain).is_none());
     }

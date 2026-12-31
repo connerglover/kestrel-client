@@ -53,7 +53,7 @@ final class Requests {
     private static final ExecutorService AWAY = Executors.newFixedThreadPool(4, new ThreadFactory() {
         @Override
         public Thread newThread(Runnable work) {
-            Thread thread = new Thread(work, "Kestrel files");
+            Thread thread = new Thread(work, "Sparrow files");
             thread.setDaemon(true);
             return thread;
         }
@@ -251,7 +251,7 @@ final class Requests {
                 }
             }
         } else if (name.equals("dropped")) {
-            // Someone dropped a file on the window, and Kestrel put it where it belongs.
+            // Someone dropped a file on the window, and Sparrow put it where it belongs.
             if (first.equals("packs")) {
                 News.packs(client);
             } else {
@@ -377,7 +377,7 @@ final class Requests {
         }
     }
 
-    /** Kestrel exchanges the options file in between, so the game has to read it again. */
+    /** Sparrow exchanges the options file in between, so the game has to read it again. */
     private static void profile(MinecraftClient client, String name, JsonArray args) {
         GameOptions o = client.options;
         o.save();
@@ -606,7 +606,7 @@ final class Requests {
         WAITING.add(ask);
     }
 
-    /** Delete what Kestrel itself has unpacked. */
+    /** Delete what Sparrow itself has unpacked. */
     static void clear(File part) {
         File[] all = part.listFiles();
         for (int i = 0; all != null && i < all.length; i++) {

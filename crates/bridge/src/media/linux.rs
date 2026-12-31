@@ -74,7 +74,7 @@ fn artists(about: &All) -> String {
 }
 
 /// The file behind an address such as file:///home/me/a%20b.png. Pictures on the
-/// internet stay there, since nobody asked Kestrel to go online.
+/// internet stay there, since nobody asked Sparrow to go online.
 fn local(address: &str) -> Option<std::path::PathBuf> {
     let path = address.strip_prefix("file://")?.as_bytes();
     let mut out = Vec::new();

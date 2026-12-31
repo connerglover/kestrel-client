@@ -52,7 +52,7 @@ fn page(icon: &str, color: &str, title: &str, text: &str, scene: &[u8]) -> Strin
     };
     format!(
         "<!doctype html><html lang=\"en\"><meta charset=\"utf-8\">\
-         <meta name=\"viewport\" content=\"width=device-width\"><title>Kestrel</title>\
+         <meta name=\"viewport\" content=\"width=device-width\"><title>Sparrow</title>\
          <style>:root{{color-scheme:dark}}body{{margin:0;height:100vh;display:grid;\
          place-items:end center;color:#f2e6cf;font:600 15px/1.5 system-ui;\
          background:#0f141b {picture} center bottom/cover;image-rendering:pixelated}}\
@@ -173,7 +173,7 @@ impl Attempt {
                     CHECK,
                     "#5f9e3f",
                     "You're signed in",
-                    "Go back to Kestrel. You can close this page.",
+                    "Go back to Sparrow. You can close this page.",
                     &self.scene,
                 ),
             ),
@@ -183,7 +183,7 @@ impl Attempt {
                     CROSS,
                     "#c4493a",
                     "You're not signed in",
-                    "Go back to Kestrel to try again. You can close this page.",
+                    "Go back to Sparrow to try again. You can close this page.",
                     &self.scene,
                 ),
             ),
@@ -193,7 +193,7 @@ impl Attempt {
                     FIND,
                     "#a9b8c5",
                     "There is nothing here",
-                    "This page only works while you sign in to Kestrel.",
+                    "This page only works while you sign in to Sparrow.",
                     &[],
                 ),
             ),
@@ -306,7 +306,7 @@ mod tests {
         });
         assert_eq!(code.unwrap(), "M.C5+1");
         assert_eq!(pages.matches("404 Not Found").count(), 2);
-        assert!(pages.contains("Go back to Kestrel. You can close"));
+        assert!(pages.contains("Go back to Sparrow. You can close"));
         assert!(pages.contains("base64,AQEBAQ==)"));
         assert!(!pages.contains("M.C5"));
     }

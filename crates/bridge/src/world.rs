@@ -1,4 +1,4 @@
-//! Keeps what the game says about its world and has Kestrel's renderer draw it.
+//! Keeps what the game says about its world and has Sparrow's renderer draw it.
 use crate::{
     block::Block,
     far::Far,
@@ -25,7 +25,7 @@ const CORNER: usize = 28;
 /// Size of one corner in the renderer's meshes of blocks and of fluids.
 const STRIDE: [u64; 2] = [40, 32];
 
-/// What the game drew itself, before Kestrel adds the world. Each has a color
+/// What the game drew itself, before Sparrow adds the world. Each has a color
 /// and a distance.
 pub struct Things {
     pub world: [wgpu::TextureView; 2],
@@ -112,7 +112,7 @@ pub struct Look {
     cracks: Vec<([i32; 3], i32)>,
     /// Picture of the held item.
     held: String,
-    /// Whether Kestrel draws the falling rain.
+    /// Whether Sparrow draws the falling rain.
     drops: bool,
     /// Glowing creatures and the like, in whole blocks and the rest.
     lights: Vec<([i32; 3], Light)>,
@@ -137,7 +137,7 @@ struct Born {
     /// A place on the sheet of pictures.
     picture: Option<[f32; 2]>,
 }
-/// By the game's own numbers, then some that only Kestrel has.
+/// By the game's own numbers, then some that only Sparrow has.
 fn event(number: i32) -> Option<Event> {
     Some(match number {
         0 => Event::Poof,
@@ -383,7 +383,7 @@ impl Look {
     fn camera(&self, origin: [i32; 2]) -> Camera {
         let mut m: [[f32; 4]; 4] =
             std::array::from_fn(|c| std::array::from_fn(|r| self.view[c * 4 + r]));
-        // The game draws around the player. Kestrel draws from the loaded corner.
+        // The game draws around the player. Sparrow draws from the loaded corner.
         let from = self.from(origin);
         let [x, y, z, last] = &mut m;
         for (r, out) in last.iter_mut().enumerate() {

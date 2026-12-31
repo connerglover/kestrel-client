@@ -206,7 +206,7 @@ fn read(session: &Session, now: &mut Now) -> Result<()> {
 }
 
 pub fn look(asked: &mpsc::Receiver<Do>, to: &Weak<Mutex<Now>>, seen: &AtomicBool) {
-    // SAFETY: this thread is Kestrel's own and ends after its last use of COM.
+    // SAFETY: this thread is Sparrow's own and ends after its last use of COM.
     let _ = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
     let Ok(manager) = Manager::RequestAsync().and_then(|m| m.join()) else {
         return;

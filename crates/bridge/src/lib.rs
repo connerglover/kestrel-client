@@ -1,4 +1,4 @@
-//! Puts Kestrel inside the official game. The Java add-on loads this library and
+//! Puts Sparrow inside the official game. The Java add-on loads this library and
 //! hands over a few values each frame. Everything visible is drawn here.
 //!
 //! The add-on and this library share one block of memory. Both sides write and
@@ -72,7 +72,7 @@ mod entry {
     }
 
     /// Run one call from the game. A problem is written to the block and answers
-    /// -1, after which Kestrel stays off and the plain game carries on.
+    /// -1, after which Sparrow stays off and the plain game carries on.
     fn call(at: i64, size: i32, work: impl FnOnce(&mut Block) -> Result<i32, String>) -> i32 {
         if at == 0 || size <= 0 {
             return -1;
@@ -82,7 +82,7 @@ mod entry {
         let bytes = unsafe { std::slice::from_raw_parts_mut(at as *mut u8, size as usize) };
         let mut block = Block::new(bytes);
         let result = catch_unwind(AssertUnwindSafe(|| work(&mut block)))
-            .unwrap_or_else(|_| Err("Kestrel ran into an unexpected problem.".into()));
+            .unwrap_or_else(|_| Err("Sparrow ran into an unexpected problem.".into()));
         result.unwrap_or_else(|problem| {
             HOST.with(|h| {
                 if let Ok(mut h) = h.try_borrow_mut() {
@@ -97,7 +97,7 @@ mod entry {
     fn with(work: impl FnOnce(&mut Host) -> Result<i32, String>) -> Result<i32, String> {
         HOST.with(|h| match &mut *h.borrow_mut() {
             Some(host) => work(host),
-            None => Err("Kestrel isn't running.".into()),
+            None => Err("Sparrow isn't running.".into()),
         })
     }
     /// The same, and the time counts as this part of the frame.
@@ -294,7 +294,7 @@ mod entry {
     }
 
     /// Answers 1 if the blocks of Minecraft's own picture are drawn in its OpenGL from
-    /// here on, and 0 if Kestrel needs the block pictures first, see `atlas`.
+    /// here on, and 0 if Sparrow needs the block pictures first, see `atlas`.
     #[unsafe(no_mangle)]
     pub extern "system" fn Java_kestrel_Native_ground(
         _: *mut c_void,
@@ -316,7 +316,7 @@ mod entry {
         call(at, size, |_| under(Part::Hud, Host::laid))
     }
 
-    /// The game is about to draw its blocks, and later its water. Kestrel does both.
+    /// The game is about to draw its blocks, and later its water. Sparrow does both.
     #[unsafe(no_mangle)]
     pub extern "system" fn Java_kestrel_Native_flat(
         _: *mut c_void,

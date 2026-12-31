@@ -1,4 +1,4 @@
-//! The games that Kestrel has a page for. Everything else in Hypixel's own menu stays reachable
+//! The games that Sparrow has a page for. Everything else in Hypixel's own menu stays reachable
 //! there as it is.
 
 pub struct Game {

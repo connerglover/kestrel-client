@@ -71,7 +71,7 @@ public final class Colors {
         if (GL20.glGetProgrami(made, GL20.GL_LINK_STATUS) == GL11.GL_TRUE) {
             return made;
         }
-        System.out.println("[Kestrel] Could not add " + what + ". " + GL20.glGetProgramInfoLog(made, 500));
+        System.out.println("[Sparrow] Could not add " + what + ". " + GL20.glGetProgramInfoLog(made, 500));
         GL20.glDeleteProgram(made);
         return -1;
     }

@@ -1,4 +1,4 @@
-//! What a plugin sees of the game, and how it answers. Kestrel fills in only
+//! What a plugin sees of the game, and how it answers. Sparrow fills in only
 //! the groups that the plugin's description asks for. The rest stays zero.
 //! New fields go at the end of the last group, so older plugins keep working.
 use core::fmt::{self, Write};
@@ -209,7 +209,7 @@ groups! {
     Place { x: i32, y: i32, z: i32, name: Text<24>, }
     /// `places`: the ones in this dimension, nearest first.
     Places { list: [Place; 16], }
-    /// `news`: short messages from Kestrel itself.
+    /// `news`: short messages from Sparrow itself.
     News {
         /// Goes up with each message.
         count: i32,
@@ -266,7 +266,7 @@ groups! {
     }
     /// Also `items`.
     Extra {
-        /// The items named in the setting `items` of Kestrel's own counter.
+        /// The items named in the setting `items` of Sparrow's own counter.
         counted: [Slot; 8],
         /// How much of a usual hit the armor keeps off, in percent.
         guard: i32,
@@ -281,7 +281,7 @@ groups! {
         /// isn't known to forbid it.
         map: u8,
     }
-    /// What an item is called, for Kestrel itself. Plugins get no such list, because
+    /// What an item is called, for Sparrow itself. Plugins get no such list, because
     /// what they are sent has to fit into `ROOM`.
     Named {
         id: i32, kind: i32,
@@ -806,7 +806,7 @@ macro_rules! plugin {
         #[unsafe(no_mangle)]
         pub extern "C" fn kestrel_update_v2(length: i32) -> i64 {
             let update: fn(&mut $state, &$crate::live::Game, &mut $crate::live::Out) = $update;
-            // SAFETY: Kestrel never calls in twice at once, and the module has one thread.
+            // SAFETY: Sparrow never calls in twice at once, and the module has one thread.
             let (input, out, state) = unsafe {
                 (
                     &*&raw const INPUT,

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #![no_std]
 
-// Kestrel itself writes the messages. See crates/bridge/src/says.rs.
+// Sparrow itself writes the messages. See crates/bridge/src/says.rs.
 kestrel_sdk::plugin!(
     r##"{"id": "quick_messages", "name": "Quick messages", "note": "Says something or runs a command when you press a key. Some servers forbid it.", "words": "autotext hotkey macro macros command binds", "group": "Chat", "changes": ["speaks"], "settings": [
     {"id": "text_1", "under": "First", "label": "Say", "kind": "text", "default": ""},

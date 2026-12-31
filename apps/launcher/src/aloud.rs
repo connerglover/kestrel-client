@@ -52,7 +52,7 @@ pub fn page(ui: &Ui, dpi: f32) -> TreeUpdate {
         nodes.push((NodeId(one.key), node));
     }
     let mut window = Node::new(Kind::Window);
-    window.set_label("Kestrel");
+    window.set_label("Sparrow");
     window.set_children(nodes.iter().map(|n| n.0).collect::<Vec<_>>());
     let focus = ui.focus().map(NodeId);
     let focus = focus.filter(|f| nodes.iter().any(|n| n.0 == *f));

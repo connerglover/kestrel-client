@@ -755,7 +755,7 @@ fn goals(line: &str, runs: &Value) -> Option<(usize, usize, String)> {
     }
     let runs = runs.as_array().into_iter().flatten();
     let color = |r: &Value| r["color"].as_str().unwrap_or_default().to_lowercase();
-    // Kestrel's own grey is a little blue.
+    // Sparrow's own grey is a little blue.
     let grey = |c: &str| {
         let part = |i: usize| i32::from_str_radix(c.get(i..i + 2)?, 16).ok();
         let parts = [part(1), part(3), part(5)].map(Option::unwrap_or_default);

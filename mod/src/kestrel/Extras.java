@@ -405,7 +405,7 @@ public final class Extras {
     private static final List<double[]> spots = new ArrayList<double[]>();
     private static String told = "";
 
-    /** Kestrel's library sends one line for each: x, y, z and the name. */
+    /** Sparrow's library sends one line for each: x, y, z and the name. */
     static void marked(String all) {
         if (all.equals(told)) {
             return;

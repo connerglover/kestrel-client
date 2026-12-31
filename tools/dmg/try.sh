@@ -4,7 +4,7 @@ set -euo pipefail
 mkdir -p out/tried
 image=$(ls out/pack/*.dmg)
 place=$(hdiutil attach -nobrowse "$image" | sed -n 's/.*\(\/Volumes\/.*\)/\1/p' | tail -1)
-app="$place/Kestrel.app"
+app="$place/Sparrow.app"
 # A picture is nice to have, but the computer may not allow it.
 open "$place"; sleep 6
 screencapture -x out/tried/image.png || true
@@ -15,7 +15,7 @@ if codesign -dvv "$app" 2>&1 | grep -q "^Authority=Developer ID"; then
 fi
 lipo -info "$app/Contents/MacOS/kestrel-launcher" "$app/Contents/Resources/addon/libkestrel_bridge.dylib"
 [ -L "$place/Applications" ]
-copy=$(mktemp -d)/Kestrel.app; ditto "$app" "$copy"
+copy=$(mktemp -d)/Sparrow.app; ditto "$app" "$copy"
 HOME=$(mktemp -d) "$copy/Contents/MacOS/kestrel-launcher" & started=$!
 sleep 20
 screencapture -x out/tried/app.png || true

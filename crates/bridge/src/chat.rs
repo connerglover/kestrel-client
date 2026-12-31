@@ -1,4 +1,4 @@
-//! The messages of this session, as Kestrel shows them, and the words and
+//! The messages of this session, as Sparrow shows them, and the words and
 //! players whose messages the player doesn't want to see.
 use kestrel_interface::Value;
 use kestrel_overlay::menu::value;

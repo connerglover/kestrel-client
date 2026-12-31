@@ -86,7 +86,7 @@ impl Keyring {
         if place.as_str() == "/" || !self.unlock(std::slice::from_ref(&place))? {
             return Ok(false);
         }
-        let label = Variant::from("Kestrel sign-in");
+        let label = Variant::from("Sparrow sign-in");
         let traits = HashMap::from([
             ("org.freedesktop.Secret.Item.Label", label),
             ("org.freedesktop.Secret.Item.Attributes", about(file).into()),

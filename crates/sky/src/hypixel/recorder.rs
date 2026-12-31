@@ -1,5 +1,5 @@
 //! Keeps the server's menus, scoreboards and messages in one file on this computer, so that pages
-//! can be made for what Kestrel doesn't know yet. Only while the player wants it. Nothing is sent,
+//! can be made for what Sparrow doesn't know yet. Only while the player wants it. Nothing is sent,
 //! and names of players, what they say and what the player carries are left out.
 use super::{games::GAMES, people::is_name};
 use crate::{Menu, text::is};

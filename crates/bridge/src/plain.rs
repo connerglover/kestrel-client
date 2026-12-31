@@ -1,4 +1,4 @@
-//! Draws Minecraft's own picture of its blocks, without any light of Kestrel's.
+//! Draws Minecraft's own picture of its blocks, without any light of Sparrow's.
 //!
 //! The game's meshes are used as they are, in a few large buffers, so a whole
 //! layer is one run of draws without anything to change in between.

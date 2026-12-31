@@ -640,7 +640,7 @@ mod tests {
         game.sky.put(&mut |b| new += b.len());
         assert!(bytes.len() - new <= crate::live::SHORT);
         assert_eq!(Game::take(&mut &bytes[..]), game);
-        // A plugin made for a newer Kestrel sees zeros at the end.
+        // A plugin made for a newer Sparrow sees zeros at the end.
         assert_eq!(Game::take(&mut &bytes[..100]).fight.reach, 0.);
         assert_eq!(Text::<4>::new("abcé").str(), "abc");
         let short = [0., -1234., 9999., 12345., 1234567., 9.876e9];

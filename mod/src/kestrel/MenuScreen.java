@@ -3,12 +3,12 @@ package kestrel;
 import net.minecraft.client.gui.screen.Screen;
 import org.lwjgl.input.Keyboard;
 
-/** Stands in for the game's own menus. Kestrel draws it and reads its input. */
+/** Stands in for the game's own menus. Sparrow draws it and reads its input. */
 public final class MenuScreen extends Screen {
     static final int HOME = 1;
     static final int PAUSED = 2;
     static final int DEAD = 3;
-    /** One of the game's screens that Kestrel only draws. See `Views`. */
+    /** One of the game's screens that Sparrow only draws. See `Views`. */
     static final int VIEW = 4;
     /** The quick menu. The game goes on behind it. */
     static final int QUICK = 5;

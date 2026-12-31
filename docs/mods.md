@@ -1,6 +1,6 @@
 # Mods of other clients
 
-The owner listed what Kestrel should have on 2026-12-23, with pictures of Lunar and OneClient. This is every mod on those pictures and where it stands. Kestrel makes its own version of each. Nothing is taken from those clients.
+The owner listed what Sparrow should have on 2026-12-23, with pictures of Lunar and OneClient. This is every mod on those pictures and where it stands. Sparrow makes its own version of each. Nothing is taken from those clients.
 
 # The owner's list
 
@@ -24,13 +24,13 @@ The owner listed what Kestrel should have on 2026-12-23, with pictures of Lunar 
 
 # Already there
 
-| In other clients | In Kestrel |
+| In other clients | In Sparrow |
 | --- | --- |
 | Better Advancements | Progress in the menu: the achievements as a tree with search, and what each one needs |
 | Better Stats | Progress in the menu: items, creatures and everything else the game counts. Eight numbers can stay on the HUD |
 | Better Block Entities | Chests, ender chests, signs and heads that don't move are drawn a section at a time. Banners wave, so they stay as they were |
 | Controlify | Every button and eight parts of a radial menu can do anything the game or a plugin has a key for. A guide on the screen, a keyboard to type with, vibration, looking by moving the controller, flick stick, measured dead zones, slots that catch the pointer, a battery warning and settings for each controller. Missing: setting up a controller that SDL doesn't know, resistance in DualSense triggers, and two controllers at once |
-| Freecam | A plugin: flying straight or gliding, speeds, what the camera flies through, where it starts, nine cameras that stay, moving yourself meanwhile, full brightness, stopping on damage and holding yourself in place. Off on every server while Kestrel keeps to servers' rules. Missing: turning fog off |
+| Freecam | A plugin: flying straight or gliding, speeds, what the camera flies through, where it starts, nine cameras that stay, moving yourself meanwhile, full brightness, stopping on damage and holding yourself in place. Off on every server while Sparrow keeps to servers' rules. Missing: turning fog off |
 | Immersive Hotbar | Settings of three plugins, off at first. Hotbar: items that grow and shrink when they arrive or are used and tilt with the switch, smooth or bouncy, with a strength and a size for the chosen one. Item name: gliding in. Experience: a bar that fills smoothly and sparks with a new level. Minecraft 1.8.9 has no second hand |
 | Pickup Notifications | Picked up items: names with their rarity, experience, how many lines at once while the rest waits, and the picture's side. Place, size, background and shadow belong to every HUD plugin |
 | Screenshot Gallery | The Screenshots page in the journal: large with the arrow keys, over the whole screen, copying, deleting, and showing the file in its folder. It loads 24 at a time |
@@ -49,7 +49,7 @@ Built 2026-12-24 as plugins that say what the game draws: dropped items that lie
 
 The rest was built 2026-12-25:
 
-| Mod | In Kestrel |
+| Mod | In Sparrow |
 | --- | --- |
 | 3D skin layers | Built for every shader ([evidence](shaders.md#3d-skins)) |
 | Wavy capes | Wavy capes. Tried with a made-up cape on the own player |
@@ -60,7 +60,7 @@ The rest was built 2026-12-25:
 
 Built 2026-12-24. The first three are off until the player turns them on.
 
-| Mod | In Kestrel |
+| Mod | In Sparrow |
 | --- | --- |
 | AutoGG, AutoGL, AutoTip | Good game: the player's own words when a match ends or begins, and `/tip all` on Hypixel every 15 minutes |
 | Auto text, command keys | Quick messages: five keys, each with a message or a command |
@@ -74,7 +74,7 @@ Only messages from the server start them, so other players can't. Hypixel's rule
 
 Built 2026-12-24 and tried in one's own world.
 
-| Mod | In Kestrel |
+| Mod | In Sparrow |
 | --- | --- |
 | Stream hider, name hider | Hide names: You and Player instead of names in chat, the player list, the scoreboard, labels and signs, and if wanted without the skins of others and the server address. Names that a server splits with color codes stay |
 | Sound subtitles | Subtitles: what you hear and from which side, on the HUD. On Hypixel without the side |
@@ -90,7 +90,7 @@ Built 2026-12-24 and tried in one's own world.
 
 Research on 2026-12-25 looked at what players use in other clients, launchers and PvP mods. Built the same day and tried in one's own world:
 
-| Common elsewhere | In Kestrel |
+| Common elsewhere | In Sparrow |
 | --- | --- |
 | Overlay remover, clean view, arrow remover, own potion particles | Clutter |
 | Low health alert, low block alert, armor alert | Warnings, with a sound and red corners |
@@ -111,12 +111,12 @@ Research on 2026-12-25 looked at what players use in other clients, launchers an
 | Logo or picture on the HUD | Your picture, a PNG in the folder `pictures` |
 | Sliding hotbar | Hotbar |
 | Messages that stay longer, a sound for your name | Chat |
-| Search in the creative menu | Kestrel's creative menu |
+| Search in the creative menu | Sparrow's creative menu |
 | Mouse stays in place between chests, quieter in the background | Settings, Controls and Sound |
 
 Added later that day and tried the same way:
 
-| Common elsewhere | In Kestrel |
+| Common elsewhere | In Sparrow |
 | --- | --- |
 | Chat tabs, private messages, faces, sliding messages | Chat. The tab Private knows the game's whispers and lines such as "From Alex:" |
 | Filters for joins, leaves and achievements, a key to see more messages | Chat |
@@ -130,12 +130,12 @@ Added later that day and tried the same way:
 
 Added after that, the same day:
 
-| Common elsewhere | In Kestrel |
+| Common elsewhere | In Sparrow |
 | --- | --- |
 | Minimap | Map: the highest blocks around you, turned with you or with north on top, and the places from your notes. No players and no creatures. It doesn't show under a roof such as the Nether's |
 | Entity list | Creatures in sight: how many of each kind you see. Nothing behind walls, nothing invisible and no players |
 | WorldEdit selection (WorldEditCUI) | WorldEdit selection. While it is on, it tells servers that it can show one. Boxes are exact, other shapes get the box around them |
-| Discord status | Discord status: that you play, for how long and, if you want, on which server. Off at first. It needs the number of an app that you or Kestrel's publisher made on Discord |
+| Discord status | Discord status: that you play, for how long and, if you want, on which server. Off at first. It needs the number of an app that you or Sparrow's publisher made on Discord |
 | Play again | Play again: a key sends the command with which the server offered another match. Off at first |
 | Clips, death replays | Replays: F8 keeps the last 30 seconds, and deaths, wins and defeats are marked in each replay ([how](real-game.md#replays)) |
 | Boss bar without its bar | Boss health, Show the bar: off leaves only the text |

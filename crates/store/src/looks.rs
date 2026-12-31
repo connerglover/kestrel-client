@@ -1,4 +1,4 @@
-//! Which of Kestrel's shaders a player uses, in the options file that the game and
+//! Which of Sparrow's shaders a player uses, in the options file that the game and
 //! the launcher share. A look is a preset of a shader pack, or the player's own.
 use crate::own::CAMERA;
 use serde_json::{Map, Value as Json};
@@ -7,11 +7,11 @@ use std::{fs, path::Path};
 pub const SCHEMA: u64 = 2;
 /// What a new player starts with.
 pub const FIRST: (&str, &str) = ("classic", "fancy");
-/// Kestrel's own shaders, by the names of their folders. No two have a preset of
+/// Sparrow's own shaders, by the names of their folders. No two have a preset of
 /// the same name, so that name alone says which one it is.
 pub const PACKS: [&str; 5] = ["competitive", "classic", "enhanced", "fantasy", "photoreal"];
 
-/// The shader that one of Kestrel's presets belongs to, and its step from 1 to 4.
+/// The shader that one of Sparrow's presets belongs to, and its step from 1 to 4.
 pub fn pack_of(preset: &str) -> Option<(&'static str, Option<u32>)> {
     if ["fast", "fancy"].contains(&preset) {
         return Some((FIRST.0, None));
@@ -20,7 +20,7 @@ pub fn pack_of(preset: &str) -> Option<(&'static str, Option<u32>)> {
     let pack = PACKS.into_iter().find(|p| *p == name)?;
     Some((pack, preset[name.len()..].parse().ok()))
 }
-/// The preset to start one of Kestrel's shaders with.
+/// The preset to start one of Sparrow's shaders with.
 pub fn usual(pack: &str) -> Option<&'static str> {
     Some(match pack {
         "competitive" => "competitive",
@@ -68,7 +68,7 @@ pub fn key(pack: &str, look: &str) -> String {
         format!("{pack}/{look}")
     }
 }
-/// Use another of Kestrel's presets. What the player changed about the look before
+/// Use another of Sparrow's presets. What the player changed about the look before
 /// waits for its return, and the camera stays.
 pub fn swap(all: &mut Map<String, Json>, look: &str) {
     let Some((pack, _)) = pack_of(look) else {

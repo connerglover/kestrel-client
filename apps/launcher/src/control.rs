@@ -18,7 +18,7 @@ const SHOWN: usize = 200;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
     Plain,
-    Kestrel,
+    Sparrow,
     Warning,
     Error,
 }
@@ -96,8 +96,8 @@ impl Reader {
                 });
             if bad { Kind::Error } else { Kind::Plain }
         });
-        if let Some(own) = text.strip_prefix("[Kestrel] ") {
-            (kind, text) = (Kind::Kestrel, own);
+        if let Some(own) = text.strip_prefix("[Sparrow] ") {
+            (kind, text) = (Kind::Sparrow, own);
         }
         // Twitch closed this long ago, so it fails for everyone.
         if text.contains("twitch") {
@@ -190,7 +190,7 @@ pub enum State {
 pub struct Control {
     pub state: State,
     profile: String,
-    /// Empty for builds that Kestrel knows nothing about.
+    /// Empty for builds that Sparrow knows nothing about.
     steps: Vec<String>,
     /// How long each finished step took, in seconds.
     took: Vec<f64>,
@@ -207,7 +207,7 @@ const MARKS: [(usize, &str); 4] = [
     (5, "textures-atlas"),
     (6, "Ready."),
     // Its own half didn't load, and Minecraft goes on without it.
-    (6, "Kestrel is off."),
+    (6, "Sparrow is off."),
 ];
 
 impl Control {
@@ -220,9 +220,9 @@ impl Control {
                 "Open the game window".into(),
                 "Load resource packs and sounds".into(),
                 match n {
-                    0 => "Load Kestrel without plugins".into(),
-                    1 => "Load Kestrel and 1 plugin".into(),
-                    n => format!("Load Kestrel and {n} plugins"),
+                    0 => "Load Sparrow without plugins".into(),
+                    1 => "Load Sparrow and 1 plugin".into(),
+                    n => format!("Load Sparrow and {n} plugins"),
                 },
             ]
         });
@@ -240,7 +240,7 @@ impl Control {
         }
     }
     pub fn note(&mut self, text: impl Into<String>) {
-        self.add(Line::new(Kind::Kestrel, text.into()));
+        self.add(Line::new(Kind::Sparrow, text.into()));
     }
     /// Everything before this step is done.
     pub fn reach(&mut self, step: usize) {
@@ -273,7 +273,7 @@ impl Control {
                 self.reach(3);
             }
             let mark = |m: &&(usize, &str)| match m.0 {
-                6 => line.kind == Kind::Kestrel && line.text.starts_with(m.1),
+                6 => line.kind == Kind::Sparrow && line.text.starts_with(m.1),
                 _ => line.text.contains(m.1),
             };
             // Resource packs load again whenever the player changes them.
@@ -332,7 +332,7 @@ impl Control {
         let lines = self.chosen().skip(count.saturating_sub(SHOWN)).map(|l| {
             let kind = match l.kind {
                 Kind::Plain => "plain",
-                Kind::Kestrel => "kestrel",
+                Kind::Sparrow => "kestrel",
                 Kind::Warning => "warning",
                 Kind::Error => "error",
             };
@@ -381,7 +381,7 @@ fn gigabytes(memory: &str) -> Option<f64> {
 #[test]
 fn the_games_log_becomes_lines_without_secrets() {
     let mut r = Reader::new(vec!["topsecret".into()]);
-    let text = "  <log4j:Event logger=\"a\" timestamp=\"1\" level=\"WARN\" thread=\"b\">\n    <log4j:Message><![CDATA[First\nsecond topsecret]]></log4j:Message>\n    <log4j:Throwable><![CDATA[java.io.IOException: gone\r\n\tat a.b(C.java:1)\r\n]]></log4j:Throwable>\n  </log4j:Event>\n[Kestrel] Ready.\njava.lang.OutOfMemoryError: Java heap space\nplain: words\n--accessToken eyJabc\nhal";
+    let text = "  <log4j:Event logger=\"a\" timestamp=\"1\" level=\"WARN\" thread=\"b\">\n    <log4j:Message><![CDATA[First\nsecond topsecret]]></log4j:Message>\n    <log4j:Throwable><![CDATA[java.io.IOException: gone\r\n\tat a.b(C.java:1)\r\n]]></log4j:Throwable>\n  </log4j:Event>\n[Sparrow] Ready.\njava.lang.OutOfMemoryError: Java heap space\nplain: words\n--accessToken eyJabc\nhal";
     // It arrives in pieces that end anywhere.
     let mut lines = Vec::new();
     for piece in text.as_bytes().chunks(7) {
@@ -397,7 +397,7 @@ fn the_games_log_becomes_lines_without_secrets() {
             (Warning, "second [removed]"),
             (Warning, "java.io.IOException: gone"),
             (Warning, "    at a.b(C.java:1)"),
-            (Kestrel, "Ready."),
+            (Sparrow, "Ready."),
             (Error, "java.lang.OutOfMemoryError: Java heap space"),
             (Plain, "plain: words"),
             (Plain, "--accessToken [removed]"),
@@ -430,10 +430,10 @@ fn the_steps_follow_the_log_and_the_log_can_be_searched() {
         line(Kind::Warning, "Odd thing"),
     ]);
     assert_eq!(now(&c), 6.);
-    assert!(c.wrote(vec![line(Kind::Kestrel, "Ready.")]));
+    assert!(c.wrote(vec![line(Kind::Sparrow, "Ready.")]));
     assert_eq!(c.state, State::Open);
     // Only once.
-    assert!(!c.wrote(vec![line(Kind::Kestrel, "Ready.")]));
+    assert!(!c.wrote(vec![line(Kind::Sparrow, "Ready.")]));
 
     let count = |c: &Control| c.data().field("lines").list().len();
     c.show("warnings");

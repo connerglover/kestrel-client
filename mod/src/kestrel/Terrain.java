@@ -440,7 +440,7 @@ public final class Terrain {
         count = end;
     }
 
-    /** Kestrel has those already, see `World.layers`. */
+    /** Sparrow has those already, see `World.layers`. */
     public static List<?> glass(List<?> all) {
         return World.plain ? java.util.Collections.emptyList() : all;
     }

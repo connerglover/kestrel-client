@@ -97,7 +97,7 @@ pub const CONTRACT: Contract = Contract {
         "pointer",
         "progress",
         "maker",
-        // What Kestrel keeps for the player.
+        // What Sparrow keeps for the player.
         "notes",
         "stats",
         "shots",
@@ -122,7 +122,7 @@ pub const CONTRACT: Contract = Contract {
         "app_data",
         // Hypixel's games, party and friends.
         "hypixel",
-        // Friends, party and looks, in builds that know Kestrel's server.
+        // Friends, party and looks, in builds that know Sparrow's server.
         "online",
     ],
     actions: &[
@@ -506,7 +506,7 @@ pub struct Menu {
     hand: Hand,
     pointer: [f32; 2],
     message: String,
-    /// Whether Kestrel can draw the world here, so its looks have an effect.
+    /// Whether Sparrow can draw the world here, so its looks have an effect.
     pub looks: bool,
     facts: BTreeMap<String, Value>,
     /// A world that `message` can bring back.
@@ -616,7 +616,7 @@ fn read_shipped(name: &str) -> io::Result<Vec<u8>> {
     file.map(|f| f.1.to_vec())
         .ok_or_else(|| io::ErrorKind::NotFound.into())
 }
-/// A file for the game from a theme's folder, or Kestrel's if it isn't there.
+/// A file for the game from a theme's folder, or Sparrow's if it isn't there.
 pub fn read(folder: Option<&Path>, name: &str) -> io::Result<Vec<u8>> {
     match folder.map(|f| read_from(f, name)) {
         Some(Err(e)) if e.kind() == io::ErrorKind::NotFound => read_shipped(name),
@@ -624,7 +624,7 @@ pub fn read(folder: Option<&Path>, name: &str) -> io::Result<Vec<u8>> {
         None => read_shipped(name),
     }
 }
-/// What Kestrel comes with.
+/// What Sparrow comes with.
 pub fn original(file: &str) -> &'static str {
     let found = SHIPPED.iter().find(|f| f.0 == file);
     found.map_or("", |f| std::str::from_utf8(f.1).unwrap_or_default())
@@ -651,7 +651,7 @@ fn shipped(file: &str, contract: Contract) -> Result<Theme> {
     Theme::load_file(file, read_shipped, contract)
 }
 
-/// Load one of a theme's in-game files. Themes without it use Kestrel's.
+/// Load one of a theme's in-game files. Themes without it use Sparrow's.
 pub(crate) fn load(
     folder: Option<&Path>,
     file: &str,
@@ -674,7 +674,7 @@ fn theme(folder: Option<&Path>) -> Result<(Theme, String)> {
     load(folder, FILE, SCREEN, CONTRACT)
 }
 
-/// The theme folder Kestrel's launcher chose, when it started this game.
+/// The theme folder Sparrow's launcher chose, when it started this game.
 pub fn chosen_theme() -> Option<std::path::PathBuf> {
     let file = std::env::var_os("KESTREL_LAUNCH")?;
     let bytes = std::fs::read(file).ok()?;
@@ -972,7 +972,7 @@ impl Menu {
     }
     /// Values that whoever runs the menu keeps itself, such as the plugins.
     pub fn fact(&mut self, name: &str, value: Value) {
-        // Kestrel speaks the language that Minecraft is set to.
+        // Sparrow speaks the language that Minecraft is set to.
         if name == "languages" {
             let on = value.list().iter().find(|l| l.field("on").truthy());
             let code = on.map(|l| l.field("id").text()).unwrap_or_default();
@@ -2214,7 +2214,7 @@ mod tests {
                 {"id": "a", "profile": 1, "name": "Default", "gone": false, "why": "Before a change", "age": "Backed up 2 hours ago"},
                 {"id": "b", "profile": 9, "name": "Old", "gone": true, "why": "Before it was deleted", "age": "Backed up 3 days ago"}],
             "themes": [
-                {"id": "kestrel", "name": "Kestrel", "note": "Comes with Kestrel", "here": true},
+                {"id": "kestrel", "name": "Sparrow", "note": "Comes with Sparrow", "here": true},
                 {"id": "my/mine", "name": "mine", "note": "Changes the HUD", "here": false}],
             "layout": {"hud": false, "menu": false},
         });
@@ -2312,7 +2312,7 @@ mod tests {
             "{shown:?}"
         );
         w.click("Done");
-        w.click("Use Kestrel's menus instead");
+        w.click("Use Sparrow's menus instead");
         assert!(!w.options.on("mc_menus"));
         assert_eq!(w.ui.state("page").text().as_ref(), "look");
     }
@@ -2531,10 +2531,10 @@ mod tests {
         // The main menu has them too, beside its own buttons.
         w.info.status = Status::Home;
         w.wait();
-        assert!(sees(&w, "9:38 PM") && sees(&w, "Kestrel"));
+        assert!(sees(&w, "9:38 PM") && sees(&w, "Sparrow"));
         assert_eq!(w.click("Next"), ["media_do"]);
         w.click("Edit widgets");
-        assert!(!sees(&w, "Kestrel") && !sees(&w, "Make your own"));
+        assert!(!sees(&w, "Sparrow") && !sees(&w, "Make your own"));
         assert_eq!(w.click("Remove Clock"), ["widget_remove"]);
         w.click("Done");
         w.click("Singleplayer");

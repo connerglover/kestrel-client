@@ -3,4 +3,4 @@ name = "kestrel-sdk"
 version.workspace = true
 edition.workspace = true
 license = "MIT OR Apache-2.0"
-description = "Typed Kestrel display bindings for Rust WebAssembly plugins"
+description = "Typed Sparrow display bindings for Rust WebAssembly plugins"

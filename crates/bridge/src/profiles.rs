@@ -115,7 +115,7 @@ impl Profiles {
         };
         self.backups.iter().map(one).collect()
     }
-    /// Kestrel's theme and those in the themes folder.
+    /// Sparrow's theme and those in the themes folder.
     pub fn themes(&self) -> Value {
         let here = self.own.peek(self.here).map_or(THEME.into(), |l| l.theme);
         let one = |id: &str, name: &str, note: &str| {
@@ -149,7 +149,7 @@ impl Profiles {
         let own = names
             .iter()
             .map(|(n, note)| one(&format!("my/{n}"), n, note));
-        std::iter::once(one(THEME, "Kestrel", "Comes with Kestrel"))
+        std::iter::once(one(THEME, "Sparrow", "Comes with Sparrow"))
             .chain(own)
             .collect()
     }
@@ -168,7 +168,7 @@ impl Profiles {
     pub fn folder(&self) -> PathBuf {
         self.own.folder(self.here)
     }
-    /// The folder of the profile's theme, if it isn't one of Kestrel's.
+    /// The folder of the profile's theme, if it isn't one of Sparrow's.
     pub fn theme(&self) -> Option<PathBuf> {
         let look = self.own.peek(self.here)?;
         own::theme_folder(&self.home, &look.theme)
@@ -211,7 +211,7 @@ impl Profiles {
         }
         Ok(name.into())
     }
-    /// Add a profile that has everything another one has, or Kestrel's defaults
+    /// Add a profile that has everything another one has, or Sparrow's defaults
     /// without one. The game has to save its options first.
     pub fn add(
         &mut self,

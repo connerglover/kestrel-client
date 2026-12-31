@@ -87,7 +87,7 @@ pub enum Ask {
     Minimize,
     Maximize,
     Close,
-    /// Close, and let the other version of Kestrel take over.
+    /// Close, and let the other version of Sparrow take over.
     HandOver,
 }
 
@@ -398,7 +398,7 @@ impl Desk {
                 let name = self.library.profile_name(number);
                 let name = name.ok_or("That profile was removed.")?.to_string();
                 let args = vec!["--launch".into(), "--profile".into(), name.clone()];
-                (format!("Kestrel {name}"), args)
+                (format!("Sparrow {name}"), args)
             }
             "server" => {
                 let server = self
@@ -732,7 +732,7 @@ impl Desk {
     pub fn look_for_updates(&mut self) -> Result<Ask> {
         let job = self.updates.look()?;
         let host = self.updates.host();
-        self.talk(&host, "To look for a new version of Kestrel");
+        self.talk(&host, "To look for a new version of Sparrow");
         Ok(Ask::Do(Work::Update(job)))
     }
     /// Look for worlds, servers and pictures again.
@@ -1427,7 +1427,7 @@ impl Desk {
     fn report(&self) -> Result<String> {
         let crash = self.crash.as_ref().ok_or("There is no crash to report.")?;
         let mut about = format!(
-            "Kestrel {} on {} {}\nThe game ran for {} minutes",
+            "Sparrow {} on {} {}\nThe game ran for {} minutes",
             env!("CARGO_PKG_VERSION"),
             std::env::consts::OS,
             std::env::consts::ARCH,
@@ -1446,7 +1446,7 @@ impl Desk {
         Ok(crash.left.report(&about, &secrets(&self.library)))
     }
 
-    /// Edit the theme on screen. One that ships with Kestrel is copied first.
+    /// Edit the theme on screen. One that ships with Sparrow is copied first.
     pub fn edit(&mut self) -> Result<()> {
         if self.editor.is_some() {
             return Ok(());
@@ -1709,7 +1709,7 @@ impl Desk {
             }
             "update_use" | "update_back" => {
                 if self.running.is_some() || self.getting.is_some() {
-                    return Err("Close Minecraft first, since it uses Kestrel's files.".into());
+                    return Err("Close Minecraft first, since it uses Sparrow's files.".into());
                 }
                 match &**name {
                     "update_use" => self.updates.use_it()?,
@@ -1822,7 +1822,7 @@ impl Desk {
             "link_open" => {
                 let link = args[0].text().to_string();
                 if !safe_link(&link) {
-                    return Err("This theme's link goes to a site Kestrel doesn't open.".into());
+                    return Err("This theme's link goes to a site Sparrow doesn't open.".into());
                 }
                 asks.push(Ask::Link(link));
             }

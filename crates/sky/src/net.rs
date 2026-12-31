@@ -1,6 +1,6 @@
 //! Gets lists from the internet in the background, only while a plugin that needs them is on
 //! and the player is on SkyBlock. Nothing about the player is ever sent. A name that someone looks
-//! up goes to Kestrel's own server.
+//! up goes to Sparrow's own server.
 use crate::{
     Settings,
     facts::Facts,
@@ -29,7 +29,7 @@ const PACKS: [(&str, &str); 2] = [
         "https://codeload.github.com/SkyHanniStudios/SkyHanni-REPO/zip/refs/heads/main",
     ),
 ];
-/// Kestrel's own server, `server/profiles`. A build without it can't look up players.
+/// Sparrow's own server, `server/profiles`. A build without it can't look up players.
 const PEOPLE: Option<&str> = option_env!("KESTREL_PROFILES");
 pub const PEOPLE_KNOWN: bool = PEOPLE.is_some();
 /// The most that one answer may have.

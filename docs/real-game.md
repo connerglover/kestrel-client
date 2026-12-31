@@ -1,26 +1,26 @@
-# Kestrel in the original game
+# Sparrow in the original game
 
-The launcher's **Minecraft 1.8.9** build is Mojang's own game with Kestrel added. It is the place to try menus, HUD, plugins and themes before they reach the private Rust game. Both use the same crates, so nothing is written twice.
+The launcher's **Minecraft 1.8.9** build is Mojang's own game with Sparrow added. It is the place to try menus, HUD, plugins and themes before they reach the private Rust game. Both use the same crates, so nothing is written twice.
 
 ## How it works
 
 1. `crates/stock` downloads the game, its libraries, sounds and Java 8 from Mojang into the launcher's `minecraft` folder. Every file has a known SHA-1 and size, and the version list itself is pinned. Matching files from another launcher on the computer are copied instead of downloaded. For Apple's processors, Java and the window library come from [elsewhere](#on-a-mac).
-2. The game starts with Kestrel's add-on (`mod/`). As some of the game's classes load, the add-on inserts a few calls into them, listed in `mod/src/kestrel/Agent.java`. The files on disk stay as Mojang made them.
-3. The add-on loads `crates/bridge`, which opens Vulkan on the same graphics card, or Metal on a Mac. The game's OpenGL picture and Kestrel's drawing share graphics memory, so nothing is copied through the processor.
+2. The game starts with Sparrow's add-on (`mod/`). As some of the game's classes load, the add-on inserts a few calls into them, listed in `mod/src/kestrel/Agent.java`. The files on disk stay as Mojang made them.
+3. The add-on loads `crates/bridge`, which opens Vulkan on the same graphics card, or Metal on a Mac. The game's OpenGL picture and Sparrow's drawing share graphics memory, so nothing is copied through the processor.
 
-If any part fails, Kestrel turns itself off, writes the reason to the log and the plain game carries on.
+If any part fails, Sparrow turns itself off, writes the reason to the log and the plain game carries on.
 
 ## What works
 
-Every screen of Minecraft that you can reach while playing is Kestrel's: the main menu, worlds, world creation with flat and customized worlds, servers, settings, pause, death, loading, connecting, inventories and every block with items, trading, chat, signs, command blocks, books, achievements, statistics, credits and the list of players. The HUD, 82 [plugins](plugins.md) and themes work too. The demo's screens are left out, since Kestrel never starts the demo.
+Every screen of Minecraft that you can reach while playing is Sparrow's: the main menu, worlds, world creation with flat and customized worlds, servers, settings, pause, death, loading, connecting, inventories and every block with items, trading, chat, signs, command blocks, books, achievements, statistics, credits and the list of players. The HUD, 82 [plugins](plugins.md) and themes work too. The demo's screens are left out, since Sparrow never starts the demo.
 
 Minecraft's own screen stays open underneath for the ones that need its rules. `Views.java` and `Boxes.java` tell the theme what it holds and pass clicks and keys on, so items move exactly as they do in Minecraft. `Plugins.java` tells plugins about the game and carries out what they change.
 
 `mod/src/kestrel/News.java` tells the menu about the game as JSON. The menu answers with requests, which `Requests.java` carries out with the game's own calls. The menu itself is in `crates/overlay` and `themes/kestrel/game.kui`.
 
-Settings, plugins and profiles are in one window. Right Shift opens a quick menu with a search over all of it. The HUD page also opens the HUD arranger and the interface editor, and Ctrl+E edits the page that is open. Changes are saved as `hud.kui` and `game.kui` in the theme's folder if it has those files, and otherwise in the [profile's folder](#profiles). A changed HUD or menu keeps working when Kestrel's own changes: what is new in it is added to the player's copy (`crates/overlay/src/merge.rs`).
+Settings, plugins and profiles are in one window. Right Shift opens a quick menu with a search over all of it. The HUD page also opens the HUD arranger and the interface editor, and Ctrl+E edits the page that is open. Changes are saved as `hud.kui` and `game.kui` in the theme's folder if it has those files, and otherwise in the [profile's folder](#profiles). A changed HUD or menu keeps working when Sparrow's own changes: what is new in it is added to the player's copy (`crates/overlay/src/merge.rs`).
 
-Kestrel draws the whole HUD: hotbar, hearts, armor, food, air, experience, item names, titles, boss health, scoreboard, chat, player list, the F3 screen with its frame graph and where the time goes, and the menu of spectators. Each is a plugin in the group Game HUD, so it can be turned off, resized, moved and restyled. `Parts.java` tells the theme what Minecraft would show. The [theme of the HUD](themes.md#the-theme-of-the-hud) is Kestrel, Classic, Minecraft or one the player makes. Minecraft uses the pictures and letters of the resource pack. The shades of a worn pumpkin, a portal and sleep are part of the HUD too, under everything else. Minecraft still draws its crosshair unless the crosshair plugin is on. Tried on 2026-12-25 in the Kestrel look only: each of the three in a world of the player's own.
+Sparrow draws the whole HUD: hotbar, hearts, armor, food, air, experience, item names, titles, boss health, scoreboard, chat, player list, the F3 screen with its frame graph and where the time goes, and the menu of spectators. Each is a plugin in the group Game HUD, so it can be turned off, resized, moved and restyled. `Parts.java` tells the theme what Minecraft would show. The [theme of the HUD](themes.md#the-theme-of-the-hud) is Sparrow, Classic, Minecraft or one the player makes. Minecraft uses the pictures and letters of the resource pack. The shades of a worn pumpkin, a portal and sleep are part of the HUD too, under everything else. Minecraft still draws its crosshair unless the crosshair plugin is on. Tried on 2026-12-25 in the Sparrow look only: each of the three in a world of the player's own.
 
 At 854 x 480 and 1005 x 667 the Minecraft look had the same pixels as Minecraft's own HUD, apart from things that move in between, for the hotbar, hearts, absorption, armor, food, air, experience, boss bar, titles, scoreboard, a list of 24 players and chat. Not compared: the health of a mount, a horse's jump, the message above the hotbar, hearts in the player list and unusual resource packs. The second line of a long chat message lacks Minecraft's one space at its start. That was before the HUD got themes on 2026-12-24, and the pixels weren't compared again since. In one scene there were about 640 frames per second with the hotbar alone and about 600 with everything in survival.
 
@@ -30,7 +30,7 @@ Crafting tables and brewing stands list what the player's items make. In the pla
 
 The creative inventory shows items and the player's own slots beside each other, only the items, or only the inventory. Resource packs and worlds can be dropped on the game's window.
 
-Deleting a world moves it to `deleted worlds` in the game's folder, with the date in `kestrel-deleted.txt`. After 30 days it is removed when the list of worlds opens. Worlds deleted before 2026-12-26 have no date, so their 30 days start when Kestrel sees them. A box in the delete window removes a world at once. Favorites and the time on each server are in `kestrel-places.json`, and the time in a world is what Minecraft counted itself. Favorites stay at the top and can't be deleted. All of this was tried on 2026-12-26 except restoring, a server's time and a second player's statistics. Backups are zip files in `backups`. A picture of a world is saved in its folder as `kestrel.jpg` when the pause menu opens.
+Deleting a world moves it to `deleted worlds` in the game's folder, with the date in `kestrel-deleted.txt`. After 30 days it is removed when the list of worlds opens. Worlds deleted before 2026-12-26 have no date, so their 30 days start when Sparrow sees them. A box in the delete window removes a world at once. Favorites and the time on each server are in `kestrel-places.json`, and the time in a world is what Minecraft counted itself. Favorites stay at the top and can't be deleted. All of this was tried on 2026-12-26 except restoring, a server's time and a second player's statistics. Backups are zip files in `backups`. A picture of a world is saved in its folder as `kestrel.jpg` when the pause menu opens.
 
 Tried on 2026-12-24 in the test game: every settings page, also from the main menu, the quick menu, all three HUD themes at 1280 x 720 and 1920 x 1080, a theme with another font, settings of one plugin, and an older layout with moved parts, which kept its places at 720p, 1080p and 1440p. Plugin looks from before became themes. Not tried: the familiar menus with the new window, and giving one plugin another theme by hand.
 
@@ -40,7 +40,7 @@ Every [shader](shaders.md) works in the Overworld, the Nether, the End and under
 
 ## Linux
 
-Kestrel draws in the original game on Linux since 2026-12-25. Pictures are shared as files instead of Windows handles. Drivers without `GL_EXT_semaphore_fd`, such as Mesa's software one, get no signals, so each side waits until the other is done. That costs speed.
+Sparrow draws in the original game on Linux since 2026-12-25. Pictures are shared as files instead of Windows handles. Drivers without `GL_EXT_semaphore_fd`, such as Mesa's software one, get no signals, so each side waits until the other is done. That costs speed.
 
 LWJGL needs `xrandr`. Building needs `pkg-config`, `libgl-dev`, `libasound2-dev`, `libxkbcommon-dev`, `libwayland-dev` and a Java development kit.
 
@@ -52,7 +52,7 @@ Tried on 2026-12-25 on Ubuntu 24.04 with Mesa's software driver and a hidden scr
 
 ## The start screen
 
-The game shows Kestrel's logo while it loads, and fades into the menu in 0.3 s. `Start.java` draws it in place of Mojang's, and again when the window changes between a window and fullscreen. The launcher keeps its animated start, from `crates/interface/src/flight/start.rs`.
+The game shows Sparrow's logo while it loads, and fades into the menu in 0.3 s. `Start.java` draws it in place of Mojang's, and again when the window changes between a window and fullscreen. The launcher keeps its animated start, from `crates/interface/src/flight/start.rs`.
 
 Tried on 2026-12-24 with a test game filmed from outside, in a window. The new window is white for a moment before the logo, and Windows waited at most 174 ms for an answer. Not tried with the still logo: a start in fullscreen, a really slow computer and large resource packs.
 
@@ -110,9 +110,9 @@ The player's own worlds mostly open and close in less than a second, and then no
 Tried on 2026-12-27 in the test game at 854 x 480, looking at every picture: opening the world on show and another one, and leaving, with Competitive and Enhanced 2, and the slow way with the wait set to 0.06 s. Not tried: a world that really takes long, fullscreen, and a Mac. In a cave the place still jumps a little, because the menu cuts room for its camera.
 
 - When a server says nothing for 3 seconds, the HUD says so.
-- After a lost connection Kestrel asks that server every five seconds whether it answers again, like the server list does. Whether the computer is online is a name lookup of Mojang's session server.
-- A world that can't be read isn't opened. If Kestrel has a backup, it offers that one. The damaged world stays, with "(damaged)" after its name.
-- Minecraft forgets which server it was when that server sends the player out, never moves the bar of a pack's download, and can't take its first server pack because a folder is missing. Kestrel fills these in.
+- After a lost connection Sparrow asks that server every five seconds whether it answers again, like the server list does. Whether the computer is online is a name lookup of Mojang's session server.
+- A world that can't be read isn't opened. If Sparrow has a backup, it offers that one. The damaged world stays, with "(damaged)" after its name.
+- Minecraft forgets which server it was when that server sends the player out, never moves the bar of a pack's download, and can't take its first server pack because a folder is missing. Sparrow fills these in.
 
 Tried on 2026-12-24 with two test games on one computer: opening, making and leaving a world, the End, joining, a server that stood still for seven seconds, being sent out with colors and a link, joining again, a server that isn't there, a wrong address and the right one from the list, a server's pack once and always, a damaged world and its backup, at 1280 x 720, 854 x 480 and 2560 x 1440. Not tried: a server on a real network, a computer without internet, an expired sign-in, and a server of another version. Signing in again only works in the launcher, and a corrected address isn't saved to the list.
 
@@ -196,7 +196,7 @@ On 2026-12-26 the owner asked for every plugin to be made sure of, because the f
 - Clicks per second showed the left side with both turned off. Reach counted hits from before it was turned on.
 - Settings that do nothing until another one changes are hidden until then, such as the gap of a crosshair that is a dot (`needs` in [plugins](plugins.md)).
 
-Later that day the owner asked for the rest to be tried, and for one way of writing numbers. Every readout is now a name, a number and a unit, each apart, with the same two switches, Name and Unit. FPS used to be the name of one and ms part of the number of another. Settings from before are carried over. `numbers_names_and_units_are_told_apart` keeps it that way. It was photographed in Kestrel's and Minecraft's look, with the name before and after.
+Later that day the owner asked for the rest to be tried, and for one way of writing numbers. Every readout is now a name, a number and a unit, each apart, with the same two switches, Name and Unit. FPS used to be the name of one and ms part of the number of another. Settings from before are carried over. `numbers_names_and_units_are_told_apart` keeps it that way. It was photographed in Sparrow's and Minecraft's look, with the name before and after.
 
 Tried then and working: all 16 sound sliders, measured in the recorded sound (0% silent, 50% about half, 200% about double); now playing, also paused, with a stand-in for a music player; Discord with a stand-in for its app; ping, server address, invitations, good game and quick messages between two test games on this machine; replays; your own picture; the WorldEdit outline; notifications; item cooldowns; and the black sky below sea level.
 
@@ -213,15 +213,15 @@ Tried on 2026-12-25: the up and down speed in the test game on Linux, where 200%
 Built 2026-12-25. The settings page Accessibility has text size, less motion, color help and reading aloud.
 
 - **The launcher and screen readers.** The launcher tells Windows, macOS and Linux what is on the screen through AccessKit: names, roles, places, what is on and where the focus is. A screen reader can press, move and type. Tried on a real accessibility bus on Linux: the names were right and a click from outside opened Settings. Not tried: Narrator, NVDA, VoiceOver and Orca themselves.
-- **The game reads aloud.** Minecraft's window can't talk to screen readers, so Kestrel speaks through Windows' voice, `spd-say` on Linux or `say` on a Mac. It reads what the pointer or the keyboard reaches in menus, and chat. Tried with a stand-in for `spd-say` that wrote down every line in order. Nobody has listened to it, and Windows' voice hasn't been tried.
-- **Arrow keys** move between controls in every menu of Kestrel's, in the launcher too. Minecraft's few remaining screens of its own only follow the pointer.
+- **The game reads aloud.** Minecraft's window can't talk to screen readers, so Sparrow speaks through Windows' voice, `spd-say` on Linux or `say` on a Mac. It reads what the pointer or the keyboard reaches in menus, and chat. Tried with a stand-in for `spd-say` that wrote down every line in order. Nobody has listened to it, and Windows' voice hasn't been tried.
+- **Arrow keys** move between controls in every menu of Sparrow's, in the launcher too. Minecraft's few remaining screens of its own only follow the pointer.
 - **Color help** shifts the colors that someone with weak red, green or blue vision mixes up, over the whole picture, menus included. Screenshots keep the real colors. Tried with the kind for weak green vision, the other two only in the calculation.
 - **Controllers** work without other programs, through SDL (`pad.rs`, `pad/device.rs`, `Pad.java`). In a world the sticks walk and look, and up to 22 buttons each do one of the game's actions or press any key of the game or of a plugin. The button under the cross opens a radial menu with eight more. In menus the left stick moves the pointer and jumps to the nearest slot, A clicks, B goes back and the cross moves between controls. In containers X takes half, Y moves a stack over, the right trigger drops, and LB and RB sort and take everything where that is allowed. A guide in the lower corners says what the buttons do right now, and a keyboard opens for text fields. The buttons press the game's own keys, so a server sees nothing that a keyboard can't do.
   Tried in the game on 2026-12-26 with a made-up Xbox controller on Linux: walking, turning, items, jumping into menus, the guide in front of blocks and a chest, the radial menu, a button for a hotbar slot, one for a screenshot, typing in the chat, slots, opening and closing a chest, and the settings page lighting up what is pressed. Vibration, motion and extra buttons were only tried with SDL's own made-up controller in tests, and flick stick in a calculation. Not tried: a real controller, how the vibration and motion feel, the battery, PlayStation and Nintendo controllers, Windows and Mac.
 
 ## Languages
 
-Built 2026-12-25. The launcher and Kestrel's menus speak English, German, Spanish, French and Brazilian Portuguese. The launcher has its own choice under General in its settings. In the game Kestrel follows the language chosen in Minecraft. English stays for every other one.
+Built 2026-12-25. The launcher and Sparrow's menus speak English, German, Spanish, French and Brazilian Portuguese. The launcher has its own choice under General in its settings. In the game Sparrow follows the language chosen in Minecraft. English stays for every other one.
 
 Everything is written in English and looked up right before it is drawn (`crates/interface/src/words.rs`), so themes keep working unchanged and one that brings its own words can use any that are known. Each language is a plain file in `crates/interface/src/words`: English, a tab and the translation, with `{}` for what changes. `python -B tools/phrases.py de` lists what German is missing. Whatever is missing shows in English. Sentences, lists and dates are put together from their parts. The search in the game and the one among plugins find both the player's language and English.
 
@@ -231,12 +231,12 @@ Tried on 2026-12-25: the launcher's five pages in German, the settings also at 7
 
 ## Profiles
 
-Each profile has a folder, `profiles/<id>` in Kestrel's data folder:
+Each profile has a folder, `profiles/<id>` in Sparrow's data folder:
 
 | File | Holds |
 | --- | --- |
 | `profile.json` | The launcher's theme and tone, and which account the profile plays as. Never a sign-in |
-| `kestrel-options.json` | Kestrel's settings and look |
+| `kestrel-options.json` | Sparrow's settings and look |
 | `options.txt` | The profile's lines of Minecraft's options |
 | `hud.kui` `game.kui` | The HUD and menus, once the player changed them |
 
@@ -254,7 +254,7 @@ A theme that brings its own `hud.kui` or `game.kui` keeps the changes to them, s
 
 ## First setup, import and files
 
-A new player gets a setup with five steps: things from another launcher, HUD, world, controls and account. Kestrel's HUD is chosen already. So is the Enhanced shader on a computer with its own graphics card, and Classic on others. It shows when Kestrel's folder has no settings from before. Settings, General has a button to go through it again. Settings, Theme in the launcher and Theme in the game change between Kestrel's own menus and **Familiar** ones. Those are arranged like Minecraft's and leave the inventories and the open chat to Minecraft.
+A new player gets a setup with five steps: things from another launcher, HUD, world, controls and account. Sparrow's HUD is chosen already. So is the Enhanced shader on a computer with its own graphics card, and Classic on others. It shows when Sparrow's folder has no settings from before. Settings, General has a button to go through it again. Settings, Theme in the launcher and Theme in the game change between Sparrow's own menus and **Familiar** ones. Those are arranged like Minecraft's and leave the inventories and the open chat to Minecraft.
 
 The suggested speed settings come from the graphics card, display and processor cores and stay on the computer. They set the render distance, frame rate limit and VSync, and are off when an import brought settings.
 
@@ -270,20 +270,20 @@ Import checks which launchers are on the computer, reads only the launcher or fo
 
 It takes settings and keys that 1.8.9 knows, worlds, resource packs and screenshots. Accounts, mods, server lists, worlds from newer versions and resource packs for other versions are left out. Resource packs are copied but not turned on. Nothing is replaced: a second world or pack with the same name gets a number. Files are copied to a temporary folder first, so stopping leaves no half world. Settings go to the profile in use, after a backup.
 
-The Files page lists worlds, screenshots, resource packs, shaders, themes, backups and logs. Deleted files go to the Recycle Bin on Windows, and to `deleted files` in Kestrel's folder on other systems. Worlds, resource packs, profiles and themes can also be dropped on the window.
+The Files page lists worlds, screenshots, resource packs, shaders, themes, backups and logs. Deleted files go to the Recycle Bin on Windows, and to `deleted files` in Sparrow's folder on other systems. Worlds, resource packs, profiles and themes can also be dropped on the window.
 
 A shared profile is a `.kprofile` file and a theme a `.ktheme` file. Both are zip files with a checked list of contents. They never hold accounts, server addresses, folders or plugins, only the names of the plugins that are on. `crates/store/src/share.rs` reads them and refuses anything it doesn't expect. A theme has to work before it can be added.
 
 ## PvP plugins, notes and chat
 
-Seven plugins are new: frame graph, compass, inventory, graphics card, notifications, held item position, and a crosshair that reacts, which is part of the crosshair plugin now. The rest is part of Kestrel:
+Seven plugins are new: frame graph, compass, inventory, graphics card, notifications, held item position, and a crosshair that reacts, which is part of the crosshair plugin now. The rest is part of Sparrow:
 
 - The pause menu has pages for screenshots, notes and PvP stats. Notes belong to a world or server and can mark places, which the compass can show.
 - The button beside the chat field searches what arrived since the game started, copies messages and hides them by word or player. Hidden messages are left out of the search too. Messages are not saved, only the words and names to hide.
 - Stats count hits on other players, swings near them, reach, combos and results that a server shows as a title. They stay in `stats.json` on this computer.
 - Rules pick a profile when you join a server or open a world. A single world can have a rule of its own, which goes before the one for all your worlds. The rules are under Profiles, Switch by itself, in the launcher and in the game. A switch by hand wins until you leave.
 
-Kestrel keeps these in `notes.json`, `stats.json`, `chat.json`, `screenshots.json` and `rules.json` in its data folder. A damaged file is set aside and never overwritten. Deleted screenshots go to the Recycle Bin.
+Sparrow keeps these in `notes.json`, `stats.json`, `chat.json`, `screenshots.json` and `rules.json` in its data folder. A damaged file is set aside and never overwritten. Deleted screenshots go to the Recycle Bin.
 
 On Hypixel the crosshair doesn't react to players. See [what plugins can see](plugins.md#what-it-can-see).
 
@@ -295,7 +295,7 @@ On the test computer all seven plugins together added 0 to 0.1 ms to a frame of 
 
 **Speed** in the game's settings shows where the time of each frame goes: the frame rate, the slowest 1% and 0.1%, what holds the game back and one step that would help. **Detailed** lists the processor and the graphics card for each part. **Show while playing** puts a small panel in the corner. **Record 60 seconds** keeps every frame, which can be saved as a table in `recordings`. Nothing leaves the computer.
 
-- Every fourth frame is measured on the graphics card, which cost about 0.12 ms for that frame. Times of Minecraft's own part include moments in which the card waits, so only Kestrel's part decides whether the card is the limit.
+- Every fourth frame is measured on the graphics card, which cost about 0.12 ms for that frame. Times of Minecraft's own part include moments in which the card waits, so only Sparrow's part decides whether the card is the limit.
 - While the game still builds terrain, for half a minute or more after joining a world, the page says so and gives no advice.
 - **Skip terrain you can't see** leaves out ground hidden behind other ground, with the same idea as Minecraft: from the eye through the sides of each section that are open to each other. For shadows it does the same from the sun. Inside a solid block nothing is left out.
 - **Adaptive quality** is off at first. It lowers the detail of shadows, then effects, without changing how bright the world is, and only if allowed the resolution, while the graphics card is too slow for the chosen frame rate. It comes back one step at a time. The settings stay as they were chosen.
@@ -313,14 +313,14 @@ With Competitive and Classic on 1.8.9, the game draws everything as often as the
 
 Measured on 2026-12-30 on an RTX 5070 Ti at 2560 x 1440 in an offline world made to look like Skywars, with 11 made-up players in view, without a frame limit, in a window on a hidden desktop. Ranges are for looking ahead and to the side:
 
-| | Kestrel | OneClient |
+| | Sparrow | OneClient |
 | --- | --- | --- |
 | Pictures a second | 8,400 to 9,500 | 7,700 to 7,800 |
 | Middle frame | 0.088 to 0.095 ms | 0.127 to 0.128 ms |
 | Slowest 1% | 0.8 to 0.9 ms | 0.47 to 0.49 ms |
 | From the input to a finished picture, middle | 0.18 to 0.19 ms | about 0.25 ms |
 
-These come from different runs, not back to back, and OneClient's delay from one run while other programs were busy. Kestrel's picture was 1431 high and OneClient's 1440. The delay leaves out the way from the mouse to the game and from the finished picture to the screen. Showing pictures from a thread of its own with Vulkan was tried and removed: 7,800 to 8,000 a second and 1.2 ms.
+These come from different runs, not back to back, and OneClient's delay from one run while other programs were busy. Sparrow's picture was 1431 high and OneClient's 1440. The delay leaves out the way from the mouse to the game and from the finished picture to the screen. Showing pictures from a thread of its own with Vulkan was tried and removed: 7,800 to 8,000 a second and 1.2 ms.
 
 Tried again on 2026-12-30 after this came together with the work for 26.4.1, in a new offline world with 11 made-up players: Competitive, Classic and Enhanced, turning, a player who is hurt, the bag, the view from behind, the pause menu, and leaving and opening the world again. The pictures looked right and OpenGL had no errors. With a busy PC at 1600 x 900, Competitive drew about 4,300 pictures a second with frames in between and 1,900 without. That says that they work, and isn't a comparison with OneClient.
 
@@ -351,13 +351,13 @@ Tried on 2026-12-26 with two games on one computer, a host that sends 6 chunks a
 
 ### The F3 screen
 
-The Debug screen plugin sorts the lines into twelve groups, like [BetterF3](https://modrinth.com/mod/betterf3) does for newer versions. Each group has a side, a place and two colors, and each line can be turned off. Kestrel's own renderer adds its shader, sections, triangles, the graphics card's time and which part draws what. `Facts.java` collects the facts and `facts.rs` arranges them. "Minecraft's own" brings the original lines back. A server that asks for less debug information still gets that.
+The Debug screen plugin sorts the lines into twelve groups, like [BetterF3](https://modrinth.com/mod/betterf3) does for newer versions. Each group has a side, a place and two colors, and each line can be turned off. Sparrow's own renderer adds its shader, sections, triangles, the graphics card's time and which part draws what. `Facts.java` collects the facts and `facts.rs` arranges them. "Minecraft's own" brings the original lines back. A server that asks for less debug information still gets that.
 
 Tried on 2026-12-26 in a world of one's own: the usual groups, sliding in, moved and recolored groups with both graphs, the crosshair instead of the axes, and Minecraft's own lines. Not tried: a server that asks for less information, and a graphics card.
 
 ### What a server's rules forbid
 
-`NO_AIM` in `crates/bridge/src/book.rs` lists the servers whose rules Kestrel knows, now only Hypixel. "Keep to servers' rules" on the page Every plugin is on from the start. There the game doesn't tell plugins what such rules forbid, their readouts are hidden, a message names them after joining, and the list of plugins says why each is off. The player can turn it off. The note says that a server may ban for it.
+`NO_AIM` in `crates/bridge/src/book.rs` lists the servers whose rules Sparrow knows, now only Hypixel. "Keep to servers' rules" on the page Every plugin is on from the start. There the game doesn't tell plugins what such rules forbid, their readouts are hidden, a message names them after joining, and the list of plugins says why each is off. The player can turn it off. The note says that a server may ban for it.
 
 Tried on 2026-12-26 with two games on one computer and `localhost` in the list for that build: the message, the hidden readouts and the list. Not tried: turning it off while on a server, except in a test of `book.rs`, and Hypixel.
 
@@ -371,7 +371,7 @@ Tried on 2026-12-26 with the player from outside: each of them, except vines, dr
 
 Built in and always on. The lists the owner gave are [UsefulMods for 1.8.9](https://github.com/TheUsefulLists/UsefulMods) and Fabulously Optimized.
 
-| Problem in 1.8.9 | What Kestrel does |
+| Problem in 1.8.9 | What Sparrow does |
 | --- | --- |
 | Creatures behind walls are drawn | `Sight.java` leaves them out in first person and keeps their names, which Minecraft shows through walls |
 | Hits use the direction of the last tick, up to 50 ms old | The own player's look is the one the mouse shows |
@@ -388,7 +388,7 @@ Built in and always on. The lists the owner gave are [UsefulMods for 1.8.9](http
 | Large pictures of resource packs fill the memory | The icons in the list are shrunk to 128 pixels |
 | Closing the menu starts sounds that weren't stopped | Only paused sounds go on |
 | Changing the language loads every resource again | Only the language is loaded |
-| A portal closes the chat | It stays open, and so do Kestrel's menus |
+| A portal closes the chat | It stays open, and so do Sparrow's menus |
 | Grass in front of the camera pulls it closer in third person | The camera passes it |
 | Creatures above and below the world are black | They get the light of its edge |
 | Chests, signs, heads and banners behind walls are drawn | Left out, as creatures are |
@@ -431,7 +431,7 @@ Limits:
 - On the title screen, pictures from a resource pack refresh only once a world is open.
 - Resizing a rotated element shifts it a little.
 - The launcher has no resource pack, so it shows the theme's own picture.
-- Older versions of Kestrel refuse a shared profile that contains pictures.
+- Older versions of Sparrow refuse a shared profile that contains pictures.
 
 ## Servers in the main menu
 
@@ -451,13 +451,13 @@ The launcher's pages for versions, making a plugin and shader settings were chec
 
 ## How the world is drawn
 
-For Competitive and Classic, Kestrel draws the ground and water from the game's finished meshes, with its light and fog, in `crates/bridge/src/plain.rs`. `mod/src/kestrel/Terrain.java` finds what is in the picture, and one list on the graphics card has all the draws. Minecraft still draws its sky, clouds, creatures, particles and the hand. Compared on 2026-12-24 with the same moments drawn by Minecraft itself (day, dusk, night, under water, the End, chests, a sign, creatures, colored glass and third person), at most 0.4% of the pixels differed visibly, all on things that move. On an RTX 5070 Ti at 1280 x 720, flying above a taiga without a frame limit, the middle frame took 0.97 ms instead of 4.34 ms at 32 chunks and 0.62 ms instead of 0.39 ms at 12 chunks. Sharing the picture costs a fixed 0.2 ms, which only shows above 1,000 FPS. Not compared: the Nether, other resource packs, other graphics cards.
+For Competitive and Classic, Sparrow draws the ground and water from the game's finished meshes, with its light and fog, in `crates/bridge/src/plain.rs`. `mod/src/kestrel/Terrain.java` finds what is in the picture, and one list on the graphics card has all the draws. Minecraft still draws its sky, clouds, creatures, particles and the hand. Compared on 2026-12-24 with the same moments drawn by Minecraft itself (day, dusk, night, under water, the End, chests, a sign, creatures, colored glass and third person), at most 0.4% of the pixels differed visibly, all on things that move. On an RTX 5070 Ti at 1280 x 720, flying above a taiga without a frame limit, the middle frame took 0.97 ms instead of 4.34 ms at 32 chunks and 0.62 ms instead of 0.39 ms at 12 chunks. Sharing the picture costs a fixed 0.2 ms, which only shows above 1,000 FPS. Not compared: the Nether, other resource packs, other graphics cards.
 
-For the other shaders, `mod/src/kestrel/World.java` passes on the game's finished block meshes, block numbers, light levels, block pictures and camera. Kestrel draws the ground, water, sky, light and shadows from those.
+For the other shaders, `mod/src/kestrel/World.java` passes on the game's finished block meshes, block numbers, light levels, block pictures and camera. Sparrow draws the ground, water, sky, light and shadows from those.
 
-Minecraft still draws creatures, chests and the block outline, and also rain and particles in shaders where those are Simple, onto an empty picture without light. Kestrel gets that picture and how far away each point is. Solid parts join the world before it is lit. See-through parts go over the result. The hand comes as a second picture of the same kind, since it has its own lens.
+Minecraft still draws creatures, chests and the block outline, and also rain and particles in shaders where those are Simple, onto an empty picture without light. Sparrow gets that picture and how far away each point is. Solid parts join the world before it is lit. See-through parts go over the result. The hand comes as a second picture of the same kind, since it has its own lens.
 
-While the sun or moon casts shadows, Minecraft draws creatures and chests once more from the direction of that light. Kestrel adds the result to its own shadow map and Minecraft's round shadows stay off. Kestrel also draws the cracks in blocks, blindness and night vision, and tells the game which camera settings to use.
+While the sun or moon casts shadows, Minecraft draws creatures and chests once more from the direction of that light. Sparrow adds the result to its own shadow map and Minecraft's round shadows stay off. Sparrow also draws the cracks in blocks, blindness and night vision, and tells the game which camera settings to use.
 
 Items in the hand get the same materials and light as blocks. Torches and other lights shine in the hand and on the ground, unless **Light from held and dropped torches** is off.
 
@@ -467,7 +467,7 @@ Not tried yet: other graphics cards, other resource packs and long sessions. A r
 
 ## OptiFine resource packs
 
-Kestrel reads what packs put into `optifine/` and `mcpatcher/`, written from the public descriptions of OptiFine, MCPatcher, Animatica, OptiGUI, Entity Model Features and Entity Texture Features. Nothing of their code is used. A file that makes no sense is left out alone, with a line in the log.
+Sparrow reads what packs put into `optifine/` and `mcpatcher/`, written from the public descriptions of OptiFine, MCPatcher, Animatica, OptiGUI, Entity Model Features and Entity Texture Features. Nothing of their code is used. A file that makes no sense is left out alone, with a line in the log.
 
 | Kind | What works | Code |
 | --- | --- | --- |
@@ -485,7 +485,7 @@ Skins see-through for more than 60 percent stay solid, and so does everyone on a
 
 Tried in the game on 2026-12-26 with a pack made for the test (`OpenGL error 0`, no message about a class that looks different): each row above. For models a creeper, pig, zombie with armor and a held sword, sheep wool, player in all three views and the inventory, chest, sign and creeper head. For skins the mod's own sample skins.
 
-Not supported: 3D sprites and attachment points in models, `nbt()` and what only a server knows in animations, the `root` part, `_baby` models, left and right halves of a large chest (`chest_large` works, as in OptiFine for 1.8.9), leash and fire positions, custom capes in skins, several layers of one horse picture, loading backgrounds, the time of `xporb`, and larger fonts, since Kestrel draws its own text. The own arm in first person shows no glowing skin.
+Not supported: 3D sprites and attachment points in models, `nbt()` and what only a server knows in animations, the `root` part, `_baby` models, left and right halves of a large chest (`chest_large` works, as in OptiFine for 1.8.9), leash and fire positions, custom capes in skins, several layers of one horse picture, loading backgrounds, the time of `xporb`, and larger fonts, since Sparrow draws its own text. The own arm in first person shows no glowing skin.
 
 Not tried: a finished pack from the internet, other players' skins on a server, Nether and End colors, sign and boss colors, rain and thunder lightmaps, banner and book models, horses, the dragon, and rules by biome, height or weather.
 
@@ -493,7 +493,7 @@ Not tried: a finished pack from the internet, other players' skins on a server, 
 
 `Free.java` makes the camera an entity of its own that isn't in the world. The player stays the one who moves, falls and tells the server where they are, with keys that do nothing meanwhile. Clicks do nothing either, unless the plugin allows them, and then they count for what the player looks at. `book.rs` keeps the plugin from every server while "Keep to servers' rules" is on, which a test covers.
 
-Tried in one's own world on 2026-12-26, with pictures: flying and turning while the player's place and direction stayed the same, the player seen from outside, the hotbar and hearts, camera 2 kept its place after camera 3, a closed glass room that stops the camera with "Nothing" and lets it out with "Glass and doors", moving the player meanwhile, damage ending it, and hanging in the air after the floor was removed. Not tried: a real server, another player's view, breaking and placing blocks meanwhile, riding, and Kestrel's shaders.
+Tried in one's own world on 2026-12-26, with pictures: flying and turning while the player's place and direction stayed the same, the player seen from outside, the hotbar and hearts, camera 2 kept its place after camera 3, a closed glass room that stops the camera with "Nothing" and lets it out with "Glass and doors", moving the player meanwhile, damage ending it, and hanging in the air after the floor was removed. Not tried: a real server, another player's view, breaking and placing blocks meanwhile, riding, and Sparrow's shaders.
 
 The first version left every player out while the camera was off, also the one on the main menu. Fixed on 2026-12-26 and seen again on the main menu and in third person in the test game on Windows. The build that tests itself now checks this. Not tried again: another player in a world, and the camera itself.
 
@@ -507,7 +507,7 @@ Tried in one's own world on 2026-12-26 with pictures of single moments: the fram
 
 ## On a Mac
 
-Kestrel draws with Metal, without MoltenVK or ANGLE. `share/metal.rs` makes each shared picture as an IOSurface, which `gl/metal.rs` also gives to the game's OpenGL. Vulkan does the same in the `vulkan.rs` files beside them.
+Sparrow draws with Metal, without MoltenVK or ANGLE. `share/metal.rs` makes each shared picture as an IOSurface, which `gl/metal.rs` also gives to the game's OpenGL. Vulkan does the same in the `vulkan.rs` files beside them.
 
 - There are no signals between the two. OpenGL sends its work with `glFlush` before Metal starts. Metal's work is waited for until the system has scheduled it, and OpenGL then gets the surface anew. A small program on macOS 15 and 26 compared 60 pictures each way: leaving out either of the last two steps showed old pictures, and with both every picture was right.
 - Apple's OpenGL stops at version 2.1. Shared pictures are textures that count in pixels there, colors are stored blue first, nothing is drawn without corners, and a frame with only depth has to be told that it has no color.
@@ -524,24 +524,24 @@ Reported by the owner from that Mac on 2026-12-27, flying around in Hypixel's Sk
 
 ### How the HUD is drawn
 
-Since 2026-12-26 the HUD is a picture of its own that is clear where nothing is. It is drawn again at most 125 times a second and laid over every frame in between, so in those frames the game's OpenGL and Kestrel's device take turns once less. Blending or glass on the HUD needs what is behind it, so with those it is drawn every frame as before.
+Since 2026-12-26 the HUD is a picture of its own that is clear where nothing is. It is drawn again at most 125 times a second and laid over every frame in between, so in those frames the game's OpenGL and Sparrow's device take turns once less. Blending or glass on the HUD needs what is behind it, so with those it is drawn every frame as before.
 
 Measured on 2026-12-26 on Windows with an NVIDIA card, 844 by 470, 12 chunks, in one's own world, the middle frame of three stretches of 6 seconds: Competitive went from 0.94 to 0.96 ms down to 0.73 to 0.77 ms, and Classic from 1.26 to 1.33 ms down to 1.06 to 1.14 ms. Enhanced 3 showed no difference beyond its own spread of 3.7 to 4.6 ms. On a display with more than 125 Hz, the HUD's own movement has fewer steps than the display could show.
 
 ## Starting the game
 
-The launcher's settings have these under Game since 2026-12-25: memory, window size, the strongest graphics card, GameMode and MangoHud where Linux has them, Java options, environment variables and a program to start the game through. They are for this computer, not for a profile. Java options come after Kestrel's own, so they win. An option for another garbage collector replaces Kestrel's.
+The launcher's settings have these under Game since 2026-12-25: memory, window size, the strongest graphics card, GameMode and MangoHud where Linux has them, Java options, environment variables and a program to start the game through. They are for this computer, not for a profile. Java options come after Sparrow's own, so they win. An option for another garbage collector replaces Sparrow's.
 
 Automatic memory is 2 GB. Since 2026-12-26 it is 3 GB when the resource packs in use have over 64 MB on the disk and 4 GB over 256 MB, but never more than three eighths of the computer's memory or less than 1 GB. The setting shows the amount, and leaves out choices that are larger than the computer's memory. The limits are estimates and weren't measured with large packs.
 
 - `kestrel-launcher --launch`, `--profile NAME`, `--world FOLDER` and `--server ADDRESS` play right away. Profiles and servers have a button that puts such a shortcut on the desktop. A shortcut never replaces a file.
-- After a crash the launcher says why when it knows: Java's options, memory, a full disk, the graphics driver, a damaged file or Kestrel itself. Its report has the log, Java's own crash file, Minecraft's report and the plugins. Names, sign-ins, the home folder and numeric addresses are taken out. A report can be saved, or put on mclo.gs after a dialog that says so.
+- After a crash the launcher says why when it knows: Java's options, memory, a full disk, the graphics driver, a damaged file or Sparrow itself. Its report has the log, Java's own crash file, Minecraft's report and the plugins. Names, sign-ins, the home folder and numeric addresses are taken out. A report can be saved, or put on mclo.gs after a dialog that says so.
 
 Tried on 2026-12-25 in the real launcher on Linux with `--launch`: the game got the memory, size, options, environment and wrapper that were set. The shortcuts were made by tests on Linux and under Wine. Not tried: a laptop with two graphics cards, GameMode, MangoHud, a real crash of a graphics driver, and mclo.gs itself, since that would publish something.
 
 ### Launch control
 
-Since 2026-12-26 a page opens after Play. It shows the six steps of a start with their times, and what the game writes. `apps/launcher/src/control.rs` follows the game's log and knows the steps by Minecraft's own lines and Kestrel's `Ready.` at the end. The launcher hides or closes at that line, not when Java starts as before.
+Since 2026-12-26 a page opens after Play. It shows the six steps of a start with their times, and what the game writes. `apps/launcher/src/control.rs` follows the game's log and knows the steps by Minecraft's own lines and Sparrow's `Ready.` at the end. The launcher hides or closes at that line, not when Java starts as before.
 
 - Settings, General has a switch for it, which is on at first. When it is off, the launcher shows Home and hides as soon as Java starts, as before. Details beside Playing still opens the page.
 - The log can be searched and narrowed to warnings and errors. The last 5,000 lines stay in memory and 200 show. The file has everything.
@@ -553,21 +553,21 @@ Tried on 2026-12-26 in the real launcher with the test game on Linux: a start, h
 
 ## Signing in
 
-`crates/account` opens Microsoft's page in the player's own browser, with PKCE and a new secret each time. The browser comes back to `http://localhost` on this computer. Kestrel never sees the password. The code then becomes a Minecraft session through the servers listed at the top of `crates/account/src/web.rs`.
+`crates/account` opens Microsoft's page in the player's own browser, with PKCE and a new secret each time. The browser comes back to `http://localhost` on this computer. Sparrow never sees the password. The code then becomes a Minecraft session through the servers listed at the top of `crates/account/src/web.rs`.
 
-- `account.bin` in Kestrel's data folder keeps the sign-in, encrypted for the current Windows user. Signing out deletes it. `accounts.bin` beside it has everyone who is signed in. On Linux the desktop's keyring keeps it. On a Mac both files are encrypted with a key that the login Keychain has as "Kestrel sign-in". Until 2026-12-27 a Mac forgot the sign-in whenever the launcher closed. Tried that day with made-up accounts and the real Keychain of GitHub's Mac: a new start of the launcher still knew the player. Not tried: a real account on the owner's Mac, and the game's Java reading it.
+- `account.bin` in Sparrow's data folder keeps the sign-in, encrypted for the current Windows user. Signing out deletes it. `accounts.bin` beside it has everyone who is signed in. On Linux the desktop's keyring keeps it. On a Mac both files are encrypted with a key that the login Keychain has as "Sparrow sign-in". Until 2026-12-27 a Mac forgot the sign-in whenever the launcher closed. Tried that day with made-up accounts and the real Keychain of GitHub's Mac: a new start of the launcher still knew the player. Not tried: a real account on the owner's Mac, and the game's Java reading it.
 - A session is renewed before playing when it has under six hours left. Without a connection, single player still works.
 - The game gets the session on its command line, as with Mojang's launcher. Minecraft 1.8.9 writes it to its log, so `crates/stock` adds a rule to the log settings that leaves that line out. Never print or log a session.
-- Kestrel's registration belongs to the owner. Mojang approved it, and the owner has been signing in with it for days, as they said on 2026-12-26. Minecraft answers a registration that isn't approved with 403.
+- Sparrow's registration belongs to the owner. Mojang approved it, and the owner has been signing in with it for days, as they said on 2026-12-26. Minecraft answers a registration that isn't approved with 403.
 
 Not tried yet: a real account all the way into a server.
 
 ## Rules
 
-- Never commit or ship anything from Minecraft, including renamed or decompiled classes. `mod/build.py` keeps those in ignored `out/mod/tools`. The finished add-on holds Kestrel's classes and [ASM](../mod/ASM-LICENSE.txt).
+- Never commit or ship anything from Minecraft, including renamed or decompiled classes. `mod/build.py` keeps those in ignored `out/mod/tools`. The finished add-on holds Sparrow's classes and [ASM](../mod/ASM-LICENSE.txt).
 - The download only connects to the hosts listed at the top of `crates/stock/src/fetch.rs`.
 - Releases only start the game for someone who signed in and owns it. The `unsigned` feature also starts it as a local player, for development. Signed-in servers refuse such a player.
-- The game's folder is `minecraft/game`. Kestrel doesn't change worlds or settings of other launchers.
+- The game's folder is `minecraft/game`. Sparrow doesn't change worlds or settings of other launchers.
 
 ## Build it
 

@@ -21,7 +21,7 @@ import net.minecraft.util.DyeColor;
 import net.minecraft.util.Formatting;
 
 /**
- * What Kestrel's library reads for the plugin Hypixel, and ways to finish Hypixel's commands, since its own
+ * What Sparrow's library reads for the plugin Hypixel, and ways to finish Hypixel's commands, since its own
  * server suggests only names of players.
  */
 final class Hypixel {

@@ -8,7 +8,7 @@ kestrel_sdk::plugin!(
     {"id": "line_3", "label": "Third line", "kind": "text", "default": ""}
 ]}"##,
     () = (),
-    // Kestrel puts the words in, since a plugin only gets numbers. See `own_text` in host.rs.
+    // Sparrow puts the words in, since a plugin only gets numbers. See `own_text` in host.rs.
     |_, _, out| {
         for line in ["line_1", "line_2", "line_3"] {
             out.row("", line);

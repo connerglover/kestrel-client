@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Tells Kestrel about a player's SkyBlock profiles. Hypixel wants a key for that, which must never
+// Tells Sparrow about a player's SkyBlock profiles. Hypixel wants a key for that, which must never
 // be inside of a client. This picks what the SkyBlock plugin shows and leaves everything else out.
 
 /** Seconds that an answer is kept. Hypixel asks to keep what is known about players for a while. */

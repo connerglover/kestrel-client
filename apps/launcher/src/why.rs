@@ -111,13 +111,13 @@ const REASONS: [(&[&str], Reason); 8] = [
         ],
         Reason {
             name: "A file of the game or a pack is damaged.",
-            advice: "Play again and Kestrel repairs the game. If that doesn't help, take out the resource pack you added last.",
+            advice: "Play again and Sparrow repairs the game. If that doesn't help, take out the resource pack you added last.",
         },
     ),
     (
         &["at kestrel."],
         Reason {
-            name: "The mistake is probably Kestrel's.",
+            name: "The mistake is probably Sparrow's.",
             advice: "A report helps to find it.",
         },
     ),
@@ -240,7 +240,7 @@ fn a_crash_is_explained_and_its_report_keeps_secrets() {
     assert_eq!(Left::find(&log, dir.path(), late).reason(), None);
     let java = "# C  [nvoglv64.DLL+0x1]\njava_command: Main --accessToken a.b.c --server 203.0.113.7\nConnecting to /203.0.113.7:25565, 127.0.0.1\n";
     fs::write(dir.path().join("hs_err_pid7.log"), java).unwrap();
-    let report = find().report("Kestrel", &["abcdef"]);
+    let report = find().report("Sparrow", &["abcdef"]);
     for gone in ["abcdef", "a.b.c", "203.0.113.7"] {
         assert!(!report.contains(gone), "{report}");
     }

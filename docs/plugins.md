@@ -1,12 +1,12 @@
 # Plugins
 
-A plugin adds one thing to the game, such as a click counter, a zoom key or another crosshair. Kestrel's own are in [plugins/client](../plugins/client), and yours work the same way.
+A plugin adds one thing to the game, such as a click counter, a zoom key or another crosshair. Sparrow's own are in [plugins/client](../plugins/client), and yours work the same way.
 
-A plugin sees the parts of the game that its description names and answers with lines to show and values to change. It can't open files, use the network, run programs, read chat or move, aim or click for you. Chat search, notes, screenshots, PvP stats and profile switching belong to Kestrel itself and are not plugins. The theme decides what its lines look like.
+A plugin sees the parts of the game that its description names and answers with lines to show and values to change. It can't open files, use the network, run programs, read chat or move, aim or click for you. Chat search, notes, screenshots, PvP stats and profile switching belong to Sparrow itself and are not plugins. The theme decides what its lines look like.
 
 # Install one
 
-Drop its `.wasm` file on the launcher, or open Plugins and choose Add a plugin. The launcher checks it, says what it can see and change, and asks before adding it. It is copied to the `plugins` folder in Kestrel's data folder. A game that is open takes it over within a second.
+Drop its `.wasm` file on the launcher, or open Plugins and choose Add a plugin. The launcher checks it, says what it can see and change, and asks before adding it. It is copied to the `plugins` folder in Sparrow's data folder. A game that is open takes it over within a second.
 
 You can also drop the file on the game's window. A new plugin stays off there until you turn it on under Plugins.
 
@@ -16,11 +16,11 @@ Every profile has its own choices. They are kept in `plugins.json`, which the la
 
 # Sources
 
-A source is a JSON file that lists plugins. Anyone can put one online. Kestrel comes with none and doesn't review them.
+A source is a JSON file that lists plugins. Anyone can put one online. Sparrow comes with none and doesn't review them.
 
 In the launcher, open Sources, choose Add a source and enter its address. Its page lists its plugins with Download buttons. A downloaded plugin stays off until you turn it on. Removing a source keeps the plugins you got from it.
 
-Kestrel contacts a source only when you add it, choose Check for updates or download something. A download has to match the size limit, SHA-256, id and access that the source lists. That shows it is the file the source meant, not that it is safe. An update that can see or change more than before is turned off until you turn it on again.
+Sparrow contacts a source only when you add it, choose Check for updates or download something. A download has to match the size limit, SHA-256, id and access that the source lists. That shows it is the file the source meant, not that it is safe. An update that can see or change more than before is turned off until you turn it on again.
 
 To make one, put your built plugins in a folder and run:
 
@@ -43,7 +43,7 @@ Put the folder online with the `source.json` it wrote, such as in a GitHub repos
 }
 ```
 
-`file` is a file beside the source or an `https://` address. The plugins in [`plugins/extra`](../plugins/extra) are examples that don't come with Kestrel.
+`file` is a file beside the source or an `https://` address. The plugins in [`plugins/extra`](../plugins/extra) are examples that don't come with Sparrow.
 
 # Write one
 
@@ -73,7 +73,7 @@ Build it with Rust and its `wasm32-unknown-unknown` library:
 python -B tools/build-client-plugins.py --source low_health.rs --out built
 ```
 
-Without `--source` the command builds all of Kestrel's own.
+Without `--source` the command builds all of Sparrow's own.
 
 ## Try it while you write it
 
@@ -85,14 +85,14 @@ The plugin is also added and turned on, so an open game follows along. When a ne
 
 | Field | Value |
 | --- | --- |
-| `id` | Up to 32 lowercase letters, digits and `_`. Kestrel's own names are taken |
+| `id` | Up to 32 lowercase letters, digits and `_`. Sparrow's own names are taken |
 | `name` `note` `group` | Its name, one sentence about it and the heading it is listed under |
 | `words` | Optional. What else people call it, so that the search finds it by those names too, such as `media music spotify` |
 | `version` `author` | Optional. Shown when adding it and in the list of earlier versions |
 | `versions` | Optional. The versions of Minecraft it is for, such as `["1.8.9"]`. In the others it isn't there. Without it, the plugin is for `1.8.9` and `26.4.1`. A setting can have it too, and is only shown there |
 | `reads` | What it needs to see. The rest stays 0 |
 | `changes` | What it can change. Other changes are ignored |
-| `settings` | Up to 160, in the order the code counts them. The code gets the first 24. The rest are for what Kestrel itself draws |
+| `settings` | Up to 160, in the order the code counts them. The code gets the first 24. The rest are for what Sparrow itself draws |
 | `look` | Which look settings it has. See below |
 | `on` | `true` when it starts turned on |
 | `sizes` | It has a widget for the pause menu, in these sizes: `small`, `wide` and `large`, its usual one first |
@@ -111,10 +111,10 @@ A setting has an `id`, `label`, `kind`, `default` and an optional `note`. `under
 | `choice` | `choices` | `g.choice(n)`, counted from 0 |
 | `color` | A default such as `"#ff4d4d"` | `g.num(n)` |
 | `drawing` | `choices` with the codes of drawings to begin with, and a default. [sketch.rs](../crates/plugins/src/sketch.rs) says how lines, circles and arcs are written. It fills the crosshair when its shape is 7, so it only suits a crosshair | |
-| `text` | A default, which can be empty. Up to 100 letters | Only for Kestrel's own plugins, since `g` holds numbers |
+| `text` | A default, which can be empty. Up to 100 letters | Only for Sparrow's own plugins, since `g` holds numbers |
 | `key` | A [key number](../crates/plugins/src/panel.rs), or 0 for none | `g.held(n)` |
 
-A plugin only says what it shows. Its letters, colors, corners and border come from the theme of the HUD that the player chose, or from a look of its own that they gave it. Every plugin in the groups HUD, Movement and SkyBlock also gets the same settings: a scale, whether the name shows and, with `unit`, whether the unit shows. Kestrel adds them, so the plugin does nothing for it. `"look": ["size"]` keeps only some of `size` `word`, for a plugin whose number has no name.
+A plugin only says what it shows. Its letters, colors, corners and border come from the theme of the HUD that the player chose, or from a look of its own that they gave it. Every plugin in the groups HUD, Movement and SkyBlock also gets the same settings: a scale, whether the name shows and, with `unit`, whether the unit shows. Sparrow adds them, so the plugin does nothing for it. `"look": ["size"]` keeps only some of `size` `word`, for a plugin whose number has no name.
 
 Every number on the HUD is a name, a number and a unit, such as Ping, 42 and ms, or Frame rate, 240 and FPS. Send the three apart with `out.measure`. A unit is never the name, and never part of the number.
 
@@ -142,8 +142,8 @@ A theme reads every setting of a plugin in `plugins.ID.opt`, such as `plugins.ke
 | `block` | `g.block` | The block you look at, whether your tool can harvest it and how far it is broken |
 | `creatures` | `g.around` | How many of each kind of creature you see. No players |
 | `duel` | `g.duel` | What fights go by since Minecraft 1.9: attack charge, shield, totems, how far you fell and which items have to wait. All 0 in 1.8.9 |
-| `sky` | `g.sky` | What Hypixel SkyBlock shows about you: health and mana, coins, pet, skill, commissions, slayer, dungeon, garden, timers and drops. Kestrel reads the text and passes on only the values. `on` is 0 anywhere else. Most plugins of this group are only a name and settings: what they do is in `crates/sky`, which other plugins can't use |
-| `news` | `g.news` | The last short message from Kestrel, such as the totals after a match |
+| `sky` | `g.sky` | What Hypixel SkyBlock shows about you: health and mana, coins, pet, skill, commissions, slayer, dungeon, garden, timers and drops. Sparrow reads the text and passes on only the values. `on` is 0 anywhere else. Most plugins of this group are only a name and settings: what they do is in `crates/sky`, which other plugins can't use |
+| `news` | `g.news` | The last short message from Sparrow, such as the totals after a match |
 
 It never learns who other players are or where they are. `aim` is a yes or no about the player under your crosshair, within your own reach and not invisible.
 
@@ -184,7 +184,7 @@ A plugin in another group gets a widget with `sizes`. What it says after `out.wi
 
 `"screen": {"icon": "clock", "width": 400, "height": 470, "key": "open"}` gives a plugin a screen. `key` is the `id` of a setting of the kind `key`, and opens and closes it. The quick menu lists it too, and so does the plugin's page. The width is 280 to 1000 and the height 160 to 700. Narrow windows make it smaller. The icons are in `ICONS` in [about.rs](../crates/plugins/src/about.rs).
 
-The frame is always Kestrel's, with the plugin's name and author on it, so that no plugin can pose as the game or as Kestrel. Its settings are on a second page. What the plugin says after `out.screen()` shows there. `g.open()` says whether anyone is looking.
+The frame is always Sparrow's, with the plugin's name and author on it, so that no plugin can pose as the game or as Sparrow. Its settings are on a second page. What the plugin says after `out.screen()` shows there. `g.open()` says whether anyone is looking.
 
 | Call | Shows |
 | --- | --- |
@@ -204,7 +204,7 @@ Whole ones: [laps.rs](../plugins/extra/laps.rs) is a stopwatch with a widget, [t
 
 # Limits
 
-When a new version wants to see or change more than the one in use, Kestrel asks the player first and keeps the old one until then.
+When a new version wants to see or change more than the one in use, Sparrow asks the player first and keeps the old one until then.
 
 A plugin is one file of up to 512 KB that uses up to 8 MB of memory and shows up to 64 lines. It runs 20 times a second, or 120 times when it uses keys or is `quick`. One that takes too long or fails is turned off with a message, and the game goes on.
 

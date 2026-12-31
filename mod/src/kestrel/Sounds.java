@@ -137,7 +137,7 @@ final class Sounds {
         }
         if (!started) {
             started = true;
-            Thread worker = new Thread("Kestrel sounds") {
+            Thread worker = new Thread("Sparrow sounds") {
                 @Override
                 public void run() {
                     for (String each : ALL) {

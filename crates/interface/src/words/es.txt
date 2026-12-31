@@ -15,7 +15,7 @@ A list is too long.	Una lista es demasiado larga.
 A pack can have up to 16 pages.	Un paquete puede tener hasta 16 páginas.
 A page needs a name.	Una página necesita un nombre.
 A painting brought to life	Un cuadro que cobra vida
-A part of its files is damaged. Kestrel changed nothing in them.	Parte de sus archivos está dañada. Kestrel no ha cambiado nada en ellos.
+A part of its files is damaged. Sparrow changed nothing in them.	Parte de sus archivos está dañada. Sparrow no ha cambiado nada en ellos.
 A part of the replay can't be shown. {}	Una parte de la repetición no se puede mostrar. {}
 A picture of a skin couldn't be saved. {}	No se pudo guardar la imagen de una skin. {}
 A picture of your own on the HUD, such as a logo for a stream.	Una imagen tuya en el HUD, como un logo para un directo.
@@ -25,7 +25,7 @@ A quarter	Un cuarto
 A report has the game's log, the crash and which plugins are on. Your name, sign-in, home folder and server addresses that are numbers are taken out. Look through it if you wrote something private in the chat.	Un informe contiene el registro del juego, el fallo y qué plugins están activados. Se eliminan tu nombre, tu inicio de sesión, tu carpeta personal y las direcciones numéricas de servidores. Revísalo si escribiste algo privado en el chat.
 A report helps to find it.	Un informe ayuda a encontrarlo.
 A rule for one world goes before the one for all.	Una regla para un mundo tiene prioridad sobre la de todos.
-A server asked for a file outside of the worlds. Kestrel declined.	Un servidor pidió un archivo de fuera de los mundos. Kestrel lo rechazó.
+A server asked for a file outside of the worlds. Sparrow declined.	Un servidor pidió un archivo de fuera de los mundos. Sparrow lo rechazó.
 A server's icon can't be shown. {}	No se puede mostrar el icono de un servidor. {}
 A setting needs a label.	Un ajuste necesita una etiqueta.
 A size was negative.	Un tamaño era negativo.
@@ -40,7 +40,7 @@ A text is too long.	Un texto es demasiado largo.
 A widget is a plugin in the group Pause menu. It shows text, bars, items and buttons, and it can't open files or use the internet. The launcher adds it under Plugins, Get more.	Un widget es un plugin del grupo Menú de pausa. Muestra texto, barras, objetos y botones, y no puede abrir archivos ni usar internet. El launcher lo añade en Plugins, Conseguir más.
 A window of {}	Una ventana de {}
 Aa	Aa
-About Kestrel	Acerca de Kestrel
+About Sparrow	Acerca de Sparrow
 Above and below the list.	Encima y debajo de la lista.
 Above twice the usual time	Más del doble del tiempo habitual
 Accept	Aceptar
@@ -153,7 +153,7 @@ Anvils	Yunques
 Any	Cualquiera
 Any font you have	Cualquier fuente que tengas
 Any of my worlds	Cualquiera de mis mundos
-Anyone can make one, and Kestrel doesn't check them. Plugins can't open files or use the internet, and each says what it can see.	Cualquiera puede crear uno y Kestrel no los revisa. Los plugins no pueden abrir archivos ni usar internet, y cada uno indica lo que puede ver.
+Anyone can make one, and Sparrow doesn't check them. Plugins can't open files or use the internet, and each says what it can see.	Cualquiera puede crear uno y Sparrow no los revisa. Los plugins no pueden abrir archivos ni usar internet, y cada uno indica lo que puede ver.
 Anything the world hasn't saved yet is lost. Use this only when the game is frozen.	Se pierde lo que el mundo aún no haya guardado. Úsalo solo si el juego está congelado.
 Anywhere on this computer	En cualquier lugar de este equipo
 Anywhere on this window works, and on the game too.	Funciona en cualquier parte de esta ventana y también sobre el juego.
@@ -176,7 +176,7 @@ Arrows stuck in players	Flechas clavadas en los jugadores
 Arrows while you hold a bow	Flechas al sostener un arco
 Artist	Artista
 As I left it	Como lo dejé
-As Kestrel has it	Como lo tiene Kestrel
+As Sparrow has it	Como lo tiene Sparrow
 As Minecraft looks	Como se ve en Minecraft
 As if it were real	Como si fuera real
 As Minecraft's own does. On gray, such as stone, it turns gray too.	Como el de Minecraft. Sobre gris, como la piedra, también se ve gris.
@@ -255,6 +255,7 @@ Biome in its color	Bioma en su color
 Biome scale offset	Compensación de escala de bioma
 Biome scale weight	Peso de escala de bioma
 Biome size	Tamaño de bioma
+Bird	Pájaro
 Bits of blocks while breaking them	Trozos de bloque al romperlos
 Black or white	Negro o blanco
 Black sky below sea level	Cielo negro bajo el nivel del mar
@@ -409,7 +410,7 @@ Clicks per second under	Clics por segundo por debajo
 Clicks, wind and what the place sounds like. Minecraft's music plays without them.	Clics, viento y el sonido del lugar. La música de Minecraft suena sin ellos.
 Clock	Reloj
 Close	Cerrar
-Close Minecraft first, since it uses Kestrel's files.	Cierra primero Minecraft, porque usa los archivos de Kestrel.
+Close Minecraft first, since it uses Sparrow's files.	Cierra primero Minecraft, porque usa los archivos de Sparrow.
 Close in while drawing a bow	Acercar al tensar un arco
 Close other programs, or choose less memory in the settings, under Game.	Cierra otros programas o elige menos memoria en los ajustes, en Juego.
 Close the import	Cerrar la importación
@@ -439,8 +440,8 @@ Colored text	Texto de color
 Colors	Colores
 Colors that are hard to see	Colores difíciles de ver
 Combo	Combo
-Comes with Kestrel	Viene con Kestrel
-Comes with Kestrel.	Viene con Kestrel.
+Comes with Sparrow	Viene con Sparrow
+Comes with Sparrow.	Viene con Sparrow.
 Coming	En camino
 Command	Comando
 Command block	Bloque de comandos
@@ -486,7 +487,7 @@ Copying {} of {} {}	Copiando {} de {} {}
 Corner darkening	Oscurecer esquinas
 Corner shading	Sombreado de esquinas
 Corners	Esquinas
-Could not add Kestrel to {}	No se pudo añadir Kestrel a {}
+Could not add Sparrow to {}	No se pudo añadir Sparrow a {}
 Could not add the theme. {}	No se pudo añadir el tema. {}
 Could not back up {}. {}	No se pudo hacer copia de {}. {}
 Could not bring your {} up to date. {}	No se pudo actualizar tu {}. {}
@@ -712,7 +713,7 @@ Every key by what it does	Todas las teclas según lo que hacen
 Every landscape is 16 times bigger	Cada paisaje es 16 veces más grande
 Every picture waits for its turn. For the least mouse delay, stop matching the display's refresh rate in Display.	Cada imagen espera su turno. Para el menor retardo del ratón, deja de igualar la frecuencia de la pantalla en Pantalla.
 Every plugin	Todos los plugins
-Everyone already has the themes that come with Kestrel.	Todos tienen ya los temas que vienen con Kestrel.
+Everyone already has the themes that come with Sparrow.	Todos tienen ya los temas que vienen con Sparrow.
 Everyone on the server, while you hold the key for it.	Todos en el servidor, mientras mantengas su tecla.
 Everyone's	Los de todos
 Everything	Todo
@@ -822,8 +823,8 @@ Friday	Viernes
 Friendly creatures	Criaturas pacíficas
 From 30 FPS	Desde 30 FPS
 From 60 FPS	Desde 60 FPS
-From Discord's page for developers. Needed while Kestrel has no app of its own there.	De la página para desarrolladores de Discord. Hace falta mientras Kestrel no tenga allí su propia aplicación.
-From a file on this computer, {}. It changes how Kestrel looks and can't run anything.	De un archivo de este equipo, {}. Cambia el aspecto de Kestrel y no puede ejecutar nada.
+From Discord's page for developers. Needed while Sparrow has no app of its own there.	De la página para desarrolladores de Discord. Hace falta mientras Sparrow no tenga allí su propia aplicación.
+From a file on this computer, {}. It changes how Sparrow looks and can't run anything.	De un archivo de este equipo, {}. Cambia el aspecto de Sparrow y no puede ejecutar nada.
 From a file on this computer. It holds settings only and can't run anything.	De un archivo de este equipo. Solo contiene ajustes y no puede ejecutar nada.
 From best performance to best quality	De mejor rendimiento a mejor calidad
 From green over yellow to red. A color for a player or creature comes first.	De verde a amarillo y a rojo. El color de un jugador o criatura va primero.
@@ -862,10 +863,10 @@ Glide in and out	Entrar y salir suavemente
 Glowing ores	Minerales brillantes
 Glowing surfaces	Superficies brillantes
 Go back	Volver
-Go back to Kestrel to try again. You can close this page.	Vuelve a Kestrel para intentarlo de nuevo. Puedes cerrar esta página.
-Go back to Kestrel's HUD	Volver al HUD de Kestrel
-Go back to Kestrel's HUD?	¿Volver al HUD de Kestrel?
-Go back to Kestrel. You can close this page.	Vuelve a Kestrel. Puedes cerrar esta página.
+Go back to Sparrow to try again. You can close this page.	Vuelve a Sparrow para intentarlo de nuevo. Puedes cerrar esta página.
+Go back to Sparrow's HUD	Volver al HUD de Sparrow
+Go back to Sparrow's HUD?	¿Volver al HUD de Sparrow?
+Go back to Sparrow. You can close this page.	Vuelve a Sparrow. Puedes cerrar esta página.
 Go back to {}, {}	Volver a {}, {}
 Go on	Seguir
 Go on in the background	Seguir en segundo plano
@@ -993,8 +994,8 @@ Import more	Importar más
 Import {}	Importar {}
 Improperly specified VM option	Improperly specified VM option
 In groups	En grupos
-In Kestrel's menus.	En los menús de Kestrel.
-In Kestrel's own HUD. A server can still write it in its scoreboard.	En el HUD de Kestrel. Un servidor aún puede escribirlo en su marcador.
+In Sparrow's menus.	En los menús de Sparrow.
+In Sparrow's own HUD. A server can still write it in its scoreboard.	En el HUD de Sparrow. Un servidor aún puede escribirlo en su marcador.
 In a new profile	En un perfil nuevo
 In a world of their own	En un mundo propio
 In all my worlds	En todos mis mundos
@@ -1017,7 +1018,7 @@ In use by {}	En uso por {}
 In your notes	En tus notas
 In your themes folder	En tu carpeta de temas
 In {}	En {}
-Install Kestrel again to get its own, or add one.	Vuelve a instalar Kestrel para tener el suyo, o añade uno.
+Install Sparrow again to get its own, or add one.	Vuelve a instalar Sparrow para tener el suyo, o añade uno.
 Install the newest one from the maker of your graphics card.	Instala la más reciente del fabricante de tu tarjeta gráfica.
 Install the newest one from the maker of your graphics card. If it is new already, choose a lighter shader.	Instala la más reciente del fabricante de tu tarjeta gráfica. Si ya es nueva, elige un shader más ligero.
 Invalid initial heap size	Invalid initial heap size
@@ -1053,7 +1054,7 @@ It is in use by {}. It moves to {}.	Lo usa {}. Pasa a {}.
 It is no longer there.	Ya no está.
 It is together once the shot is as strong as it gets.	Se junta cuando el disparo está a máxima potencia.
 It is too large.	Es demasiado grande.
-It isn't one of Kestrel's files.	No es un archivo de Kestrel.
+It isn't one of Sparrow's files.	No es un archivo de Sparrow.
 It may be off, or still starting.	Puede que esté apagado o aún iniciándose.
 It may not bring {}.	Puede que no traiga {}.
 It moves to {}.	Pasa a {}.
@@ -1120,7 +1121,7 @@ Its profile is gone, so nothing changes	Su perfil ya no está, así que nada cam
 Its settings go too. Your worlds stay.	Sus ajustes también se van. Tus mundos se quedan.
 Its settings, look, HUD and plugin choices go. Worlds, screenshots and packs stay.	Sus ajustes, aspecto, HUD y plugins elegidos se van. Los mundos, capturas y paquetes se quedan.
 Its sha256 has to be 64 letters and digits.	Su sha256 debe tener 64 letras y números.
-Its theme doesn't work with this Kestrel. {}	Su tema no funciona con este Kestrel. {}
+Its theme doesn't work with this Sparrow. {}	Su tema no funciona con este Sparrow. {}
 Its version has to look like 1.2.0.	Su versión debe ser como 1.2.0.
 Jacket	Chaqueta
 January {}	{} de enero
@@ -1172,51 +1173,51 @@ Keep the place in notes	Guardar el lugar en notas
 Keep the version you have	Conserva la versión que tienes
 Keep yours	Conservar el tuyo
 Keep {}	Conservar {}
-Kestrel	Kestrel
-Kestrel asks	Kestrel pregunta
-Kestrel can't change its own folder, {}. {}	Kestrel no puede cambiar su propia carpeta, {}. {}
-Kestrel checks which launchers are here and only reads the one you choose. Nothing there is changed.	Kestrel comprueba qué launchers hay y solo lee el que elijas. No se cambia nada allí.
-Kestrel chooses the memory	Kestrel elige la memoria
-Kestrel collects nothing	Kestrel no recopila nada
-Kestrel could not find the graphics card the game uses.	Kestrel no encontró la tarjeta gráfica que usa el juego.
-Kestrel couldn't read what this computer has, so your other settings stay as they are.	Kestrel no pudo leer lo que tiene este equipo, así que tus otros ajustes quedan como están.
-Kestrel doesn't know that launcher.	Kestrel no conoce ese launcher.
-Kestrel doesn't know the method {}	Kestrel no conoce el método {}
-Kestrel doesn't know what to do with {}. It takes worlds, resource packs, plugins, profiles and themes.	Kestrel no sabe qué hacer con {}. Admite mundos, paquetes de recursos, plugins, perfiles y temas.
-Kestrel far view	Vista lejana de Kestrel
-Kestrel files	Archivos de Kestrel
-Kestrel is free, and all of it is yours to use, read, change and share. Its code has the GPL 3 license.	Kestrel es gratis y es todo tuyo para usar, leer, cambiar y compartir. Su código tiene la licencia GPL 3.
-Kestrel is not made by Mojang or Microsoft, and they have not approved it. The folder licenses beside the program names everyone whose work is in it.	Kestrel no está hecho por Mojang ni Microsoft, y no lo han aprobado. La carpeta licenses junto al programa nombra a todas las personas cuyo trabajo contiene.
-Kestrel is now version {}.	Kestrel es ahora la versión {}.
-Kestrel is off. {}	Kestrel está apagado. {}
-Kestrel isn't running.	Kestrel no está en ejecución.
-Kestrel needs a Vulkan graphics driver.	Kestrel necesita un controlador gráfico de Vulkan.
-Kestrel needs at least one profile.	Kestrel necesita al menos un perfil.
-Kestrel needs one profile.	Kestrel necesita un perfil.
-Kestrel only looks for a new version when you ask	Kestrel solo busca una versión nueva cuando se lo pides
-Kestrel only looks for newer versions when you ask	Kestrel solo busca versiones más nuevas cuando se lo pides
-Kestrel plays 1.8.9, and the server doesn’t take that.	Kestrel juega en 1.8.9 y el servidor no la admite.
-Kestrel plugins	Plugins de Kestrel
-Kestrel profile	Perfil de Kestrel
-Kestrel profiles and themes	Perfiles y temas de Kestrel
-Kestrel ran into an unexpected problem.	Kestrel tuvo un problema inesperado.
-Kestrel replay	Repetición de Kestrel
-Kestrel sign-in	Inicio de sesión de Kestrel
-Kestrel skin file	Archivo de skin de Kestrel
-Kestrel skins	Skins de Kestrel
-Kestrel sounds	Sonidos de Kestrel
-Kestrel starts	Kestrel se inicia
-Kestrel theme	Tema de Kestrel
-Kestrel watches {} and loads it again whenever you build it.	Kestrel vigila {} y lo vuelve a cargar cada vez que lo compilas.
-Kestrel works without an account of its own and without a service that could close one day. Nothing is replaced without asking you.	Kestrel funciona sin cuenta propia y sin un servicio que pueda cerrar algún día. No se reemplaza nada sin preguntarte.
-Kestrel {}	Kestrel {}
-Kestrel {} on {} {}\nThe game ran for {} minutes	Kestrel {} en {} {}\nEl juego funcionó {} minutos
-Kestrel's	De Kestrel
-Kestrel's crosshair, off	Mira de Kestrel, desactivada
-Kestrel's crosshair, on	Mira de Kestrel, activada
-Kestrel's goodbye	Despedida de Kestrel
-Kestrel's last replay	Última repetición de Kestrel
-Kestrel's own	El de Kestrel
+Sparrow	Sparrow
+Sparrow asks	Sparrow pregunta
+Sparrow can't change its own folder, {}. {}	Sparrow no puede cambiar su propia carpeta, {}. {}
+Sparrow checks which launchers are here and only reads the one you choose. Nothing there is changed.	Sparrow comprueba qué launchers hay y solo lee el que elijas. No se cambia nada allí.
+Sparrow chooses the memory	Sparrow elige la memoria
+Sparrow collects nothing	Sparrow no recopila nada
+Sparrow could not find the graphics card the game uses.	Sparrow no encontró la tarjeta gráfica que usa el juego.
+Sparrow couldn't read what this computer has, so your other settings stay as they are.	Sparrow no pudo leer lo que tiene este equipo, así que tus otros ajustes quedan como están.
+Sparrow doesn't know that launcher.	Sparrow no conoce ese launcher.
+Sparrow doesn't know the method {}	Sparrow no conoce el método {}
+Sparrow doesn't know what to do with {}. It takes worlds, resource packs, plugins, profiles and themes.	Sparrow no sabe qué hacer con {}. Admite mundos, paquetes de recursos, plugins, perfiles y temas.
+Sparrow far view	Vista lejana de Sparrow
+Sparrow files	Archivos de Sparrow
+Sparrow is free, and all of it is yours to use, read, change and share. Its code has the GPL 3 license.	Sparrow es gratis y es todo tuyo para usar, leer, cambiar y compartir. Su código tiene la licencia GPL 3.
+Sparrow is not made by Mojang or Microsoft, and they have not approved it. The folder licenses beside the program names everyone whose work is in it.	Sparrow no está hecho por Mojang ni Microsoft, y no lo han aprobado. La carpeta licenses junto al programa nombra a todas las personas cuyo trabajo contiene.
+Sparrow is now version {}.	Sparrow es ahora la versión {}.
+Sparrow is off. {}	Sparrow está apagado. {}
+Sparrow isn't running.	Sparrow no está en ejecución.
+Sparrow needs a Vulkan graphics driver.	Sparrow necesita un controlador gráfico de Vulkan.
+Sparrow needs at least one profile.	Sparrow necesita al menos un perfil.
+Sparrow needs one profile.	Sparrow necesita un perfil.
+Sparrow only looks for a new version when you ask	Sparrow solo busca una versión nueva cuando se lo pides
+Sparrow only looks for newer versions when you ask	Sparrow solo busca versiones más nuevas cuando se lo pides
+Sparrow plays 1.8.9, and the server doesn’t take that.	Sparrow juega en 1.8.9 y el servidor no la admite.
+Sparrow plugins	Plugins de Sparrow
+Sparrow profile	Perfil de Sparrow
+Sparrow profiles and themes	Perfiles y temas de Sparrow
+Sparrow ran into an unexpected problem.	Sparrow tuvo un problema inesperado.
+Sparrow replay	Repetición de Sparrow
+Sparrow sign-in	Inicio de sesión de Sparrow
+Sparrow skin file	Archivo de skin de Sparrow
+Sparrow skins	Skins de Sparrow
+Sparrow sounds	Sonidos de Sparrow
+Sparrow starts	Sparrow se inicia
+Sparrow theme	Tema de Sparrow
+Sparrow watches {} and loads it again whenever you build it.	Sparrow vigila {} y lo vuelve a cargar cada vez que lo compilas.
+Sparrow works without an account of its own and without a service that could close one day. Nothing is replaced without asking you.	Sparrow funciona sin cuenta propia y sin un servicio que pueda cerrar algún día. No se reemplaza nada sin preguntarte.
+Sparrow {}	Sparrow {}
+Sparrow {} on {} {}\nThe game ran for {} minutes	Sparrow {} en {} {}\nEl juego funcionó {} minutos
+Sparrow's	De Sparrow
+Sparrow's crosshair, off	Mira de Sparrow, desactivada
+Sparrow's crosshair, on	Mira de Sparrow, activada
+Sparrow's goodbye	Despedida de Sparrow
+Sparrow's last replay	Última repetición de Sparrow
+Sparrow's own	El de Sparrow
 Key	Tecla
 Keys of {}	Teclas de {}
 Keystrokes	Pulsaciones
@@ -1265,7 +1266,7 @@ Left button	Botón izquierdo
 Left click	Clic izquierdo
 Left of all	A la izquierda de todo
 Left out {}	Se omitió {}
-Left out: {}accounts, mods and anything Kestrel doesn't know. A world with a name you already have is added as a second one.	Se omitió: {}cuentas, mods y cualquier cosa que Kestrel no conozca. Un mundo con un nombre que ya tienes se añade como un segundo.
+Left out: {}accounts, mods and anything Sparrow doesn't know. A world with a name you already have is added as a second one.	Se omitió: {}cuentas, mods y cualquier cosa que Sparrow no conozca. Un mundo con un nombre que ya tienes se añade como un segundo.
 Left shoulder	Bumper izquierdo
 Left sleeve	Manga izquierda
 Left stick, pressed	Stick izquierdo, pulsado
@@ -1306,12 +1307,12 @@ Lines	Líneas
 Lines around the chunk you are in, with blue ones every 16 blocks up.	Líneas alrededor del chunk en el que estás, con otras azules cada 16 bloques hacia arriba.
 Lines of this group	Líneas de este grupo
 Links can be opened	Se pueden abrir enlaces
-Lists that people put online. Kestrel doesn't check them, but every plugin says what it can see.	Listas que publica la gente en internet. Kestrel no las revisa, pero cada plugin indica lo que puede ver.
+Lists that people put online. Sparrow doesn't check them, but every plugin says what it can see.	Listas que publica la gente en internet. Sparrow no las revisa, pero cada plugin indica lo que puede ver.
 Load	Cargar
 Load and heat	Carga y calor
-Load Kestrel and 1 plugin	Cargar Kestrel y 1 plugin
-Load Kestrel and {} plugins	Cargar Kestrel y {} plugins
-Load Kestrel without plugins	Cargar Kestrel sin plugins
+Load Sparrow and 1 plugin	Cargar Sparrow y 1 plugin
+Load Sparrow and {} plugins	Cargar Sparrow y {} plugins
+Load Sparrow without plugins	Cargar Sparrow sin plugins
 Load resource packs and sounds	Cargar paquetes de recursos y sonidos
 Loaded again {}	Se volvió a cargar {}
 Loaded chunks	Chunks cargados
@@ -1330,10 +1331,10 @@ Look at {}	Ver {}
 Look closer while you hold it	Ver de cerca mientras la mantienes
 Look closer with a key.	Ver de cerca con una tecla.
 Look for updates	Buscar actualizaciones
-Look for updates when Kestrel opens, off	Buscar actualizaciones al abrir Kestrel, desactivado
-Look for updates when Kestrel opens, on	Buscar actualizaciones al abrir Kestrel, activado
+Look for updates when Sparrow opens, off	Buscar actualizaciones al abrir Sparrow, desactivado
+Look for updates when Sparrow opens, on	Buscar actualizaciones al abrir Sparrow, activado
 Look name	Nombre del aspecto
-Look when Kestrel opens	Buscar al abrir Kestrel
+Look when Sparrow opens	Buscar al abrir Sparrow
 Looking	Mirando
 Looking at	Mirando a
 Looking for {}	Buscando {}
@@ -1352,7 +1353,7 @@ Lower render distance	Menor distancia de renderizado
 Lower shadows	Menos sombras
 Lower the flames that cover the view when you burn.	Baja las llamas que tapan la vista cuando ardes.
 Lower the resolution	Menor resolución
-Lowers effects for a moment instead of dropping frames. Only with Kestrel's looks.	Reduce los efectos un momento en vez de perder fotogramas. Solo con los aspectos de Kestrel.
+Lowers effects for a moment instead of dropping frames. Only with Sparrow's looks.	Reduce los efectos un momento en vez de perder fotogramas. Solo con los aspectos de Sparrow.
 Lowest	La más baja
 Lowest height	Altura mínima
 Match the server's render distance	Igualar la distancia de renderizado del servidor
@@ -1589,8 +1590,8 @@ None	Ninguno
 None on	Ninguno activado
 None yet	Ninguno aún
 None yet. A backup keeps the settings, look, HUD, theme and plugins. Worlds and accounts are never in it.	Ninguna aún. Una copia guarda los ajustes, aspecto, HUD, tema y plugins. Los mundos y las cuentas nunca están.
-None yet. Kestrel makes one before every larger change, such as the recommended settings.	Ninguna aún. Kestrel hace una antes de cada cambio grande, como los ajustes recomendados.
-None yet. Kestrel makes one before every larger change.	Ninguna aún. Kestrel hace una antes de cada cambio grande.
+None yet. Sparrow makes one before every larger change, such as the recommended settings.	Ninguna aún. Sparrow hace una antes de cada cambio grande, como los ajustes recomendados.
+None yet. Sparrow makes one before every larger change.	Ninguna aún. Sparrow hace una antes de cada cambio grande.
 Noon	Mediodía
 Normal	Normal
 Normal speed	Velocidad normal
@@ -1626,7 +1627,7 @@ Nothing here matches.	Aquí nada coincide.
 Nothing here yet	Aún no hay nada
 Nothing here yet.	Aún no hay nada.
 Nothing here. That's good.	Nada por aquí. Buena señal.
-Nothing in Kestrel plays for you or shows what the game hides. Where a server forbids something, Kestrel turns it off there when it knows.	Nada en Kestrel juega por ti ni muestra lo que el juego oculta. Donde un servidor prohíbe algo, Kestrel lo desactiva allí cuando lo sabe.
+Nothing in Sparrow plays for you or shows what the game hides. Where a server forbids something, Sparrow turns it off there when it knows.	Nada en Sparrow juega por ti ni muestra lo que el juego oculta. Donde un servidor prohíbe algo, Sparrow lo desactiva allí cuando lo sabe.
 Nothing in it right now.	Ahora mismo no hay nada.
 Nothing in the game	Nada en el juego
 Nothing in the log matches.	Nada en el registro coincide.
@@ -1670,13 +1671,13 @@ Offer test versions, off	Ofrecer versiones de prueba, desactivado
 Offer test versions, on	Ofrecer versiones de prueba, activado
 Offer to start without plugins	Ofrecer iniciar sin plugins
 Old animations	Animaciones antiguas
-Older ones that Kestrel made by itself are deleted	Las más antiguas que Kestrel hizo por sí mismo se eliminan
+Older ones that Sparrow made by itself are deleted	Las más antiguas que Sparrow hizo por sí mismo se eliminan
 Older screenshot	Captura anterior
 On	Sí
 On a creature in reach	Sobre una criatura a tu alcance
 On a player in reach	Sobre un jugador a tu alcance
 On a server	En un servidor
-On servers that send less than your render distance, Kestrel doesn't look for terrain beyond it. Nothing disappears.	Si un servidor envía menos que tu distancia de renderizado, Kestrel no busca terreno más allá. No desaparece nada.
+On servers that send less than your render distance, Sparrow doesn't look for terrain beyond it. Nothing disappears.	Si un servidor envía menos que tu distancia de renderizado, Sparrow no busca terreno más allá. No desaparece nada.
 On this computer	En este equipo
 On this server	En este servidor
 On {}	En {}
@@ -1686,7 +1687,7 @@ One file could not be read	No se pudo leer un archivo
 One moment	Un momento
 One more backup in the folder can't be read. Nothing was done to it.	Hay una copia más en la carpeta que no se puede leer. No se le ha hecho nada.
 One side	Un lado
-Online, it goes to mclo.gs, a site that Kestrel doesn't run. Everyone with the link can read it there.	En internet va a mclo.gs, un sitio que Kestrel no gestiona. Cualquiera con el enlace puede leerlo allí.
+Online, it goes to mclo.gs, a site that Sparrow doesn't run. Everyone with the link can read it there.	En internet va a mclo.gs, un sitio que Sparrow no gestiona. Cualquiera con el enlace puede leerlo allí.
 Only backups of worlds come back this way.	Solo las copias de mundos vuelven así.
 Only if you turn on the plugin for them. They hold what you saw and the chat, and nobody else gets them.	Solo si activas su plugin. Contienen lo que viste y el chat, y nadie más las recibe.
 Only items	Solo objetos
@@ -1701,7 +1702,7 @@ Only the ones you add, and only when you look at them or get a plugin.	Solo los 
 Only this profile changes. It is backed up first.	Solo cambia este perfil. Antes se hace una copia.
 Only water reflects now.	Ahora solo refleja el agua.
 Only what it needs to do this. It can't play for you, open files or use the internet.	Solo lo que necesita para hacer esto. No puede jugar por ti, abrir archivos ni usar internet.
-Only when you look for one, or if you turned on looking when Kestrel opens.	Solo cuando buscas una, o si activaste buscar al abrir Kestrel.
+Only when you look for one, or if you turned on looking when Sparrow opens.	Solo cuando buscas una, o si activaste buscar al abrir Sparrow.
 Only while a key is held	Solo mientras se mantiene una tecla
 Only you see it here, since you aren't signed in.	Aquí solo lo ves tú, porque no has iniciado sesión.
 Only you see this so far.	Por ahora solo tú ves esto.
@@ -1795,7 +1796,7 @@ Plain	Sencillo
 Plants move in the wind	Las plantas se mueven con el viento
 Play	Jugar
 Play again	Jugar de nuevo
-Play again and Kestrel repairs the game. If that doesn't help, take out the resource pack you added last.	Vuelve a jugar y Kestrel reparará el juego. Si no ayuda, quita el paquete de recursos que añadiste último.
+Play again and Sparrow repairs the game. If that doesn't help, take out the resource pack you added last.	Vuelve a jugar y Sparrow reparará el juego. Si no ayuda, quita el paquete de recursos que añadiste último.
 Play as whoever is signed in	Jugar como quien tenga la sesión
 Play for a few seconds to see the difference. These numbers are from before.	Juega unos segundos para ver la diferencia. Estas cifras son de antes.
 Play for you, read chat, open files or use the internet	Jugar por ti, leer el chat, abrir archivos o usar internet
@@ -1881,7 +1882,7 @@ Quick messages	Mensajes rápidos
 Quiet clicks when you point at something or press it	Clics suaves al señalar o pulsar algo
 Quiet while you listen to something else	Bajar el volumen mientras escuchas otra cosa
 Quit	Salir
-Quit Kestrel?	¿Salir de Kestrel?
+Quit Sparrow?	¿Salir de Sparrow?
 Quit game	Salir del juego
 Quit without saving	Salir sin guardar
 Rain	Lluvia
@@ -2030,7 +2031,7 @@ Screenshots	Capturas
 Scroll	Desplazar
 Sea level	Nivel del mar
 Search	Buscar
-Search Kestrel	Buscar en Kestrel
+Search Sparrow	Buscar en Sparrow
 Search Modrinth	Buscar en Modrinth
 Search all items	Buscar en todos los objetos
 Search chat	Buscar en el chat
@@ -2346,7 +2347,7 @@ Terrain is still loading	El terreno aún se está cargando
 Test versions	Versiones de prueba
 Text scale	Escala del texto
 That account isn't signed in.	Esa cuenta no tiene la sesión iniciada.
-That address doesn't hold a Kestrel source. {}	Esa dirección no contiene una fuente de Kestrel. {}
+That address doesn't hold a Sparrow source. {}	Esa dirección no contiene una fuente de Sparrow. {}
 That backup can’t be opened. Your world is as it was.	No se puede abrir esa copia. Tu mundo está como estaba.
 That backup is no longer there.	Esa copia ya no está.
 That build was removed.	Esa compilación se quitó.
@@ -2364,7 +2365,7 @@ That profile is no longer there.	Ese perfil ya no está.
 That profile was removed.	Ese perfil se quitó.
 That server was removed.	Ese servidor se quitó.
 That setting is no longer there.	Ese ajuste ya no está.
-That source is made for a newer Kestrel.	Esa fuente está hecha para un Kestrel más nuevo.
+That source is made for a newer Sparrow.	Esa fuente está hecha para un Sparrow más nuevo.
 That source needs a short name, and a note of one sentence.	Esa fuente necesita un nombre corto y una nota de una frase.
 That theme is no longer there.	Ese tema ya no está.
 That version isn't made for this computer.	Esa versión no está hecha para este equipo.
@@ -2421,7 +2422,7 @@ The hotbar stays where it is meanwhile. The next zoom starts as usual again.	Mie
 The items in your first row and the one you hold.	Los objetos de tu primera fila y el que sostienes.
 The keys are back to how they came.	Las teclas vuelven a como venían.
 The land around you from above, without players or creatures. Off on Hypixel. Other servers may forbid it too.	El terreno a tu alrededor visto desde arriba, sin jugadores ni criaturas. Desactivado en Hypixel. Otros servidores también pueden prohibirlo.
-The language of this launcher. In the game, Kestrel follows the one you chose in Minecraft	El idioma de este launcher. En el juego, Kestrel sigue el que elegiste en Minecraft
+The language of this launcher. In the game, Sparrow follows the one you chose in Minecraft	El idioma de este launcher. En el juego, Sparrow sigue el que elegiste en Minecraft
 The last frames, slow ones in yellow	Los últimos fotogramas, los lentos en amarillo
 The last working one keeps running. {}	El último que funcionó sigue en marcha. {}
 The last working version of this theme is still showing. {}	Aún se muestra la última versión que funcionó de este tema. {}
@@ -2431,8 +2432,8 @@ The least is {}	El mínimo es {}
 The line around the block you look at, and a color over it.	La línea alrededor del bloque que miras, y un color encima.
 The list at the side that servers use.	La lista lateral que usan los servidores.
 The list of versions can't be read. {}	No se puede leer la lista de versiones. {}
-The list of versions is made for a newer Kestrel. Get that one by hand.	La lista de versiones está hecha para un Kestrel más nuevo. Consíguelo a mano.
-The list of versions isn't signed by Kestrel, so it wasn't used.	La lista de versiones no está firmada por Kestrel, así que no se usó.
+The list of versions is made for a newer Sparrow. Get that one by hand.	La lista de versiones está hecha para un Sparrow más nuevo. Consíguelo a mano.
+The list of versions isn't signed by Sparrow, so it wasn't used.	La lista de versiones no está firmada por Sparrow, así que no se usó.
 The list of your profiles was damaged, so there is a new one. The old file is now called {}. The backups still have your profiles.	La lista de tus perfiles estaba dañada, así que hay una nueva. El archivo antiguo ahora se llama {}. Las copias aún tienen tus perfiles.
 The list of your screenshots	La lista de tus capturas
 The logo isn't shown. {}	El logo no se muestra. {}
@@ -2440,7 +2441,7 @@ The lowest value	El valor más bajo
 The menu shows no place. {}	El menú no muestra ningún lugar. {}
 The menu's copy of this place lost {}	La copia de este lugar en el menú perdió {}
 The menus of the game ask them who is playing and how fast they answer. The launcher only does when you ask it to. A server you join gets what Minecraft always sends.	Los menús del juego les preguntan quién juega y lo rápido que responden. El launcher solo lo hace cuando se lo pides. Un servidor al que te unes recibe lo que Minecraft siempre envía.
-The mistake is probably Kestrel's.	El error probablemente es de Kestrel.
+The mistake is probably Sparrow's.	El error probablemente es de Sparrow.
 The most is {}	El máximo es {}
 The name of an item when you switch to it.	El nombre de un objeto al cambiar a él.
 The name of the block in front of you, and how far you broke it.	El nombre del bloque que tienes delante y cuánto lo has roto.
@@ -2453,8 +2454,8 @@ The one you signed in with last	La última con la que iniciaste sesión
 The ones you add are also in the game's list.	Los que añades también están en la lista del juego.
 The ones you imported stay	Los que importaste se quedan
 The open game uses it too.	El juego abierto también lo usa.
-The original game with Kestrel added	El juego original con Kestrel añadido
-The original game with Kestrel in it.	El juego original con Kestrel dentro.
+The original game with Sparrow added	El juego original con Sparrow añadido
+The original game with Sparrow in it.	El juego original con Sparrow dentro.
 The other version can't start. {}	La otra versión no puede iniciarse. {}
 The other way	Al revés
 The pack could not be made. {}	No se pudo crear el paquete. {}
@@ -2526,7 +2527,7 @@ Theme of the HUD	Tema del HUD
 Theme of the menus	Tema de los menús
 Theme of {}	Tema de {}
 Themes	Temas
-There are no settings, worlds or packs there that Kestrel can use.	Allí no hay ajustes, mundos ni paquetes que Kestrel pueda usar.
+There are no settings, worlds or packs there that Sparrow can use.	Allí no hay ajustes, mundos ni paquetes que Sparrow pueda usar.
 There are no shortcuts to a {}.	No hay accesos directos a un {}.
 There are too many copies of this theme.	Hay demasiadas copias de este tema.
 There is insufficient memory for the Java Runtime Environment	There is insufficient memory for the Java Runtime Environment
@@ -2555,13 +2556,13 @@ These two don't go together.	Estos dos no combinan.
 They	Ellos
 They blink in its last five seconds.	Parpadean en sus últimos cinco segundos.
 They can't read files, use the internet or act in the game for you. Each one says what it reads and changes before you add it.	No pueden leer archivos, usar internet ni actuar por ti en el juego. Cada uno dice lo que lee y cambia antes de que lo añadas.
-They come after Kestrel's own, so yours win. Minecraft may not start with wrong ones	Van después de las de Kestrel, así que ganan las tuyas. Puede que Minecraft no inicie con opciones erróneas
+They come after Sparrow's own, so yours win. Minecraft may not start with wrong ones	Van después de las de Sparrow, así que ganan las tuyas. Puede que Minecraft no inicie con opciones erróneas
 They get stronger the less you have.	Se hacen más fuertes cuanto menos tienes.
 Thickness	Grosor
 Third line	Tercera línea
 Third-person distance	Distancia 3.ª persona
 Third-person shoulder offset	Desvío 3.ª persona
-This Kestrel was built without a place for updates.	Este Kestrel se compiló sin un lugar para actualizaciones.
+This Sparrow was built without a place for updates.	Este Sparrow se compiló sin un lugar para actualizaciones.
 This backup can't be used	Esta copia no se puede usar
 This can't be smelted or cooked.	Esto no se puede fundir ni cocinar.
 This can't be undone.	Esto no se puede deshacer.
@@ -2575,13 +2576,13 @@ This graphics card can't make such a picture.	Esta tarjeta gráfica no puede cre
 This graphics driver can't look at the held item.	Este controlador gráfico no puede mirar el objeto en la mano.
 This graphics driver can't measure the game's depth.	Este controlador gráfico no puede medir la profundidad del juego.
 This graphics driver can't share pictures between programs.	Este controlador gráfico no puede compartir imágenes entre programas.
-This graphics driver can't share pictures with Kestrel ({} is missing).	Este controlador gráfico no puede compartir imágenes con Kestrel (falta {}).
+This graphics driver can't share pictures with Sparrow ({} is missing).	Este controlador gráfico no puede compartir imágenes con Sparrow (falta {}).
 This graphics driver can't share signals.	Este controlador gráfico no puede compartir señales.
 This graphics driver can't show the world.	Este controlador gráfico no puede mostrar el mundo.
 This graphics driver doesn't say how long its work takes.	Este controlador gráfico no dice cuánto tarda su trabajo.
 This is the newest version	Esta es la versión más nueva
 This is the skin you wear.	Esta es la skin que llevas.
-This is what the launcher sent today. The game itself also talks to Mojang and to the servers you join. Kestrel has no server that collects anything about you.	Esto es lo que envió hoy el launcher. El juego también habla con Mojang y con los servidores a los que te unes. Kestrel no tiene ningún servidor que recopile nada sobre ti.
+This is what the launcher sent today. The game itself also talks to Mojang and to the servers you join. Sparrow has no server that collects anything about you.	Esto es lo que envió hoy el launcher. El juego también habla con Mojang y con los servidores a los que te unes. Sparrow no tiene ningún servidor que recopile nada sobre ti.
 This is {}	Este es {}
 This item can't be enchanted.	Este objeto no se puede encantar.
 This item is already enchanted.	Este objeto ya está encantado.
@@ -2589,21 +2590,21 @@ This key does nothing yet.	Esta tecla aún no hace nada.
 This one was built without a place for updates. Get new versions where you got this one.	Este se compiló sin un lugar para actualizaciones. Consigue las versiones nuevas donde conseguiste este.
 This pack can't be opened. {}	No se puede abrir este paquete. {}
 This page is empty. An empty page isn't saved.	Esta página está vacía. Las páginas vacías no se guardan.
-This page only works while you sign in to Kestrel.	Esta página solo funciona mientras inicias sesión en Kestrel.
+This page only works while you sign in to Sparrow.	Esta página solo funciona mientras inicias sesión en Sparrow.
 This place isn't remembered. {}	Este lugar no se recuerda. {}
 This plugin can't be added	No se puede añadir este plugin
 This profile always plays as {}. If you switch here, it uses whichever account is chosen.	Este perfil siempre juega como {}. Si cambias aquí, usa la cuenta que esté elegida.
 This profile is no longer there.	Este perfil ya no está.
 This profile's theme could not be used, so this is the default one. {}	No se pudo usar el tema de este perfil, así que este es el predeterminado. {}
 This replay has no world in it.	Esta repetición no contiene ningún mundo.
-This resource pack is too large for Kestrel's looks.	Este paquete de recursos es demasiado grande para los aspectos de Kestrel.
+This resource pack is too large for Sparrow's looks.	Este paquete de recursos es demasiado grande para los aspectos de Sparrow.
 This server isn't remembered. {}	Este servidor no se recuerda. {}
 This session	Esta sesión
 This theme can't be changed.	Este tema no se puede cambiar.
 This theme can't be edited.	Este tema no se puede editar.
 This theme has no screen called {SCREEN}.	Este tema no tiene ninguna pantalla llamada {SCREEN}.
 This theme has no state called {}.	Este tema no tiene ningún estado llamado {}.
-This theme's link goes to a site Kestrel doesn't open.	El enlace de este tema va a un sitio que Kestrel no abre.
+This theme's link goes to a site Sparrow doesn't open.	El enlace de este tema va a un sitio que Sparrow no abre.
 This was a Hardcore world, so there's no coming back.	Era un mundo Extremo, así que no hay vuelta.
 This week	Esta semana
 This window cannot be drawn to.	No se puede dibujar en esta ventana.
@@ -2634,7 +2635,7 @@ Titles	Títulos
 To check that you are signed in	Para comprobar que tienes la sesión iniciada
 To find resource packs	Para buscar paquetes de recursos
 To get a resource pack	Para obtener un paquete de recursos
-To look for a new version of Kestrel	Para buscar una versión nueva de Kestrel
+To look for a new version of Sparrow	Para buscar una versión nueva de Sparrow
 To look for newer resource packs	Para buscar paquetes de recursos más nuevos
 To see who is playing	Para ver quién juega
 To share your crash report	Para compartir tu informe de fallo
@@ -2705,7 +2706,7 @@ Upper limit	Límite superior
 Use	Usar
 Use AM and PM	Usar AM y PM
 Use Item/Place Block	Use Item/Place Block
-Use Kestrel's menus instead	Usar mejor los menús de Kestrel
+Use Sparrow's menus instead	Usar mejor los menús de Sparrow
 Use a file	Usar un archivo
 Use a name of up to 40 characters.	Usa un nombre de hasta 40 caracteres.
 Use a picture with four channels.	Usa una imagen con cuatro canales.
@@ -2821,7 +2822,7 @@ When one screen follows another, such as in shops. Minecraft puts it in the midd
 When the game starts	Al iniciar el juego
 When they are placed or broken.	Al colocarlos o romperlos.
 When you press F1.	Cuando pulsas F1.
-Where Kestrel's updates are	Dónde están las actualizaciones de Kestrel
+Where Sparrow's updates are	Dónde están las actualizaciones de Sparrow
 Where Minecraft has everything	Donde Minecraft lo tiene todo
 Where a portal from here leads, in the Nether or back in the Overworld.	A dónde lleva un portal desde aquí, al Nether o de vuelta a la Superficie.
 Where before and now meet	Donde se unen antes y ahora
@@ -2912,8 +2913,8 @@ You need {}	Necesitas {}
 You play as {} without an account. Servers that check who you are won't let you in.	Juegas como {} sin cuenta. Los servidores que comprueban quién eres no te dejarán entrar.
 You play without one, and this server only lets in players it can check. Go to {}	Juegas sin cuenta y este servidor solo deja entrar a jugadores que puede comprobar. Ve a {}
 You played	Jugaste
-You sign in on Microsoft's page in your browser, so Kestrel never sees your password. Kestrel has no accounts of its own and sends nothing about you to anyone. Home shows every connection it made.	Inicias sesión en la página de Microsoft en tu navegador, así que Kestrel nunca ve tu contraseña. Kestrel no tiene cuentas propias y no envía nada sobre ti a nadie. Inicio muestra cada conexión que hizo.
-You sign in on Microsoft's page. Kestrel never sees your password and has no accounts of its own.	Inicias sesión en la página de Microsoft. Kestrel nunca ve tu contraseña y no tiene cuentas propias.
+You sign in on Microsoft's page in your browser, so Sparrow never sees your password. Sparrow has no accounts of its own and sends nothing about you to anyone. Home shows every connection it made.	Inicias sesión en la página de Microsoft en tu navegador, así que Sparrow nunca ve tu contraseña. Sparrow no tiene cuentas propias y no envía nada sobre ti a nadie. Inicio muestra cada conexión que hizo.
+You sign in on Microsoft's page. Sparrow never sees your password and has no accounts of its own.	Inicias sesión en la página de Microsoft. Sparrow nunca ve tu contraseña y no tiene cuentas propias.
 You stopped it before it was open	Lo detuviste antes de que se abriera
 You wear this skin now. Others may see it only after they or you join again.	Ahora llevas esta skin. Puede que otros la vean solo cuando ellos o tú volváis a entrar.
 You whisper to {}	Susurras a {}
@@ -2921,7 +2922,7 @@ You're not signed in	No has iniciado sesión
 You're set. Everything can be changed in Settings.	Ya está. Todo se puede cambiar en Ajustes.
 You're signed in	Has iniciado sesión
 You're signed in as {}.	Has iniciado sesión como {}.
-You're signed in until Kestrel closes. {}	Tienes la sesión iniciada hasta que se cierre Kestrel. {}
+You're signed in until Sparrow closes. {}	Tienes la sesión iniciada hasta que se cierre Sparrow. {}
 Your Discord profile says that you play, and for how long. Only the Discord app on this computer hears it.	Tu perfil de Discord dice que juegas y cuánto tiempo. Solo lo sabe la aplicación de Discord de este equipo.
 Your HUD and menus are backed up first, so you can restore them.	Antes se hace una copia de tu HUD y menús, para que puedas restaurarlos.
 Your PvP stats	Tus estadísticas PvP
@@ -2967,7 +2968,7 @@ Your shots until they are out of the way	Tus disparos hasta que dejan de estorba
 Your sign-in	Tu inicio de sesión
 Your sign-in has run out. Add your account again to renew it.	Tu sesión ha caducado. Añade tu cuenta de nuevo para renovarla.
 Your sign-in is never shown or copied.	Tu sesión nunca se muestra ni se copia.
-Your sign-in, in your own browser. Kestrel never sees your password. It asks again before you play when the sign-in is about to run out.	Tu inicio de sesión, en tu navegador. Kestrel nunca ve tu contraseña. Vuelve a preguntar antes de jugar cuando la sesión está por caducar.
+Your sign-in, in your own browser. Sparrow never sees your password. It asks again before you play when the sign-in is about to run out.	Tu inicio de sesión, en tu navegador. Sparrow nunca ve tu contraseña. Vuelve a preguntar antes de jugar cuando la sesión está por caducar.
 Your skin couldn't be loaded. {}	No se pudo cargar tu skin. {}
 Your skin couldn't be read. {}	No se pudo leer tu skin. {}
 Your stats are deleted.	Tus estadísticas se han eliminado.
@@ -3007,7 +3008,7 @@ played {} hour ago	jugado hace {} hora
 played {} hours ago	jugado hace {} horas
 played {} minute ago	jugado hace {} minuto
 played {} minutes ago	jugado hace {} minutos
-short messages from Kestrel	mensajes cortos de Kestrel
+short messages from Sparrow	mensajes cortos de Sparrow
 the block in front of you	el bloque que tienes delante
 the places you marked in your notes	los lugares que marcaste en tus notas
 the server's address and your ping	la dirección del servidor y tu ping
@@ -3046,7 +3047,7 @@ your position and condition	tu posición y estado
 {} changed	{} cambiados
 {} chunks	{} chunks
 {} colors	{} colores
-{} connections, none to Kestrel	{} conexiones, ninguna a Kestrel
+{} connections, none to Sparrow	{} conexiones, ninguna a Sparrow
 {} corners	{} esquinas
 {} day ago	hace {} día
 {} days ago	hace {} días
@@ -3144,14 +3145,14 @@ your position and condition	tu posición y estado
 {}, {}, type a value	{}, {}, escribe un valor
 {}, {}. It moves to {}.	{}, {}. Pasa a {}.
 Keep to servers' rules	Respetar las reglas de los servidores
-Turns off what a server's rules don't allow, while you are there. Kestrel knows Hypixel's. Without this, a server may ban you.	Desactiva lo que las reglas de un servidor no permiten mientras estés allí. Kestrel conoce las de Hypixel. Sin esto, un servidor puede banearte.
+Turns off what a server's rules don't allow, while you are there. Sparrow knows Hypixel's. Without this, a server may ban you.	Desactiva lo que las reglas de un servidor no permiten mientras estés allí. Sparrow conoce las de Hypixel. Sin esto, un servidor puede banearte.
 Off on {}. Its rules don't clearly allow this.	Desactivado en {}. Sus reglas no lo permiten claramente.
 Doesn't react to players and creatures on {}, because of its rules.	No reacciona a jugadores ni criaturas en {}, por sus reglas.
 Doesn't show the side on {}, because of its rules.	No muestra el lado en {}, por sus reglas.
 Parts of it may stay off on {}, because of its rules.	Algunas partes pueden seguir desactivadas en {}, por sus reglas.
 Off because of the rules of {}: {}	Desactivado por las reglas de {}: {}
 Joined {}. {} is in use. Off because of the rules of {}: {}	Te uniste a {}. {} está en uso. Desactivado por las reglas de {}: {}
-Change whether Kestrel keeps to servers' rules	Cambiar si Kestrel respeta las reglas de los servidores
+Change whether Sparrow keeps to servers' rules	Cambiar si Sparrow respeta las reglas de los servidores
 Third person animations	Animaciones en tercera persona
 What players do shows on their arms and legs, for everyone you see.	Lo que hacen los jugadores se ve en sus brazos y piernas, en todos los que ves.
 Eating and drinking	Comer y beber
@@ -3228,7 +3229,7 @@ What counts	Qué se cuenta
 Nothing matches.	Nada coincide.
 Numbers of this world or server on the HUD. The page about progress has all of them.	Números de este mundo o servidor en el HUD. La página de progreso los tiene todos.
 Measure dead zones	Medir zonas muertas
-Kestrel finds out how loose the sticks are when the controller is connected.	Kestrel averigua lo sueltos que están los sticks al conectar el mando.
+Sparrow finds out how loose the sticks are when the controller is connected.	Sparrow averigua lo sueltos que están los sticks al conectar el mando.
 Motion	Movimiento del mando
 Look by moving the controller	Mirar moviendo el mando
 While aiming a bow	Al apuntar con un arco
@@ -3347,4 +3348,4 @@ The others wait until one goes.	Las demás esperan a que una se vaya.
 Pictures on the right	Imágenes a la derecha
 Fill the screen	Llenar la pantalla
 Smaller	Más pequeño
-It is in the folder called deleted files, where Kestrel keeps its data.	Está en la carpeta deleted files, donde Kestrel guarda sus datos.
+It is in the folder called deleted files, where Sparrow keeps its data.	Está en la carpeta deleted files, donde Sparrow guarda sus datos.

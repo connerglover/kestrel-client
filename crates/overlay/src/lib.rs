@@ -1,4 +1,4 @@
-//! Kestrel's own layer over a game: themed menus and options.
+//! Sparrow's own layer over a game: themed menus and options.
 //! It knows nothing about the game beyond what the host hands over.
 mod board;
 mod find;

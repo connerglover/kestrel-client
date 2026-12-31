@@ -209,7 +209,7 @@ struct Frame {
     torch: [[f32; 4]; 2],
 }
 
-/// How much Kestrel drew in a frame, shadows included.
+/// How much Sparrow drew in a frame, shadows included.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Drawn {
     pub draws: u32,
@@ -2291,7 +2291,7 @@ fn begin<'a>(
         })
         .collect();
     encoder.begin_render_pass(&g::RenderPassDescriptor {
-        label: Some("Kestrel"),
+        label: Some("Sparrow"),
         color_attachments: &color,
         depth_stencil_attachment: depth,
         ..Default::default()
@@ -2324,7 +2324,7 @@ fn kept_depth(view: &g::TextureView) -> g::RenderPassDepthStencilAttachment<'_> 
 }
 fn white_pass<'a>(encoder: &'a mut g::CommandEncoder, to: &g::TextureView) -> g::RenderPass<'a> {
     encoder.begin_render_pass(&g::RenderPassDescriptor {
-        label: Some("Kestrel"),
+        label: Some("Sparrow"),
         color_attachments: &[Some(g::RenderPassColorAttachment {
             view: to,
             depth_slice: None,

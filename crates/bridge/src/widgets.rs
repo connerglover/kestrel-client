@@ -3,7 +3,7 @@ use crate::media::clock;
 use kestrel_interface::Value;
 use kestrel_plugins::{About, about, live::Game};
 
-/// Kestrel's own: the id, the name and the sizes, its usual one first.
+/// Sparrow's own: the id, the name and the sizes, its usual one first.
 const OWN: &[(&str, &str, &[&str])] = &[
     ("media", "Media player", &["large", "wide"]),
     ("clock", "Clock", &["small", "wide"]),

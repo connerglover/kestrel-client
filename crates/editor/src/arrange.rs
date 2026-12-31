@@ -624,7 +624,7 @@ impl Editor {
                 () if o.plugin.is_empty() || about.field("group").text() == "Game HUD".into() => {
                     "Minecraft"
                 }
-                () => "Kestrel",
+                () => "Sparrow",
             };
             let find = format!("{} {}", self.title(o), about.field("find").text());
             Value::map([

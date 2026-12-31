@@ -63,8 +63,8 @@ def files(marks):
             svg(f"logo/mark-{n}-{tone}.svg", len(rows[0]), len(rows), f'<path d="{path(rows)}"/>', colors[tone])
     rows = marks["24"]
     for name, bird, tone in (("on-dark", "rust", "cream"), ("on-light", "rust-deep", "ink"), ("cream", "cream", "cream"), ("ink", "ink", "ink")):
-        letters, end = word("Kestrel", 30, 17, 1.5)
-        svg(f"logo/kestrel-{name}.svg", round(end), len(rows) + 2, f'<path fill="{colors[bird]}" d="{path(rows)}"/>{letters}', colors[tone])
+        letters, end = word("Sparrow", 30, 17, 1.5)
+        svg(f"logo/kestrel-{name}.svg", round(end), len(rows) + 3, f'<path fill="{colors[bird]}" d="{path(rows)}"/>{letters}', colors[tone])
     svg("logo/app-icon.svg", 32, 32, f'<path fill="{colors["ink"]}" d="M2 0h28v1h1v1h1v28h-1v1h-1v1H2v-1H1v-1H0V2h1V1h1z"/><path d="{path(rows, 4, 8)}"/>', colors["rust"])
     for key, icon in icons.items():
         svg(f"icons/{key}.svg", 16, 16, f'<path d="{path(icon["rows"])}"/>', "currentColor")
@@ -94,7 +94,7 @@ with sync_playwright() as p:
         out.mkdir(parents=True, exist_ok=True)
         for i, one in enumerate(page.query_selector_all(".page")):
             one.screenshot(path=str(out / f"{i + 1:02}.png"))
-    page.pdf(path=str(root / "Kestrel-guidelines.pdf"), width="1200px", height="675px", print_background=True, prefer_css_page_size=True)
+    page.pdf(path=str(root / "Sparrow-guidelines.pdf"), width="1200px", height="675px", print_background=True, prefer_css_page_size=True)
     browser.close()
 print("\n".join(problems + over) or "Made without problems")
 sys.exit(bool(problems + over))

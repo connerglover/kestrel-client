@@ -1,12 +1,12 @@
 # Development acceptance ledger
 
 
-Stable IDs map to inclusive line ranges of the [brief](../Kestrel-Goal.md) revised 2026-12-17 (SHA-256 be3bd3827b3099cd57e8169a9039af82fa4bf74ad266e7fc7a9bd3a5b4b589bd). Every clause in each cited range applies. For independent subchecks use ID plus brief line and item name. Pending means no implementation proof yet. Evidence must identify the build, command or manual action, environment and outcome. Research is not runtime evidence.
+Stable IDs map to inclusive line ranges of the [brief](../Sparrow-Goal.md) revised 2026-12-17 (SHA-256 be3bd3827b3099cd57e8169a9039af82fa4bf74ad266e7fc7a9bd3a5b4b589bd). Every clause in each cited range applies. For independent subchecks use ID plus brief line and item name. Pending means no implementation proof yet. Evidence must identify the build, command or manual action, environment and outcome. Research is not runtime evidence.
 
 |ID|Lines|Stage • prerequisites|Required proof|State or evidence|
 |---|---|---|---|---|
 |BASE|3–17|0 • none|Independent, usable local builds with status and source|The launcher, add-on and plugins [build and run on Windows](real-game.md#build-it)|
-|HOST|18–21|0/2a • BASE|Pinned stock 1.8.9 server, supported local endpoint and service access|The [official server files](research.md#stock-189-pins) are prepared in ignored `out/local-189`. The owner starts it. No authorized session with Kestrel yet|
+|HOST|18–21|0/2a • BASE|Pinned stock 1.8.9 server, supported local endpoint and service access|The [official server files](research.md#stock-189-pins) are prepared in ignored `out/local-189`. The owner starts it. No authorized session with Sparrow yet|
 |FREE|22–23|all • BASE|License scan, notices, source, free functionality, philosophy and distribution review|Pending|
 |OPS|27–32|all • BASE|TODO, decisions, parallel ownership, checkpoints, guarded tests|Active, [workflow](../AGENTS.md)|
 |FO|36–39|0 • none|Pinned manifests, history reconciliation, per-entry tests and gaps|Review [inventory](fabulously-optimized.md)|

@@ -46,10 +46,10 @@ import org.lwjgl.input.Keyboard;
 /**
  * What the game opens while someone plays: items, chat, signs and messages.
  * The game's own screen stays open and keeps its rules. Only its look and its
- * input come from Kestrel, as long as the theme has a look for them.
+ * input come from Sparrow, as long as the theme has a look for them.
  */
 final class Views {
-    // What the theme leaves room for, by the number that Kestrel's library uses.
+    // What the theme leaves room for, by the number that Sparrow's library uses.
     static final int SLOT = 2;
     static final int ICON = 3;
     private static final int HEAD = 4;
@@ -187,7 +187,7 @@ final class Views {
         return lines;
     }
 
-    /** Runs with every frame, before Kestrel draws. */
+    /** Runs with every frame, before Sparrow draws. */
     static void tell(MinecraftClient client) {
         Screen screen = client.currentScreen;
         boolean fresh = open != screen;
@@ -583,7 +583,7 @@ final class Views {
                 Boxes.wheel((HandledScreen) screen, x, y, wheel < 0);
             }
         } else if (screen instanceof ChatScreen) {
-            // Kestrel says what is below the pointer with the next picture.
+            // Sparrow says what is below the pointer with the next picture.
             clicked |= button == 0 && down;
         }
     }

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Install Kestrel for this user, or take it away again with --remove.
+# Install Sparrow for this user, or take it away again with --remove.
 # Profiles, worlds and settings stay in ~/.local/share/Kestrel either way.
 set -eu
 data=${XDG_DATA_HOME:-$HOME/.local/share}
@@ -12,7 +12,7 @@ if [ "${1:-}" = --remove ]; then
     for name in $ours; do rm -rf "${to:?}/$name"; done
     rmdir "$to" 2>/dev/null || true
     rm -f "$entry" "$icon"
-    echo "Kestrel is gone. Your profiles, worlds and settings are still in $data/Kestrel."
+    echo "Sparrow is gone. Your profiles, worlds and settings are still in $data/Kestrel."
     exit
 fi
 from=$(cd "$(dirname "$0")" && pwd)
@@ -27,11 +27,11 @@ cp "$to/kestrel.svg" "$icon"
 cat > "$entry" <<END
 [Desktop Entry]
 Type=Application
-Name=Kestrel
+Name=Sparrow
 Comment=Play Minecraft 1.8.9
 Exec="$to/kestrel-launcher"
 Icon=kestrel
 Terminal=false
 Categories=Game;
 END
-echo "Kestrel is in your applications. To remove it, run $to/install.sh --remove"
+echo "Sparrow is in your applications. To remove it, run $to/install.sh --remove"

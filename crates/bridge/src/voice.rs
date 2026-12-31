@@ -63,7 +63,7 @@ fn speak(told: &mpsc::Receiver<Say>) {
         },
         core::HSTRING,
     };
-    // SAFETY: this thread is Kestrel's own and ends after its last use of COM. Windows
+    // SAFETY: this thread is Sparrow's own and ends after its last use of COM. Windows
     // copies each text before the call returns.
     unsafe {
         let _ = CoInitializeEx(None, COINIT_MULTITHREADED);

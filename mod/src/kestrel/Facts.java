@@ -32,7 +32,7 @@ import org.lwjgl.opengl.GL11;
 
 /**
  * Everything the F3 screen can say, each under the name of its switch in
- * plugins/client/debug.rs. Kestrel arranges it, in facts.rs.
+ * plugins/client/debug.rs. Sparrow arranges it, in facts.rs.
  */
 public final class Facts {
     private static long usedBefore;

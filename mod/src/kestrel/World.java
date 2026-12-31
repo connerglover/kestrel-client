@@ -88,8 +88,8 @@ import com.mojang.blaze3d.platform.GLX;
 import com.mojang.blaze3d.platform.GlStateManager;
 
 /**
- * Tells Kestrel about the world and lets it draw the ground, water and sky.
- * The game still draws everything else, onto an empty picture that Kestrel
+ * Tells Sparrow about the world and lets it draw the ground, water and sky.
+ * The game still draws everything else, onto an empty picture that Sparrow
  * then lights and places. All of this runs on the game's drawing thread.
  */
 public final class World {
@@ -98,9 +98,9 @@ public final class World {
     /** Bytes that one described section needs. */
     private static final int SECTION = 4 * 4 + 8192 + 4096;
 
-    /** The player chose a look with light of Kestrel's. */
+    /** The player chose a look with light of Sparrow's. */
     static boolean wanted;
-    /** Kestrel draws the blocks of Minecraft's own picture. */
+    /** Sparrow draws the blocks of Minecraft's own picture. */
     static boolean flat;
     /** That is happening right now. */
     static boolean plain;
@@ -115,17 +115,17 @@ public final class World {
     private static boolean clear;
     /** Lightning looks real. */
     private static boolean bolts;
-    /** Which of the two Kestrel has the block pictures for. */
+    /** Which of the two Sparrow has the block pictures for. */
     private static boolean flatly;
-    /** Kestrel has the block pictures and hears about changes. */
+    /** Sparrow has the block pictures and hears about changes. */
     private static boolean open;
-    /** The game's own OpenGL draws Kestrel's blocks, so nothing goes to another device. */
+    /** The game's own OpenGL draws Sparrow's blocks, so nothing goes to another device. */
     static boolean grounded;
-    /** The look has the far view, which only Kestrel's own device can draw. */
+    /** The look has the far view, which only Sparrow's own device can draw. */
     private static boolean farther;
     /** What OpenGL calls the sheet of block pictures and the light of each pair of levels. */
     static final int[] pictures = new int[2];
-    /** The game is drawing for Kestrel right now. */
+    /** The game is drawing for Sparrow right now. */
     private static boolean drawing;
     private static Thread thread;
 
@@ -163,7 +163,7 @@ public final class World {
     private static float burning;
     /** Torches and the like shine while somebody holds them or they lie around. */
     private static boolean carried;
-    /** Kestrel draws the falling rain. */
+    /** Sparrow draws the falling rain. */
     private static boolean rain;
     /** Blocks on their way, one buffer for each of the game's layers. */
     private static final BufferBuilder[] MOVING = new BufferBuilder[4];
@@ -183,7 +183,7 @@ public final class World {
     static boolean[] things = {};
     /** Those of the visible sections. */
     static final BitSet busy = new BitSet();
-    /** The visible sections that Kestrel knows, and which other section is checked next. */
+    /** The visible sections that Sparrow knows, and which other section is checked next. */
     private static Object told;
     private static int later;
     private static final RenderLayer[] LAYERS = RenderLayer.values();
@@ -287,7 +287,7 @@ public final class World {
                 open = true;
                 storage = null;
                 world = null;
-                // Every mesh is made again, and Kestrel hears about each one.
+                // Every mesh is made again, and Sparrow hears about each one.
                 client.worldRenderer.reload();
             }
             if (flat) {
@@ -334,7 +334,7 @@ public final class World {
         }
     }
 
-    /** Where the far view is in what Kestrel says about the camera. */
+    /** Where the far view is in what Sparrow says about the camera. */
     private static final int FAR = 13 * 4;
 
     private static void camera(ByteBuffer lens) {
@@ -368,7 +368,7 @@ public final class World {
         Between.keep(Between.SKY);
     }
 
-    /** Whether Kestrel draws the sky, clouds and other things the game should skip. */
+    /** Whether Sparrow draws the sky, clouds and other things the game should skip. */
     public static boolean skip() {
         return drawing;
     }
@@ -398,7 +398,7 @@ public final class World {
         return !moving;
     }
 
-    /** The game shows flames in front of eyes that burn. Kestrel has real ones. */
+    /** The game shows flames in front of eyes that burn. Sparrow has real ones. */
     public static boolean burns() {
         if (!drawing || !flames) {
             return false;
@@ -407,7 +407,7 @@ public final class World {
         return true;
     }
 
-    /** Kestrel adds its own fog. */
+    /** Sparrow adds its own fog. */
     public static void fog() {
         clear = false;
         if (drawing) {
@@ -429,7 +429,7 @@ public final class World {
         }
     }
 
-    /** The game collects the sections of each layer first. Kestrel has them already. */
+    /** The game collects the sections of each layer first. Sparrow has them already. */
     public static boolean layers(Object layer) {
         if (!plain || layer == RenderLayer.TRANSLUCENT) {
             return false;
@@ -567,7 +567,7 @@ public final class World {
         GL20.glUniform4f(range, HAZE[4], HAZE[5], HAZE[6], HAZE[7]);
     }
 
-    /** Kestrel has this mesh, so the game doesn't need to give it to OpenGL too. */
+    /** Sparrow has this mesh, so the game doesn't need to give it to OpenGL too. */
     public static boolean had(Object made) {
         if (!open || !flatly || !flat) {
             return false;
@@ -592,8 +592,8 @@ public final class World {
     }
 
     /**
-     * While the game draws for Kestrel its things get no light of their own,
-     * because Kestrel lights them. The hand is drawn later and needs it back.
+     * While the game draws for Sparrow its things get no light of their own,
+     * because Sparrow lights them. The hand is drawn later and needs it back.
      */
     private static void relight(boolean plain) {
         try {
@@ -605,7 +605,7 @@ public final class World {
                     none = new NativeImageBackedTexture(16, 16);
                     int[] pixels = none.getPixels();
                     for (int i = 0; i < pixels.length; i++) {
-                        // Things that light themselves are marked, since Kestrel
+                        // Things that light themselves are marked, since Sparrow
                         // can't see the light they were drawn with.
                         pixels[i] = i % 16 == 15 ? GLOWING : -1;
                     }
@@ -741,7 +741,7 @@ public final class World {
     private static final float[] BURNING = new float[FIRES * 4];
     private static int fires;
 
-    /** A creature burns here. Answers whether Kestrel draws that instead of the game. */
+    /** A creature burns here. Answers whether Sparrow draws that instead of the game. */
     public static boolean burns(Object creature, double x, double y, double z) {
         if (!drawing || !Particles.on || stage == 2) {
             return false;
@@ -786,7 +786,7 @@ public final class World {
     }
 
     /**
-     * The shell of a slime. What is seen through it stays solid, so Kestrel lights
+     * The shell of a slime. What is seen through it stays solid, so Sparrow lights
      * slimes like everything else.
      */
     public static void shell(int from, int to) {
@@ -830,7 +830,7 @@ public final class World {
         return ours() && !hand || Free.handless();
     }
 
-    /** The camera is the way the player set it in Kestrel. */
+    /** The camera is the way the player set it in Sparrow. */
     private static boolean ours() {
         return drawing || plain;
     }
@@ -965,7 +965,7 @@ public final class World {
         LENS[3] = 2 * near * far / (near - far);
     }
 
-    /** The hand is drawn too, so Kestrel can put everything together. */
+    /** The hand is drawn too, so Sparrow can put everything together. */
     public static void finish() {
         Between.drawn();
         if (!drawing) {
@@ -994,12 +994,12 @@ public final class World {
         return biome.getRainfall() > 0 && biome.getTemperature(at) >= 0.15f;
     }
 
-    /** Whether Kestrel draws the rain, so the game should not. */
+    /** Whether Sparrow draws the rain, so the game should not. */
     public static boolean rained() {
         return drawing && rain || !weather;
     }
 
-    /** Rain on the ground. Kestrel shows it as rings and shine. */
+    /** Rain on the ground. Sparrow shows it as rings and shine. */
     public static void splash(Object world, Object type, double x, double y, double z,
             double a, double b, double c, int[] more) {
         boolean hidden = wanted && rain && type == ParticleType.WATER_DROP;
@@ -1010,7 +1010,7 @@ public final class World {
     }
 
     /**
-     * Blocks that a piston pushes or that fall belong to no section. Kestrel
+     * Blocks that a piston pushes or that fall belong to no section. Sparrow
      * gets their shapes anew for each picture, so they look like all others.
      */
     private static void moving(MinecraftClient client, Entity eye, float part) {
@@ -1583,7 +1583,7 @@ public final class World {
         int wide = GL11.glGetTexLevelParameteri(GL11.GL_TEXTURE_2D, 0, GL11.GL_TEXTURE_WIDTH);
         int tall = GL11.glGetTexLevelParameteri(GL11.GL_TEXTURE_2D, 0, GL11.GL_TEXTURE_HEIGHT);
         if ((long) wide * tall > 1 << 28) {
-            throw new IllegalStateException("This resource pack is too large for Kestrel's looks.");
+            throw new IllegalStateException("This resource pack is too large for Sparrow's looks.");
         }
         ByteBuffer pixels = BufferUtils.createByteBuffer(wide * tall * 4);
         GL11.glPixelStorei(GL11.GL_PACK_ALIGNMENT, 4);

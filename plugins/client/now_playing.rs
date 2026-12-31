@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-//! The theme draws it. What plays is Kestrel's own business and never reaches a plugin.
+//! The theme draws it. What plays is Sparrow's own business and never reaches a plugin.
 #![no_std]
 
 kestrel_sdk::plugin!(

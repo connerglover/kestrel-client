@@ -44,14 +44,14 @@ import org.lwjgl.opengl.GL12;
 
 /**
  * Shows the game to the plugins and carries out the changes they ask for.
- * Plugins run in Kestrel's library. Nothing here moves, aims or attacks.
+ * Plugins run in Sparrow's library. Nothing here moves, aims or attacks.
  */
 public final class Plugins {
     private static final Identifier INVENTORY = new Identifier("textures/gui/container/inventory.png");
     private static final float NONE = Float.NaN;
     private static final long START = System.nanoTime();
 
-    /** Where each change sits in `values`. Kestrel's library sends the names once. */
+    /** Where each change sits in `values`. Sparrow's library sends the names once. */
     private static final Map<String, Integer> PLACES = new HashMap<String, Integer>();
     private static float[] values = {};
 
@@ -192,7 +192,7 @@ public final class Plugins {
         return MinecraftClient.getInstance();
     }
 
-    /** Kestrel stopped, so everything goes back to how the game does it. */
+    /** Sparrow stopped, so everything goes back to how the game does it. */
     static void stop() {
         Arrays.fill(values, NONE);
         apply(client());
@@ -202,7 +202,7 @@ public final class Plugins {
 
     static boolean ran;
 
-    /** The game drew its own HUD. Kestrel's comes on top, below any open screen. */
+    /** The game drew its own HUD. Sparrow's comes on top, below any open screen. */
     static void hud(MinecraftClient client, float scale) {
         run(client, scale, !client.options.debugEnabled || Parts.on);
     }
@@ -235,7 +235,7 @@ public final class Plugins {
             Parts.tell(client);
         }
         ByteBuffer b = Native.begin();
-        // Kestrel draws nothing into a window without a size.
+        // Sparrow draws nothing into a window without a size.
         b.putInt(seen ? client.width : 0).putInt(seen ? client.height : 0).putFloat(scale);
         long now = System.nanoTime();
         ChatHud chat = client.inGameHud.getChatHud();
@@ -434,7 +434,7 @@ public final class Plugins {
         b.putInt(hits).putInt(hurts).putFloat(reach);
         flag(b, aims(client));
         flag(b, false);
-        // Kestrel counts these itself. Plugins never see them.
+        // Sparrow counts these itself. Plugins never see them.
         b.putInt(won).putInt(swings).putInt(landed).putFloat(reaches);
         b.putInt(wheel);
         b.putInt(mined);
@@ -1152,7 +1152,7 @@ public final class Plugins {
 
     // The crosshair
 
-    /** Kestrel draws its crosshair now. */
+    /** Sparrow draws its crosshair now. */
     static boolean crosses;
 
     public static boolean crosshair(boolean usual) {

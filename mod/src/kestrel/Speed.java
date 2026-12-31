@@ -2,7 +2,7 @@ package kestrel;
 
 import org.lwjgl.opengl.Display;
 
-/** Tells Kestrel what each part of a frame is for, so it can say where the time goes. */
+/** Tells Sparrow what each part of a frame is for, so it can say where the time goes. */
 public final class Speed {
     // The same numbers as in clock.rs.
     static final int GAME = 0;

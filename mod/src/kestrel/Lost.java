@@ -80,7 +80,7 @@ final class Lost {
         why = "damaged";
         world = folder;
         title = folder + " can’t be opened";
-        text = "A part of its files is damaged. Kestrel changed nothing in them.";
+        text = "A part of its files is damaged. Sparrow changed nothing in them.";
         own = "level.dat can’t be read";
         backup = newest(client, folder);
         client.setScreen(screen);
@@ -130,8 +130,8 @@ final class Lost {
             title = name + " needs another version";
             Matcher which = Pattern.compile("1\\.\\d+(?:\\.\\d+)?").matcher(own);
             text = which.find() && !which.group().equals("1.8.9")
-                    ? "The server asks for " + which.group() + ". Kestrel plays 1.8.9, so you can’t join it from here."
-                    : "Kestrel plays 1.8.9, and the server doesn’t take that.";
+                    ? "The server asks for " + which.group() + ". Sparrow plays 1.8.9, so you can’t join it from here."
+                    : "Sparrow plays 1.8.9, and the server doesn’t take that.";
         } else if (key.startsWith("disconnect.loginFailed") || all.contains("failed to verify username")
                 || all.contains("invalid session")) {
             why = "sign";
@@ -230,7 +230,7 @@ final class Lost {
         looked = true;
         asked = System.currentTimeMillis();
         final ServerInfo to = new ServerInfo("", address, false);
-        asking = new Thread("Kestrel asks") {
+        asking = new Thread("Sparrow asks") {
             @Override
             public void run() {
                 try {
@@ -433,7 +433,7 @@ final class Lost {
 
     // ---------- Copies of worlds ----------
 
-    /** The newest copy that Kestrel made of a world. */
+    /** The newest copy that Sparrow made of a world. */
     private static File newest(MinecraftClient client, String folder) {
         File[] all = new File(client.runDirectory, "backups").listFiles();
         File newest = null;

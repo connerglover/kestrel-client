@@ -145,10 +145,10 @@ fn a_new_player_goes_through_the_setup() {
     w.wait();
     assert!(w.sees("Bring your things along?") && !w.has("Home") && !w.has("Back"));
     w.click("Continue");
-    assert!(w.has("Kestrel HUD, chosen") && w.has("Kestrel menus in the game, chosen"));
+    assert!(w.has("Sparrow HUD, chosen") && w.has("Sparrow menus in the game, chosen"));
     // The HUD stays as it is shown when the menus change.
     w.click("Familiar menus in the game");
-    assert!(w.has("Kestrel HUD, chosen") && w.has("Familiar menus in the game, chosen"));
+    assert!(w.has("Sparrow HUD, chosen") && w.has("Familiar menus in the game, chosen"));
     w.click("Classic HUD");
     assert_eq!(w.desk.library.hud(), "Classic");
     w.click("Go to world");
@@ -359,7 +359,7 @@ fn files_are_found_deleted_and_brought_back() {
     w.go("Show resource packs");
     assert!(w.sees("Not in use"));
     w.go("Show themes");
-    assert!(w.sees("Comes with Kestrel") && !w.has("Delete Kestrel"));
+    assert!(w.sees("Comes with Sparrow") && !w.has("Delete Sparrow"));
     // A theme that a profile uses stays.
     let id = themes::copy(dir.path(), "kestrel").unwrap();
     w.desk.use_theme(&id).unwrap();
@@ -480,7 +480,7 @@ fn a_theme_is_shared_as_a_file() {
     w.wait();
     w.click("Settings");
     w.click("Theme settings");
-    assert!(!w.has("Share Kestrel"));
+    assert!(!w.has("Share Sparrow"));
     let share = format!("Share {}", themes::name(&id));
     let (name, bytes) = w.save(&share);
     let file = there.path().join(&name);

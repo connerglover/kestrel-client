@@ -65,7 +65,7 @@ import org.lwjgl.opengl.GL11;
  * carry, from the files in `cit` that OptiFine and MCPatcher read.
  */
 public final class Wares {
-    /** The names of the pictures on the game's sheet start with this. Kestrel's terrain doesn't need them. */
+    /** The names of the pictures on the game's sheet start with this. Sparrow's terrain doesn't need them. */
     static final String SHEET = "minecraft:cit#";
     private static final int ITEM = 0;
     private static final int ARMOR = 1;

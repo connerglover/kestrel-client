@@ -95,7 +95,7 @@ public final class Tape extends ChannelInboundHandlerAdapter {
         this.file = file;
         this.name = name;
         this.player = player;
-        writer = new Thread("Kestrel replay") {
+        writer = new Thread("Sparrow replay") {
             @Override
             public void run() {
                 write();
@@ -132,7 +132,7 @@ public final class Tape extends ChannelInboundHandlerAdapter {
             // The game can't write down every packet that it read, so those of servers are taken as they come.
             channel.pipeline().addBefore(own ? "packet_handler" : "decoder", "kestrel_replay", tape);
             if (last == null) {
-                last = new Thread("Kestrel's last replay") {
+                last = new Thread("Sparrow's last replay") {
                     @Override
                     public void run() {
                         close();

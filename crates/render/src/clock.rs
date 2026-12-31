@@ -53,7 +53,7 @@ struct Slot {
     set: g::QuerySet,
     solved: g::Buffer,
     back: g::Buffer,
-    /// What comes after each mark, or nothing at the end of Kestrel's work.
+    /// What comes after each mark, or nothing at the end of Sparrow's work.
     marks: Vec<Option<Part>>,
     frame: u64,
     state: State,
@@ -70,7 +70,7 @@ struct Card {
     period: f32,
     slots: Vec<Slot>,
     here: Option<usize>,
-    /// Frames in which Kestrel drew nothing.
+    /// Frames in which Sparrow drew nothing.
     idle: Vec<u64>,
     done: (
         std::sync::mpsc::Sender<usize>,
@@ -246,7 +246,7 @@ impl Clock {
             card.mark(encoder, Some(part));
         }
     }
-    /// Kestrel's work on the card is over for now.
+    /// Sparrow's work on the card is over for now.
     pub fn rest(&self, encoder: &mut g::CommandEncoder) {
         if let Some(card) = &mut self.0.borrow_mut().card {
             card.mark(encoder, None);

@@ -22,12 +22,12 @@ import org.lwjgl.BufferUtils;
 import org.lwjgl.opengl.GL11;
 
 /**
- * The messages, for Kestrel's own chat. The game keeps its list too, but only
+ * The messages, for Sparrow's own chat. The game keeps its list too, but only
  * draws it with its own HUD. What a click or the pointer finds in a message
  * stays here, so that the game answers it.
  */
 final class Talk {
-    /** What Kestrel's library calls the part of a message below the pointer. */
+    /** What Sparrow's library calls the part of a message below the pointer. */
     static final int LINE = 6;
     private static final int MOST = 5000;
 

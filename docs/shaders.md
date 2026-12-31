@@ -1,7 +1,7 @@
 # Shader packs
 
 The game describes its world. A shader pack turns that into the picture, camera included.
-Kestrel has five shaders. Players choose one in Settings, Graphics, and then a preset of it.
+Sparrow has five shaders. Players choose one in Settings, Graphics, and then a preset of it.
 
 | Shader | Look | Presets |
 | --- | --- | --- |
@@ -11,7 +11,7 @@ Kestrel has five shaders. Players choose one in Settings, Graphics, and then a p
 | [Fantasy](../shaders/fantasy) | A painting: strong colors, mist, northern lights. Water, fire and particles stay Minecraft's | 1 to 4 |
 | [Photoreal](../shaders/photoreal) | As light, water, fire and weather are in reality | 1 to 4 |
 
-Kestrel's wgpu renderer draws all five. For Competitive and Classic it uses the game's own meshes, light and fog (`crates/bridge/src/plain.rs`). The others share the files in [shaders/kestrel](../shaders/kestrel). What makes each one its own is `art.wgsl`: the sky, fog, clouds, lamp light, water colors and the way the picture is developed.
+Sparrow's wgpu renderer draws all five. For Competitive and Classic it uses the game's own meshes, light and fog (`crates/bridge/src/plain.rs`). The others share the files in [shaders/kestrel](../shaders/kestrel). What makes each one its own is `art.wgsl`: the sky, fog, clouds, lamp light, water colors and the way the picture is developed.
 
 ## See-through leaves
 
@@ -22,7 +22,7 @@ Competitive draws with fast graphics, where leaves are solid. Its switch under C
 Glass loses the edges between its blocks with every shader, and resource packs can connect more. `mod/src/kestrel/Connect.java` puts the right pieces into a block's shape before the game builds its terrain, so the renderer needs to know nothing about it. The switch is in each shader's own settings and is on from the start.
 
 - Glass, stained glass and panes join by themselves. Their pieces are made from the resource pack's own picture. An edge wider than a 16th of the picture stays partly visible. The ends of panes that touch are left out.
-- Packs bring rules in `mcpatcher/ctm` or `optifine/ctm`. Kestrel knows the methods `ctm`, `ctm_compact`, `horizontal`, `vertical`, `top`, `random`, `repeat` and `fixed`, with `matchTiles`, `matchBlocks`, `metadata`, `connect`, `faces`, `weight`, `weights`, `symmetry`, `innerSeams`, `biomes` and heights. The order of the 47 pieces was read from the template in OptiFine's documentation.
+- Packs bring rules in `mcpatcher/ctm` or `optifine/ctm`. Sparrow knows the methods `ctm`, `ctm_compact`, `horizontal`, `vertical`, `top`, `random`, `repeat` and `fixed`, with `matchTiles`, `matchBlocks`, `metadata`, `connect`, `faces`, `weight`, `weights`, `symmetry`, `innerSeams`, `biomes` and heights. The order of the 47 pieces was read from the template in OptiFine's documentation.
 - Left out: the methods that lay a second picture over a block, the ones that mix horizontal and vertical, pieces that move, and rules about other rules' pieces.
 - Together with the game's own there is room for 2048 pictures. Pieces beyond that keep the block's usual picture.
 
@@ -48,7 +48,7 @@ Tried on 2026-12-25 in one's own world with a made-up skin, in Classic and Enhan
 
 Far view shows terrain beyond the render distance as simple hills, water and treetops, up to 32, 64 or 128 chunks away. It is in the settings of all five shaders and off from the start. The game keeps loading only its own render distance.
 
-- `mod/src/kestrel/Far.java` tells Kestrel the average color of each block from above and from the side, the colors of the biomes, and each chunk the game has loaded. `crates/bridge/src/far.rs` keeps squares of two by two blocks from that: ground, water, treetops and where floating islands end below.
+- `mod/src/kestrel/Far.java` tells Sparrow the average color of each block from above and from the side, the colors of the biomes, and each chunk the game has loaded. `crates/bridge/src/far.rs` keeps squares of two by two blocks from that: ground, water, treetops and where floating islands end below.
 - In a world of the player's own, a second thread also reads its save, nearest chunks first. A chunk that can't be read is left out. Nothing is written.
 - On a server, only what the server sent during this visit is there. Nothing is asked of it, and everything is forgotten in the next world.
 - Squares grow from 2 to 16 blocks with their distance. Each steps aside when the game has built the section with its surface.
@@ -60,7 +60,7 @@ Tried on 2026-12-25 with the software renderer in a world with about 1,500 by 1,
 ## Make one
 
 1. In the game's folder, make a folder such as `minecraft/game/shaders/mine`.
-2. Copy `pack.json` from `shaders/kestrel` into it, and `art.wgsl` for a style of its own. Any other file is optional. Kestrel's own takes the place of missing ones.
+2. Copy `pack.json` from `shaders/kestrel` into it, and `art.wgsl` for a style of its own. Any other file is optional. Sparrow's own takes the place of missing ones.
 3. Choose the pack in Settings, Graphics.
 
 Edited files take effect within a second while the game runs. If a shader doesn't compile, the last working picture stays and the pause menu shows the error.
@@ -73,7 +73,7 @@ The launcher can arrange the pages for you. Under Plugins, open **Settings of a 
 
 Each control is available to every shader as a number with the same name, such as `opt.fog`. Toggles are 0 or 1. Choices are their position in the list.
 
-The renderer reads these itself: `fov`, `hand_fov`, `hand`, `bobbing`, `distance`, `shoulder`, `scale`, `smoothing`, `shadows`, `shadow_detail`, `shadow_range`, `bounce`, `shafts`, `bloom`, `sunlight`, `night`, `rays`, `ray_shadows`, `reflections`, `gloss`, `rainfall` and `flashes` and `far_view`. A pack that leaves one out gets Kestrel's default. For `shadow_detail`, the first choice is 1024 pixels and each further one doubles that.
+The renderer reads these itself: `fov`, `hand_fov`, `hand`, `bobbing`, `distance`, `shoulder`, `scale`, `smoothing`, `shadows`, `shadow_detail`, `shadow_range`, `bounce`, `shafts`, `bloom`, `sunlight`, `night`, `rays`, `ray_shadows`, `reflections`, `gloss`, `rainfall` and `flashes` and `far_view`. A pack that leaves one out gets Sparrow's default. For `shadow_detail`, the first choice is 1024 pixels and each further one doubles that.
 
 ## Files
 
@@ -104,7 +104,7 @@ Every texture pixel has a direction, a height, a roughness, a reflection or meta
 
 Resource packs can bring these in the LabPBR 1.3 layout, as `stone_n.png` and `stone_s.png` next to `stone.png`. Moving textures use the first frame of each. Items and creatures have no such maps.
 
-For all other textures, Kestrel works them out from the picture and `materials.json`. A key there is a texture's name, `items/` and a name, or a part of one with `*`. The most exact one counts.
+For all other textures, Sparrow works them out from the picture and `materials.json`. A key there is a texture's name, `items/` and a name, or a part of one with `*`. The most exact one counts.
 
 ```json
 "gold_ore": {"rough": 0.85, "raise": 0.5, "spots": {"pick": "vivid", "over": 0.3, "rough": 0.25, "metal": "gold"}}
@@ -138,7 +138,7 @@ A key that is a block number describes the block to light rays: `light`, `power`
 - A pass is a fragment shader called `main`, or whatever `entry` says. It covers the whole picture and returns one color.
 - `after` is `surface`, `light`, `water`, `settle` or `finish`. Colors are linear before `finish`.
 - `reads` can name `depth`, `colors`, `normals`, `light_levels`, `matters` and `last`, which is the previous picture. `scene` works from `light` on and `bloom` at `finish`.
-- With `replaces`, the result becomes the picture. Otherwise every shader can use it by the pass's name, as with textures. Kestrel declares what a file mentions.
+- With `replaces`, the result becomes the picture. Otherwise every shader can use it by the pass's name, as with textures. Sparrow declares what a file mentions.
 - A pass that uses its own name gets its result from the last frame. So does any pass that runs earlier than the one it names.
 
 ## Hardware ray tracing
@@ -154,7 +154,7 @@ The Hardware ray tracing setting follows rays through the real shapes and textur
 - Whether this is the Overworld, the Nether or the End, how far a blinded player sees, the strength of night vision, and blocks being broken. Shaders read these from `frame.mood` and `frame.cracks`
 - Up to 24 small lights with their place, reach, color and, for eyes, direction, in `frame.lights`. `frame.more.x` is how many there are. The original game sends glowing and burning creatures, fireballs, end crystals and experience orbs
 - How strong a thunderstorm is, and the lightning bolts in the air with their place, age and shape. They light the clouds and the ground. The Lightning flashes setting dims that light
-- How much rain falls, in `frame.more.y`. Clouds need about 16 seconds to form or clear, and `frame.side.w` says how closed they are. The Rain and Lava and fire settings choose between the game's own look and Kestrel's
+- How much rain falls, in `frame.more.y`. Clouds need about 16 seconds to form or clear, and `frame.side.w` says how closed they are. The Rain and Lava and fire settings choose between the game's own look and Sparrow's
 - What just happened, such as a broken block, a footstep, a blast or a potion, with its place, speed and color. The renderer turns that into smoke, chips, sparks and drops that fall, bounce and drift. Music notes stay the game's own, and the Particles setting brings back all the others too
 - How high flames burn in front of the player's eyes, in `frame.burns.x`
 

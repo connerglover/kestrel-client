@@ -21,7 +21,7 @@ import net.minecraft.world.World;
 
 /**
  * A camera that flies while the player stays. The player only stands there meanwhile, so a server is told nothing that
- * isn't so. Kestrel's library leaves its values out where a server's rules count, and then it ends.
+ * isn't so. Sparrow's library leaves its values out where a server's rules count, and then it ends.
  */
 public final class Free {
     /** Bits of `free_set`, in the order that freecam.rs has. */

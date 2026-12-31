@@ -65,7 +65,7 @@ enum Import {
     /// It is over. Says how it went, and whether it stopped before the end.
     Over(String, bool),
 }
-/// Which of Kestrel's shaders a look belongs to, for the setup.
+/// Which of Sparrow's shaders a look belongs to, for the setup.
 fn shader(look: &str) -> Value {
     looks::pack_of(look).map_or("", |p| p.0).into()
 }
@@ -161,7 +161,7 @@ impl Bring {
                 state = "nothing";
                 note = match *why {
                     "" => {
-                        "There are no settings, worlds or packs there that Kestrel can use.".into()
+                        "There are no settings, worlds or packs there that Sparrow can use.".into()
                     }
                     "folder" => {
                         "That folder isn't one a launcher or a game keeps its files in.".into()
@@ -197,7 +197,7 @@ impl Bring {
                 let left: Vec<_> = left.into_iter().flatten().collect();
                 let left: String = left.iter().map(|l| format!("{l}, ")).collect();
                 note = format!(
-                    "Left out: {left}accounts, mods and anything Kestrel doesn't know. A world with a name you already have is added as a second one."
+                    "Left out: {left}accounts, mods and anything Sparrow doesn't know. A world with a name you already have is added as a second one."
                 );
                 if let Some(name) = profile
                     && (found.has_settings() || found.has_keys())
@@ -475,7 +475,7 @@ impl Desk {
             }
             "import_from" => {
                 let known = LAUNCHERS.iter().find(|l| l.0 == text(0));
-                let (id, name) = known.ok_or("Kestrel doesn't know that launcher.")?;
+                let (id, name) = known.ok_or("Sparrow doesn't know that launcher.")?;
                 self.bring.from = (*name).into();
                 self.bring.import = Import::Looking;
                 asks.push(Ask::Do(Work::Find {
@@ -532,7 +532,7 @@ impl Desk {
             "theme_share" => {
                 let id = text(0);
                 let folder = themes::location(&self.library.root, &id)
-                    .ok_or("Everyone already has the themes that come with Kestrel.")?;
+                    .ok_or("Everyone already has the themes that come with Sparrow.")?;
                 let files = share::theme_files(&folder).map_err(|e| e.to_string())?;
                 let shared = Shared::of_theme(themes::name(&id), files);
                 let bytes = share::write(&shared).map_err(|e| e.to_string())?;
@@ -621,7 +621,7 @@ impl Desk {
         let hud = if facts.hud || facts.menu {
             "Arranged by you"
         } else {
-            "As Kestrel has it"
+            "As Sparrow has it"
         };
         let count = match plugins {
             0 => "None on".into(),
@@ -875,7 +875,7 @@ impl Desk {
                 }
                 Part::Hud => {
                     let own = facts.hud || facts.menu;
-                    let note = if own { "Arranged" } else { "As Kestrel has it" };
+                    let note = if own { "Arranged" } else { "As Sparrow has it" };
                     tick("hud", "HUD", note.into(), true)
                 }
             });

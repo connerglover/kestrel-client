@@ -51,7 +51,7 @@ import net.minecraft.village.TraderOfferList;
 
 /**
  * Screens with items. The game keeps its own screen open and carries out every
- * click with its own rules. Kestrel's theme only says where each slot is, so a
+ * click with its own rules. Sparrow's theme only says where each slot is, so a
  * click there is passed on as a click on the same slot in the game's screen.
  */
 final class Boxes {

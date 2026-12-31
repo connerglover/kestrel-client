@@ -1,4 +1,4 @@
-"""Pack Kestrel for players, and list versions for the updater.
+"""Pack Sparrow for players, and list versions for the updater.
 
     python -B tools/pack.py build [--addon FOLDER] [--ready] [--target TRIPLE]
     python -B tools/pack.py programs [--target TRIPLE]
@@ -21,7 +21,7 @@ Nothing of Minecraft is packed. docs/shipping.md has what signing needs.
 be in out/pack.
 
 `key` makes the key that signs the list, and prints what goes into KESTREL_UPDATE_KEY
-when building. Keep the file secret: whoever has it can replace everyone's Kestrel.
+when building. Keep the file secret: whoever has it can replace everyone's Sparrow.
 Builds also need KESTREL_UPDATES, the address where updates.json will be.
 
 `list` adds the packages of this version to out/pack/updates.json and signs it. Put the
@@ -118,7 +118,7 @@ def notices(target, to):
 
 def pack(folder, to, portable=False):
     """A zip with sorted names and one date, so that the same files give the same zip."""
-    inside = "Kestrel/" if portable else ""
+    inside = "Sparrow/" if portable else ""
     with zipfile.ZipFile(to, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
         if portable:
             z.writestr(zipfile.ZipInfo(inside + "portable.txt", (2020, 1, 1, 0, 0, 0)), PORTABLE)
@@ -144,13 +144,13 @@ def appimage(stage, to):
     if hashlib.sha256(start).hexdigest() != RUNTIME[1]:
         sys.exit(f"{kept} isn't the runtime that was expected. Delete it to get it again.")
     with tempfile.TemporaryDirectory() as folder:
-        inside = Path(folder) / "Kestrel"
+        inside = Path(folder) / "Sparrow"
         shutil.copytree(stage, inside, ignore=shutil.ignore_patterns("install.sh"))
         (inside / "kestrel-launcher").chmod(0o755)
         (inside / "AppRun").symlink_to("kestrel-launcher")
         (inside / ".DirIcon").symlink_to("kestrel.svg")
         (inside / "kestrel.desktop").write_text(
-            "[Desktop Entry]\nType=Application\nName=Kestrel\nComment=Play Minecraft 1.8.9\n"
+            "[Desktop Entry]\nType=Application\nName=Sparrow\nComment=Play Minecraft 1.8.9\n"
             f"Exec=kestrel-launcher\nIcon=kestrel\nCategories=Game;\nX-AppImage-Version={VERSION}\n")
         files = Path(folder) / "files"
         run("mksquashfs", inside, files, "-root-owned", "-noappend", "-no-xattrs", "-quiet", "-no-progress",
@@ -190,7 +190,7 @@ def msix(stage, to):
              "PUBLISHER": own("KESTREL_STORE_PUBLISHER") or "CN=Kestrel Test",
              "SHOWN": own("KESTREL_STORE_SHOWN") or "Kestrel Test"}
     with tempfile.TemporaryDirectory() as folder:
-        inside = Path(folder) / "Kestrel"
+        inside = Path(folder) / "Sparrow"
         shutil.copytree(stage, inside)
         for picture in (ROOT / "tools/msix").glob("*.png"):
             shutil.copy2(picture, inside)
@@ -207,8 +207,8 @@ def msix(stage, to):
 
 
 def mac_app(stage, folder):
-    """Kestrel.app, signed for whoever KESTREL_MAC_SIGN names. Without it only this computer trusts it."""
-    app = folder / "Kestrel.app"
+    """Sparrow.app, signed for whoever KESTREL_MAC_SIGN names. Without it only this computer trusts it."""
+    app = folder / "Sparrow.app"
     inside = app / "Contents"
     (inside / "MacOS").mkdir(parents=True)
     shutil.copy2(stage / "kestrel-launcher", inside / "MacOS")
@@ -217,7 +217,7 @@ def mac_app(stage, folder):
     shutil.copy2(ROOT / "tools/dmg/kestrel.icns", inside / "Resources")
     with open(inside / "Info.plist", "wb") as f:
         plistlib.dump({
-            "CFBundleIdentifier": "io.github.connerglover.kestrel", "CFBundleName": "Kestrel",
+            "CFBundleIdentifier": "io.github.connerglover.kestrel", "CFBundleName": "Sparrow",
             "CFBundleExecutable": "kestrel-launcher", "CFBundleIconFile": "kestrel", "CFBundlePackageType": "APPL",
             "CFBundleInfoDictionaryVersion": "6.0", "CFBundleShortVersionString": VERSION.partition("-")[0],
             "CFBundleVersion": store_version(VERSION).removesuffix(".0"), "LSMinimumSystemVersion": "11.0",
@@ -243,13 +243,13 @@ def notary():
 def mac(stage, name):
     place = OUT / "mac"
     shutil.rmtree(place, ignore_errors=True)
-    (place / "Kestrel").mkdir(parents=True)
-    app = mac_app(stage, place / "Kestrel")
+    (place / "Sparrow").mkdir(parents=True)
+    app = mac_app(stage, place / "Sparrow")
     image = OUT / f"{name}.dmg"
     image.unlink(missing_ok=True)
     here = ROOT / "tools/dmg"
     run(sys.executable, "-m", "dmgbuild", "-s", here / "settings.py", "-D", f"app={app}", "-D", f"here={here}",
-        "Kestrel", image)
+        "Sparrow", image)
     if os.environ.get("KESTREL_MAC_SIGN"):
         mac_sign(image)
     if notary():
@@ -258,16 +258,16 @@ def mac(stage, name):
         run("xcrun", "stapler", "staple", image)
         run("xcrun", "stapler", "staple", app)
     print(image)
-    (place / "Kestrel/portable.txt").write_text(PORTABLE)
+    (place / "Sparrow/portable.txt").write_text(PORTABLE)
     # Python's zip would lose what the signature needs.
     portable = OUT / f"{name}-portable.zip"
     portable.unlink(missing_ok=True)
-    run("ditto", "-c", "-k", "--keepParent", place / "Kestrel", portable)
+    run("ditto", "-c", "-k", "--keepParent", place / "Sparrow", portable)
     print(portable)
     shutil.rmtree(place)
 
 
-PORTABLE = "Everything that Kestrel keeps is in the folder data beside this file.\n"
+PORTABLE = "Everything that Sparrow keeps is in the folder data beside this file.\n"
 
 
 def fresh(_):
@@ -377,7 +377,7 @@ def jar(_):
     files = {n: linux.read(n) for n in linux.namelist()
              if n.startswith(("addon/plugins/", "addon/libkestrel_bridge")) and not n.endswith("/")}
     files["addon/kestrel_bridge.dll"] = windows.read("addon/kestrel_bridge.dll")
-    files[f"addon/{library}"] = mac.read(f"Kestrel/Kestrel.app/Contents/Resources/addon/{library}")
+    files[f"addon/{library}"] = mac.read(f"Sparrow/Sparrow.app/Contents/Resources/addon/{library}")
     whole = hashlib.sha256()
     for path, held in sorted(files.items()):
         whole.update(f"{path} {len(held)} ".encode() + held)

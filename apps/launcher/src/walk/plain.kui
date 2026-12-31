@@ -1,6 +1,6 @@
 // A plain launcher with tabs on top and one large button below.
-// It shares nothing with the Kestrel theme except the launcher's data and actions.
-theme { api: 1  name: "Classic"  author: "Kestrel" }
+// It shares nothing with the Sparrow theme except the launcher's data and actions.
+theme { api: 1  name: "Classic"  author: "Sparrow" }
 window { width: 960  height: 620  min_width: 720  min_height: 480 }
 
 state tab = "News"
@@ -21,7 +21,7 @@ screen launcher {
   fill: #2c2c2c  color: #e8e8e8  font: "Segoe UI"  size: 14  ring: #ffffff
   row {
     height: 34  fill: #1f1f1f  drag: true  align: center  padding: [0, 0, 0, 10]
-    text { text: "Kestrel launcher"  grow: 1  color: #bdbdbd }
+    text { text: "Sparrow launcher"  grow: 1  color: #bdbdbd }
     each b in [["Minimize", "_"], ["Close", "X"]] {
       row {
         label: pick(b, 0)  width: 44  height: 34  align: center  justify: center  fill: hover ? #ffffff22 : #ffffff00

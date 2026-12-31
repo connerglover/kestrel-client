@@ -53,7 +53,7 @@ pub struct Guest {
     memory: Memory,
     input: usize,
     update: TypedFunc<i32, i64>,
-    /// What Kestrel left out of its answers, for whoever is making it.
+    /// What Sparrow left out of its answers, for whoever is making it.
     pub ignored: BTreeSet<String>,
 }
 
@@ -84,7 +84,7 @@ impl Guest {
         let odd =
             |e: &wasmi::ExportType<'_>| matches!(e.ty(), ExternType::Func(_)) && !known(e.name());
         if module.exports().any(|e| odd(&e)) {
-            return Err("It was made for another version of Kestrel.".into());
+            return Err("It was made for another version of Sparrow.".into());
         }
         let limits = StoreLimitsBuilder::new()
             .memory_size(MEMORY)
@@ -100,7 +100,7 @@ impl Guest {
         let instance = Linker::new(&engine)
             .instantiate_and_start(&mut store, &module)
             .map_err(|e| format!("It can't be used. {e}"))?;
-        let other = |_| "It was made for another version of Kestrel.".to_string();
+        let other = |_| "It was made for another version of Sparrow.".to_string();
         let memory = instance
             .get_memory(&store, "memory")
             .ok_or_else(|| other(()))?;

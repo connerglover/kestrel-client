@@ -26,7 +26,7 @@ final class Bar {
         tilts = Plugins.place("hotbar_tilt");
     }
 
-    /** Whether the items move Kestrel's way, and not Minecraft's. */
+    /** Whether the items move Sparrow's way, and not Minecraft's. */
     static boolean on() {
         return Plugins.get(moves, 0) > 0;
     }

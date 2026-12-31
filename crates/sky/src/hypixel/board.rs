@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Kind {
-    /// Kestrel has no layout for this, so the scoreboard stays.
+    /// Sparrow has no layout for this, so the scoreboard stays.
     #[default]
     Other,
     Lobby,

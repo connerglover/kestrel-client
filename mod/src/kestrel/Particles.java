@@ -21,7 +21,7 @@ import net.minecraft.entity.LivingEntity;
 import net.minecraft.util.math.BlockPos;
 
 /**
- * Tells Kestrel what the game wants to show as particles, so that it can show
+ * Tells Sparrow what the game wants to show as particles, so that it can show
  * smoke, splinters and sparks that look real instead. Notes, hearts and other
  * signs that mean something stay as the game draws them.
  */
@@ -34,7 +34,7 @@ public final class Particles {
     /** So many fit into one description of the world. */
     private static final int MOST = 600;
 
-    /** Kestrel shows them right now. */
+    /** Sparrow shows them right now. */
     static boolean on;
     private static int kind = -1;
     private static Field spriteField;
@@ -54,7 +54,7 @@ public final class Particles {
         kind = id;
     }
 
-    /** The game adds a particle. Answers whether Kestrel takes it over. */
+    /** The game adds a particle. Answers whether Sparrow takes it over. */
     public static boolean take(Object particle) {
         int id = kind;
         kind = -1;
@@ -99,7 +99,7 @@ public final class Particles {
         marks.clear();
     }
 
-    /** What kind of thing it is, by how it breaks. The numbers are those of `stuff` in Kestrel. */
+    /** What kind of thing it is, by how it breaks. The numbers are those of `stuff` in Sparrow. */
     private static int stuff(BlockState state) {
         Block block = state.getBlock();
         Material m = block.getMaterial();

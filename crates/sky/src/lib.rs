@@ -1,4 +1,4 @@
-//! What Kestrel's plugins for Hypixel SkyBlock do. Each of them is a [`Feature`]. They share how
+//! What Sparrow's plugins for Hypixel SkyBlock do. Each of them is a [`Feature`]. They share how
 //! menus, prices, marks in the world, alerts and counted things work, and the plugin's own file
 //! in `plugins/client` only describes it and its settings.
 //!
@@ -139,7 +139,7 @@ pub struct Sky {
 }
 
 impl Sky {
-    /// `folder` is Kestrel's own, where counted things and lists from the internet stay.
+    /// `folder` is Sparrow's own, where counted things and lists from the internet stay.
     pub fn new(folder: &Path) -> Self {
         Self {
             features: features::all(),

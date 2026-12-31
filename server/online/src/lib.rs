@@ -1,4 +1,4 @@
-//! Kestrel's server for Online Play. README.md says what it keeps, how it is run and what it can't
+//! Sparrow's server for Online Play. README.md says what it keeps, how it is run and what it can't
 //! know. It writes no log of who came, from where or what they did.
 mod hall;
 
@@ -32,7 +32,7 @@ pub struct Server {
     file: PathBuf,
     /// Held while writing, so that an older state never lands on a newer one.
     disk: Mutex<()>,
-    /// How players reach it, exactly as Kestrel knows it.
+    /// How players reach it, exactly as Sparrow knows it.
     address: String,
     mojang: String,
     count: AtomicUsize,

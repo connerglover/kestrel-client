@@ -47,7 +47,7 @@ pub struct Build {
     /// Open a terminal with the game, for builds that take typed commands.
     #[serde(default)]
     pub terminal: bool,
-    /// The game from Mojang with Kestrel added, which the launcher downloads itself.
+    /// The game from Mojang with Sparrow added, which the launcher downloads itself.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub official: bool,
 }
@@ -122,12 +122,12 @@ pub struct Saved {
     daily: bool,
     /// Offer to start without plugins after a crash.
     offer: bool,
-    /// How many backups Kestrel keeps that nobody asked for. 0 is all of them.
+    /// How many backups Sparrow keeps that nobody asked for. 0 is all of them.
     keep: usize,
     /// The first setup isn't finished yet.
     #[serde(default)]
     pub setup: bool,
-    /// Look for a new version of Kestrel when the launcher opens.
+    /// Look for a new version of Sparrow when the launcher opens.
     pub updates: bool,
     /// Offer versions that are still being tested.
     pub tests: bool,
@@ -202,7 +202,7 @@ pub struct Library {
     broken: usize,
     /// What to show about each profile.
     facts: BTreeMap<u64, (Facts, Look)>,
-    /// How many megabytes the game gets when the player leaves it to Kestrel.
+    /// How many megabytes the game gets when the player leaves it to Sparrow.
     automatic: u32,
     /// The game's menus are arranged like Minecraft's.
     familiar: bool,
@@ -221,7 +221,7 @@ fn file_name(path: &Path) -> String {
 fn stored(e: kestrel_store::Error) -> String {
     e.to_string()
 }
-/// Kestrel's own plugins. They sit in the add-on, which the game reads too.
+/// Sparrow's own plugins. They sit in the add-on, which the game reads too.
 fn own_plugins(_root: &Path) -> PathBuf {
     #[cfg(test)]
     return _root.join("own");
@@ -251,7 +251,7 @@ fn clean_address(address: &str) -> Result<String> {
     Ok(address.into())
 }
 
-/// Set one of Kestrel's options, such as `mc_menus` of the part `game`.
+/// Set one of Sparrow's options, such as `mc_menus` of the part `game`.
 fn set_in(all: &mut Map<String, serde_json::Value>, part: &str, name: &str, to: serde_json::Value) {
     let part = all.entry(part).or_insert_with(|| Map::new().into());
     if !part.is_object() {
@@ -296,7 +296,7 @@ impl Library {
         let mut damage = None;
         let saved = match fs::metadata(&path) {
             Err(e) if e.kind() == io::ErrorKind::NotFound => {
-                // Whoever has none of these has never used Kestrel.
+                // Whoever has none of these has never used Sparrow.
                 let mut old = ["profiles.json", own::FOLDER, "minecraft/game/options.txt"].iter();
                 Saved {
                     setup: !old.any(|n| root.join(n).exists()),
@@ -437,7 +437,7 @@ impl Library {
         self.choices.profile(selected);
         Ok(())
     }
-    /// Kestrel's own plugins, which nothing can take the place of.
+    /// Sparrow's own plugins, which nothing can take the place of.
     fn own(&self) -> Vec<&About> {
         let own = self.plugins.iter().filter(|p| !self.added.contains(&p.id));
         own.collect()
@@ -685,7 +685,7 @@ impl Library {
         let used = self.chosen.as_deref().and_then(|id| self.signed(id));
         let done = Account::save(&self.accounts, used, &self.root);
         self.accounts_from = Account::changed(&self.root);
-        done.map_err(|e| format!("You're signed in until Kestrel closes. {e}"))
+        done.map_err(|e| format!("You're signed in until Sparrow closes. {e}"))
     }
     /// Play with this account from now on, also if the profile had its own.
     pub fn use_account(&mut self, id: &str) -> Result<()> {
@@ -893,7 +893,7 @@ impl Library {
         self.idle(id)?;
         let mut others = self.profiles.profiles().iter().filter(|p| p.id != id);
         let next = others.next().map(|p| p.id);
-        let next = next.ok_or("Kestrel needs at least one profile.")?;
+        let next = next.ok_or("Sparrow needs at least one profile.")?;
         if keep {
             self.back_up(id, Why::Delete)?;
         }
@@ -917,7 +917,7 @@ impl Library {
         self.choices.import(id, checked.plugins())?;
         self.use_profile(self.profile().0)
     }
-    /// Give a profile a part of another one, or Kestrel's own HUD without one.
+    /// Give a profile a part of another one, or Sparrow's own HUD without one.
     /// How it is now is backed up first.
     fn take_part(&mut self, part: &str, from: Option<u64>, to: u64) -> Result<()> {
         self.idle(to)?;
@@ -984,7 +984,7 @@ impl Library {
                     let to = if then.hud || then.menu {
                         "Your arrangement from then"
                     } else {
-                        "Kestrel's own"
+                        "Sparrow's own"
                     };
                     ("HUD and menus", to.into())
                 }
@@ -1080,18 +1080,24 @@ impl Library {
         let follows = if self.familiar {
             "Minecraft"
         } else {
-            "Kestrel"
+            "Sparrow"
         };
         let chosen = chosen.filter(|c| !c.is_empty()).unwrap_or(follows);
-        chosen.into()
+        // Its name until 2026-12-30.
+        if chosen == "Kestrel" {
+            "Sparrow"
+        } else {
+            chosen
+        }
+        .into()
     }
     pub fn set_hud(&mut self, theme: &str) -> Result<()> {
-        if !["Kestrel", "Classic", "Minecraft"].contains(&theme) {
+        if !["Sparrow", "Classic", "Minecraft"].contains(&theme) {
             return Err(format!("There is no HUD called {theme}."));
         }
         self.change_part("hud", "theme", theme.into())
     }
-    /// Change one of Kestrel's options in the profile in use.
+    /// Change one of Sparrow's options in the profile in use.
     fn change_part(&mut self, part: &str, name: &str, to: serde_json::Value) -> Result<()> {
         let id = self.profile().0;
         self.idle(id)?;
@@ -1295,7 +1301,7 @@ impl Library {
     pub fn may_delete(&self, kind: &str, row: &files::Row) -> Result<()> {
         let name = row.told();
         if row.stays() {
-            return Err(format!("{name} comes with Kestrel, so it stays."));
+            return Err(format!("{name} comes with Sparrow, so it stays."));
         }
         if ["worlds", "packs", "shaders"].contains(&kind) && last::open(&self.root) {
             return Err("Minecraft is open and may be using it. Close the game first.".into());
@@ -1886,7 +1892,7 @@ impl Library {
         let here = self.game_folder().join("natives").is_dir();
         let note = |b: &Build| match (b.official, here) {
             (false, _) => age(&b.program),
-            (true, true) => "The original game with Kestrel added".into(),
+            (true, true) => "The original game with Sparrow added".into(),
             (true, false) => "Downloads from Mojang the first time you play".into(),
         };
         let build = |b: &Build| {
@@ -2230,7 +2236,7 @@ mod tests {
         fs::read_to_string(path).unwrap()
     }
 
-    /// Someone who used Kestrel before profiles had their own settings.
+    /// Someone who used Sparrow before profiles had their own settings.
     fn before(root: &Path) -> Library {
         plugin(root, "own", "zoom", "Zoom");
         put(
@@ -2311,7 +2317,7 @@ mod tests {
         assert_eq!((lib.profile().0, &*lib.look.theme), (copy, "kestrel"));
         lib.check_out().unwrap();
         assert!(text(live).contains("fov:1.0\n") && lib.active_plugins().is_empty());
-        // Names are checked, and a new one can start from Kestrel's defaults.
+        // Names are checked, and a new one can start from Sparrow's defaults.
         for bad in ["bed wars", "", "Default"] {
             let made = lib.apply("profile_new", &[bad.into()]);
             assert!(made.is_err(), "{bad}");

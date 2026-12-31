@@ -1,4 +1,4 @@
-//! Newer versions of Kestrel. Nothing is asked for or replaced unless the player wants it.
+//! Newer versions of Sparrow. Nothing is asked for or replaced unless the player wants it.
 //!
 //! The list of versions is signed, and it names the size and SHA-256 of every file. A new
 //! version waits in `next` beside the program. Using it swaps it with the old one, which
@@ -144,18 +144,18 @@ fn system() -> String {
     };
     format!("{}-{}{kind}", std::env::consts::OS, std::env::consts::ARCH)
 }
-/// The folder that the player sees Kestrel in.
+/// The folder that the player sees Sparrow in.
 pub fn home() -> PathBuf {
     let program = std::env::current_exe().unwrap_or_default();
     let program = match installed::kind() {
         Kind::AppImage(image) => image,
-        // Kestrel.app/Contents/MacOS/kestrel-launcher
+        // Sparrow.app/Contents/MacOS/kestrel-launcher
         Kind::Mac => program.ancestors().nth(3).unwrap_or(&program).into(),
         _ => program,
     };
     program.parent().unwrap_or(Path::new("")).into()
 }
-/// Where one of Kestrel's own names is in that folder.
+/// Where one of Sparrow's own names is in that folder.
 fn own(name: &str) -> String {
     match installed::kind() {
         Kind::AppImage(_) => format!("{ASIDE}/{name}"),
@@ -184,13 +184,13 @@ impl Place {
                     .is_ok()
             });
         if !signed {
-            return Err("The list of versions isn't signed by Kestrel, so it wasn't used.".into());
+            return Err("The list of versions isn't signed by Sparrow, so it wasn't used.".into());
         }
         let list: List = serde_json::from_slice(&bytes)
             .map_err(|e| format!("The list of versions can't be read. {e}"))?;
         if list.kestrel != 1 {
             return Err(
-                "The list of versions is made for a newer Kestrel. Get that one by hand.".into(),
+                "The list of versions is made for a newer Sparrow. Get that one by hand.".into(),
             );
         }
         Ok(list.releases)
@@ -235,7 +235,7 @@ fn program() -> String {
 fn clear(folder: &Path) -> Result<()> {
     match fs::remove_dir_all(folder) {
         Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(format!(
-            "{} is still in use. Close Kestrel and Minecraft, then try again. {e}",
+            "{} is still in use. Close Sparrow and Minecraft, then try again. {e}",
             folder.display()
         )),
         _ => Ok(()),
@@ -305,7 +305,7 @@ impl State {
         let bytes = serde_json::to_vec_pretty(self).map_err(|e| e.to_string())?;
         write_whole(&home.join(own(STATE)), &bytes).map_err(|e| {
             format!(
-                "Kestrel can't change its own folder, {}. {e}",
+                "Sparrow can't change its own folder, {}. {e}",
                 home.display()
             )
         })
@@ -439,7 +439,7 @@ pub fn begin(home: &Path) -> Result<bool> {
 pub fn works(home: &Path) -> Option<String> {
     let mut state = State::read(home)?;
     let say = match state.step {
-        Step::Trying => format!("Kestrel is now version {}.", state.to),
+        Step::Trying => format!("Sparrow is now version {}.", state.to),
         Step::CameBack => format!(
             "Version {} didn't start, so version {} is back.",
             state.from, state.to
@@ -512,7 +512,7 @@ impl Updates {
     }
     pub fn look(&mut self) -> Result<Job> {
         let place = self.place.clone();
-        let place = place.ok_or("This Kestrel was built without a place for updates.")?;
+        let place = place.ok_or("This Sparrow was built without a place for updates.")?;
         self.busy = true;
         Ok(Job::Look(place))
     }
@@ -621,7 +621,7 @@ pub mod tests {
             key: key.verifying_key().to_bytes(),
         }
     }
-    /// An installed Kestrel.
+    /// An installed Sparrow.
     pub fn installed(home: &Path) {
         fs::create_dir_all(home.join("addon")).unwrap();
         fs::write(home.join(program()), "old").unwrap();

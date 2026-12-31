@@ -1,6 +1,6 @@
-// Kestrel's in-game menus. They match the launcher's default theme.
+// Sparrow's in-game menus. They match the launcher's default theme.
 // See docs/themes.md for the language and for what a game provides.
-theme { api: 1  name: "Kestrel"  author: "Kestrel" }
+theme { api: 1  name: "Sparrow"  author: "Sparrow" }
 font "Manrope.ttf"
 font "Jersey10-Regular.ttf"
 font "Jersey15-Regular.ttf"
@@ -214,7 +214,7 @@ let i_copy = "M1 0h9v1h-9zM1 1h9v1h-9zM1 2h2v1h-2zM8 2h2v1h-2zM1 3h2v1h-2zM5 3h8
 let i_record = "M5 0h6v1h-6zM3 1h10v1h-10zM2 2h12v1h-12zM2 3h12v1h-12zM1 4h14v1h-14zM1 5h14v1h-14zM1 6h14v1h-14zM1 7h14v1h-14zM2 8h12v1h-12zM2 9h12v1h-12zM3 10h10v1h-10zM5 11h6v1h-6z"
 let i_right = "M8 3h2v1h-2zM8 4h3v1h-3zM9 5h3v1h-3zM10 6h3v1h-3zM1 7h13v1h-13zM1 8h13v1h-13zM10 9h3v1h-3zM9 10h3v1h-3zM8 11h3v1h-3zM8 12h2v1h-2z"
 
-let title = status == "dead" ? "You died" : status == "save_failed" ? "Your world wasn't saved" : status == "terminal" ? "Crafting in the terminal" : status == "paused" ? "Paused" : "Kestrel"
+let title = status == "dead" ? "You died" : status == "save_failed" ? "Your world wasn't saved" : status == "terminal" ? "Crafting in the terminal" : status == "paused" ? "Paused" : "Sparrow"
 let about = here ? here.name + ", " + here.mode : world.player + (world.mode == "" ? "" : ", " + world.mode) + (world.seed == "" ? "" : ", seed " + world.seed)
 
 let levels = ["Peaceful", "Easy", "Normal", "Hard"]
@@ -776,7 +776,7 @@ part Logo() {
       icon { absolute: true  left: 2  top: 2  path: i_mark  view: [16, 11]  width: 32  height: 22  color: night }
       icon { path: i_mark  view: [16, 11]  width: 32  height: 22 }
     }
-    Loud("Kestrel", 27)
+    Loud("Sparrow", 27)
   }
 }
 part Main() {
@@ -1324,7 +1324,7 @@ part OldMain() {
   column {
     absolute: true  left: 0  right: 0  top: 0  bottom: 0  align: center  justify: center  gap: short ? 6 : 9  padding: 20
     enter 300ms out { opacity: 0 }
-    column { align: center  margin: [0, 0, short ? 14 : 34, 0]  Loud("Kestrel", short ? 54 : 81)  row { justify: center  margin: [8, 0, 0, 0]  Said("Minecraft " + minecraft) } }
+    column { align: center  margin: [0, 0, short ? 14 : 34, 0]  Loud("Sparrow", short ? 54 : 81)  row { justify: center  margin: [8, 0, 0, 0]  Said("Minecraft " + minecraft) } }
     column {
       width: min(420, width - 40)  gap: short ? 6 : 9
       row { To("Singleplayer", "worlds") }
@@ -1391,7 +1391,7 @@ part OldOptions() {
       row { gap: 9  if len(plugins) > 0 or safe { To("Plugins", "plugins") }  if len(profiles) > 0 { To("Profiles", "profile") } }
       row { gap: 9  To("HUD and theme", "hud")  To("Language and menus", "general") }
       row { gap: 9  To("Accessibility", "access")  box { grow: 1  width: 0 } }
-      row { margin: [8, 0, 0, 0]  radius: 2  label: "Use Kestrel's menus instead"  on click { option_press("mc_menus")  set page = "look" }  Slab("Use Kestrel's menus instead") }
+      row { margin: [8, 0, 0, 0]  radius: 2  label: "Use Sparrow's menus instead"  on click { option_press("mc_menus")  set page = "look" }  Slab("Use Sparrow's menus instead") }
     }
   }
 }
@@ -1723,7 +1723,7 @@ part Inside(p) {
     row {
       gap: 12  align: center  padding: [8, 12]  margin: [8, 0]  radius: 2  fill: raised  opacity: away ? 0 : 1
       text { text: p.stopped  size: 13  color: warn_ink  wrap: true  grow: 1  width: 0  line: 1.35 }
-      row { radius: 2  label: "Change whether Kestrel keeps to servers' rules"  on click { set query = ""  set plugin = ""  set page = "plugins" }  Small("Change", false) }
+      row { radius: 2  label: "Change whether Sparrow keeps to servers' rules"  on click { set query = ""  set plugin = ""  set page = "plugins" }  Small("Change", false) }
     }
   }
   if p.sees != "" { text { text: p.sees  size: 13  color: soft  wrap: true  margin: [8, 0, 4, 0]  opacity: away ? 0 : 1 } }
@@ -1800,7 +1800,7 @@ part Hud() {
   Group("hud", "")
   if layout and layout.hud { row { min_height: 50  gap: 12  align: center  opacity: away ? 0 : 1  Words("You moved parts of the HUD", "", "")  row { radius: 2  label: "Use the original HUD"  on click { hud_original() }  Small("Use the original", false) } }  box { height: 1  fill: away ? clear : rule } }
   if safe { text { text: "Plugins are off for this game."  color: soft  wrap: true  margin: [12, 0, 0, 0] } }
-  each p in plugins { if p.group == "HUD" { if p.first { Heading("Kestrel's") }  Row(p, "") } }
+  each p in plugins { if p.group == "HUD" { if p.first { Heading("Sparrow's") }  Row(p, "") } }
   each p in plugins { if p.group == "Game HUD" { if p.first { Heading("Minecraft's own") }  Row(p, "") } }
 }
 // Every color that plugins bring, each on what it colors.
@@ -1832,7 +1832,7 @@ part Shows(id, color) {
 
 // ---------- Screens of plugins ----------
 // Plugins say what is on them. The frame is always this one, so nothing can pose as
-// Kestrel or as the game.
+// Sparrow or as the game.
 part Face(shape) {
   let faces = [["check", i_check], ["chest", i_chest], ["clock", i_clock], ["eye", i_eye], ["heart", i_heart], ["map", i_map], ["music", i_sound], ["note", i_note], ["play", i_play], ["player", i_player], ["shield", i_shield], ["star", i_star], ["stats", i_stats], ["trophy", i_progress], ["world", i_world]]
   if shape == "" or shape == "plugin" { Glyph(i_plugins, 16) }
@@ -1948,7 +1948,7 @@ part App() {
         row {
           min_height: 58  padding: [8, 12, 8, 16]  gap: 10  align: center  fill: night  shrink: 0
           Face(p.screen ? p.screen.icon : "")
-          column { grow: 1  min_width: 0  text { text: p.name  font: big  size: 27  weight: 400  line: 1.1 }  text { text: p.author != "" ? "Plugin by " + p.author : "Comes with Kestrel"  size: 13  color: soft } }
+          column { grow: 1  min_width: 0  text { text: p.name  font: big  size: 27  weight: 400  line: 1.1 }  text { text: p.author != "" ? "Plugin by " + p.author : "Comes with Sparrow"  size: 13  color: soft } }
           if not gone {
             row { radius: 2  label: app_set ? "Back to " + p.name : "Settings of " + p.name  on click { set typing = ""  set dropped = ""  set app_set = not app_set }  Square(app_set ? i_back : i_general) }
             let listed = not contains(favorite_ids, "unlisted." + p.id)
@@ -2190,7 +2190,7 @@ part Profile() {
   text { text: "Switching changes everything right away. An account changes when you start the game again."  size: 13  color: soft  wrap: true  margin: [4, 0, 12, 0] }
   Fold("backups", "Backups", len(backups) == 0 ? "" : "" + len(backups))
   if contains(folds, "backups") {
-    if len(backups) == 0 { text { text: "None yet. Kestrel makes one before every larger change, such as the recommended settings."  size: 13  color: soft  wrap: true  margin: [10, 0] } }
+    if len(backups) == 0 { text { text: "None yet. Sparrow makes one before every larger change, such as the recommended settings."  size: 13  color: soft  wrap: true  margin: [10, 0] } }
     each b in backups { if index < 6 or more_backups { Kept(b) } }
     if len(backups) > 6 and not more_backups { row { margin: [10, 0]  row { radius: 2  on click { set more_backups = true }  Small("Show all " + len(backups), false) } } }
   }
@@ -2237,7 +2237,7 @@ part Way(name, note, on, wanted) {
   }
 }
 
-// ---------- What Kestrel keeps for the player ----------
+// ---------- What Sparrow keeps for the player ----------
 
 part Nothing(name, about) {
   column { grow: 1  min_height: 220  align: center  justify: center  gap: 10  Title2(name)  text { text: about  color: soft  wrap: true  text_align: center  max_width: 420 } }
@@ -3400,7 +3400,7 @@ part Aiming() {
     row {
       min_height: 40  gap: 10  align: center  margin: [0, 0, 6, 0]  opacity: away ? 0 : 1
       Title("Crosshair")
-      row { radius: 2  label: "Kestrel's crosshair" + (p.on ? ", on" : ", off")  on click { plugin_set(p.id, not p.on) }  Switch(p.on) }
+      row { radius: 2  label: "Sparrow's crosshair" + (p.on ? ", on" : ", off")  on click { plugin_set(p.id, not p.on) }  Switch(p.on) }
     }
     row {
       height: 150  shrink: 0  radius: 2  clip: true  opacity: p.on ? 1 : 0.35
@@ -3520,7 +3520,7 @@ part General() {
   text { text: "Arranged like"  font: px  size: 18.667  weight: 400  color: soft  margin: [4, 0, 8, 0] }
   row {
     gap: 8  wrap: true  margin: [0, 0, 8, 0]
-    Way("Kestrel", "Its own menus, inventory and HUD", not familiar, false)
+    Way("Sparrow", "Its own menus, inventory and HUD", not familiar, false)
     Way("Familiar", "Where Minecraft has everything", familiar, true)
   }
   if len(languages) {
@@ -4729,16 +4729,16 @@ part HyMenu() {
 }
 
 // ---------- Online Play ----------
-// Friends, parties and looks, only in builds that know Kestrel's server. See `online` in docs/themes.md.
+// Friends, parties and looks, only in builds that know Sparrow's server. See `online` in docs/themes.md.
 state ol_page = "Your data"
 state ol_kind = "Capes"
 state ol_turn = 200    // Degrees; 180 is from behind
 state ol_sure = false
 state ol_name = ""
 state ol_block = ""    // The friend whose other buttons show
-let ol_capes = [["kestrel", "Kestrel", "look-cape-kestrel.png"], ["night", "Night", "look-cape-night.png"], ["lantern", "Lantern", "look-cape-lantern.png"], ["moss", "Moss", "look-cape-moss.png"], ["harbor", "Harbor", "look-cape-harbor.png"], ["chess", "Chess", "look-cape-chess.png"], ["snow", "Snow", "look-cape-snow.png"], ["ember", "Ember", "look-cape-ember.png"]]
+let ol_capes = [["kestrel", "Sparrow", "look-cape-kestrel.png"], ["night", "Night", "look-cape-night.png"], ["lantern", "Lantern", "look-cape-lantern.png"], ["moss", "Moss", "look-cape-moss.png"], ["harbor", "Harbor", "look-cape-harbor.png"], ["chess", "Chess", "look-cape-chess.png"], ["snow", "Snow", "look-cape-snow.png"], ["ember", "Ember", "look-cape-ember.png"]]
 let ol_hats = [["top", "Top hat", "look-hat-top.png"], ["crown", "Crown", "look-hat-crown.png"], ["straw", "Straw hat", "look-hat-straw.png"], ["lantern", "Lantern", "look-hat-lantern.png"]]
-let ol_wings = [["kestrel", "Kestrel", "look-wings-kestrel.png"], ["raven", "Raven", "look-wings-raven.png"], ["dove", "Dove", "look-wings-dove.png"], ["moth", "Moth", "look-wings-moth.png"]]
+let ol_wings = [["kestrel", "Sparrow", "look-wings-kestrel.png"], ["raven", "Raven", "look-wings-raven.png"], ["dove", "Dove", "look-wings-dove.png"], ["moth", "Moth", "look-wings-moth.png"]]
 let ol_emotes = [["wave", "Wave", "Hold up a hand"], ["bow", "Bow", "A short bow"], ["clap", "Clap", "For a good round"], ["point", "Point", "Look over there"], ["sit", "Sit", "Sit down anywhere"], ["dance", "Dance", "Two steps, again and again"]]
 let ol_ring = [[0, -0.36], [0.33, -0.18], [0.33, 0.18], [0, 0.36], [-0.33, 0.18], [-0.33, -0.18]]
 let ol_on = online and online.state == "on"
@@ -4754,7 +4754,7 @@ part OlData(wide) {
       padding: 16  gap: 16  radius: 2  align: center  fill: raised  shrink: 0
       column {
         grow: 1  width: 0  gap: 4  Title2("Friends, parties and looks")
-        text { color: online.state == "lost" or online.why != "" ? warn_ink : soft  wrap: true  line: 1.4  text: online.why != "" ? online.why : ol_on ? "On. Mojang confirmed your name, and Kestrel’s server never saw your sign-in." : online.state == "asks" ? "Asking Mojang whether you are you" : online.state == "lost" ? "The server doesn’t answer. Kestrel tries again by itself." : "Off. Kestrel never contacts its server until you turn this on. Everything else works without it." }
+        text { color: online.state == "lost" or online.why != "" ? warn_ink : soft  wrap: true  line: 1.4  text: online.why != "" ? online.why : ol_on ? "On. Mojang confirmed your name, and Sparrow’s server never saw your sign-in." : online.state == "asks" ? "Asking Mojang whether you are you" : online.state == "lost" ? "The server doesn’t answer. Sparrow tries again by itself." : "Off. Sparrow never contacts its server until you turn this on. Everything else works without it." }
       }
       row { radius: 2  shrink: 0  autofocus: true  on click { online_do("on", "")  set ol_sure = false }  Btn(ol_on ? "Turn off" : online.state == "off" ? "Turn on" : "Stop", online.state == "off") }
     }
@@ -4794,7 +4794,7 @@ part OlOff(words) {
   column {
     grow: 1  align: center  justify: center  gap: 10
     Title2(online.state == "off" ? "Online Play is off" : "Not connected yet")
-    text { text: online.state == "off" ? words : "Kestrel keeps trying. Everything else works without it."  color: soft  wrap: true  line: 1.4  text_align: center  max_width: 340 }
+    text { text: online.state == "off" ? words : "Sparrow keeps trying. Everything else works without it."  color: soft  wrap: true  line: 1.4  text_align: center  max_width: 340 }
     row { radius: 2  on click { set ol_page = "Your data" }  Btn("See what it does", true) }
   }
 }
@@ -4880,7 +4880,7 @@ part OlPeople(wide) {
           row { margin: [8, 0, 0, 0]  OlDo("leave", "", "Leave", "") }
         }
       }
-      column { padding: 14  radius: 2  fill: raised  shrink: 0  HyBox("No chat here")  HyNone("Talk in the game or in your own app. Kestrel has no messages that someone could read.") }
+      column { padding: 14  radius: 2  fill: raised  shrink: 0  HyBox("No chat here")  HyNone("Talk in the game or in your own app. Sparrow has no messages that someone could read.") }
     }
   }
 }
@@ -5187,7 +5187,7 @@ screen game {
   if online and (online.went or len(online.invites)) and page == "" and asking == "" and (status == "paused" or status == "home" and not entering and not flying) { OlAsked(status == "home" ? 76 : 20) }
   if status != "view" { PadTyping() }
   if app_ask != "" { Sure() }
-  if asking == "exit" { Ask("Quit Kestrel?", "Everything is saved.", "Quit") }
+  if asking == "exit" { Ask("Quit Sparrow?", "Everything is saved.", "Quit") }
   if asking == "world" { each w in worlds { if w.id == picked { Ask("Delete " + w.name + "?", at_once ? "It can't be brought back." : "You can restore it under Deleted for 30 days.", "Delete") } } }
   if shot != "" { each s in shots.list { if s.id == shot { Shot(s, index) } } }
   if asking == "advice" { Advice() }

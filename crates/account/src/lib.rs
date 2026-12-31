@@ -1,6 +1,6 @@
 //! Signs a player in with Microsoft, in their own browser.
 //!
-//! Kestrel never sees a password. Microsoft sends the browser back to this
+//! Sparrow never sees a password. Microsoft sends the browser back to this
 //! computer with a code that only works together with a secret made for this one
 //! attempt. The code is exchanged for a Minecraft session, step by step, with
 //! the four servers in `web.rs`. Nothing here is printed or logged.
@@ -23,7 +23,7 @@ use std::{
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
-/// Kestrel's registration with Microsoft. It is public and not a secret.
+/// Sparrow's registration with Microsoft. It is public and not a secret.
 const CLIENT: &str = "a11cf735-5f7e-48b8-92f9-82bac1fabae9";
 /// Open a page in the player's own browser.
 pub fn open_link(link: &str) -> std::io::Result<()> {
@@ -94,7 +94,7 @@ fn now() -> u64 {
 
 impl Account {
     /// Ask the player to sign in. `open` shows a page in their browser. `scene` is a
-    /// PNG that the browser shows behind Kestrel's last word.
+    /// PNG that the browser shows behind Sparrow's last word.
     pub fn sign_in(
         web: &dyn Web,
         scene: Vec<u8>,

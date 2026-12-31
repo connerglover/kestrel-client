@@ -1,5 +1,5 @@
 //! Plugins from sources that the player added. A source is a JSON file that
-//! anyone can put online. Kestrel comes with none.
+//! anyone can put online. Sparrow comes with none.
 use crate::library::{Result, write_whole};
 use kestrel_interface::Value;
 use kestrel_plugins::{
@@ -105,9 +105,9 @@ impl Job {
 
 fn read(bytes: &[u8]) -> Result<Source> {
     let source: Source = serde_json::from_slice(bytes)
-        .map_err(|e| format!("That address doesn't hold a Kestrel source. {e}"))?;
+        .map_err(|e| format!("That address doesn't hold a Sparrow source. {e}"))?;
     if source.kestrel != 1 {
-        return Err("That source is made for a newer Kestrel.".into());
+        return Err("That source is made for a newer Sparrow.".into());
     }
     if !about::plain(&source.name, 40)
         || !(source.note.is_empty() || about::plain(&source.note, 200))
@@ -252,7 +252,7 @@ impl Sources {
         self.reading = true;
         Ok(Job::Lists(vec![address]))
     }
-    /// Kestrel asks sources for news only when the player does.
+    /// Sparrow asks sources for news only when the player does.
     pub fn refresh(&mut self) -> Option<Job> {
         let all: Vec<_> = self
             .saved
@@ -485,7 +485,7 @@ pub fn sample(folder: &Path, version: &str, reads: &str) -> String {
         r#"{{"kestrel":1,"name":"Test source","note":"For tests.","later":true,"plugins":[
         {{"id":"glow","name":"Glow","note":"Made for a test.","author":"Robin","version":"{version}",
         "file":"glow.wasm","sha256":"{sum}","reads":[{reads}]}},
-        {{"id":"odd","name":"Odd","note":"Needs a newer Kestrel.","version":"1","file":"odd.wasm",
+        {{"id":"odd","name":"Odd","note":"Needs a newer Sparrow.","version":"1","file":"odd.wasm",
         "sha256":"{sum}","reads":["minds"]}}]}}"#
     );
     let file = folder.join("source.json");

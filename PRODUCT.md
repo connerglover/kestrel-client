@@ -8,7 +8,7 @@ Desktop. Windows first, Linux and macOS peers. HTML is reserved for local design
 
 ## Stack
 
-Rust, GPUI launcher, independent in-game GPU compositor, KSS and Wasm extensions. See [approved owner brief](Kestrel-Goal.md).
+Rust, GPUI launcher, independent in-game GPU compositor, KSS and Wasm extensions. See [approved owner brief](Sparrow-Goal.md).
 
 ## Users
 
@@ -20,7 +20,7 @@ Give players a free, private, responsive way to launch, customize, recover and u
 
 ## Positioning
 
-Everyday simplicity and complete customization share one model. No upsell, engagement feed, Kestrel login, tracking or mandatory service. Independent builds and user-controlled updates.
+Everyday simplicity and complete customization share one model. No upsell, engagement feed, Sparrow login, tracking or mandatory service. Independent builds and user-controlled updates.
 
 ## Operating Context
 
@@ -28,4 +28,4 @@ Preserve input responsiveness under load. Support keyboard access, scaled displa
 
 ## Brand commitments
 
-Kestrel. A considered gaming desktop experience inspired by modern Epic. An American kestrel motif, warm accent and graphite are the starting direction. Show the owner interactive designs before native work. No design approval yet.
+Sparrow. A considered gaming desktop experience inspired by modern Epic. An American kestrel motif, warm accent and graphite are the starting direction. Show the owner interactive designs before native work. No design approval yet.

@@ -1,4 +1,4 @@
-//! Kestrel inside a game that draws with wgpu itself. Both use one device, so nothing has to
+//! Sparrow inside a game that draws with wgpu itself. Both use one device, so nothing has to
 //! be shared: the game lends its commands and its picture for a while, see [`Lent`]. Takes the
 //! place of `share.rs`, with the same calls.
 use crate::{
@@ -12,9 +12,9 @@ pub const FORMAT: g::TextureFormat = g::TextureFormat::Rgba8Unorm;
 pub const NAME: &str = "wgpu";
 const NUMBERS: g::TextureFormat = g::TextureFormat::R32Float;
 
-/// What the game hands over while Kestrel draws, and gets back with [`Share::back`].
+/// What the game hands over while Sparrow draws, and gets back with [`Share::back`].
 pub struct Lent {
-    /// The game's commands so far. Kestrel's go into it, or it is sent and a new one begins.
+    /// The game's commands so far. Sparrow's go into it, or it is sent and a new one begins.
     pub encoder: g::CommandEncoder,
     /// What has to be sent before it.
     pub before: Vec<g::CommandBuffer>,
@@ -31,7 +31,7 @@ struct Pair {
     /// The blocks of the plain picture, how deep they are, and its water.
     flat: Option<[g::TextureView; 3]>,
 }
-/// Lays one of Kestrel's pictures over the game's.
+/// Lays one of Sparrow's pictures over the game's.
 struct Lay {
     format: g::TextureFormat,
     shape: g::BindGroupLayout,
@@ -232,7 +232,7 @@ impl Share {
         });
         let view = lent.picture.create_view(&Default::default());
         let mut pass = lent.encoder.begin_render_pass(&g::RenderPassDescriptor {
-            label: Some("Kestrel over the game"),
+            label: Some("Sparrow over the game"),
             color_attachments: &[Some(g::RenderPassColorAttachment {
                 view: &view,
                 depth_slice: None,
@@ -249,7 +249,7 @@ impl Share {
         pass.draw(0..3, 0..1);
     }
 
-    /// Have everything the game recorded so far done before what Kestrel sends next.
+    /// Have everything the game recorded so far done before what Sparrow sends next.
     fn send(&mut self) {
         if let Some(lent) = &mut self.lent {
             let new = self.device.create_command_encoder(&Default::default());

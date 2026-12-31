@@ -1,6 +1,6 @@
-# Kestrel's server for Online Play
+# Sparrow's server for Online Play
 
-Passes friends, parties and looks between players who turned Online Play on in Kestrel for Minecraft 26.4.1. It runs nowhere yet, and no Kestrel has its address: without one, nothing of Online Play shows in the game.
+Passes friends, parties and looks between players who turned Online Play on in Sparrow for Minecraft 26.4.1. It runs nowhere yet, and no Sparrow has its address: without one, nothing of Online Play shows in the game.
 
 ## What it keeps
 
@@ -16,11 +16,11 @@ Never: email, password, sign-in, internet address, times, what people write. It 
 
 ## How a player proves who they are
 
-As in Minecraft itself. The server sends a random text. Kestrel mixes it with the server's address and a random text of its own, and the game tells Mojang that this player joins with the result. The server asks Mojang whether that is so. The sign-in goes to Mojang and nowhere else, and another server can't pass the proof on, because the address is in it.
+As in Minecraft itself. The server sends a random text. Sparrow mixes it with the server's address and a random text of its own, and the game tells Mojang that this player joins with the result. The server asks Mojang whether that is so. The sign-in goes to Mojang and nowhere else, and another server can't pass the proof on, because the address is in it.
 
 ## What others can find out
 
-- A look is meant to be seen, so it stays visible until it is taken off or deleted, also when the player is offline or turned Online Play off. Kestrel asks by the first 3 of 64 letters of a hash of the ID, so the server doesn't learn exactly who is around someone. Players around who use Online Play are likely the ones asked about.
+- A look is meant to be seen, so it stays visible until it is taken off or deleted, also when the player is offline or turned Online Play off. Sparrow asks by the first 3 of 64 letters of a hash of the ID, so the server doesn't learn exactly who is around someone. Players around who use Online Play are likely the ones asked about.
 - An emote says that this player is online now.
 - Asking somebody to be friends gets the same answer whether they use Online Play or not.
 - Addresses of home networks and worlds opened to friends are never sent.
@@ -31,7 +31,7 @@ As in Minecraft itself. The server sends a random text. Kestrel mixes it with th
 kestrel-online-server DATA_FILE wss://ADDRESS PORT
 ```
 
-It listens on 127.0.0.1 only. A web server with a certificate has to stand in front, hand on WebSockets, and have its own access log turned off. `ADDRESS` has to be the same that Kestrel was built with in `KESTREL_ONLINE`.
+It listens on 127.0.0.1 only. A web server with a certificate has to stand in front, hand on WebSockets, and have its own access log turned off. `ADDRESS` has to be the same that Sparrow was built with in `KESTREL_ONLINE`.
 
 The file isn't encrypted, so whoever runs the machine can read it. A copy of it brings back people who deleted themselves, so keep copies for a short time only.
 

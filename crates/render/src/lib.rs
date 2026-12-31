@@ -1,4 +1,4 @@
-//! Kestrel's renderer. A game describes its world: blocks, light levels, shapes,
+//! Sparrow's renderer. A game describes its world: blocks, light levels, shapes,
 //! the time of day and where the player looks. This crate makes the picture.
 //! How it looks, camera included, comes from a shader pack.
 pub mod camera;

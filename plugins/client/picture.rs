@@ -9,7 +9,7 @@ kestrel_sdk::plugin!(
     {"id": "sharp", "label": "Keep its pixels sharp", "kind": "toggle", "default": false}
 ]}"##,
     () = (),
-    // Kestrel loads the file, since plugins can't. See `own_picture` in host.rs.
+    // Sparrow loads the file, since plugins can't. See `own_picture` in host.rs.
     |_, _, out| {
         out.row("on", 1);
     }

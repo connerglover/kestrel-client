@@ -414,7 +414,7 @@ part Number(id, name, now) {
 }
 part One(o) {
   Head(o.name)
-  if o.switch { Note(o.author != "" ? "A plugin by " + o.author + "." : "Comes with Kestrel.") }
+  if o.switch { Note(o.author != "" ? "A plugin by " + o.author + "." : "Comes with Sparrow.") }
   column {
     scroll: true  min_height: 0  margin: [8, 0, 0, 0]
     if o.example { row { padding: [0, 0, 8, 0]  shrink: 0  Note("Only appears sometimes. This is an example.") } }
@@ -523,7 +523,7 @@ part List() {
   box { height: 34  margin: [8, 0]  shrink: 0  Field()  input { bind: find  label: "Find a plugin"  placeholder: "Find a plugin"  limit: 40  height: 34  padding: [0, 10]  size: 13 } }
   column {
     scroll: true  min_height: 0
-    each group in ["Yours", "Kestrel", "Minecraft"] {
+    each group in ["Yours", "Sparrow", "Minecraft"] {
       each e in filter(filter(elements, "group", group), "find", find) {
         if index == 0 { Title(group == "Minecraft" ? "Minecraft's own" : group) }
         row {

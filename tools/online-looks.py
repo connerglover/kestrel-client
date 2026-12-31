@@ -1,4 +1,4 @@
-"""Draw what players can wear and do in Online Play. All of it is Kestrel's own.
+"""Draw what players can wear and do in Online Play. All of it is Sparrow's own.
 
 python tools/online-looks.py  writes crates/online/looks/all.json, with capes as pictures in the
 game's usual layout, and hats, wings and emotes in the format of Horizon's docs/cosmetics.md.

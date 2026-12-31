@@ -2,11 +2,11 @@
 
 **No game comparisons have been run.** This document freezes the design ahead of enrollment. The [renderer review](rendering.md) covers an older offscreen experiment that cannot count toward these thresholds.
 
-Protocol 1.1 adapts the owner's earlier Kestrel protocol 1 (`minecraft-client/docs/benchmarks.md`, SHA-256 `9ad867d1812d9f74644b9f154f73e72d12fb2a80183d9c42de6c72a3a6498095`, CC BY-SA 4.0). Before seeing outcomes, distinguish application throughput from displayed frame cadence, make scenario weights explicit and clarify optional reference instances. A physical 120 Hz display cannot demonstrate 360 distinct full refreshes per second. Keep the prior thresholds, paired design and requirement to verify physical latency.
+Protocol 1.1 adapts the owner's earlier Sparrow protocol 1 (`minecraft-client/docs/benchmarks.md`, SHA-256 `9ad867d1812d9f74644b9f154f73e72d12fb2a80183d9c42de6c72a3a6498095`, CC BY-SA 4.0). Before seeing outcomes, distinguish application throughput from displayed frame cadence, make scenario weights explicit and clarify optional reference instances. A physical 120 Hz display cannot demonstrate 360 distinct full refreshes per second. Keep the prior thresholds, paired design and requirement to verify physical latency.
 
 ## Reference installations
 
-The comparison enrolls actual Lunar 1.8.9 and the integrated Kestrel build. The [stage 2a vanilla comparison](design.md#paired-local-observations) separately checks client behavior on equivalent copies of a stock server world. Keep both sets of results distinct.
+The comparison enrolls actual Lunar 1.8.9 and the integrated Sparrow build. The [stage 2a vanilla comparison](design.md#paired-local-observations) separately checks client behavior on equivalent copies of a stock server world. Keep both sets of results distinct.
 
 | Reference | Purpose | Enrollment |
 |---|---|---|
@@ -19,7 +19,7 @@ Do not auto-discover instances, request account files, change home directories o
 
 ## Enrollment
 
-Use actual Lunar and Kestrel, same entitled 1.8.9 content and trusted local test server snapshot. Pin executable digests, renderer/driver, mods, OS, native resolution and refresh, sync, CPU/GPU clocks and temperatures, RAM, firmware, monitor, input rate, power plan, server tick and network conditions, FOV 80, mip 4, identical visual options and effective visible chunks. Capture reference frames, chunks, player counts and a human-reviewed parity decision before timing. No quiet scaling or hidden objects. No injected inputs on public servers. Test isolated permitted scenarios. Record local anonymized raw events under `out/bench/<protocol>/<rig>/<case>/<pair>`. Store metadata, captures, frame timestamps, input and display samples, exclusions and reasons. No uploads.
+Use actual Lunar and Sparrow, same entitled 1.8.9 content and trusted local test server snapshot. Pin executable digests, renderer/driver, mods, OS, native resolution and refresh, sync, CPU/GPU clocks and temperatures, RAM, firmware, monitor, input rate, power plan, server tick and network conditions, FOV 80, mip 4, identical visual options and effective visible chunks. Capture reference frames, chunks, player counts and a human-reviewed parity decision before timing. No quiet scaling or hidden objects. No injected inputs on public servers. Test isolated permitted scenarios. Record local anonymized raw events under `out/bench/<protocol>/<rig>/<case>/<pair>`. Store metadata, captures, frame timestamps, input and display samples, exclusions and reasons. No uploads.
 
 Required target rigs (native physical displays, 16+ GiB host RAM where supported, AC, fixed high-performance mode, vendor stable driver, Windows first). Record exact CPU, RAM and OS with enrollment. Run same suite on native Linux and macOS where both clients run and report separately in local summaries.
 
@@ -65,4 +65,4 @@ Write timestamps at the start and end of each render pass. Convert differences t
 
 ## Current gaps
 
-No Kestrel integration, paired Lunar capture, approved game fixture, collector parity evidence, hardware enrollment or optical measurements were available for this review. Missing baselines, unpaired hardware, inaccessible scenes, drivers or instruments keep the corresponding requirements open. Record exactly which cells are missing. Never remove them from the denominator and present the partial result as a full-suite win. Do not claim comparative performance until resolved.
+No Sparrow integration, paired Lunar capture, approved game fixture, collector parity evidence, hardware enrollment or optical measurements were available for this review. Missing baselines, unpaired hardware, inaccessible scenes, drivers or instruments keep the corresponding requirements open. Record exactly which cells are missing. Never remove them from the denominator and present the partial result as a full-suite win. Do not claim comparative performance until resolved.

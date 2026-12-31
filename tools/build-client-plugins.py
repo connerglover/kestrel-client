@@ -1,4 +1,4 @@
-"""Build Kestrel's client plugins into out/plugins/client.
+"""Build Sparrow's client plugins into out/plugins/client.
 
 They need Rust's wasm32-unknown-unknown library. It is looked for in the normal
 toolchain, or name a folder that has it with --sysroot.

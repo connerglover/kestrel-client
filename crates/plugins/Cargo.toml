@@ -3,7 +3,7 @@ name = "kestrel-plugins"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "Finds, configures and runs Kestrel's client plugins"
+description = "Finds, configures and runs Sparrow's client plugins"
 
 [dependencies]
 kestrel-interface = { path = "../interface" }

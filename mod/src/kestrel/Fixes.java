@@ -152,7 +152,7 @@ public final class Fixes {
     private static boolean sharp;
 
     /**
-     * The game turns smoothing off for leaves and the like, and for the cracks in a block. Kestrel's blocks don't use it,
+     * The game turns smoothing off for leaves and the like, and for the cracks in a block. Sparrow's blocks don't use it,
      * and mostly nothing has cracks. Switching costs more than drawing all players.
      */
     public static void sharp(Object picture, boolean blur, boolean mipmap) {

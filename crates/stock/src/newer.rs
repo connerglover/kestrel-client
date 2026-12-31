@@ -171,7 +171,7 @@ fn prepare(mut command: Command, progress: &(dyn Fn(Progress) + Sync)) -> Result
 
 impl Newer {
     /// The build's own command, and the sign-in that it reads from its input. `addon` is the
-    /// folder with Kestrel's plugins and looks, and `world` one to open at once.
+    /// folder with Sparrow's plugins and looks, and `world` one to open at once.
     pub fn command(
         &self,
         program: &Path,

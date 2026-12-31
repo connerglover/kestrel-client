@@ -1,4 +1,4 @@
-//! Bindings for Kestrel plugins. See [live].
+//! Bindings for Sparrow plugins. See [live].
 //! No allocator, system interface, ambient permissions or runtime dependencies.
 #![no_std]
 

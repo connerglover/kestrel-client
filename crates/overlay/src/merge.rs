@@ -1,9 +1,9 @@
-//! Brings what is new in one of Kestrel's files into a copy that a player changed.
+//! Brings what is new in one of Sparrow's files into a copy that a player changed.
 //! Without this, a moved part of the HUD would keep everything newer away.
 use crate::{hud, menu};
 use std::ops::Range;
 
-/// Kestrel's HUDs from before copies noted what they were made from.
+/// Sparrow's HUDs from before copies noted what they were made from.
 const PAST: [&str; 6] = [
     include_str!("../../../themes/kestrel/past/hud-1.kui"),
     include_str!("../../../themes/kestrel/past/hud-2.kui"),

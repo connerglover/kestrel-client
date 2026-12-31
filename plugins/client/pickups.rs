@@ -3,7 +3,7 @@
 use kestrel_sdk::live::Slot;
 const SECONDS: usize = 0;
 const LOST: usize = 1;
-// Kestrel itself reads the settings 2 and 3 and adds the names, which plugins don't get.
+// Sparrow itself reads the settings 2 and 3 and adds the names, which plugins don't get.
 const POINTS: usize = 4;
 const MOST: usize = 5;
 /// How many changes it remembers, with those that wait for a place.

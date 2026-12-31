@@ -27,7 +27,7 @@ const ALL: u64 = 128 << 20;
 const TEXT: u64 = 4 << 20;
 const KINDS: [&str; 8] = ["kui", "ttf", "otf", "png", "jpg", "jpeg", "txt", "md"];
 const BAD: Error =
-    Error::Invalid("It isn't a Kestrel profile or theme, or it is damaged. Nothing was changed.");
+    Error::Invalid("It isn't a Sparrow profile or theme, or it is damaged. Nothing was changed.");
 
 #[derive(Serialize, Deserialize)]
 struct About {
@@ -89,7 +89,7 @@ impl Shared {
     pub fn facts(&self) -> crate::own::Facts {
         crate::own::facts(&self.files)
     }
-    /// The shader pack that its look needs, if it isn't Kestrel's.
+    /// The shader pack that its look needs, if it isn't Sparrow's.
     pub fn pack(&self) -> String {
         crate::own::pack_of(&self.files)
     }
@@ -217,7 +217,7 @@ pub fn read(path: &Path) -> Result<Shared> {
     let about = about.ok_or(BAD)?;
     if about.schema != 1 {
         return Err(Error::Invalid(
-            "It comes from a newer Kestrel. Update Kestrel to add it.",
+            "It comes from a newer Sparrow. Update Sparrow to add it.",
         ));
     }
     let has = |part: &str| about.parts.iter().any(|p| p == part);

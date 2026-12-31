@@ -26,7 +26,7 @@ pub struct Last {
     pub ended: bool,
     /// Plugins that were on when a game last closed the normal way.
     pub good: Option<Vec<String>>,
-    /// Seconds of play since Kestrel counts, by the profile each game started with.
+    /// Seconds of play since Sparrow counts, by the profile each game started with.
     pub played: BTreeMap<u64, u64>,
 }
 

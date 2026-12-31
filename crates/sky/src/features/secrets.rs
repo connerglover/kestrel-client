@@ -1,6 +1,6 @@
 //! Secrets of the Catacombs: what was taken, and the player's own places and routes.
 //!
-//! No list of secrets comes with Kestrel. It learns each room from what the player finds in it, and
+//! No list of secrets comes with Sparrow. It learns each room from what the player finds in it, and
 //! keeps that for the next time. Someone who wants to know them all lets their computer get the
 //! notes of Skyblocker's people about a room when they come into it.
 use super::pre::*;

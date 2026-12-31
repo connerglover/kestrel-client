@@ -135,7 +135,7 @@ impl Theme {
         Self::load(|name| read_from(folder, name), contract)
     }
 
-    /// Every theme takes this path, including the ones that ship with Kestrel.
+    /// Every theme takes this path, including the ones that ship with Sparrow.
     pub fn load(read: impl Fn(&str) -> io::Result<Vec<u8>>, contract: Contract) -> Result<Self> {
         Self::load_file(ENTRY, read, contract)
     }

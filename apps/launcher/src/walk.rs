@@ -28,7 +28,7 @@ impl Walk {
         walk.wait();
         walk
     }
-    /// Kestrel as it is on a computer that never had it.
+    /// Sparrow as it is on a computer that never had it.
     fn first(root: &Path, theme: &str) -> Self {
         for (id, name) in [("fps", "FPS counter"), ("zoom", "Zoom")] {
             crate::library::plugin(root, "own", id, name);
@@ -341,7 +341,7 @@ fn every_page_fits_at_each_size() {
             ("settings", "Theme"),
             ("settings", "Updates"),
             ("settings", "Privacy"),
-            ("settings", "About Kestrel"),
+            ("settings", "About Sparrow"),
         ] {
             w.desk.ui.set_state("page", Value::from(page));
             w.desk.ui.set_state("tab", Value::from(tab));
@@ -391,7 +391,7 @@ fn a_different_theme_runs_the_same_launcher() {
     w.click("Builds");
     assert_eq!(w.click("Add a build"), [Ask::PickBuild]);
     w.click("Options");
-    assert_eq!(w.click("Kestrel"), [Ask::NewTheme]);
+    assert_eq!(w.click("Sparrow"), [Ask::NewTheme]);
     assert_eq!(w.desk.library.look.theme, "kestrel");
     let again = Desk::open(dir.path()).unwrap();
     assert_eq!(again.theme, "kestrel");
@@ -603,7 +603,7 @@ fn a_theme_can_be_edited_on_screen() {
     w.click("Settings");
     w.click("Theme settings");
     assert_eq!(w.click("Edit this theme"), [Ask::NewTheme]);
-    // The theme that ships with Kestrel stays as it is.
+    // The theme that ships with Sparrow stays as it is.
     assert_eq!(w.desk.theme, "my/kestrel copy");
     let file = dir.path().join("themes/kestrel copy/theme.kui");
     let before = fs::read_to_string(&file).unwrap();
@@ -640,7 +640,7 @@ fn a_theme_can_be_edited_on_screen() {
 
     w.desk.close_editor();
     w.wait();
-    assert!(w.desk.editor.is_none() && w.sees("Kestrel"));
+    assert!(w.desk.editor.is_none() && w.sees("Sparrow"));
 }
 
 #[test]
@@ -883,15 +883,15 @@ fn parts_of_a_profile_are_copied_and_reset_on_screen() {
     w.wait();
     w.click("Profiles");
     w.click("Open Other");
-    assert!(!w.has("Go back to Kestrel's HUD"));
+    assert!(!w.has("Go back to Sparrow's HUD"));
     w.click("Copy the HUD from another profile");
     w.click("Copy from Default");
     let copy = w.desk.library.own_folder().join("hud.kui");
     assert_eq!(fs::read_to_string(&copy).unwrap(), "// Mine");
-    w.click("Go back to Kestrel's HUD");
+    w.click("Go back to Sparrow's HUD");
     w.click("Cancel");
     assert!(copy.is_file());
-    w.click("Go back to Kestrel's HUD");
+    w.click("Go back to Sparrow's HUD");
     w.click("Go back");
     assert!(!copy.exists() && own.join("hud.kui").is_file());
     assert!(!backups(&w).is_empty());
@@ -1328,7 +1328,7 @@ fn real_games_switch_profiles_while_open() {
     let made = made.filter(|b| *b.field("why").text() == *"made");
     let names: Vec<_> = made.map(|b| b.field("name").text().to_string()).collect();
     assert_eq!(names, ["Bed Wars"]);
-    // What Kestrel fills in is what the game writes for a new player.
+    // What Sparrow fills in is what the game writes for a new player.
     let fresh = real.root.join("shots/live/fresh/options.txt");
     let fresh = fs::read_to_string(fresh).unwrap();
     let ours = include_str!("../../../crates/store/src/minecraft.txt");
@@ -1410,7 +1410,7 @@ fn real_games_start_after_the_setup() {
     assert!(real.live().contains("maxFps:150\n"), "{}", real.live());
 }
 
-/// The plugins for PvP, and what Kestrel keeps while someone plays.
+/// The plugins for PvP, and what Sparrow keeps while someone plays.
 #[test]
 #[ignore = "starts the original game"]
 #[cfg(feature = "unsigned")]
@@ -1489,7 +1489,7 @@ fn real_games_show_where_the_time_goes() {
 }
 
 /// Anything else worth a look: `STEPS` names the file with steps, `WITH` a folder
-/// whose files go into Kestrel's first, `HOW` the action that starts it, such as
+/// whose files go into Sparrow's first, `HOW` the action that starts it, such as
 /// `world_play 777`, and `SHOTS` where the pictures go.
 #[test]
 #[ignore = "starts the original game"]
@@ -1547,7 +1547,7 @@ fn home_opens_worlds_and_servers_and_tells_what_went_out() {
     let asks = vec![w.desk.look_home()];
     w.look(asks);
     assert!(w.sees("Birch hill") && w.sees("Server, you left just now"));
-    assert!(w.sees("2 connections, none to Kestrel"));
+    assert!(w.sees("2 connections, none to Sparrow"));
     w.click("What left this computer");
     assert!(w.sees("To sign you in") && w.sees("Your name and skin"));
 

@@ -35,7 +35,7 @@ import net.minecraft.world.chunk.ChunkSection;
 import org.lwjgl.BufferUtils;
 import org.lwjgl.opengl.GL11;
 
-/** Tells Kestrel what terrain looks like from afar, for the view beyond the render distance. */
+/** Tells Sparrow what terrain looks like from afar, for the view beyond the render distance. */
 final class Far {
     private static final int SOLID = 1;
     private static final int LEAVES = 2;
@@ -51,7 +51,7 @@ final class Far {
     private static int range;
     private static Object world;
     private static Object pictures;
-    /** The chunks that Kestrel has, by place. */
+    /** The chunks that Sparrow has, by place. */
     private static final Map<Long, Chunk> told = new HashMap<Long, Chunk>();
     private static int next;
     private static int frame;

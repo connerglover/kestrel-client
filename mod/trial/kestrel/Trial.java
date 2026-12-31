@@ -635,7 +635,7 @@ public final class Trial implements Runnable {
                     list.put(one.getUuid(), new net.minecraft.client.network.PlayerListEntry(one.getGameProfile()));
                 }
             } else if (words[0].equals("between")) {
-                System.out.println("[Kestrel] " + Between.count + " frames in between");
+                System.out.println("[Sparrow] " + Between.count + " frames in between");
                 Between.on = words[1].equals("on");
             } else if (words[0].equals("mix")) {
                 if (mix == null) {
@@ -1464,7 +1464,7 @@ public final class Trial implements Runnable {
         }
     }
 
-    /** Whether Kestrel finds the same terrain as the game's own search. */
+    /** Whether Sparrow finds the same terrain as the game's own search. */
     private static void same(MinecraftClient client, String name) {
         net.minecraft.entity.Entity eye = client.getCameraEntity();
         net.minecraft.client.render.BaseFrustum last =

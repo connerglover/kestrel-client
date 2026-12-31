@@ -3,7 +3,7 @@ name = "kestrel-stock"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "Downloads the original game from its publisher and starts it with Kestrel's add-on"
+description = "Downloads the original game from its publisher and starts it with Sparrow's add-on"
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }
