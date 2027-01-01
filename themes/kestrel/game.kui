@@ -4837,7 +4837,7 @@ part OlLook(wide) {
           if ol_kind == "Pets" { each p in filter(online.own, "kind", "Shoulder pet") { OlTile("shoulder", [p.id, p.name, p.id], online.look.shoulder == p.id, four) }  each p in filter(online.own, "kind", "Companion") { OlTile("companion", [p.id, p.name, p.id], online.look.companion == p.id, four) } }
           if ol_kind == "Emotes" { each l in ol_emotes { OlEmote(pick(l, 0), pick(l, 1), pick(l, 2), room) }  each p in filter(online.own, "kind", "Emote") { OlEmote(p.id, p.name, "Yours", room) } }
         }
-        text { text: ol_kind == "Emotes" ? "Press B in a game to choose one. Click one here to see it on your player." : ol_kind == "Wings" ? "Click again to take it off. Wings go in place of a cape." : ol_kind == "Pets" and len(filter(online.own, "kind", "Shoulder pet")) + len(filter(online.own, "kind", "Companion")) == 0 ? "You have no pets yet." : "Click again to take it off."  size: 13  color: soft  wrap: true }
+        text { text: ol_kind == "Emotes" ? "Press B in a game to choose one. Click one here to see it on your player." : ol_kind == "Wings" or ol_kind == "Capes" ? "Click again to take it off. Wings go in place of a cape." : ol_kind == "Pets" and len(filter(online.own, "kind", "Shoulder pet")) + len(filter(online.own, "kind", "Companion")) == 0 ? "You have no pets yet." : "Click again to take it off."  size: 13  color: soft  wrap: true }
       }
     }
   }

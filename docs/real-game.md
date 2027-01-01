@@ -83,7 +83,7 @@ Tried on 2026-12-25 in the test game with two made-up accounts: switching, tryin
 
 ### Skins, sounds and the camera
 
-**Wear it** sends the skin to Mojang for a signed-in player, and otherwise keeps it for this menu. The settings page Main menu has the time of day, sounds, their volume and the kestrel. Reduced motion replaces flights with a fade.
+**Wear it** sends the skin to Mojang for a signed-in player, and otherwise keeps it for this menu. The settings page Main menu has the time of day, sounds, their volume and the [menu pet](#menu-pets). Reduced motion replaces flights with a fade.
 
 Tried on 2026-12-24 in the test game with its approved layout: a first start without worlds, two worlds and two servers, flying to another place, the worlds and servers pages, a deleted world and Undo, adding a server with a wrong address, editing one, an address that isn't in the list, an unreachable server, superflat and customized worlds up to the Create button, skins and the quit question, at 1280 x 720, 854 x 480 and 2560 x 1440. The familiar main menu and reduced motion too. Not tried: a server on a real network, and wearing a skin with an account.
 
@@ -92,6 +92,16 @@ Tried in the real game with test worlds: leaving a world, starting the game with
 After quitting, the list of worlds and everything done to a world wait until Minecraft has finished saving. Until 2026-12-23 they started as the last save began, which could make Minecraft lose that save of `level.dat`. Minecraft itself can also lose a chunk when the player quits within seconds of pausing, because it closes the region files while it still writes. Its own quit button does the same.
 
 Not tried: wearing a skin with a signed-in account, choosing a skin file by hand, and real servers. The sounds were checked as waveforms, not by ear. OpenGL reports one error (1282) in a single frame when connecting or loading from this menu. Nothing wrong was visible, and the cause isn't known.
+
+### Menu pets
+
+A menu pet from the store takes the bird's place: on the main menu of both versions and in the launcher. Settings, Menus, Main menu, Menu pet offers the bird, the pets that belong to the player, and Nobody. What belongs to them is a list of names in `cosmetics.json` in Sparrow's data folder. Only Online Play writes it, in 26.4.1, so 1.8.9 and the launcher read it when they start. `crates/store/looks/cosmetics.json` has every model.
+
+Tried on 2026-12-31 in the test game with a made-up list: all 14 pets, Nobody and the bird, and the choice in Settings with its search. The launcher was seen with one pet.
+
+The whole Main menu group (time of day, sounds, volume, pet) had never shown in the settings of 1.8.9, because the menu hides what the game doesn't report. A test now names every setting that nobody could see.
+
+Once in about 20 starts, the test game said "Sparrow is off. Invalid Value". LWJGL throws an older error of the sound library at whoever asks it next, and Sparrow's list of sound devices asked. That error is now cleared and caught. It wasn't reproduced, so the cause is read from LWJGL's code.
 
 ## Worlds and servers
 

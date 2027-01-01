@@ -104,6 +104,14 @@ The same change reached 1.8.9: over the same six seconds in a new world, 1280 by
 
 The faster terrain of 1.8.9 needs OpenGL, so 26.4.1 keeps drawing with Sparrow's own device. On 2026-12-30, with both in one branch, Competitive and Classic were tried again: glass that is put up and taken away, water, leaves, the sea floor, and two places far apart.
 
+### The store's cosmetics
+
+Tried on 2026-12-31 with two games, the server for Online Play and a script in place of the store, on one computer with made-up accounts. What the script sold reached the running game at once, and a refund took it off in both games. The other player saw a flower crown, a snorkel, owl wings, a cape, an owl on the shoulder, a floating whale and seven emotes. On the main menu: seven of the 14 pets, and choosing one in Settings. All models are read without an error, but most were not looked at on a player.
+
+This found and fixed: pictures smaller than 64 pixels had the wrong colors or were invisible, emotes had no guitar, broom or flag, the item in the hand covered those, a cape stuck out on the main menu, and another player from a shared world stood in front of your own there.
+
+Your own companion doesn't show in first person. In 1.8.9 only menu pets exist, because Online Play is only in 26.4.1. Not tried: the real server with the real store.
+
 ## Not tried
 
 Speed page: the time of the card with Horizon's part in it. Totems that others used up. Plugins: capes (no player had one), sparks and swirls, a selection from a real WorldEdit, skins of others, the free camera's second view, springs of the hotbar in motion.
