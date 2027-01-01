@@ -8,7 +8,7 @@ use link::{Did, Link};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{
-    collections::{BTreeSet, HashMap},
+    collections::{BTreeSet, HashMap, HashSet},
     path::{Path, PathBuf},
 };
 use talk::{Ask, Friend, Look, Person, Tell};
@@ -40,6 +40,8 @@ struct Kept {
     show: bool,
     /// Anyone may ask to be friends.
     open: bool,
+    /// Players around see Sparrow's icon by the name.
+    icon: bool,
 }
 impl Default for Kept {
     fn default() -> Self {
@@ -49,6 +51,7 @@ impl Default for Kept {
             place: false,
             show: true,
             open: true,
+            icon: true,
         }
     }
 }
@@ -87,6 +90,8 @@ pub struct Online {
     said: (String, f64),
     /// Of others, by key.
     looks: HashMap<String, Look>,
+    /// Who is on Sparrow right now and lets others see it.
+    icons: HashSet<String>,
     emotes: HashMap<String, (String, f64)>,
     keys: HashMap<String, String>,
     near: BTreeSet<String>,
@@ -130,10 +135,11 @@ impl Online {
             went: None,
             said: Default::default(),
             looks: HashMap::new(),
+            icons: HashSet::new(),
             emotes: HashMap::new(),
             keys: HashMap::new(),
             near: BTreeSet::new(),
-            asked: 0.,
+            asked: f64::NEG_INFINITY,
             server: String::new(),
             join: None,
             now: 0.,
@@ -165,6 +171,7 @@ impl Online {
         self.party.clear();
         self.invites.clear();
         self.looks.clear();
+        self.icons.clear();
         self.emotes.clear();
         self.near.clear();
         (self.went, self.join, self.new) = (None, None, true);
@@ -196,7 +203,7 @@ impl Online {
         if self.link.is_none()
             && let Some(address) = &self.address
         {
-            let shows = (self.kept.seen, self.kept.open);
+            let shows = (self.kept.seen, self.kept.open, self.kept.icon);
             self.link = Some(Link::new(address, name, shows));
             (self.state, self.new) = (State::Asks, true);
             self.why.clear();
@@ -210,6 +217,7 @@ impl Online {
                 Did::Lost(why) => {
                     (self.state, self.why) = (State::Lost, why);
                     self.looks.clear();
+                    self.icons.clear();
                     self.near.clear();
                 }
                 Did::Heard(tell) => self.hear(tell),
@@ -294,6 +302,15 @@ impl Online {
                     }
                 }
             }
+            Tell::Icons { all } => {
+                for (key, has) in all {
+                    if has {
+                        self.icons.insert(key);
+                    } else {
+                        self.icons.remove(&key);
+                    }
+                }
+            }
             Tell::Emote { key, name } => {
                 if talk::is_emote(&name, None) {
                     let until = self.now + long(&name);
@@ -361,10 +378,13 @@ impl Online {
         for id in ids.iter().take(talk::NEAR) {
             starts.insert(self.key(id)[..talk::START].to_string());
         }
-        // Whoever was near may come back, so asking less can wait.
-        if !starts.is_subset(&self.near) || self.now - self.asked > 30. && starts != self.near {
+        // Whoever was near may come back, so asking less can wait. A full lobby comes one by one,
+        // and the server closes on whoever asks too often.
+        let since = self.now - self.asked;
+        if !starts.is_subset(&self.near) && since > 0.5 || since > 30. && starts != self.near {
             self.asked = self.now;
             self.looks.retain(|k, _| starts.contains(&k[..talk::START]));
+            self.icons.retain(|k| starts.contains(&k[..talk::START]));
             self.near = starts.clone();
             let starts = starts.into_iter().collect();
             self.send(Ask::Near { starts });
@@ -385,6 +405,18 @@ impl Online {
         let emote = emote.map(|e| (e.0.clone(), long(&e.0) - (e.1 - self.now)));
         let look = look.cloned().unwrap_or_default();
         (look != Look::default() || emote.is_some()).then_some((look, emote))
+    }
+    /// Whether Sparrow's icon belongs by this player's name.
+    pub fn icon(&mut self, id: &str) -> bool {
+        if self.state != State::On {
+            return false;
+        }
+        let key = self.key(id);
+        if self.is_me(id) {
+            self.kept.icon
+        } else {
+            self.icons.contains(&key)
+        }
     }
     /// What the player wears, wherever they are.
     pub fn mine(&mut self) -> Option<(Look, Option<(String, f64)>)> {
@@ -413,16 +445,17 @@ impl Online {
                 self.said.0.clear();
                 self.keep();
             }
-            "seen" | "place" | "show" | "open" => {
+            "seen" | "place" | "show" | "open" | "icon" => {
                 let k = &mut self.kept;
                 let one = match what {
                     "seen" => &mut k.seen,
                     "place" => &mut k.place,
                     "show" => &mut k.show,
+                    "icon" => &mut k.icon,
                     _ => &mut k.open,
                 };
                 *one = !*one;
-                let shows = (k.seen, k.open);
+                let shows = (k.seen, k.open, k.icon);
                 if let Some(l) = &self.link {
                     l.shows(shows);
                 }
@@ -430,6 +463,7 @@ impl Online {
                     "place" => self.place(),
                     "show" => {
                         self.looks.clear();
+                        self.icons.clear();
                         self.near.clear();
                         if !self.kept.show {
                             self.send(Ask::Near { starts: Vec::new() });
@@ -438,6 +472,7 @@ impl Online {
                     _ => self.send(Ask::Shows {
                         seen: shows.0,
                         open: shows.1,
+                        icon: shows.2,
                     }),
                 }
                 self.keep();
@@ -513,7 +548,7 @@ impl Online {
             "why": self.why,
             "said": self.said.0,
             "me": me.map(|y| &y.name),
-            "seen": k.seen, "place": k.place, "show": k.show, "open": k.open,
+            "seen": k.seen, "place": k.place, "show": k.show, "open": k.open, "icon": k.icon,
             "look": self.look,
             // Of the store, what the player can use. Pictures have the name of the item.
             "own": cosmetics::all().iter().filter(|c| c.is_of(&self.owned.0))

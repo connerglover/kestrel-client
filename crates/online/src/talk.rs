@@ -96,6 +96,9 @@ pub enum Ask {
         salt: String,
         seen: bool,
         open: bool,
+        /// See `Shows`. An older Sparrow doesn't ask for it, so it stays hidden.
+        #[serde(default)]
+        icon: bool,
     },
     /// Not from a player but from the store, with its key: all that belongs to this player now.
     /// The answer is `Tell::Owned`, once it is on the disk.
@@ -104,10 +107,13 @@ pub enum Ask {
         id: String,
         items: Vec<String>,
     },
-    /// Whether friends see that this player is online, and whether anyone may ask to be friends.
+    /// Whether friends see that this player is online, whether anyone may ask to be friends, and
+    /// whether players around see Sparrow's icon by the name.
     Shows {
         seen: bool,
         open: bool,
+        #[serde(default)]
+        icon: bool,
     },
     /// Friends may see this address, or nothing.
     Place {
@@ -194,6 +200,10 @@ pub enum Tell {
     /// By key. An empty look is none.
     Looks {
         all: BTreeMap<String, Look>,
+    },
+    /// Who is connected and has Sparrow's icon by their name, by key. False takes it away.
+    Icons {
+        all: BTreeMap<String, bool>,
     },
     Emote {
         key: String,

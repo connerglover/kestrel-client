@@ -32,6 +32,8 @@ struct Here {
     session: u64,
     tell: SyncSender<Tell>,
     seen: bool,
+    /// Players around see Sparrow's icon by the name.
+    icon: bool,
     place: String,
     near: HashSet<String>,
     emoted: Option<Instant>,
@@ -73,7 +75,20 @@ impl Hall {
             && h.tell.try_send(what).is_err()
         {
             // Too slow or gone. Dropping its end closes the connection.
-            self.here.remove(to);
+            self.lose(to);
+        }
+    }
+    fn lose(&mut self, id: &str) {
+        if self.here.remove(id).is_some_and(|h| h.icon) {
+            self.icon(id, false);
+        }
+    }
+    /// Players around learn of a change. Nothing is said about somebody who hides it.
+    fn icon(&mut self, id: &str, has: bool) {
+        let key = key(id);
+        for to in self.around(&key) {
+            let all = [(key.clone(), has)].into();
+            self.tell(&to, Tell::Icons { all });
         }
     }
     fn note(&mut self, to: &str, what: &str, name: &str) {
@@ -139,7 +154,7 @@ impl Hall {
         &mut self,
         id: &str,
         name: &str,
-        (seen, open): (bool, bool),
+        (seen, open, icon): (bool, bool, bool),
         tell: SyncSender<Tell>,
     ) -> u64 {
         self.sessions += 1;
@@ -161,12 +176,16 @@ impl Hall {
             session: self.sessions,
             tell,
             seen,
+            icon,
             place: String::new(),
             near: HashSet::new(),
             emoted: None,
         };
         // Whoever was connected as this player until now is not any more.
-        self.here.insert(id.into(), here);
+        let old = self.here.insert(id.into(), here);
+        if old.is_some_and(|h| h.icon) != icon {
+            self.icon(id, icon);
+        }
         self.gone.remove(id);
         let you = self.person(id);
         self.tell(id, Tell::In { you, look });
@@ -202,7 +221,7 @@ impl Hall {
     }
     pub fn go(&mut self, id: &str, session: u64, now: Instant) {
         if self.here.get(id).is_none_or(|h| h.session == session) {
-            self.here.remove(id);
+            self.lose(id);
             self.gone.insert(id.into(), now);
             self.show(id);
         }
@@ -281,12 +300,15 @@ impl Hall {
         match ask {
             // Only once, and before the hall.
             Ask::Login { .. } | Ask::Owns { .. } => {}
-            Ask::Shows { seen, open } => {
+            Ask::Shows { seen, open, icon } => {
                 if self.mine(me).open != open {
                     self.mine(me).open = open;
                 }
                 if let Some(h) = self.here.get_mut(me) {
                     h.seen = seen;
+                    if std::mem::replace(&mut h.icon, icon) != icon {
+                        self.icon(me, icon);
+                    }
                 }
                 self.show(me);
             }
@@ -342,16 +364,25 @@ impl Hall {
                     return;
                 };
                 let old = std::mem::replace(&mut h.near, starts.clone());
-                let mut all = BTreeMap::new();
+                let (mut all, mut icons) = (BTreeMap::new(), BTreeMap::new());
                 for start in starts.difference(&old) {
                     let from = self.keys.range(start.clone()..);
                     let same = from.take_while(|(k, _)| k.starts_with(&**start));
-                    let looks = same.filter_map(|(k, id)| Some((k.clone(), self.all.get(id)?)));
+                    let same: Vec<_> = same.collect();
+                    let has = |id: &str| self.here.get(id).is_some_and(|h| h.icon);
+                    let with = same.iter().filter(|(_, id)| has(id));
+                    icons.extend(with.map(|(k, _)| ((*k).clone(), true)));
+                    let looks = same
+                        .into_iter()
+                        .filter_map(|(k, id)| Some((k.clone(), self.all.get(id)?)));
                     let looks = looks.map(|(k, kept)| (k, kept.look.clone()));
                     all.extend(looks.filter(|(_, l)| *l != Look::default()));
                 }
                 if !all.is_empty() {
                     self.tell(me, Tell::Looks { all });
+                }
+                if !icons.is_empty() {
+                    self.tell(me, Tell::Icons { all: icons });
                 }
             }
             Ask::Befriend { name } => {
@@ -493,7 +524,7 @@ impl Hall {
     /// The connection of someone whose data is gone from the disk too.
     pub fn deleted(&mut self, me: &str) {
         self.tell(me, Tell::Deleted);
-        self.here.remove(me);
+        self.lose(me);
         self.gone.remove(me);
     }
 }
@@ -505,7 +536,7 @@ mod tests {
 
     fn come(hall: &mut Hall, id: &str) -> (u64, Receiver<Tell>) {
         let (tell, told) = sync_channel(64);
-        (hall.enter(id, id, (true, true), tell), told)
+        (hall.enter(id, id, (true, true, true), tell), told)
     }
     #[test]
     fn someone_blocked_can_not_ask_and_does_not_learn_why() {
@@ -534,6 +565,39 @@ mod tests {
         hall.hear("wren", Ask::Accept { id: "finch".into() }, now);
         assert!(!hall.friends("wren", "finch"));
         drop(finch);
+    }
+    #[test]
+    fn only_those_around_see_the_icon_and_nobody_sees_a_hidden_one() {
+        let mut hall = Hall::default();
+        let now = Instant::now();
+        let shows = |icon| Ask::Shows {
+            seen: true,
+            open: true,
+            icon,
+        };
+        let icons = |from: &Receiver<Tell>| -> Vec<bool> {
+            let all = from.try_iter().filter_map(|t| match t {
+                Tell::Icons { all } => all.get(&key("wren")).copied(),
+                _ => None,
+            });
+            all.collect()
+        };
+        let (_, finch) = come(&mut hall, "finch");
+        let (_, owl) = come(&mut hall, "owl");
+        let (session, _wren) = come(&mut hall, "wren");
+        let starts = vec![key("wren")[..START].to_string()];
+        hall.hear("finch", Ask::Near { starts }, now);
+        assert_eq!(icons(&finch), [true]);
+        hall.hear("wren", shows(false), now);
+        hall.go("wren", session, now);
+        // Coming back hidden says nothing at all.
+        let (tell, _told) = sync_channel(64);
+        let session = hall.enter("wren", "wren", (true, true, false), tell);
+        assert_eq!(icons(&finch), [false]);
+        hall.hear("wren", shows(true), now);
+        hall.go("wren", session, now);
+        assert_eq!(icons(&finch), [true, false]);
+        assert!(icons(&owl).is_empty());
     }
     #[test]
     fn a_party_outlives_a_short_break_and_only_its_leader_removes() {

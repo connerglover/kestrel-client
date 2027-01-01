@@ -158,6 +158,7 @@ impl Server {
             salt,
             seen,
             open,
+            icon,
         }) = login
         else {
             return None;
@@ -168,7 +169,7 @@ impl Server {
             return write(&mut socket, &Tell::Bye { why });
         };
         let (tell, told) = mpsc::sync_channel(256);
-        let session = held(&self.hall).enter(&id, &name, (seen, open), tell);
+        let session = held(&self.hall).enter(&id, &name, (seen, open, icon), tell);
         let _go = Go(self, &id, session);
 
         let (mut left, mut last) = (BURST, Instant::now());

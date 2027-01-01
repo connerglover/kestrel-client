@@ -12,7 +12,7 @@ One file on its disk, by Minecraft ID:
 
 A second file, `owned.json` beside it, has what players bought in the store: a Minecraft ID and the names of the items, nothing about the payment. The store writes the whole list of a player after each payment or refund, and the game gets it when the player connects.
 
-Only in memory, and gone when the player leaves: that they are connected, their party, and the address of the server they play on if they allowed friends to see it.
+Only in memory, and gone when the player leaves: that they are connected, whether others see Sparrow's icon by their name, their party, and the address of the server they play on if they allowed friends to see it.
 
 Never: email, password, sign-in, internet address, times, what people write. It writes no log. **Delete everything** in the game removes the player from the file and from the lists of everybody else, and says so only after the file is written. What was bought stays, or the player would have paid for nothing.
 
@@ -24,7 +24,8 @@ As in Minecraft itself. The server sends a random text. Sparrow mixes it with th
 
 - A look is meant to be seen, so it stays visible until it is taken off or deleted, also when the player is offline or turned Online Play off. Sparrow asks by the first 3 of 64 letters of a hash of the ID, so the server doesn't learn exactly who is around someone. Players around who use Online Play are likely the ones asked about.
 - What somebody bought is told to their own game only. Others see what they wear of it.
-- An emote says that this player is online now.
+- Sparrow's icon by a name, and an emote, say that this player is online now. The icon can be turned off, and then the server tells nobody, not even that there is something to hide. An older Sparrow doesn't ask for the icon, so its players have none.
+- Whoever knows a player's Minecraft ID can ask for the look and the icon without being near them.
 - Asking somebody to be friends gets the same answer whether they use Online Play or not.
 - Addresses of home networks and worlds opened to friends are never sent.
 

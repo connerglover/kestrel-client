@@ -157,6 +157,15 @@ fn two_players_meet_and_one_leaves_for_good() {
         std::thread::sleep(Duration::from_millis(10));
     };
     assert_eq!((&*worn.cape, &*worn.hat), ("night", ""));
+    // The icon is by both names, until Wren hides theirs.
+    assert!(both[0].online.icon(WREN) && both[1].online.icon(WREN));
+    both[0].online.press("icon", "");
+    let start = Instant::now();
+    while both[1].online.icon(WREN) {
+        both.iter_mut().for_each(|o| o.turn());
+        assert!(start.elapsed().as_secs() < 20);
+    }
+    assert!(!both[0].online.icon(WREN));
     both[0].online.press("emote", "wave");
     until(&mut both, "waits a moment", |_| true);
     let start = Instant::now();

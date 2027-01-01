@@ -25,10 +25,10 @@ pub(crate) struct Link {
     pub name: String,
     orders: Sender<Order>,
     did: Receiver<Did>,
-    shows: Arc<Mutex<(bool, bool)>>,
+    shows: Arc<Mutex<(bool, bool, bool)>>,
 }
 impl Link {
-    pub fn new(address: &str, name: &str, shows: (bool, bool)) -> Self {
+    pub fn new(address: &str, name: &str, shows: (bool, bool, bool)) -> Self {
         let (orders, get) = mpsc::channel();
         let (tell, did) = mpsc::channel();
         let shows = Arc::new(Mutex::new(shows));
@@ -59,7 +59,7 @@ impl Link {
         _ = self.orders.send(Order::Joined(well));
     }
     /// For the next time it connects.
-    pub fn shows(&self, shows: (bool, bool)) {
+    pub fn shows(&self, shows: (bool, bool, bool)) {
         *self.shows.lock().unwrap_or_else(|e| e.into_inner()) = shows;
     }
 }
@@ -68,7 +68,7 @@ struct Work {
     name: String,
     orders: Receiver<Order>,
     tell: Sender<Did>,
-    shows: Arc<Mutex<(bool, bool)>>,
+    shows: Arc<Mutex<(bool, bool, bool)>>,
 }
 /// Why it ended: the player turned it off, or something to tell.
 enum End {
@@ -130,13 +130,14 @@ impl Work {
                 Err(RecvTimeoutError::Disconnected) => return Err(End::Off),
             }
         }
-        let (seen, open) = *self.shows.lock().unwrap_or_else(|e| e.into_inner());
+        let (seen, open, icon) = *self.shows.lock().unwrap_or_else(|e| e.into_inner());
         let name = self.name.clone();
         let login = Ask::Login {
             name,
             salt,
             seen,
             open,
+            icon,
         };
         write(&mut socket, &login)?;
         let mut heard = Instant::now();
