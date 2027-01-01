@@ -6,14 +6,14 @@ The owner's order: Sparrow's code comes first. Horizon does what Sparrow has no 
 
 ## What may reach a player
 
-The owner's rule of 2027-01-01: Sparrow distributes no copies of Mojang's code or assets, and no rewrites of them. 26.4.1 has to come from automation on the player's computer.
+26.4.1 reaches players the way Horizon does it. The owner decided this on 2027-01-01, after their attorney looked through it and called it the best choice.
 
-|Part|Meets the rule|
+|Part|How it gets to the player|
 |---|---|
-|Minecraft's own files, assets and tables|Yes. The launcher downloads them from Mojang and `horizon-prepare` makes the rest there|
-|The rules of the game: movement, mobs, redstone|No. Horizon's contributors wrote them in Rust while reading Minecraft's code. They are in `kestrel-26.4.1.exe` and in the public branch `horizon-26.4.1`, and nothing can make them from the player's copy|
+|Minecraft's own files, assets and tables|Never from Sparrow. The launcher downloads them from Mojang and `horizon-prepare` makes the rest on the player's computer|
+|The rules of the game: movement, mobs, redstone|Rust code that Horizon's contributors wrote while reading Minecraft's code. It ships inside `kestrel-26.4.1.exe`, and its source is in the public branch `horizon-26.4.1`|
 
-So the build for 26.4.1 isn't packed, released or given to anyone until the owner has chosen another way or the attorney has answered. No release has contained it.
+On 2027-01-01 Horizon's Nightly of the day before was compared with Mojang's files: none of its 4,365 files is one of Mojang's 57,296, and its programs hold none of Mojang's pictures or longer texts. The source must be public in the version that a build was made from, as the LGPL asks. Releases still wait for the owner's word.
 
 ## Who does what
 
