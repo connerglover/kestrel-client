@@ -5,6 +5,8 @@ After=network-online.target
 Wants=network-online.target
 
 [Service]
+# KESTREL_ONLINE_KEY, by which the store proves who it is.
+EnvironmentFile=-/etc/sparrow-online.env
 ExecStart=/usr/local/bin/sparrow-online /var/lib/sparrow-online/players.json wss://online.sparrowclient.com 7625
 Restart=always
 RestartSec=3

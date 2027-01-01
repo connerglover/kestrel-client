@@ -10,9 +10,11 @@ One file on its disk, by Minecraft ID:
 - friends, requests to be friends, and who is blocked
 - the look that was picked, and whether anyone may ask to be friends
 
+A second file, `owned.json` beside it, has what players bought in the store: a Minecraft ID and the names of the items, nothing about the payment. The store writes the whole list of a player after each payment or refund, and the game gets it when the player connects.
+
 Only in memory, and gone when the player leaves: that they are connected, their party, and the address of the server they play on if they allowed friends to see it.
 
-Never: email, password, sign-in, internet address, times, what people write. It writes no log. **Delete everything** in the game removes the player from the file and from the lists of everybody else, and says so only after the file is written.
+Never: email, password, sign-in, internet address, times, what people write. It writes no log. **Delete everything** in the game removes the player from the file and from the lists of everybody else, and says so only after the file is written. What was bought stays, or the player would have paid for nothing.
 
 ## How a player proves who they are
 
@@ -21,6 +23,7 @@ As in Minecraft itself. The server sends a random text. Sparrow mixes it with th
 ## What others can find out
 
 - A look is meant to be seen, so it stays visible until it is taken off or deleted, also when the player is offline or turned Online Play off. Sparrow asks by the first 3 of 64 letters of a hash of the ID, so the server doesn't learn exactly who is around someone. Players around who use Online Play are likely the ones asked about.
+- What somebody bought is told to their own game only. Others see what they wear of it.
 - An emote says that this player is online now.
 - Asking somebody to be friends gets the same answer whether they use Online Play or not.
 - Addresses of home networks and worlds opened to friends are never sent.
@@ -49,6 +52,8 @@ systemctl restart sparrow-online
 ```
 
 The web server also answers `/name/NAME` with Mojang's public ID for a player's name, but only to whoever has the key in `/etc/caddy/store.env`. A drop-in for the Caddy service, `caddy.service.d/store.conf`, loads that file. It has nothing to do with Online Play and keeps nothing.
+
+The store proves who it is with the same key. The service gets it as `KESTREL_ONLINE_KEY`, at least 32 letters, from `/etc/sparrow-online.env`, which only root can read. Without it the server takes no purchases.
 
 There are no copies of the data yet. One internet address can hold many of the 4,000 places, so add a limit before many people use it.
 
