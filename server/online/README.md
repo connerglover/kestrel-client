@@ -1,6 +1,6 @@
 # Sparrow's server for Online Play
 
-Passes friends, parties and looks between players who turned Online Play on in Sparrow for Minecraft 26.4.1. It runs at `online.sparrowclient.com` since 2026-12-31, but no Sparrow has its address yet: without one, nothing of Online Play shows in the game.
+Passes friends, parties and looks between players who turned Online Play on in Sparrow for Minecraft 26.4.1. It runs at `online.sparrowclient.com` since 2026-12-31, but only private test builds have its address: without one, nothing of Online Play shows in the game.
 
 ## What it keeps
 

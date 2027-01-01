@@ -8,11 +8,11 @@ Desktop. Windows first, Linux and macOS peers. HTML is reserved for local design
 
 ## Stack
 
-Rust, GPUI launcher, independent in-game GPU compositor, KSS and Wasm extensions. See [approved owner brief](Sparrow-Goal.md).
+Rust, a launcher and menus from one theme language, our own wgpu renderer, and plugins in Wasm. A Java add-on for 1.8.9, and a fork of Horizon for 26.4.1. See [approved owner brief](Sparrow-Goal.md).
 
 ## Users
 
-Competitive Java Edition 1.8.9 players used to Lunar want fast, familiar controls. A first-time player can start with defaults. Expert designers need precise visual and text tools. Plugin and shader authors need complete, minimal examples.
+Competitive Java Edition 1.8.9 and SkyBlock players used to Lunar want fast, familiar controls. A first-time player can start with defaults. Expert designers need precise visual and text tools. Plugin and shader authors need complete, minimal examples.
 
 ## Product Purpose
 
@@ -28,4 +28,4 @@ Preserve input responsiveness under load. Support keyboard access, scaled displa
 
 ## Brand commitments
 
-Sparrow. A considered gaming desktop experience inspired by modern Epic. An American kestrel motif, warm accent and graphite are the starting direction. Show the owner interactive designs before native work. No design approval yet.
+Sparrow, at sparrowclient.com. Called Kestrel until 2026-12-30. Pixels everywhere, with smooth letters for sentences, night blue and a rust-colored bird that carries a lantern. The owner approved it on 2026-12-24, and the [brand folder](branding/README.md) has the rules. Show the owner a preview before building a new design.

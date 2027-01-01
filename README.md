@@ -1,20 +1,20 @@
 <div align="center">
-  <a href="https://github.com/connerglover/kestrel-client">
+  <a href="https://github.com/connerglover/sparrow-client">
     <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="branding/logo/kestrel-on-dark.svg" />
-      <img src="branding/logo/kestrel-on-light.svg" width="495" alt="Sparrow" />
+      <source media="(prefers-color-scheme: dark)" srcset="branding/logo/sparrow-on-dark.svg" />
+      <img src="branding/logo/sparrow-on-light.svg" width="495" alt="Sparrow" />
     </picture>
   </a>
 
   <br />
 
-  <b>A free, open and private client for Minecraft 1.8.9, made for PvP and for people who like to change everything.</b>
+  <b>A free, open and private client for Minecraft 1.8.9 and soon 26.4.1, made for PvP, SkyBlock and people who like to change everything.</b>
 
   <p>
-    <a href="https://github.com/connerglover/kestrel-client/actions/workflows/check.yml"><img src="https://img.shields.io/github/actions/workflow/status/connerglover/kestrel-client/check.yml?branch=main&style=flat-square&label=checks" alt="Checks" /></a>
+    <a href="https://github.com/connerglover/sparrow-client/actions/workflows/check.yml"><img src="https://img.shields.io/github/actions/workflow/status/connerglover/sparrow-client/check.yml?branch=main&style=flat-square&label=checks" alt="Checks" /></a>
     <a href="LICENSES/GPL-3.0-only.txt"><img src="https://img.shields.io/badge/license-GPL--3.0-bd5f31?style=flat-square" alt="License: GPL 3.0" /></a>
-    <img src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux-bd5f31?style=flat-square" alt="Platforms: Windows and Linux" />
-    <img src="https://img.shields.io/badge/Minecraft-1.8.9-bd5f31?style=flat-square" alt="Minecraft 1.8.9" />
+    <img src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-bd5f31?style=flat-square" alt="Platforms: Windows, Linux and macOS" />
+    <img src="https://img.shields.io/badge/Minecraft-1.8.9%20%7C%2026.4.1-bd5f31?style=flat-square" alt="Minecraft 1.8.9 and 26.4.1" />
   </p>
 
   <p>
@@ -25,15 +25,17 @@
     <a href="#-documentation">Documentation</a>
   </p>
 
-  <img src=".github/assets/home.png" width="800" alt="Sparrow's launcher at sunset: a pixel kestrel carries a lantern over the hills" />
+  <img src=".github/assets/home.png" width="800" alt="Sparrow's launcher at sunset: a pixel bird carries a lantern over the hills" />
 </div>
 
 > [!IMPORTANT]
-> Sparrow is still in development and has no release yet. Playing needs a Microsoft account that owns Minecraft: Java Edition.
+> Sparrow is still in development. There is only a first test version, from when it was called Kestrel. Playing needs a Microsoft account that owns Minecraft: Java Edition.
 
 ## ✨ Features
 
-- **141 plugins**, from keystrokes, CPS and armor status to zoom, waypoints, old animations and a crosshair you draw yourself
+- **142 plugins**, from keystrokes, CPS and armor status to zoom, waypoints, old animations and a crosshair you draw yourself
+- **Two versions of Minecraft** in one launcher: 1.8.9 for PvP, and 26.4.1 with plugins for [SkyBlock](docs/skyblock.md), which is still in the making
+- **[Hypixel](docs/hypixel.md)** with menus in Sparrow's look for its lobby, Bed Wars, SkyWars and Duels
 - **Five shaders** in one renderer, from Competitive, with nothing in the way, to Photoreal
 - **Everything can be restyled**: the launcher, the menus and the HUD, with an editor that works on the running game
 - **Profiles** with their own settings, look and plugins, which can switch by themselves for a world or server
@@ -51,14 +53,14 @@
 
 ## 📦 Installation
 
-Once there is a release, get it from [Releases](https://github.com/connerglover/kestrel-client/releases). Sparrow downloads the official game from Mojang, so you need to own Minecraft: Java Edition.
+Once there is a release with the new name, get it from [Releases](https://github.com/connerglover/sparrow-client/releases). Sparrow downloads the official game from Mojang, so you need to own Minecraft: Java Edition.
 
 | System | Download | Good to know |
 | --- | --- | --- |
 | **Windows** 10 and 11 | `windows-x86_64-setup.exe` | For one user, without administrator rights |
 | **Linux** | `linux-x86_64.AppImage` | Allow it to run as a program, then open it |
 | **macOS** 11 and newer | `macos-universal.dmg` | Draws with Metal and runs without Rosetta on Apple silicon. Little tried on real Macs so far |
-| **Other launchers** | `kestrel-VERSION.jar` | A Java agent for plain 1.8.9, for Prism and others ([how](docs/shipping.md#other-launchers)) |
+| **Other launchers** | `sparrow-VERSION.jar` | A Java agent for plain 1.8.9, for Prism and others ([how](docs/shipping.md#other-launchers)) |
 | **Portable** | `-portable.zip` | Keeps everything in the folder you unpack |
 
 In the game, Sparrow needs a graphics card with a Vulkan driver, or a Mac with Metal.
@@ -70,6 +72,8 @@ In the game, Sparrow needs a graphics card with a Vulkan driver, or a Mac with M
 - [**Shaders**](docs/shaders.md): packs in WGSL, with their own settings and presets
 
 ## 🔨 Building
+
+Folders, programs and crates in the code still have the old name, Kestrel ([why](docs/shipping.md#the-name)).
 
 You need [Rust](https://rustup.rs), Python 3.12 or newer and a Java development kit, version 9 or newer.
 
@@ -98,18 +102,22 @@ The [release workflow](.github/workflows/release.yml) builds every package and d
 | --- | --- |
 | `apps/launcher` | The launcher |
 | `crates` | The renderer, theme language, editor, plugin system and accounts |
-| `mod` | The Java add-on that brings Sparrow into the official game |
+| `mod` | The Java add-on that brings Sparrow into the official 1.8.9 |
+| Branch [`horizon-26.4.1`](https://github.com/connerglover/sparrow-client/tree/horizon-26.4.1) | The client for 26.4.1, a fork of Horizon |
 | `plugins`, `shaders`, `themes` | What comes with Sparrow |
+| `server` | The server for friends, parties and looks, and the one for player profiles |
 
 ## 📚 Documentation
 
 - [How Sparrow works in the game](docs/real-game.md), with what was tried and what wasn't
+- [Minecraft 26.4.1](docs/minecraft-26.md), [SkyBlock](docs/skyblock.md) and [Hypixel](docs/hypixel.md)
+- [Online Play's server](server/online/README.md): what it keeps and what it never does
 - [Roadmap](TODO.md)
 - [Design](docs/design.md) and [brand](branding/README.md)
 
 ## 🤝 Contributing
 
-Bug reports and ideas are welcome in [Issues](https://github.com/connerglover/kestrel-client/issues). Before you send a change, run what the [checks](.github/workflows/check.yml) run. Never add files from Minecraft, pictures of the game or decompiled code.
+Bug reports and ideas are welcome in [Issues](https://github.com/connerglover/sparrow-client/issues). Before you send a change, run what the [checks](.github/workflows/check.yml) run. Never add files from Minecraft, pictures of the game or decompiled code.
 
 ## 📄 License
 

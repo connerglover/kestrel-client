@@ -12,7 +12,7 @@
     <DisplayName>Kestrel Client</DisplayName>
     <PublisherDisplayName>{SHOWN}</PublisherDisplayName>
     <Logo>StoreLogo.png</Logo>
-    <!-- Worlds and profiles belong to the player, so removing Kestrel must not remove them. -->
+    <!-- Worlds and profiles belong to the player, so removing Sparrow must not remove them. -->
     <desktop6:FileSystemWriteVirtualization>disabled</desktop6:FileSystemWriteVirtualization>
   </Properties>
   <Dependencies>

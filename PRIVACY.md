@@ -33,4 +33,4 @@ Uninstalling Sparrow leaves these, so that nobody loses a world by accident. To 
 
 ## Changes and questions
 
-Changes to this page are in its [history](https://github.com/connerglover/kestrel-client/commits/main/PRIVACY.md). Ask questions in an [issue](https://github.com/connerglover/kestrel-client/issues), which everyone can read.
+Changes to this page are in its [history](https://github.com/connerglover/sparrow-client/commits/main/PRIVACY.md). Ask questions in an [issue](https://github.com/connerglover/sparrow-client/issues), which everyone can read.

@@ -1,6 +1,6 @@
 # Minecraft 26.4.1
 
-Started 2026-12-28. Sparrow runs in Minecraft 26.4.1 through a fork of [Horizon](https://github.com/horizon-rust/horizon), a Minecraft client in Rust. The fork is in `../kestrel-horizon`, branch `kestrel`. It isn't published, and neither are Minecraft's files, which the player's computer downloads from Mojang.
+Started 2026-12-28. Sparrow runs in Minecraft 26.4.1 through a fork of [Horizon](https://github.com/horizon-rust/horizon), a Minecraft client in Rust. The fork is in `../kestrel-horizon`, branch `kestrel`, and on GitHub as the branch [`horizon-26.4.1`](https://github.com/connerglover/sparrow-client/tree/horizon-26.4.1). Minecraft's files are nowhere in it. The player's computer downloads them from Mojang.
 
 The owner's order: Sparrow's code comes first. Horizon does what Sparrow has no code for.
 

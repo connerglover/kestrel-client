@@ -1,4 +1,4 @@
-# Sign the MSIX with a certificate that only this computer trusts, install it, open Kestrel
+# Sign the MSIX with a certificate that only this computer trusts, install it, open Sparrow
 # and remove it. Only for a computer that is thrown away afterwards, such as GitHub's.
 $ErrorActionPreference = 'Stop'
 if (-not $env:GITHUB_ACTIONS) { throw 'This makes the computer trust a new certificate, so it only runs on GitHub.' }
@@ -26,16 +26,16 @@ $size = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
 $picture = New-Object System.Drawing.Bitmap $size.Width, $size.Height
 [System.Drawing.Graphics]::FromImage($picture).CopyFromScreen(0, 0, 0, 0, $picture.Size)
 $picture.Save("$pwd\out\tried\msix.png")
-if (-not $open) { throw 'Kestrel closed by itself.' }
+if (-not $open) { throw 'Sparrow closed by itself.' }
 "It is open from $($open.Path)"
 $open | Stop-Process; Start-Sleep 2
-# A profile that the player made has to be where every other Kestrel finds it, and stay.
+# A profile that the player made has to be where every other Sparrow finds it, and stay.
 $data = "$env:LOCALAPPDATA\Kestrel"
 Invoke-CommandInDesktopPackage -PackageFamilyName $app.PackageFamilyName -AppId Kestrel -Command cmd.exe `
     -Args "/c mkdir `"$data\tried`"" -PreventBreakaway
 Start-Sleep 5
-if (-not (Test-Path "$data\tried")) { throw 'What Kestrel writes is hidden from other programs, and would be lost.' }
+if (-not (Test-Path "$data\tried")) { throw 'What Sparrow writes is hidden from other programs, and would be lost.' }
 Remove-AppxPackage $app.PackageFullName
 if (Test-Path $alias) { throw 'The name for shortcuts is still there.' }
-if (-not (Test-Path "$data\tried")) { throw 'Removing Kestrel also removed what the player has.' }
+if (-not (Test-Path "$data\tried")) { throw 'Removing Sparrow also removed what the player has.' }
 'Removed. What the player has is still there.'

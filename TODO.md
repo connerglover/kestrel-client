@@ -118,7 +118,7 @@ Everything not listed here passed. All of it is built. The owner's second look i
 - [x] A torch in the hand gave no light.
 - [x] Every part of Minecraft's HUD is a plugin that Sparrow draws, with a look that matches Minecraft's. [Evidence and gaps](docs/real-game.md#what-works).
 - [x] Hearts, food, armor and bubbles of Sparrow's look are pixel icons, closer to Minecraft.
-- [x] Remade main menu: the place where the player stopped playing, with their character, a kestrel, sounds and a skin picker. The owner approved the preview and asked for ambience without music. [Evidence and gaps](docs/real-game.md#the-main-menu). Still open: the owner's look at it in the game.
+- [x] Remade main menu: the place where the player stopped playing, with their character, a bird, sounds and a skin picker. The owner approved the preview and asked for ambience without music. [Evidence and gaps](docs/real-game.md#the-main-menu). Still open: the owner's look at it in the game.
 - [x] Monochrome by default, and the new bird as the logo everywhere.
 - [x] One page for worlds and servers, from the approved preview. [Evidence and gaps](docs/real-game.md#worlds-and-servers). Still open: the owner's look at it in the game.
 - [x] A portal on the way to servers and between their worlds, and no picture of another world while loading.
@@ -156,7 +156,7 @@ The owner wants 0.2.0 to come with the 1.8.9 Rust port and with 26.4.1 and its S
 - [ ] The same on Hypixel, in a match of the owner's.
 - [x] The new name Sparrow instead of Kestrel, chosen by the owner on 2026-12-30: launcher, game, logo, guidelines, languages and installers ([what keeps the old one](docs/shipping.md#the-name)). Tried in the launcher and the 1.8.9 main menu. Not tried: the installers and packages.
 - [x] The server for Online Play runs at `online.sparrowclient.com` since 2026-12-31. A made-up player from another computer was turned away after it asked Mojang, and the logs had nothing about them. Not tried there: two real players. Only a private test build of 26.4.1 for the owner and a friend has the address (2026-12-31). It starts, and with Online Play off it didn't contact the server. That build names folders of the computer that made it, so a public one needs the path remapping of `tools/pack.py`.
-- [ ] The new name where only the owner can change it: the app at Microsoft for the sign-in, the app at Discord, the Store's page and the repository.
+- [ ] The new name where only the owner can change it: the app at Microsoft for the sign-in, the app at Discord and the Store's page. The repository is `sparrow-client` since 2026-12-31.
 - [x] Aim practice was built and taken out again on 2026-12-28: servers already have it. Only look at it again if Sparrow ever hosts a server. It is in git at 04e14af.
 
 ### After the 1.8.9 Rust port is complete
@@ -173,7 +173,7 @@ The owner wants 0.2.0 to come with the 1.8.9 Rust port and with 26.4.1 and its S
   - [x] A SkyBlock layout like Apec, approved and built on 2026-12-29 as the plugin SkyBlock HUD. Not tried yet: air under water, the cookie and potion warnings, other themes of the HUD, and moving its parts in the editor.
   - [x] Every screen of Minecraft in 26.4.1 is Sparrow's, with replays and their videos (2026-12-29, [what was tried](docs/minecraft-26.md#tried)).
   - [x] The parts of 1.8.9 that were overlooked: name and icon, start with the logo, places and portals behind the menu, skins, options taken over, controllers (2026-12-30, [what was tried](docs/minecraft-26.md#tried)). Owner's look open.
-  - [x] Version cards on Home, approved and built on 2026-12-29: the kestrel flies over pines for 1.8.9 and over cherry trees for 26.4.1.
+  - [x] Version cards on Home, approved and built on 2026-12-29: the bird flies over pines for 1.8.9 and over cherry trees for 26.4.1.
   - [x] Plugins for what 57 SkyBlock mods do, each thing once, in five waves (2026-12-29): [what is built and what isn't](docs/skyblock.md). Nothing plays for the player, and solvers start off.
   - [x] [Hypixel](docs/hypixel.md) in Sparrow's look: Home, lobby, item shop, Bed Wars, SkyWars, Duels, the end of a game and a recorder for menus. In 26.4.1 and 1.8.9 (2026-12-30, [what was tried](docs/hypixel.md#tried)).
   - [ ] Hypixel: corrected on 2026-12-30 from three videos of the owner's games ([what they showed](docs/hypixel.md#on-the-real-server)). A fourth showed the corrections working in SkyWars. Play again? and Kit Selector are pages since then, not seen on Hypixel yet. Still to be seen there: a won SkyWars or Bed Wars, The Bridge, upgrades and 26.4.1. More pages need Remember menus on this computer. Ask Hypixel before a release.

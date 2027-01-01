@@ -64,7 +64,7 @@ def files(marks):
     rows = marks["24"]
     for name, bird, tone in (("on-dark", "rust", "cream"), ("on-light", "rust-deep", "ink"), ("cream", "cream", "cream"), ("ink", "ink", "ink")):
         letters, end = word("Sparrow", 30, 17, 1.5)
-        svg(f"logo/kestrel-{name}.svg", round(end), len(rows) + 3, f'<path fill="{colors[bird]}" d="{path(rows)}"/>{letters}', colors[tone])
+        svg(f"logo/sparrow-{name}.svg", round(end), len(rows) + 3, f'<path fill="{colors[bird]}" d="{path(rows)}"/>{letters}', colors[tone])
     svg("logo/app-icon.svg", 32, 32, f'<path fill="{colors["ink"]}" d="M2 0h28v1h1v1h1v28h-1v1h-1v1H2v-1H1v-1H0V2h1V1h1z"/><path d="{path(rows, 4, 8)}"/>', colors["rust"])
     for key, icon in icons.items():
         svg(f"icons/{key}.svg", 16, 16, f'<path d="{path(icon["rows"])}"/>', "currentColor")

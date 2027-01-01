@@ -66,7 +66,7 @@ The main menu is the place where the player stopped playing, drawn by the game's
 | --- | --- |
 | `Stage.java` | Keeps a stand-in world for the menu, moves the camera and puts the game's real world, player and controls back after each picture |
 | `Place.java` | Reads a place from a world's saved files without opening the world, or from `kestrel places` for a server. Leaving a server saves what was around the player there, with a picture |
-| `Bird.java` | The kestrel |
+| `Bird.java` | The bird |
 | `Portal.java` | A Nether portal over the window: on the way to a server, between a server's worlds, and through a portal or into the End anywhere. It holds until the next world can be seen, for at most 1.2 s after the game has loaded it |
 | `Sounds.java` | Makes every sound of the menu itself: clicks, wind, crickets, rain, caves and fire. There is no music |
 | `Skin.java` | Finds a skin by username and lets the player try it on. Skins come from Mojang only, and the well-known players' skins are kept for a week |
@@ -113,7 +113,7 @@ Tried on 2026-12-23 with two test games on one computer: joining from the page, 
 
 ### Loading and lost connection
 
-`Way.java` follows the way into a world, to a server, between places and out again. `Lost.java` finds out why a connection ended. On the way the picture is dark, and the kestrel's lantern lights as much of it as is done. Where nobody knows how much is left, nothing pretends to.
+`Way.java` follows the way into a world, to a server, between places and out again. `Lost.java` finds out why a connection ended. On the way the picture is dark, and the bird's lantern lights as much of it as is done. Where nobody knows how much is left, nothing pretends to.
 
 The player's own worlds mostly open and close in less than a second, and then none of that shows. The menu's last picture stays until the land is built and fades into the game. On the way out the camera starts back as soon as the world is saved. Only after 0.9 s do the dark, the lantern and the words come (`PATIENCE` in `Way.java`).
 

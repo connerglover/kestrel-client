@@ -7,7 +7,7 @@ The first test version, 0.1.0-dev.1, was published on 2026-12-27. This is how Sp
 Sparrow was called Kestrel until 2026-12-30. The owner changed it, because other Minecraft projects have that name and one of them makes cheats. Only what people read is new. These keep the old name on purpose, so that nobody loses anything:
 
 - The folder with worlds, profiles and settings, the folder of the program, and the entries of the sign-in.
-- The program `kestrel-launcher`, the names of packages, the address for updates and the repository.
+- The program `kestrel-launcher`. The packages begin with `sparrow-` since 2027-01-01, and the repository is `sparrow-client`. GitHub sends the old addresses on, also the one for updates.
 - The crates, the Java package, the ids in saved files and the variables for a build.
 - The Microsoft Store's package. Its name has to be reserved in Partner Center first, then `tools/msix` and the variable `KESTREL_STORE_SHOWN` can follow.
 
@@ -27,13 +27,13 @@ Start **Release** by hand under Actions to build everything without a release. T
 
 | File | For |
 |---|---|
-| `kestrel-VERSION-windows-x86_64-setup.exe` | An installer for one user, without administrator rights. It needs [NSIS](https://nsis.sourceforge.io) to build |
-| `kestrel-VERSION-windows-x86_64.msix` | The Microsoft Store, which signs it. Windows refuses it before that, so take it out of the draft before you publish. It needs the Windows SDK to build |
-| `kestrel-VERSION-linux-x86_64.AppImage` | One file for most Linux systems from 2022 on. It needs `mksquashfs` to build |
-| `kestrel-VERSION-macos-universal.dmg` | A disk image for Macs with Apple's or Intel's processor. It can only be built on a Mac, with `dmgbuild` 1.6.7 or newer, since older ones lose the picture of the window |
-| `kestrel-VERSION.jar` | [Other launchers](#other-launchers), on every system. `pack.py jar` makes it out of the zips for Windows, Linux and the Mac |
-| `kestrel-VERSION-SYSTEM-portable.zip` | A folder that keeps everything in `data` beside the program, because `portable.txt` is there. That file works beside an AppImage too. A sign-in still belongs to one user of one computer |
-| `kestrel-VERSION-SYSTEM.zip` | The updater, on Windows and Linux. On Linux `install.sh` puts it in the applications, and `install.sh --remove` takes it away |
+| `sparrow-VERSION-windows-x86_64-setup.exe` | An installer for one user, without administrator rights. It needs [NSIS](https://nsis.sourceforge.io) to build |
+| `sparrow-VERSION-windows-x86_64.msix` | The Microsoft Store, which signs it. Windows refuses it before that, so take it out of the draft before you publish. It needs the Windows SDK to build |
+| `sparrow-VERSION-linux-x86_64.AppImage` | One file for most Linux systems from 2022 on. It needs `mksquashfs` to build |
+| `sparrow-VERSION-macos-universal.dmg` | A disk image for Macs with Apple's or Intel's processor. It can only be built on a Mac, with `dmgbuild` 1.6.7 or newer, since older ones lose the picture of the window |
+| `sparrow-VERSION.jar` | [Other launchers](#other-launchers), on every system. `pack.py jar` makes it out of the zips for Windows, Linux and the Mac |
+| `sparrow-VERSION-SYSTEM-portable.zip` | A folder that keeps everything in `data` beside the program, because `portable.txt` is there. That file works beside an AppImage too. A sign-in still belongs to one user of one computer |
+| `sparrow-VERSION-SYSTEM.zip` | The updater, on Windows and Linux. On Linux `install.sh` puts it in the applications, and `install.sh --remove` takes it away |
 
 ```
 python -B tools/pack.py build
@@ -49,10 +49,10 @@ The window of the disk image is drawn by the launcher, from [tools/dmg/theme.kui
 
 ## Other launchers
 
-`kestrel-VERSION.jar` adds Sparrow to Minecraft 1.8.9 in a launcher that isn't Sparrow's. It is a Java agent and not a Forge mod, so it doesn't go into the `mods` folder. It is made for the plain game, without Forge or OptiFine.
+`sparrow-VERSION.jar` adds Sparrow to Minecraft 1.8.9 in a launcher that isn't Sparrow's. It is a Java agent and not a Forge mod, so it doesn't go into the `mods` folder. It is made for the plain game, without Forge or OptiFine.
 
 - **Prism Launcher:** edit an instance with 1.8.9, open Version, choose Add Agents and pick the jar.
-- **Any other launcher:** add `-javaagent:/full/path/to/kestrel-VERSION.jar` to the Java arguments, in quotes if the path has spaces.
+- **Any other launcher:** add `-javaagent:/full/path/to/sparrow-VERSION.jar` to the Java arguments, in quotes if the path has spaces.
 
 At the first start it unpacks its library and plugins into `kestrel addon` in the game's folder, and a newer version replaces them. Profiles, sign-in, updates and starting into a world belong to Sparrow's launcher, so they are missing there.
 

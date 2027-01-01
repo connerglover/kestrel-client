@@ -350,7 +350,7 @@ def build(options):
         for at in (held.find(str(Path.home()).encode(code)) for code in ("utf-8", "utf-16-le")):
             if at >= 0:
                 sys.exit(f"{file} names a folder of this computer: {held[at:at + 160]}")
-    name = f"kestrel-{VERSION}-{made_for}"
+    name = f"sparrow-{VERSION}-{made_for}"
     if made_for.startswith("macos"):
         mac(stage, name)
         return shutil.rmtree(stage)
@@ -370,7 +370,7 @@ def build(options):
 
 def jar(_):
     """The add-on for other launchers. `Agent.java` unpacks what its system needs."""
-    name = f"kestrel-{VERSION}"
+    name = f"sparrow-{VERSION}"
     windows, linux, mac = (zipfile.ZipFile(OUT / f"{name}-{one}.zip")
                            for one in ("windows-x86_64", "linux-x86_64", "macos-universal-portable"))
     library = "libkestrel_bridge.dylib"
@@ -412,12 +412,12 @@ def make_list(options):
     place = OUT / "updates.json"
     old = json.loads(place.read_text(encoding="utf-8"))["releases"] if place.exists() else []
     files = {}
-    for file in sorted(OUT.glob(f"kestrel-{VERSION}-*.zip")):
-        made_for = file.stem.removeprefix(f"kestrel-{VERSION}-")
+    for file in sorted(OUT.glob(f"sparrow-{VERSION}-*.zip")):
+        made_for = file.stem.removeprefix(f"sparrow-{VERSION}-")
         if not made_for.endswith("-portable"):
             files[made_for] = file
-    for file in OUT.glob(f"kestrel-{VERSION}-*.AppImage"):
-        files[file.stem.removeprefix(f"kestrel-{VERSION}-") + "-appimage"] = file
+    for file in OUT.glob(f"sparrow-{VERSION}-*.AppImage"):
+        files[file.stem.removeprefix(f"sparrow-{VERSION}-") + "-appimage"] = file
     if not files:
         sys.exit(f"There are no packages of {VERSION} in {OUT}.")
     one = {"version": VERSION, "test": options.test, "date": datetime.date.today().isoformat(),
