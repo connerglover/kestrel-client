@@ -418,10 +418,9 @@ impl Online {
             self.icons.contains(&key)
         }
     }
-    /// What the player wears, wherever they are.
-    pub fn mine(&mut self) -> Option<(Look, Option<(String, f64)>)> {
-        let id = self.you.as_ref()?.id.clone();
-        self.look(&id)
+    /// The player's ID on the server.
+    pub fn me(&self) -> Option<String> {
+        self.you.as_ref().map(|y| y.id.clone())
     }
     /// Whether this build knows a server.
     pub fn there(&self) -> bool {

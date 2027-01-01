@@ -4777,6 +4777,7 @@ part OlData(wide) {
         width: half  padding: 14  radius: 2  fill: raised
         HyBox("Who sees what")
         OlFlip("seen", "Friends see that you are online", "Forgotten the moment you leave.", online.seen)
+        OlFlip("icon", "A bird by your name", "Players around you see that you are on Sparrow.", online.icon)
         OlFlip("place", "Friends see which server you are on", "Off until you want it.", online.place)
         OlFlip("show", "Show other players’ looks", "Capes, hats, wings and emotes.", online.show)
         OlFlip("open", "Anyone may ask to be friends", "Off: only you can ask.", online.open)

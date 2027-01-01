@@ -658,10 +658,13 @@ part Chat() {
 
 // Everyone who is playing, while the key for it is held.
 let bars = ["M0 10h3v4H0Z", "M0 10h3v4H0ZM5 7.500h3V14H5Z", "M0 10h3v4H0ZM5 7.500h3V14H5ZM10 5h3v9h-3Z", "M0 10h3v4H0ZM5 7.500h3V14H5ZM10 5h3v9h-3ZM15 2.500h3V14h-3Z", "M0 10h3v4H0ZM5 7.500h3V14H5ZM10 5h3v9h-3ZM15 2.500h3V14h-3ZM20 0h3v14h-3Z"]
+// Somebody who is on Sparrow.
+part SparrowIcon(s) { icon { path: "M0 0h2v1h-2zM9 0h2v1h-2zM0 1h4v1h-4zM7 1h4v1h-4zM1 2h4v1h-4zM6 2h4v1h-4zM2 3h7v1h-7zM3 4h5v1h-5zM4 5h3v1h-3zM5 6h1v2h-1z"  view: [11, 8]  width: 11 * s  height: 8 * s  shrink: 0  stroke: 0  color: #e07a45 } }
 part Player(p, at, numbers) {
   row {
     height: len(players.all) > 60 ? 17 : 20  padding: [0, 8]  gap: 8  align: center  fill: alpha(look.text, p.own and plugins.tablist.opt.own ? 0.17 : 0.07)  opacity: p.away ? 0.55 : 1
     if plugins.tablist.opt.heads { box { width: 16  height: 16  shrink: 0  piece: "head " + at } }
+    if p.icon { SparrowIcon(1) }
     row { grow: 1  min_width: 90  each w in p.name { text { text: w.text  color: w.color  font: look.game ? "Manrope" : look.font  size: look.whole and not look.game ? look.size : 13  line: 1  weight: look.whole and not look.game ? 400 : w.bold ? 760 : 620 } } }
     if p.score != "" { text { text: p.score  size: 13  weight: 700  color: #ffc46b } }
     let level = p.ping < 0 ? 0 : p.ping < 150 ? 4 : p.ping < 300 ? 3 : p.ping < 600 ? 2 : p.ping < 1000 ? 1 : 0
@@ -710,7 +713,9 @@ part OldPlayers(numbers, s) {
                 width: one * s  height: 9 * s
                 box { width: one * s  height: 8 * s  fill: #ffffff20 }
                 if head { box { absolute: true  left: 0  top: 0  width: 8 * s  height: 8 * s  piece: "head " + index } }
-                box { absolute: true  left: head * s  top: 0  opacity: p.away ? 0.565 : 1  Old(p.name, s) }
+                let icon = p.icon
+                if icon { box { absolute: true  left: head * s  top: 0  SparrowIcon(s) } }
+                box { absolute: true  left: (head + (icon ? 12 : 0)) * s  top: 0  opacity: p.away ? 0.565 : 1  Old(p.name, s) }
                 if p.score != "" {
                   if players.hearts {
                     let points = number(p.score)
