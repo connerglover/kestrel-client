@@ -503,6 +503,9 @@ impl Game<'_> {
         mut skin: Option<HeldSkin<'_>>,
         out: &mut Vec<Vertex>,
     ) {
+        if crate::game::kestrel_looks::hands_full(mob) {
+            return;
+        }
         // The entity drawn now, as a mod's `render_worn_equipment` and hidden stock layers let its
         // hands be drawn.
         let shown = render::shown_equipment();

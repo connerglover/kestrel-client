@@ -947,10 +947,19 @@ impl Game<'_> {
                 ),
             };
             if let Some(mark) = marks.mark.filter(|_| n == last) {
-                let x = -self.gui.atlas.font.width_text(text) / 2.0 - 10.0;
-                // 8 text pixels square, a pixel left of the background.
+                let wide = mark.iter().map(|m| m.0 + m.2).max().unwrap_or(0);
+                // 8 text pixels high, a pixel left of the background.
+                let x = -self.gui.atlas.font.width_text(text) / 2.0 - 2.0 - f32::from(wide);
                 for &(mx, my, w, h, argb) in mark {
                     let a = text_alpha * (argb >> 24) / 255;
+                    // Sparrow's renderer makes it glow, see below. Darker, its color stays.
+                    let argb = if kestrel_seam::world() {
+                        (argb >> 16 & 0xff) * 2 / 3 << 16
+                            | (argb >> 8 & 0xff) * 2 / 3 << 8
+                            | (argb & 0xff) * 2 / 3
+                    } else {
+                        argb
+                    };
                     batch.fill(
                         &self.gui.atlas,
                         x + f32::from(mx),

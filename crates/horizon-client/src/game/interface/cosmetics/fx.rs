@@ -11,7 +11,7 @@ use horizon_client::fast_hash::FxHashMap;
 use horizon_cosmetics::follow::{self, Follow};
 use horizon_cosmetics::trail::{Budget, Emitter};
 use horizon_cosmetics::{Item, Slot};
-use horizon_hooks::players::{Kind, Light, Look, Particle, Pass, PlayerDraw, PlayerModel};
+use horizon_hooks::players::{Kind, Light, Look, Mesh, Particle, Pass, PlayerDraw, PlayerModel};
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -19,12 +19,12 @@ use std::time::Instant;
 const FAR: f32 = 48.0;
 
 /// The key of the player's own model in `Fx`'s maps (others go by entity id).
-const OWN: u32 = u32::MAX;
+pub(in crate::game) const OWN: u32 = u32::MAX;
 
 /// What companions and trails keep between frames, per wearer (marked with the frame they were
 /// last drawn in; the others are dropped).
 #[derive(Default)]
-pub(super) struct Fx {
+pub(in crate::game) struct Fx {
     companions: FxHashMap<u32, (Follow, u32)>,
     trails: FxHashMap<u32, (Emitter, u32)>,
     budget: Budget,
@@ -39,7 +39,7 @@ pub(super) struct Fx {
 
 impl Fx {
     /// A new frame: the clock moves on and what no frame drew since the last one goes.
-    pub(super) fn frame(&mut self) {
+    pub(in crate::game) fn frame(&mut self) {
         self.frame = self.frame.wrapping_add(1);
         let frame = self.frame;
         let now = Instant::now();
@@ -72,6 +72,54 @@ impl Fx {
             *mark = frame;
         }
         *f
+    }
+
+    /// The companion where it floats, its follow moved on once a frame. In first person it keeps
+    /// out of the middle of the view, lit where it floats.
+    pub(in crate::game) fn companion(
+        &mut self,
+        key: u32,
+        item: &Item,
+        mesh: &Arc<Mesh>,
+        uv: [f32; 4],
+        draw: &mut dyn PlayerDraw,
+    ) {
+        let Some(c) = item.companion.as_ref() else {
+            return;
+        };
+        let base = Mat4::from_cols_array_2d(&draw.base());
+        if base.w_axis.truncate().length_squared() > FAR * FAR {
+            return;
+        }
+        let first_person = draw.pass() == Pass::FirstPerson;
+        let (motion, view) = (draw.motion(), draw.view());
+        let camera = DVec3::from(view.camera);
+        let scale = base.x_axis.truncate().length();
+        let target = base.transform_point3(Vec3::from(c.anchor) / 16.0);
+        let head = base.transform_point3(Vec3::from(horizon_cosmetics::HEAD) / 16.0);
+        let follow = self.follow(key, camera + target.as_dvec3(), motion.head_yaw, c.lag);
+        let clearance = (horizon_cosmetics::HEAD_CLEARANCE + c.reach) / 16.0 * scale;
+        let mut rel = (follow.pos - camera).as_vec3();
+        if first_person {
+            rel = follow::out_of_view(rel, Vec3::from(view.forward), Vec3::from(view.left));
+        }
+        rel = follow::clear_of(rel, head, clearance);
+        let matrix = companion_matrix(rel, follow.yaw, scale).to_cols_array_2d();
+        let near = if first_person {
+            Light::AtPlace
+        } else {
+            Light::Model
+        };
+        let look = Look::new(uv).lit(glowing(c.glow, near));
+        let ticks = draw.ticks();
+        // Its animations, and its `look` part turned with the wearer's pitch.
+        let pitch = (motion.head_pitch * 0.6).clamp(-30.0, 30.0).to_radians();
+        draw.draw(mesh, matrix, look, &mut |p| {
+            item.animate(ticks, |name, pose| *p.pose(name) = pose);
+            if let Some(part) = c.look.as_deref() {
+                p.pose(part)[3] += pitch;
+            }
+        });
     }
 }
 
@@ -108,60 +156,15 @@ impl Seat {
         };
         let key = if own { OWN } else { m.id };
         match item.slot {
-            Slot::Companion => self.companion(key, item, uv, base, draw),
+            Slot::Companion => {
+                if let Some((_, mesh)) = self.kept(item).meshes.first().cloned() {
+                    self.fx.companion(key, item, &mesh, uv, draw);
+                }
+            }
             Slot::Trail => self.trail(key, item, uv, draw),
             Slot::Aura => self.aura(item, uv, base, draw),
             _ => {}
         }
-    }
-
-    /// The companion where it floats, its follow moved on once a frame. In first person it keeps
-    /// out of the middle of the view, lit where it floats.
-    fn companion(
-        &mut self,
-        key: u32,
-        item: &Arc<Item>,
-        uv: [f32; 4],
-        base: Mat4,
-        draw: &mut dyn PlayerDraw,
-    ) {
-        let Some(c) = item.companion.as_ref() else {
-            return;
-        };
-        let Some((_, mesh)) = self.kept(item).meshes.first().cloned() else {
-            return;
-        };
-        let first_person = draw.pass() == Pass::FirstPerson;
-        let (motion, view) = (draw.motion(), draw.view());
-        let camera = DVec3::from(view.camera);
-        let scale = base.x_axis.truncate().length();
-        let target = base.transform_point3(Vec3::from(c.anchor) / 16.0);
-        let head = base.transform_point3(Vec3::from(horizon_cosmetics::HEAD) / 16.0);
-        let follow = self
-            .fx
-            .follow(key, camera + target.as_dvec3(), motion.head_yaw, c.lag);
-        let clearance = (horizon_cosmetics::HEAD_CLEARANCE + c.reach) / 16.0 * scale;
-        let mut rel = (follow.pos - camera).as_vec3();
-        if first_person {
-            rel = follow::out_of_view(rel, Vec3::from(view.forward), Vec3::from(view.left));
-        }
-        rel = follow::clear_of(rel, head, clearance);
-        let matrix = companion_matrix(rel, follow.yaw, scale).to_cols_array_2d();
-        let near = if first_person {
-            Light::AtPlace
-        } else {
-            Light::Model
-        };
-        let look = Look::new(uv).lit(glowing(c.glow, near));
-        let ticks = draw.ticks();
-        // Its animations, and its `look` part turned with the wearer's pitch.
-        let pitch = (motion.head_pitch * 0.6).clamp(-30.0, 30.0).to_radians();
-        draw.draw(&mesh, matrix, look, &mut |p| {
-            item.animate(ticks, |name, pose| *p.pose(name) = pose);
-            if let Some(part) = c.look.as_deref() {
-                p.pose(part)[3] += pitch;
-            }
-        });
     }
 
     /// The trail's particles: spawned once a frame by the distance walked (not while sneaking or

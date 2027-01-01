@@ -317,6 +317,8 @@ pub struct Listed {
     /// They only watch.
     pub away: bool,
     pub own: bool,
+    /// Sparrow's icon goes before the name.
+    pub icon: bool,
     pub score: Words,
 }
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -704,6 +706,10 @@ pub struct Wears {
     pub cape: String,
     pub hat: String,
     pub wings: String,
+    pub shoulder: String,
+    pub companion: String,
+    /// They are on Sparrow right now, and others may know.
+    pub icon: bool,
     /// The emote they do, and for how many seconds already.
     pub emote: Option<(String, f32)>,
 }

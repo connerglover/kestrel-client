@@ -5,7 +5,7 @@
 use super::{
     Game, Screen, Vertex,
     control::ControlCamera,
-    kestrel_bird::{Bird, Mode},
+    kestrel_bird::{Bird, Mode, Pet},
     kestrel_tones as tones,
     native_replay::ReplayOrigin,
 };
@@ -97,7 +97,9 @@ struct Stage {
     sounds: bool,
     calm: bool,
     quiet: bool,
-    birdless: bool,
+    /// "bird", "nobody", or the model of the pet that is there instead.
+    beside: String,
+    pet: Option<Pet>,
 
     place: Option<Place>,
     bird: Bird,
@@ -441,7 +443,10 @@ impl Game<'_> {
                 s.quiet = word(6) == "true";
                 s.sounds = word(2) == "true" && !s.quiet;
                 s.calm = word(5) == "true";
-                s.birdless = word(4) != "true";
+                if s.beside != word(4) {
+                    s.beside = word(4).into();
+                    s.pet = s.beside.starts_with('{').then(|| Pet::read(&s.beside)).flatten();
+                }
                 let loud = word(3).parse().unwrap_or(0.7);
                 tones::set(if s.sounds { loud } else { 0. });
                 HUSH.set(s.sounds || s.quiet);
@@ -718,8 +723,11 @@ impl Game<'_> {
             time: self.world.day_time as i64,
         });
         s.gone.clear();
-        let others = self.remote_player_names();
-        let others: Vec<i32> = others.iter().map(|p| p.0 as i32).collect();
+        // By their numbers, because a place doesn't keep anybody's name.
+        let others = self.remote.iter().flat_map(|r| {
+            r.level_players.iter().filter(|(_, uuid)| **uuid != r.profile).map(|(id, _)| *id as i32)
+        });
+        let others: Vec<i32> = others.collect();
         self.remove_entities(&others);
         self.keys.clear();
         self.apply_camera_type(CameraType::ThirdPersonBack);
@@ -1099,6 +1107,9 @@ impl Game<'_> {
             m.head_pitch = s.looked[1] as f32;
             m.previous_head_pitch = m.head_pitch;
             (m.limb_speed, m.previous_limb_speed) = (0., 0.);
+            // A cape leans away from where its wearer was.
+            let avatar = &mut m.extra.avatar;
+            (avatar.cloak, avatar.cloak_o) = (place.at.to_array(), place.at.to_array());
         }
         let off = (cam - head).abs();
         HIDDEN.set(off.x + off.y + off.z < 0.95);
@@ -1128,7 +1139,13 @@ impl Game<'_> {
         let [cam, ahead, right, up] = view;
         let body = s.stood;
         let t = s.clock;
-        let mut to = s.from(0.37, 1.6, 0., body);
+        // A pet with a lantern has no room on the shoulder and stays in the air beside it.
+        let mut to = if s.pet.is_none() {
+            s.from(0.37, 1.6, 0., body)
+        } else {
+            let sway = if s.calm { 0. } else { (t * 1.3).sin() * 0.05 };
+            s.from(1.05, 2. + sway, -0.2, body)
+        };
         match s.bird.mode() {
             Mode::Lead => {
                 let x = 0.5 + (t * 2.).sin() * 0.35;
@@ -1156,7 +1173,7 @@ impl Game<'_> {
             }
         }
         let look = [-look[0].to_radians(), look[1].to_radians()];
-        s.bird.step(dt, to, -body.to_radians(), look);
+        s.bird.step(dt, to, -body.to_radians(), look, s.pet.is_some());
     }
     /// The kestrel, among the world's other creatures.
     pub(super) fn kestrel_bird(&self, camera: DVec3, out: &mut Vec<Vertex>) {
@@ -1164,13 +1181,13 @@ impl Game<'_> {
             return;
         }
         STAGE.with_borrow(|s| {
-            if s.birdless || s.place.is_none() {
+            if s.beside == "nobody" || s.place.is_none() {
                 return;
             }
             let uv = horizon_client::gfx::lightning::white_uv(&self.gui.atlas.font.white());
             let [x, y, z] = s.bird.at.floor().to_array().map(|n| n as i32);
             let light = u32::from(self.world.light(x, y, z));
-            s.bird.draw(camera, uv, (light >> 4) * 16 | ((light & 15) * 16) << 8, out);
+            s.bird.draw(camera, uv, (light >> 4) * 16 | ((light & 15) * 16) << 8, out, s.pet.as_ref().map(|p| (p, s.calm)));
         });
     }
 

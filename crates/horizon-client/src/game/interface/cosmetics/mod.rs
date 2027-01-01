@@ -9,7 +9,7 @@
 
 pub(super) mod emote_wheel;
 pub(super) mod emotes;
-mod fx;
+pub(super) mod fx;
 mod settings;
 
 use super::Game;
@@ -288,6 +288,15 @@ pub(super) fn slot_image(item: &Item) -> Vec<u8> {
         rgba[y * 64 * 4..y * 64 * 4 + row.len()].copy_from_slice(row);
     }
     rgba
+}
+
+/// The part of a skin slot that `slot_image` filled.
+pub(super) fn corner(item: &Item, [u0, v0, u1, v1]: [f32; 4]) -> [f32; 4] {
+    let (w, h) = (
+        item.texture.width as f32 / 64.0,
+        item.texture.height as f32 / 64.0,
+    );
+    [u0, v0, u0 + (u1 - u0) * w, v0 + (v1 - v0) * h]
 }
 
 /// Which slots an avatar's gear covers: a helmet or head item hides a hat, an elytra or a cape
@@ -676,17 +685,13 @@ impl Seat {
     /// corner of its slot. None until it is there (it is put there next frame).
     fn uv(&mut self, item: &Arc<Item>, get: impl Fn(u64) -> Option<[f32; 4]>) -> Option<[f32; 4]> {
         let id = self.kept(item).sprite;
-        let Some([u0, v0, u1, v1]) = get(id) else {
+        let Some(slot) = get(id) else {
             if !self.wanted.contains(&id) {
                 self.wanted.push(id);
             }
             return None;
         };
-        let (w, h) = (
-            item.texture.width as f32 / 64.0,
-            item.texture.height as f32 / 64.0,
-        );
-        Some([u0, v0, u0 + (u1 - u0) * w, v0 + (v1 - v0) * h])
+        Some(corner(item, slot))
     }
 
     /// The name tag style in `worn`: its badge and its line's colour. None until the badge is in

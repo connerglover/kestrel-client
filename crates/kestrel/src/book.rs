@@ -10,6 +10,8 @@ pub const HIDE: i32 = 1;
 pub const USE: i32 = 2;
 /// Heads of those who wrote in the chat count from here, and the list's from 0.
 const FACE: usize = 1000;
+/// Sparrow's icon before a name, and a pixel after it.
+const ICON: f32 = 12.;
 const FACES: usize = 500;
 
 pub fn about(what: &str) -> Value {
@@ -143,7 +145,7 @@ impl Book {
         let one = |o: &Listed| {
             json!({
                 "name": spans(&o.name.runs, usual, classic), "ping": o.ping, "away": o.away,
-                "own": o.own, "score": plain(&o.score),
+                "own": o.own, "icon": o.icon, "score": plain(&o.score),
             })
         };
         let most = |wide: fn(&Listed) -> f32| all.iter().map(wide).fold(0., f32::max);
@@ -155,7 +157,7 @@ impl Book {
         };
         json!({"players": {
             "count": p.all.len(), "all": all.iter().map(one).collect::<Value>(),
-            "wide": most(|o| o.name.wide), "points": points, "hearts": p.hearts == Some(true),
+            "wide": most(|o| o.name.wide + if o.icon { ICON } else { 0. }), "points": points, "hearts": p.hearts == Some(true),
             "heads": p.heads, "above": lines(&p.above), "below": lines(&p.below),
         }})
     }
@@ -194,6 +196,7 @@ mod tests {
                 runs: vec![run("Wren")],
                 wide: 24.,
             },
+            icon: true,
             ..Listed::default()
         };
         let players = Players {
@@ -201,7 +204,7 @@ mod tests {
             ..Players::default()
         };
         let news = book.list(Some(&players), true);
-        assert_eq!(news["players"]["wide"], 24.);
+        assert_eq!(news["players"]["wide"], 36.);
         assert_eq!(book.head(0), Some(9));
         assert_eq!(book.list(None, true)["players"], Value::Null);
         assert_eq!(book.head(0), None);

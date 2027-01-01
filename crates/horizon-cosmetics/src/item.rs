@@ -8,7 +8,7 @@ use serde::Deserialize;
 pub const FORMAT: u32 = 1;
 /// Vertices one item may draw (4 per face): 21 boxes. A player's own
 /// model and its outer layer are 288.
-pub const MAX_VERTICES: usize = 512;
+pub const MAX_VERTICES: usize = 576;
 /// The largest texture side: an item's texture fits one skin slot of the
 /// game's atlas.
 pub const MAX_TEXTURE: u32 = 64;

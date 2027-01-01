@@ -610,10 +610,8 @@ mod tests {
             click: Some(ClickEvent::ChangePage(page)),
             ..Style::default()
         };
-        let mut text = Text::literal("My first page");
-        text.spans[0].style = to(3);
-        let mut other = Text::literal("\nand another");
-        other.spans[0].style = Style::default();
+        let text = Text::styled("My first page", to(3));
+        let other = Text::styled("\nand another", Style::default());
         let (lines, styles) = page_lines(&text.append(other));
         assert_eq!(lines.len(), 2);
         assert_eq!(lines[0].len(), 1);

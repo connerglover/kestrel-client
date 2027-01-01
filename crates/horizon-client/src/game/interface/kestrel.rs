@@ -364,6 +364,8 @@ impl Game<'_> {
             return false;
         }
         let lists = seam::answer(|a| a.lists);
+        let shown = list.map(|(players, _)| tab_list::ordered_players(players, &self.score.board));
+        super::kestrel_looks::listed(shown.iter().flatten().map(|p| p.uuid));
         let now = list.filter(|_| lists).map(|(players, heads)| {
             let board = &self.score.board;
             let objective = board.display_objective(sb::SLOT_LIST);
@@ -380,6 +382,7 @@ impl Game<'_> {
                     ping: p.latency,
                     away,
                     own: p.name == me,
+                    icon: super::kestrel_looks::icon(p.uuid, p.name == me),
                     score: points.map(|p| self.kestrel_words(&p)).unwrap_or_default(),
                 }
             };

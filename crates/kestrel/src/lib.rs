@@ -252,6 +252,7 @@ impl Inside {
         out.0.resize(ROOM, 0);
         let host = Host::open(share, &mut Block::new(&mut out.0))?;
         self.changes = host.change_names().split(',').map(Into::into).collect();
+        self.online.owns(host.owned());
         self.host = Some(host);
         log::info!("Sparrow is ready.");
         Ok(())
@@ -535,6 +536,9 @@ impl Sparrow for Inside {
         if o.tick(self.began.elapsed().as_secs_f64(), name.unwrap_or_default(), name.is_some()) {
             self.menus.tell("online", o.data());
         }
+        if let (Some(host), Some(ids)) = (&mut self.host, o.bought()) {
+            host.owns(ids);
+        }
         // Whoever follows somebody leaves first, and the world is saved on the way.
         if self.now.menu == Menu::Home {
             if let Some((address, _)) = self.follow.take() {
@@ -546,20 +550,27 @@ impl Sparrow for Inside {
         }
         let ids: Vec<_> = near.iter().map(|id| format!("{id:032x}")).collect();
         o.near(&ids);
-        let wears = |id: u128, (look, emote): (kestrel_online::talk::Look, Option<(String, f64)>)| Wears {
+        type Look = Option<(kestrel_online::talk::Look, Option<(String, f64)>)>;
+        let wears = |id: u128, icon: bool, look: Look| {
+            let (look, emote) = look.or_else(|| icon.then(Default::default))?;
+            Some(Wears {
             id,
+            icon,
             cape: look.cape,
             hat: look.hat,
             wings: look.wings,
+            shoulder: look.shoulder,
+            companion: look.companion,
             emote: emote.map(|(name, since)| (name, since as f32)),
+            })
         };
         let all = near.iter().zip(&ids);
         kestrel_seam::Online {
             there: o.there(),
             on: o.on(),
             join: o.join(),
-            mine: o.mine().map(|m| wears(0, m)),
-            all: all.filter_map(|(id, text)| Some(wears(*id, o.look(text)?))).collect(),
+            mine: o.me().and_then(|me| wears(0, o.icon(&me), o.look(&me))),
+            all: all.filter_map(|(id, text)| wears(*id, o.icon(text), o.look(text))).collect(),
         }
     }
     fn joined(&mut self, well: bool) {

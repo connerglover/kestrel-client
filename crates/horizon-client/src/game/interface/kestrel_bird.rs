@@ -1,6 +1,8 @@
 //! The kestrel on the player's shoulder in the main menu, as `Bird.java` has it. No world ever
 //! has one.
 use glam::{DMat4, DVec3};
+use horizon_cosmetics::{Item, Part};
+use std::collections::HashMap;
 use super::Vertex;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -142,6 +144,74 @@ fn part(from: DMat4, at: [f64; 3], [x, y, z]: [f64; 3]) -> DMat4 {
     from * DMat4::from_translation(at.into()) * turn
 }
 
+/// Somebody from Sparrow's store in the bird's place.
+pub(super) struct Pet(Item);
+impl Pet {
+    /// From a model in the store's format.
+    pub fn read(model: &str) -> Option<Self> {
+        let mut model: serde_json::Value = serde_json::from_str(model).ok()?;
+        // The slot `menu` is Sparrow's own. A hat may be as large as these are.
+        (model["slot"], model["bone"]) = ("head".into(), "head".into());
+        model.as_object_mut()?.remove("companion");
+        let item = Item::parse(model.to_string().as_bytes());
+        item.inspect_err(|e| log::warn!("This menu pet can't be drawn. {e}")).ok().map(Self)
+    }
+    /// One square for each pixel of its picture, since the bird's place has no pictures.
+    fn draw(&self, by: DMat4, ticks: f32, out: &mut Out<'_>) {
+        let mut poses = HashMap::new();
+        self.0.animate(ticks, |name, pose| _ = poses.insert(name.to_string(), pose));
+        // Models are upside down and look back, as the game's own do, with 16 steps to a block.
+        let by = by * DMat4::from_rotation_x(std::f64::consts::PI) * DMat4::from_scale(DVec3::splat(0.8));
+        self.part(&self.0.root, by, &poses, out);
+    }
+    fn part(&self, part: &Part, by: DMat4, poses: &HashMap<String, [f32; 9]>, out: &mut Out<'_>) {
+        let pose = poses.get(&part.name).unwrap_or(&part.pose);
+        let by = by * horizon_cosmetics::pose_matrix(*pose).as_dmat4();
+        let picture = &self.0.texture;
+        let size = [picture.width, picture.height].map(f64::from);
+        for face in &part.faces {
+            let corner = |i: usize| {
+                let [x, y, z, u, v] = face.vertices[i].map(f64::from);
+                (DVec3::new(x, y, z) / 16., [u * size[0], v * size[1]])
+            };
+            let ((at, from), (side, across), (up, along)) = (corner(0), corner(1), corner(3));
+            let far = |to: [f64; 2]| (to[0] - from[0]).hypot(to[1] - from[1]).round().max(1.) as u32;
+            let [wide, high] = [far(across), far(along)];
+            let normal = by.transform_vector3(DVec3::from(face.normal.map(f64::from))).normalize();
+            let normal = normal.to_array().map(|n| (n * 127.) as i8);
+            for (u, v) in (0..wide).flat_map(|u| (0..high).map(move |v| (u, v))) {
+                let place = |du: f64, dv: f64| [(f64::from(u) + du) / f64::from(wide), (f64::from(v) + dv) / f64::from(high)];
+                let [a, b] = place(0.5, 0.5);
+                let texel = |i: usize, most: u32| {
+                    let t = from[i] + (across[i] - from[i]) * a + (along[i] - from[i]) * b;
+                    (t.max(0.) as u32).min(most - 1) as usize
+                };
+                let start = (texel(1, picture.height) * picture.width as usize + texel(0, picture.width)) * 4;
+                let Some(&[r, g, b, a]) = picture.rgba.get(start..).and_then(|p| p.first_chunk()) else { continue };
+                if a < 26 {
+                    continue;
+                }
+                let point = |du: f64, dv: f64| {
+                    let [a, b] = place(du, dv);
+                    by.transform_point3(at + (side - at) * a + (up - at) * b).as_vec3().to_array()
+                };
+                out.to.extend([point(0., 0.), point(1., 0.), point(1., 1.), point(0., 1.)].map(|pos| Vertex {
+                    pos,
+                    uv: out.uv,
+                    layer: 2,
+                    color: u32::from_le_bytes([r, g, b, 255]),
+                    light: out.light,
+                    normal: [normal[0], normal[1], normal[2], 0],
+                    glint_uv: [0.; 2],
+                }));
+            }
+        }
+        for child in &part.children {
+            self.part(child, by, poses, out);
+        }
+    }
+}
+
 impl Bird {
     pub fn mode(&self) -> Mode {
         self.mode
@@ -150,11 +220,12 @@ impl Bird {
         (self.mode, self.since) = (to, 0.);
     }
     /// Move on toward a spot. `facing` is where somebody's shoulder points.
-    pub fn step(&mut self, dt: f64, spot: DVec3, facing: f64, look: [f64; 2]) {
+    pub fn step(&mut self, dt: f64, spot: DVec3, facing: f64, look: [f64; 2], pet: bool) {
         self.clock += dt;
         self.since += dt;
         self.look = look;
-        let air = self.mode != Perch;
+        // A pet never sits down.
+        let air = self.mode != Perch || pet;
         let pace = if self.mode == Lead { 30. } else { 5. };
         let near = if air { 1. - (-dt * pace).exp() } else { 1. };
         let by = (spot - self.at) * near;
@@ -176,13 +247,25 @@ impl Bird {
             self.roll = -off * 0.8;
             self.dip = -by.y.atan2(flat) * 0.7;
         } else {
+            if pet && self.mode != Lead {
+                let off = facing + 0.5 - self.turn;
+                self.turn += off.sin().atan2(off.cos()) * (dt * 3.).min(1.);
+            }
             self.roll *= 0.9;
             self.dip *= 0.9;
         }
     }
 
-    pub fn draw(&self, camera: DVec3, uv: [f32; 2], light: u32, to: &mut Vec<Vertex>) {
+    /// `pet` comes with whether it stands still.
+    pub fn draw(&self, camera: DVec3, uv: [f32; 2], light: u32, to: &mut Vec<Vertex>, pet: Option<(&Pet, bool)>) {
         let mut out = Out { to, uv, light };
+        let whole = DMat4::from_translation(self.at - camera)
+            * DMat4::from_rotation_y(self.turn)
+            * DMat4::from_rotation_x(self.dip)
+            * DMat4::from_rotation_z(self.roll);
+        if let Some((pet, still)) = pet {
+            return pet.draw(whole, if still { 0. } else { self.clock * 20. } as f32, &mut out);
+        }
         let t = self.clock;
         let air = self.mode != Perch;
         // Short glides between bursts, as kestrels fly.
@@ -194,11 +277,7 @@ impl Bird {
         let pace = if self.mode == Hover { 26. } else { 19. };
         let flap = (t * pace).sin() * (0.15 + 0.6 * burst);
         let (fold, open) = (self.fold, 1. - self.fold);
-        let whole = DMat4::from_translation(self.at - camera)
-            * DMat4::from_rotation_y(self.turn)
-            * DMat4::from_rotation_x(self.dip)
-            * DMat4::from_rotation_z(self.roll)
-            * DMat4::from_scale(DVec3::splat(STEP));
+        let whole = whole * DMat4::from_scale(DVec3::splat(STEP));
         let body = part(whole, [0.; 3], [self.lean, 0., 0.]);
         out.cuboid(body, [4.4, 4.6, 7.], [0.; 3], BACK);
         out.cuboid(body, [4., 2.6, 6.6], [0., -1.3, 0.5], BREAST);
@@ -239,6 +318,25 @@ impl Bird {
             if !air {
                 out.cuboid(body, [0.5, 2., 0.5], [s * 1.1, -3.4, 0.6], YELLOW);
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn every_menu_pet_of_the_store_can_be_drawn() {
+        let all = include_str!("../../../../../kestrel/crates/store/looks/cosmetics.json");
+        let all: serde_json::Value = serde_json::from_str(all).unwrap();
+        let pets: Vec<_> = { all.as_array().unwrap().iter() }.filter(|c| c["kind"] == "Menu pet").collect();
+        assert!(!pets.is_empty());
+        for pet in pets {
+            let model = Pet::read(&pet["model"].to_string()).expect("a model");
+            let mut out = Vec::new();
+            Bird::default().draw(DVec3::ZERO, [0.; 2], 0, &mut out, Some((&model, false)));
+            assert!(out.len() > 400, "{}", pet["id"]);
+            assert!(out.iter().all(|v| v.pos.iter().all(|n| n.abs() < 2.)), "{}", pet["id"]);
         }
     }
 }
