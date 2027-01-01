@@ -146,7 +146,7 @@
     ]},
     {"id": "home", "label": "Main menu", "controls": [
       {"id": "home_time", "label": "Time of day", "kind": "choice", "choices": ["As I left it", "My clock", "Day", "Evening", "Night"], "default": "As I left it", "note": "In the place behind the main menu."},
-      {"id": "home_bird", "label": "Bird", "kind": "toggle", "default": true, "note": "Sits on your shoulder and leads the way."}
+      {"id": "home_bird", "label": "Menu pet", "kind": "choice", "choices": ["Sparrow", "Snowy owl", "Bat", "Macaw", "Hummingbird", "Bumblebee", "Luna moth", "Little dragon", "Paper crane", "Cat with wings", "Phoenix", "Toucan", "Clockwork bird", "Hot-air balloon", "Little witch", "Nobody"], "default": "Sparrow", "note": "Waits beside you and leads the way."}
     ]},
     {"id": "general_game", "label": "Game", "controls": [
       {"id": "debug_less", "label": "Shorter F3 screen", "kind": "toggle", "default": false, "note": "Hides coordinates, for streaming and recording."},

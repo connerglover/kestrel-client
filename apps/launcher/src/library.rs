@@ -15,7 +15,7 @@ use kestrel_plugins::{
 };
 pub use kestrel_store::write_whole;
 use kestrel_store::{
-    Kept, Store, looks,
+    Kept, Store, cosmetics, looks,
     machine::Mine,
     own::{self, Backup, Checked, Facts, Look, Own, Part, Player, Why},
     rules::{At, Rules},
@@ -1119,6 +1119,12 @@ impl Library {
         done.map_err(stored)?;
         self.look_around();
         Ok(())
+    }
+    /// The menu pet of the profile, if it belongs to the player.
+    pub fn pet(&self) -> Option<&'static cosmetics::Cosmetic> {
+        let all = self.own.kestrel(self.profile().0);
+        let pet = all.get("game")?["home_bird"].as_str()?;
+        cosmetics::chosen(pet, &cosmetics::owned(&self.root))
     }
     /// What the profile uses of the settings that matter for speed.
     pub fn speed(&self) -> Mine {

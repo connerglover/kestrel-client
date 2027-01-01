@@ -23,7 +23,7 @@ use crate::{
     world::{Look, World},
 };
 use kestrel_editor::{Out, Stage};
-use kestrel_interface::{Ui, Value, clock};
+use kestrel_interface::{Ui, Value, clock, flight};
 use kestrel_overlay::{
     Ask, Hud, Info, Keys, Menu, Options, Shown, Status,
     hud::{self, Drawn, Gui},
@@ -42,7 +42,10 @@ use kestrel_plugins::{
     panel,
 };
 use kestrel_render::Part;
-use kestrel_store::machine::{Line, Machine, Mine};
+use kestrel_store::{
+    cosmetics,
+    machine::{Line, Machine, Mine},
+};
 use serde_json::json;
 use std::{
     collections::{BTreeSet, HashMap},
@@ -502,6 +505,7 @@ impl Host {
         let shaders = game.join("shaders");
         let (mut options, notice) = Options::open_with(&file, &shaders, 70.)?;
         options.knows(FAMILIAR_SETTING);
+        options.owns(cosmetics::owned(home));
         if cfg!(windows) {
             options.knows("raw_mouse");
         }
@@ -1833,6 +1837,15 @@ impl Host {
             self.announce(now, said.join(" "));
         }
     }
+    /// The server said what belongs to the player.
+    #[cfg(not(feature = "opengl"))]
+    pub fn owns(&mut self, ids: Vec<String>) {
+        if let Err(e) = cosmetics::set_owned(&self.home, &ids) {
+            let problem = format!("Sparrow could not remember what you bought. {e}");
+            self.menu.say(problem);
+        }
+        self.options.owns(ids);
+    }
     /// Tell the game how the main menu should be, when that is different.
     fn home(&mut self) {
         let o = &self.options;
@@ -1843,16 +1856,24 @@ impl Host {
             "Night" => "night",
             _ => "left",
         };
-        let (loud, bird) = (o.num("home_volume") / 100., o.on("home_bird"));
+        let loud = o.num("home_volume") / 100.;
+        // A model, or one of two words.
+        let pet = o.pet();
+        let beside = match pet {
+            Some(pet) => pet.model.to_string(),
+            None if o.text("home_bird") == cosmetics::NOBODY => "nobody".into(),
+            None => "bird".into(),
+        };
         let choice = vec![
             json!(hours),
             json!(o.on("home_sounds")),
             json!(loud),
-            json!(bird),
+            json!(beside),
             json!(o.on("calm")),
             json!(self.quiet),
         ];
         if choice != self.staged.0 {
+            flight::fly_with(pet.map(|p| p.flight()).as_deref());
             self.staged.0 = choice.clone();
             self.menu.request("home_choice", choice);
         }
@@ -1989,6 +2010,7 @@ impl Host {
                 options.revision = self.options.revision + 1;
                 self.speed.adapt = Default::default();
                 options.knows(FAMILIAR_SETTING);
+                options.owns(cosmetics::owned(&self.home));
                 if cfg!(windows) {
                     options.knows("raw_mouse");
                 }

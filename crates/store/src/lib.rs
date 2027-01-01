@@ -2,6 +2,7 @@
 //! with the style engine before committing it. No discovery, account or plugin activation.
 //! All mutations are staged until save. Re-open on conflict and review changes before retrying.
 
+pub mod cosmetics;
 mod disk;
 pub mod import;
 mod kept;

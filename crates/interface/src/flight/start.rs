@@ -1,6 +1,6 @@
 //! The start screen: a lantern in the dark, the bird, the name, and then the light opens
 //! onto the launcher.
-use super::{POSES, chance, dither, hex, mix, noise, pose, round};
+use super::{chance, dither, hex, mix, noise, poses, round};
 use crate::theme::Picture;
 use std::f64::consts::PI;
 
@@ -107,7 +107,7 @@ pub fn start([w, h]: [u32; 2], s: Start) -> Picture {
         b if b > -0.35 => 1,
         _ => 0,
     };
-    let pose = &POSES.get_or_init(|| [1.7, 1.42, 1.12].map(pose))[which];
+    let pose = &poses()[which];
     let [x, y] = s.bird([w, h]);
     let bx = round(x - 27. + drift((clock * 0.6).sin() * 3.));
     let by = round(y - 22. + drift((clock * 1.3).sin() * 2.));

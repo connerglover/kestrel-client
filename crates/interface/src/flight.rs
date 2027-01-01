@@ -6,7 +6,10 @@
 use crate::theme::Picture;
 mod start;
 pub use start::{OPENS, OVER, Start, start};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::{
+    sync::{Arc, LazyLock, RwLock},
+    time::{SystemTime, UNIX_EPOCH},
+};
 
 type Rgb = [f64; 3];
 /// Hour, the sky from top to horizon, the light on edges, and the darkest ground.
@@ -175,7 +178,6 @@ impl Canvas {
 
 pub struct Flight {
     size: [i32; 2],
-    poses: [Pose; 3],
     /// The sky with its stars, and the hour it is for.
     sky: Canvas,
     made: f64,
@@ -187,7 +189,6 @@ impl Flight {
         let size = size.map(|n| n.clamp(1, 4096) as i32);
         Self {
             size,
-            poses: [1.7, 1.42, 1.12].map(pose),
             sky: Canvas::new(size),
             made: -1.,
             cherry: false,
@@ -260,7 +261,8 @@ impl Flight {
         let (w, h, night) = (f64::from(c.w), f64::from(c.h), light.night);
         let drift = |n: f64| if still { 0. } else { n };
         let beat = (t * 9.).sin();
-        let pose = &self.poses[match beat {
+        let poses = poses();
+        let pose = &poses[match beat {
             _ if still => 0,
             b if b > 0.35 => 2,
             b if b > -0.35 => 1,
@@ -335,8 +337,7 @@ pub fn way([w, h]: [u32; 2], way: Way, land: Option<&Picture>) -> Picture {
         b if b > -0.35 => 1,
         _ => 0,
     };
-    let poses = POSES.get_or_init(|| [1.7, 1.42, 1.12].map(pose));
-    let pose = &poses[which];
+    let pose = &poses()[which];
     let x0 = round(way.bird[0] - 27. + drift((t * 0.6).sin() * 2.));
     let y0 = round(way.bird[1] - 22. + drift((t * 1.3).sin() * 2.));
     let (lx, ly) = (x0 + 27, y0 + pose.low + 5);
@@ -409,7 +410,36 @@ pub fn way([w, h]: [u32; 2], way: Way, land: Option<&Picture>) -> Picture {
         rgba,
     }
 }
-static POSES: std::sync::OnceLock<[Pose; 3]> = std::sync::OnceLock::new();
+static POSES: LazyLock<RwLock<Arc<[Pose; 3]>>> = LazyLock::new(|| RwLock::new(Arc::new(bird())));
+fn bird() -> [Pose; 3] {
+    [1.7, 1.42, 1.12].map(pose)
+}
+fn poses() -> Arc<[Pose; 3]> {
+    POSES.read().unwrap_or_else(|e| e.into_inner()).clone()
+}
+/// Who flies with the lantern from now on: a picture of three poses side by side, 54 by 50 each,
+/// or the bird.
+pub fn fly_with(pet: Option<&[u8]>) {
+    let pet = pet.and_then(|png| crate::theme::decode(png).ok());
+    let pet = pet.filter(|p| [p.width, p.height] == [162, 50]);
+    let new = pet.map_or_else(bird, |p| {
+        let cells = p.rgba.as_chunks::<4>().0;
+        [0, 54, 108].map(|from| {
+            let all = (0..50).flat_map(|y| (0..54).map(move |x| (x, y)));
+            let dots = all.filter_map(|(x, y)| {
+                let [r, g, b, a] = cells[y * 162 + from + x];
+                let color = u32::from_be_bytes([0, r, g, b]);
+                (a > 127).then_some((x as i32, y as i32, color))
+            });
+            let dots: Vec<_> = dots.collect();
+            // The lantern hangs below the middle, not below the tip of a wing.
+            let middle = dots.iter().filter(|d| (25..30).contains(&d.0));
+            let low = middle.map(|d| d.1).max().unwrap_or(25);
+            Pose { low, dots }
+        })
+    });
+    *POSES.write().unwrap_or_else(|e| e.into_inner()) = Arc::new(new);
+}
 
 /// The same view in each of the five shaders, from Competitive to Photoreal: an idea
 /// of each, not what the game draws.

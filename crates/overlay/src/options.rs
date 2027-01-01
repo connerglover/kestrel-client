@@ -4,7 +4,7 @@ use crate::style::Hud;
 use kestrel_interface::Value;
 use kestrel_render::Pack;
 use kestrel_scene::shader::settings::{Control, Kind, Settings, Values};
-use kestrel_store::looks;
+use kestrel_store::{cosmetics, looks};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -119,6 +119,8 @@ pub struct Options {
     limit: Option<(String, String)>,
     /// What keeps settings from doing anything, by setting.
     pub blocked: std::collections::BTreeMap<&'static str, String>,
+    /// Bought cosmetics, by id.
+    owned: Vec<String>,
 }
 
 /// These work without the game's help, so they are always shown.
@@ -316,6 +318,15 @@ impl Options {
                 false,
             );
         }
+        // And this was only a bird, or none.
+        match saved.game.get("home_bird") {
+            Some(serde_json::Value::Bool(false)) => {
+                let nobody = cosmetics::NOBODY.into();
+                saved.game.insert("home_bird".into(), nobody);
+            }
+            Some(serde_json::Value::Bool(true)) => _ = saved.game.remove("home_bird"),
+            _ => {}
+        }
         saved.hud.settle();
         accept(&game, &mut saved.game);
         for pad in saved.pads.values_mut() {
@@ -356,6 +367,7 @@ impl Options {
             held: Values::new(),
             limit: None,
             blocked: Default::default(),
+            owned: Vec::new(),
         };
         options.resolve();
         Ok((options, notice))
@@ -542,7 +554,27 @@ impl Options {
     }
     fn offers(&self, id: &str, value: &str) -> bool {
         let control = self.game.control(id);
-        control.is_some_and(|c| c.choices.iter().flatten().any(|v| v == value))
+        control.is_some_and(|c| self.choices(c).any(|v| v == value))
+    }
+    /// Without the menu pets that the player doesn't have.
+    fn choices<'a>(&'a self, c: &'a Control) -> impl Iterator<Item = &'a String> {
+        let all = c.choices.iter().flatten();
+        all.filter(|v| {
+            let pet = (c.id == "home_bird").then_some(v);
+            let pet = pet.and_then(|v| cosmetics::pet(v));
+            pet.is_none_or(|p| self.owned.contains(&p.id))
+        })
+    }
+    /// What belongs to the player, by id.
+    pub fn owns(&mut self, ids: Vec<String>) {
+        if self.owned != ids {
+            self.owned = ids;
+            self.revision += 1;
+        }
+    }
+    /// Who is beside the player on the main menu: a pet of theirs or, without one, the bird.
+    pub fn pet(&self) -> Option<&'static cosmetics::Cosmetic> {
+        cosmetics::chosen(self.text("home_bird"), &self.owned)
     }
     pub fn num(&self, id: &str) -> f32 {
         let values = self.values(false);
@@ -738,11 +770,12 @@ impl Options {
         let now = self.values(shader).get(id).cloned();
         let next = match (c.kind, &c.choices) {
             (Kind::Toggle, _) => serde_json::Value::Bool(now != Some(true.into())),
-            (Kind::Choice, Some(list)) => {
+            (Kind::Choice, Some(_)) => {
+                let list: Vec<_> = self.choices(c).collect();
                 let at = list
                     .iter()
-                    .position(|v| now.as_ref() == Some(&(&**v).into()));
-                (&*list[(at.unwrap_or(0) + 1) % list.len()]).into()
+                    .position(|v| now.as_ref() == Some(&(&***v).into()));
+                (&**list[(at.unwrap_or(0) + 1) % list.len()]).into()
             }
             _ => return,
         };
@@ -750,7 +783,7 @@ impl Options {
     }
     pub fn choose(&mut self, id: &str, value: &str) {
         if let Some((shader, c)) = self.find(id)
-            && c.choices.iter().flatten().any(|v| v == value)
+            && self.choices(c).any(|v| v == value)
         {
             self.put(shader, id, value.into());
         }
@@ -1063,7 +1096,7 @@ impl Options {
                     Kind::Choice => "choice",
                     Kind::Slider | Kind::Number => "slider",
                 };
-                let choices = c.choices.iter().flatten();
+                let choices = self.choices(c);
                 Value::map([
                     ("id", c.id.as_str().into()),
                     ("label", c.label.as_str().into()),
@@ -1288,6 +1321,38 @@ mod tests {
         assert!(!o.shaders());
     }
 
+    #[test]
+    fn only_menu_pets_of_the_player_can_be_chosen() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("options.json");
+        fs::write(&path, r#"{"schema": 1, "game": {"home_bird": false}}"#).unwrap();
+        let (mut o, problem) = Options::open(&path, 70.).unwrap();
+        assert_eq!((problem, o.text("home_bird")), (None, cosmetics::NOBODY));
+        // The setting knows all of them, by their names.
+        let all = o
+            .game
+            .control("home_bird")
+            .unwrap()
+            .choices
+            .clone()
+            .unwrap();
+        let pets = cosmetics::all().iter().filter(|c| c.kind == "Menu pet");
+        let pets = pets.map(|c| c.name.as_str());
+        let named = std::iter::once(cosmetics::BIRD).chain(pets);
+        assert!(all.iter().eq(named.chain([cosmetics::NOBODY])));
+        o.choose("home_bird", "Bat");
+        assert_eq!(o.text("home_bird"), cosmetics::NOBODY);
+        o.press("home_bird");
+        assert_eq!(o.text("home_bird"), cosmetics::BIRD);
+        o.owns(vec!["menu_pet_bat".into()]);
+        o.press("home_bird");
+        assert_eq!(o.pet().unwrap().name, "Bat");
+        // Refunded, and bought again.
+        o.owns(Vec::new());
+        assert!(o.pet().is_none());
+        o.owns(vec!["menu_pet_bat".into()]);
+        assert!(o.pet().is_some());
+    }
     #[test]
     fn favorites_and_recent_settings_are_kept() {
         let dir = tempfile::tempdir().unwrap();

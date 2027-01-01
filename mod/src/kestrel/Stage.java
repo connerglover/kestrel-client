@@ -905,7 +905,7 @@ final class Stage {
             look(first);
         } else if (name.equals("home_choice")) {
             quiet = args.get(6).getAsBoolean();
-            choose(first, args.get(2).getAsBoolean() && !quiet, args.get(3).getAsFloat(), args.get(4).getAsBoolean(),
+            choose(first, args.get(2).getAsBoolean() && !quiet, args.get(3).getAsFloat(), args.get(4).getAsString(),
                     args.get(5).getAsBoolean());
         }
     }
@@ -951,13 +951,14 @@ final class Stage {
     /** The player listens to something else. */
     private static boolean quiet;
 
-    static void choose(String hours, boolean sounds, float loud, boolean bird, boolean calm) {
+    static void choose(String hours, boolean sounds, float loud, String beside, boolean calm) {
         boolean other = !Stage.hours.equals(hours);
         Stage.hours = hours;
         Stage.sounds = sounds;
         Stage.calm = calm;
         Sounds.set(sounds, loud);
-        Bird.hidden = !bird;
+        Bird.hidden = beside.equals("nobody");
+        Pet.choose(beside);
         if (other) {
             time();
         }
@@ -1179,7 +1180,9 @@ final class Stage {
 
     private static void fly(double dt, double[] cam, double[] ahead, double[] right, double[] up, double body,
             double lookX, double lookY) {
-        double[] to = from(0.37, 1.6, 0, body);
+        // A pet with a lantern has no room on the shoulder and stays in the air beside it.
+        double[] to = Pet.now == null ? from(0.37, 1.6, 0, body)
+                : from(1.05, 2 + (calm ? 0 : Math.sin(clock * 1.3) * 0.05), -0.2, body);
         if (bird.mode == Bird.LEAD) {
             double x = 0.5 + Math.sin(clock * 2) * 0.35;
             double y = -0.3 + Math.sin(clock * 2.6) * 0.18;

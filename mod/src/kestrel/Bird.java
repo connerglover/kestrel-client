@@ -80,7 +80,7 @@ final class Bird extends Entity {
         since += dt;
         this.lookX = lookX;
         this.lookY = lookY;
-        boolean air = mode != PERCH;
+        boolean air = mode != PERCH || Pet.now != null;
         double near = air ? 1 - Math.exp(-dt * (mode == LEAD ? 30 : 5)) : 1;
         double[] by = {(spot[0] - x) * near, (spot[1] - y) * near, (spot[2] - z) * near};
         put(x + by[0], y + by[1], z + by[2]);
@@ -97,6 +97,10 @@ final class Bird extends Entity {
             roll = -off * 0.8;
             dip = -Math.atan2(by[1], flat) * 0.7;
         } else {
+            if (Pet.now != null && mode != LEAD) {
+                double off = facing + 0.5 - turn;
+                turn += Math.atan2(Math.sin(off), Math.cos(off)) * Math.min(1, dt * 3);
+            }
             roll *= 0.9;
             dip *= 0.9;
         }
@@ -241,6 +245,17 @@ final class Bird extends Entity {
 
         @Override
         public void render(Bird b, double x, double y, double z, float yaw, float part) {
+            if (Pet.now != null) {
+                GL11.glPushMatrix();
+                GL11.glTranslated(x, y, z);
+                GL11.glRotated(Math.toDegrees(b.turn), 0, 1, 0);
+                GL11.glRotated(Math.toDegrees(b.dip), 1, 0, 0);
+                GL11.glRotated(Math.toDegrees(b.roll), 0, 0, 1);
+                GL11.glColor4f(1, 1, 1, 1);
+                Pet.now.draw(Stage.calm() ? 0 : b.clock * 20);
+                GL11.glPopMatrix();
+                return;
+            }
             double t = b.clock;
             boolean air = b.mode != PERCH;
             // Short glides between bursts, as kestrels fly.

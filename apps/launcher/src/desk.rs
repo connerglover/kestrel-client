@@ -234,6 +234,8 @@ pub struct Desk {
     /// The id and face of everyone signed in, where it is known.
     faces: BTreeMap<String, (String, Rc<Picture>)>,
     flight: Option<Flight>,
+    /// Who flies there instead of the bird, by id.
+    pet: Option<&'static str>,
     /// The start screen while it shows: since when, how far a press moved it on, and
     /// its picture as themes know it.
     start: Option<(Option<Instant>, f64, Value)>,
@@ -328,6 +330,7 @@ impl Desk {
             updates: Updates::new(),
             faces: BTreeMap::new(),
             flight: None,
+            pet: None,
             start: None,
             sky: None,
             flew: [0; 2],
@@ -555,6 +558,11 @@ impl Desk {
 
     pub fn refresh(&mut self) {
         self.library.catch_up();
+        let pet = self.library.pet();
+        if self.pet != pet.map(|p| &*p.id) {
+            self.pet = pet.map(|p| &*p.id);
+            flight::fly_with(pet.map(|p| p.flight()).as_deref());
+        }
         let mut data = self.library.data();
         let list = themes::list(&self.library.root, &self.theme);
         // Crashes and damaged files show as a message where a theme has no
