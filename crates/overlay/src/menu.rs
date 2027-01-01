@@ -14,6 +14,7 @@ use kestrel_interface::{
     theme::{Picture, decode_small, read_from},
     ui::{Pointer, Press},
 };
+use kestrel_store::cosmetics;
 use std::{
     collections::{BTreeMap, BTreeSet},
     io::{self, Read},
@@ -879,6 +880,16 @@ impl Menu {
         }
         if let Some(all) = news.get("players") {
             self.players = Some(value(all));
+        }
+        let own = news.get("online").and_then(|o| o["own"].as_array());
+        for one in own.into_iter().flatten() {
+            let one = one["id"].as_str().and_then(cosmetics::get);
+            if let Some(one) = one.filter(|c| !self.asked.contains(&c.id)) {
+                self.asked.insert(one.id.clone());
+                if let Ok(picture) = decode_small(&one.picture(), SMALL) {
+                    self.ui.set_picture(&one.id, Rc::new(picture));
+                }
+            }
         }
         self.look_for_pictures();
         Ok(())
@@ -2744,7 +2755,7 @@ mod tests {
             |id: &str, name: &str| serde_json::json!({"id": id, "name": name, "own": id == "1"});
         let mut data = serde_json::json!({
             "there": true, "state": "off", "why": "", "said": "", "me": null, "seen": true, "place": false, "show": true, "open": true,
-            "look": {"cape": "", "hat": "", "wings": ""}, "friends": [], "asks": [], "blocked": [], "invites": [], "party": [], "leads": false, "went": null});
+            "look": {"cape": "", "hat": "", "wings": "", "shoulder": "", "companion": ""}, "own": [], "friends": [], "asks": [], "blocked": [], "invites": [], "party": [], "leads": false, "went": null});
         put(&mut w, &data);
         assert!(w.click("Online Play").is_empty());
         assert_eq!(w.click("Turn on"), ["online_do"]);
@@ -2763,6 +2774,15 @@ mod tests {
         }
         assert!(w.click("Look").is_empty());
         assert_eq!(w.click("Night"), ["online_do"]);
+        // Something from the store, and its emotes beside the free ones.
+        assert!(w.click("Pets").is_empty());
+        let own = |id: &str| {
+            let c = cosmetics::get(id).unwrap();
+            serde_json::json!({"id": c.id, "name": c.name, "kind": c.kind})
+        };
+        data["own"] = serde_json::json!([own("companion_little_ghost"), own("emote_cheer")]);
+        put(&mut w, &data);
+        assert_eq!(w.click("Little ghost"), ["online_do"]);
         assert!(w.click("Your data").is_empty());
         assert!(w.click("Delete everything").is_empty());
         assert_eq!(w.click("Delete it"), ["online_do"]);
@@ -2778,6 +2798,7 @@ mod tests {
         w.ui.set_state("page", "app".into());
         w.wait();
         assert_eq!(w.click("Sit"), ["online_do", "resume"]);
+        assert_eq!(w.click("Cheer"), ["online_do", "resume"]);
     }
 
     #[test]

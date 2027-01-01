@@ -1837,6 +1837,11 @@ impl Host {
             self.announce(now, said.join(" "));
         }
     }
+    /// What this computer remembers that the player bought.
+    #[cfg(not(feature = "opengl"))]
+    pub fn owned(&self) -> Vec<String> {
+        cosmetics::owned(&self.home)
+    }
     /// The server said what belongs to the player.
     #[cfg(not(feature = "opengl"))]
     pub fn owns(&mut self, ids: Vec<String>) {

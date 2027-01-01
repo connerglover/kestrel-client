@@ -1,4 +1,5 @@
 //! What Sparrow and its server say to each other. Everything the server can ever get stands here.
+use kestrel_store::cosmetics;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
@@ -18,19 +19,55 @@ pub const NEAR: usize = 300;
 /// How much of a key says about whom somebody asks. See `key`.
 pub const START: usize = 3;
 
-/// What someone wears. An empty name is nothing.
+/// What someone wears. An empty name is nothing, and what comes from the store has its name there.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Look {
     pub cape: String,
     pub hat: String,
     pub wings: String,
+    pub shoulder: String,
+    pub companion: String,
 }
 impl Look {
-    pub fn known(&self) -> bool {
-        let has = |all: &[&str], one: &str| one.is_empty() || all.contains(&one);
-        has(CAPES, &self.cape) && has(HATS, &self.hat) && has(WINGS, &self.wings)
+    /// Each part by its name in `Online::press`, with the store's kinds that go there.
+    fn parts(&mut self) -> [(&'static str, &mut String, &'static [&'static str]); 5] {
+        [
+            ("cape", &mut self.cape, &["Cape"]),
+            ("hat", &mut self.hat, &["Hat", "Face"]),
+            ("wings", &mut self.wings, &["Wings", "Back"]),
+            ("shoulder", &mut self.shoulder, &["Shoulder pet"]),
+            ("companion", &mut self.companion, &["Companion"]),
+        ]
     }
+    pub fn part(&mut self, name: &str) -> Option<&mut String> {
+        let mut all = self.parts().into_iter();
+        all.find(|p| p.0 == name).map(|p| p.1)
+    }
+    /// Leave out what doesn't exist or wasn't bought. `None` is for the look of somebody else,
+    /// whose purchases only the server knows.
+    pub fn without_others(mut self, owned: Option<&[String]>) -> Self {
+        for (name, one, kinds) in self.parts() {
+            let free = match name {
+                "cape" => CAPES,
+                "hat" => HATS,
+                "wings" => WINGS,
+                _ => &[],
+            };
+            if !free.contains(&&**one) && !sold(one, kinds, owned) {
+                one.clear();
+            }
+        }
+        self
+    }
+}
+fn sold(id: &str, kinds: &[&str], owned: Option<&[String]>) -> bool {
+    let one = cosmetics::get(id).filter(|c| kinds.contains(&&*c.kind));
+    one.is_some_and(|c| owned.is_none_or(|o| c.is_of(o)))
+}
+/// Whether there is such an emote, and whether this one may do it. See `Look::without_others`.
+pub fn is_emote(name: &str, owned: Option<&[String]>) -> bool {
+    EMOTES.contains(&name) || sold(name, &["Emote"], owned)
 }
 
 /// Someone's Minecraft ID, without dashes, and name.
@@ -59,6 +96,13 @@ pub enum Ask {
         salt: String,
         seen: bool,
         open: bool,
+    },
+    /// Not from a player but from the store, with its key: all that belongs to this player now.
+    /// The answer is `Tell::Owned`, once it is on the disk.
+    Owns {
+        key: String,
+        id: String,
+        items: Vec<String>,
     },
     /// Whether friends see that this player is online, and whether anyone may ask to be friends.
     Shows {
@@ -128,6 +172,10 @@ pub enum Tell {
     In {
         you: Person,
         look: Look,
+    },
+    /// What the player bought, by the store's names.
+    Owned {
+        items: Vec<String>,
     },
     People {
         friends: Vec<Friend>,

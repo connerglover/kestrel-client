@@ -13,6 +13,7 @@ use std::{
 
 const WREN: &str = "0123456789abcdef0123456789abcdef";
 const FINCH: &str = "fedcba9876543210fedcba9876543210";
+const KEY: &str = "a key that only the store and the server know";
 type Told = Arc<Mutex<HashMap<String, String>>>;
 
 /// Says who joined with which proof, as Mojang does.
@@ -90,7 +91,7 @@ fn two_players_meet_and_one_leaves_for_good() {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let address = format!("ws://{}", listener.local_addr().unwrap());
     let file = dir.join("all.json");
-    let server = Server::new(&file, &address, &mojang(told.clone())).unwrap();
+    let server = Server::new(&file, &address, &mojang(told.clone()), Some(KEY.into())).unwrap();
     std::thread::spawn(move || server.run(listener));
 
     let mut wren = One::new(dir, "Wren", &address, &told);
@@ -173,14 +174,59 @@ fn two_players_meet_and_one_leaves_for_good() {
         ["asks", "blocked", "friends", "look", "name", "open"]
     );
 
+    // The store sells a hat and a friend sees it. Somebody without its key sells nothing.
+    assert!(!sell(&address, "a wrong key", &["hat_nest"]));
+    both[0].online.press("hat", "hat_nest");
+    assert_eq!(both[0].online.data()["look"]["hat"], "");
+    assert!(sell(
+        &address,
+        KEY,
+        &["hat_nest", "emote_cheer", "menu_pet_bat"]
+    ));
+    until(&mut both, "sold", |d| {
+        d[0]["own"].as_array().unwrap().len() > d[1]["own"].as_array().unwrap().len()
+    });
+    assert_eq!(both[0].online.bought().unwrap().len(), 3);
+    assert!(both[0].online.bought().is_none());
+    both[0].online.press("hat", "hat_nest");
+    both[0].online.press("emote", "emote_cheer");
+    // It isn't Finch's.
+    both[1].online.press("hat", "hat_nest");
+    let sees = |both: &mut [&mut One], hat: &str| {
+        let start = Instant::now();
+        while both[1].online.look(WREN).is_none_or(|(l, _)| l.hat != hat) {
+            both.iter_mut().for_each(|o| o.turn());
+            assert!(start.elapsed().as_secs() < 20, "{hat}");
+        }
+    };
+    sees(&mut both, "hat_nest");
+    assert_eq!(both[1].online.data()["look"]["hat"], "");
+    // The money went back.
+    assert!(sell(&address, KEY, &["menu_pet_bat"]));
+    sees(&mut both, "");
+
     both[0].online.press("delete", "");
     until(&mut both, "deleted", |d| {
         d[0]["state"] == "off" && d[1]["friends"] == json!([])
     });
     let kept = std::fs::read_to_string(&file).unwrap();
     assert!(!kept.contains(WREN) && !kept.contains("Wren") && kept.contains(FINCH));
+    // What was bought belongs to the store, and stays.
+    let owned = std::fs::read_to_string(dir.join("owned.json")).unwrap();
+    assert!(owned.contains(WREN) && owned.contains("menu_pet_bat") && !owned.contains("hat_nest"));
     let left = both[1].online.look(WREN);
     assert!(left.is_none_or(|(look, _)| look == talk::Look::default()));
+}
+/// What the store's worker does after a payment.
+fn sell(address: &str, key: &str, items: &[&str]) -> bool {
+    let (mut socket, _) = tungstenite::connect(address).unwrap();
+    socket.read().unwrap();
+    let ask = json!({"say": "owns", "key": key, "id": WREN, "items": items});
+    socket
+        .send(tungstenite::Message::text(ask.to_string()))
+        .unwrap();
+    let answer = socket.read().ok().and_then(|m| m.into_text().ok());
+    answer.is_some_and(|t| t.contains("owned"))
 }
 #[test]
 fn nobody_gets_in_with_the_name_of_someone_else() {
@@ -190,7 +236,13 @@ fn nobody_gets_in_with_the_name_of_someone_else() {
     let address = format!("ws://{}", listener.local_addr().unwrap());
     // It thinks it is reached under another address, as if somebody passed the connection on.
     let file = dir.path().join("all.json");
-    let server = Server::new(&file, "wss://real.example", &mojang(told.clone())).unwrap();
+    let server = Server::new(
+        &file,
+        "wss://real.example",
+        &mojang(told.clone()),
+        Some(KEY.into()),
+    )
+    .unwrap();
     std::thread::spawn(move || server.run(listener));
     let mut wren = One::new(dir.path(), "Wren", &address, &told);
     wren.online.press("on", "");

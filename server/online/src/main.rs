@@ -11,7 +11,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let own = std::env::var("KESTREL_ONLINE_MOJANG").ok();
     let own = own
         .filter(|m| m.starts_with("http://127.0.0.1:") && address.starts_with("ws://127.0.0.1:"));
-    let server = Server::new(Path::new(file), address, own.as_deref().unwrap_or(MOJANG))?;
+    let mojang = own.as_deref().unwrap_or(MOJANG);
+    let key = std::env::var("KESTREL_ONLINE_KEY").ok();
+    let server = Server::new(Path::new(file), address, mojang, key)?;
     // Only this computer. Something with a certificate stands in front of it.
     let listener = TcpListener::bind(("127.0.0.1", port.parse()?))?;
     println!("Ready.");

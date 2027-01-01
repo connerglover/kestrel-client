@@ -34,6 +34,19 @@ impl Cosmetic {
     pub fn flight(&self) -> Vec<u8> {
         bytes(&self.flight)
     }
+    /// How long an emote goes on, in seconds.
+    pub fn seconds(&self) -> f64 {
+        let emote = &self.model["emote"];
+        if emote["loop"] == true {
+            10.
+        } else {
+            emote["length"].as_f64().unwrap_or(60.) / 20.
+        }
+    }
+    /// Everybody has it, or this one bought it.
+    pub fn is_of(&self, owned: &[String]) -> bool {
+        self.free || owned.contains(&self.id)
+    }
 }
 static ALL: LazyLock<Vec<Cosmetic>> = LazyLock::new(|| {
     serde_json::from_str(include_str!("../looks/cosmetics.json")).expect("the tests read it")
@@ -51,7 +64,7 @@ pub fn pet(name: &str) -> Option<&'static Cosmetic> {
 }
 /// The pet on the main menu by the setting for it, if it belongs to the player.
 pub fn chosen(setting: &str, owned: &[String]) -> Option<&'static Cosmetic> {
-    pet(setting).filter(|p| owned.contains(&p.id))
+    pet(setting).filter(|p| p.is_of(owned))
 }
 
 /// The ids of what was bought, as the server said it last.

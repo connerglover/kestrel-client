@@ -4808,6 +4808,9 @@ part OlTile(kind, l, on, wide) {
     text { text: on ? "Wearing it" : " "  size: 13  color: soft }
   }
 }
+part OlEmote(id, name, note, room) {
+  column { width: floor((room - 8) / 2) - 1  padding: 10  gap: 2  radius: 2  shrink: 0  fill: hover ? hovered : raised  label: "Show " + name  on click { online_do("emote", id) }  Name(name)  text { text: note  size: 13  color: soft } }
+}
 part OlLook(wide) {
   let side = wide > 560 ? 240 : 0
   let room = wide - (side > 0 ? side + 14 : 0)
@@ -4822,18 +4825,19 @@ part OlLook(wide) {
     }
     column {
       grow: 1  width: 0  gap: 12
-      row { self: start  padding: 2  gap: 2  radius: 2  fill: night  shrink: 0  each k in ["Capes", "Hats", "Wings", "Emotes"] { row { radius: 2  label: k  on click { set ol_kind = k  set ol_turn = k == "Hats" or k == "Emotes" ? 25 : 200 }  Pill(k, ol_kind == k) } } }
+      row { self: start  padding: 2  gap: 2  radius: 2  fill: night  shrink: 0  each k in ["Capes", "Hats", "Wings", "Pets", "Emotes"] { row { radius: 2  label: k  on click { set ol_kind = k  set ol_turn = k == "Capes" or k == "Wings" ? 200 : 25 }  Pill(k, ol_kind == k) } } }
       column {
         grow: 1  min_height: 0  scroll: true  gap: 12
         let four = floor((room - 24) / 4) - 1
         row {
           wrap: true  gap: 8
-          if ol_kind == "Capes" { each l in ol_capes { OlTile("cape", l, online.look.cape == pick(l, 0), four) } }
-          if ol_kind == "Hats" { each l in ol_hats { OlTile("hat", l, online.look.hat == pick(l, 0), four) } }
-          if ol_kind == "Wings" { each l in ol_wings { OlTile("wings", l, online.look.wings == pick(l, 0), four) } }
-          if ol_kind == "Emotes" { each l in ol_emotes { column { width: floor((room - 8) / 2) - 1  padding: 10  gap: 2  radius: 2  shrink: 0  fill: hover ? hovered : raised  label: "Show " + pick(l, 1)  on click { online_do("emote", pick(l, 0)) }  Name(pick(l, 1))  text { text: pick(l, 2)  size: 13  color: soft } } } }
+          if ol_kind == "Capes" { each l in ol_capes { OlTile("cape", l, online.look.cape == pick(l, 0), four) }  each p in filter(online.own, "kind", "Cape") { OlTile("cape", [p.id, p.name, p.id], online.look.cape == p.id, four) } }
+          if ol_kind == "Hats" { each l in ol_hats { OlTile("hat", l, online.look.hat == pick(l, 0), four) }  each p in filter(online.own, "kind", "Hat") { OlTile("hat", [p.id, p.name, p.id], online.look.hat == p.id, four) }  each p in filter(online.own, "kind", "Face") { OlTile("hat", [p.id, p.name, p.id], online.look.hat == p.id, four) } }
+          if ol_kind == "Wings" { each l in ol_wings { OlTile("wings", l, online.look.wings == pick(l, 0), four) }  each p in filter(online.own, "kind", "Wings") { OlTile("wings", [p.id, p.name, p.id], online.look.wings == p.id, four) }  each p in filter(online.own, "kind", "Back") { OlTile("wings", [p.id, p.name, p.id], online.look.wings == p.id, four) } }
+          if ol_kind == "Pets" { each p in filter(online.own, "kind", "Shoulder pet") { OlTile("shoulder", [p.id, p.name, p.id], online.look.shoulder == p.id, four) }  each p in filter(online.own, "kind", "Companion") { OlTile("companion", [p.id, p.name, p.id], online.look.companion == p.id, four) } }
+          if ol_kind == "Emotes" { each l in ol_emotes { OlEmote(pick(l, 0), pick(l, 1), pick(l, 2), room) }  each p in filter(online.own, "kind", "Emote") { OlEmote(p.id, p.name, "Yours", room) } }
         }
-        text { text: ol_kind == "Emotes" ? "Press B in a game to choose one. Click one here to see it on your player." : ol_kind == "Wings" ? "All of it is free. Click again to take it off. Wings go in place of a cape." : "All of it is free. Click again to take it off."  size: 13  color: soft  wrap: true }
+        text { text: ol_kind == "Emotes" ? "Press B in a game to choose one. Click one here to see it on your player." : ol_kind == "Wings" ? "Click again to take it off. Wings go in place of a cape." : ol_kind == "Pets" and len(filter(online.own, "kind", "Shoulder pet")) + len(filter(online.own, "kind", "Companion")) == 0 ? "You have no pets yet." : "Click again to take it off."  size: 13  color: soft  wrap: true }
       }
     }
   }
@@ -4917,7 +4921,17 @@ part OlEmotes() {
     box {
       absolute: true  left: 50%  top: 50%  x: -50%  y: -50%  width: size  height: size
       enter 120ms out { opacity: 0  scale: 0.94 }
-      if ol_on {
+      if ol_on and len(filter(online.own, "kind", "Emote")) {
+        // More than fit around the middle.
+        box {
+          absolute: true  left: 0  top: 0  right: 0  bottom: 0  align: center  justify: center
+          row {
+            padding: 12  gap: 8  wrap: true  justify: center  radius: 4  fill: base  max_height: 100%  scroll: true
+            each l in ol_emotes { row { radius: 2  label: pick(l, 1)  on click { online_do("emote", pick(l, 0))  resume() }  Btn(pick(l, 1), false) } }
+            each p in filter(online.own, "kind", "Emote") { row { radius: 2  label: p.name  on click { online_do("emote", p.id)  resume() }  Btn(p.name, false) } }
+          }
+        }
+      } else if ol_on {
         each l in ol_emotes {
           let at = pick(ol_ring, index)
           row { absolute: true  left: size * (0.5 + pick(at, 0))  top: size * (0.5 + pick(at, 1))  x: -50%  y: -50%  radius: 2  label: pick(l, 1)  on click { online_do("emote", pick(l, 0))  resume() }  Btn(pick(l, 1), false) }

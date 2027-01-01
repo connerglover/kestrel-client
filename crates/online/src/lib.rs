@@ -3,6 +3,7 @@
 mod link;
 pub mod talk;
 
+use kestrel_store::cosmetics;
 use link::{Did, Link};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -23,7 +24,7 @@ fn long(emote: &str) -> f64 {
     match emote {
         "sit" => 10.,
         "dance" => 8.,
-        _ => 3.,
+        _ => cosmetics::get(emote).map_or(3., |c| c.seconds()),
     }
 }
 /// What stays on this computer.
@@ -75,6 +76,8 @@ pub struct Online {
     why: String,
     you: Option<Person>,
     look: Look,
+    /// What belongs to the player, and whether the server just said so.
+    owned: (Vec<String>, bool),
     friends: Vec<Friend>,
     asks: Vec<Person>,
     blocked: Vec<Person>,
@@ -118,6 +121,7 @@ impl Online {
             why: String::new(),
             you: None,
             look: Look::default(),
+            owned: Default::default(),
             friends: Vec::new(),
             asks: Vec::new(),
             blocked: Vec::new(),
@@ -234,6 +238,15 @@ impl Online {
         }
     }
 
+    /// What this computer remembers, until the server says more.
+    pub fn owns(&mut self, items: Vec<String>) {
+        (self.owned, self.new) = ((items, false), true);
+    }
+    /// What the server just said that belongs to the player, once.
+    pub fn bought(&mut self) -> Option<Vec<String>> {
+        std::mem::take(&mut self.owned.1).then(|| self.owned.0.clone())
+    }
+
     fn hear(&mut self, tell: Tell) {
         match tell {
             Tell::Hello { .. } => {}
@@ -242,6 +255,11 @@ impl Online {
                 (self.you, self.look, self.state) = (Some(you), look, State::On);
                 self.why.clear();
                 self.place();
+            }
+            Tell::Owned { items } => {
+                let look = std::mem::take(&mut self.look);
+                self.look = look.without_others(Some(&items));
+                self.owned = (items, true);
             }
             Tell::People {
                 friends,
@@ -268,7 +286,8 @@ impl Online {
             }
             Tell::Looks { all } => {
                 for (key, look) in all {
-                    if look.known() && look != Look::default() {
+                    let look = look.without_others(None);
+                    if look != Look::default() {
                         self.looks.insert(key, look);
                     } else {
                         self.looks.remove(&key);
@@ -276,7 +295,7 @@ impl Online {
                 }
             }
             Tell::Emote { key, name } => {
-                if talk::EMOTES.contains(&&*name) {
+                if talk::is_emote(&name, None) {
                     let until = self.now + long(&name);
                     self.emotes.insert(key, (name, until));
                 }
@@ -423,22 +442,19 @@ impl Online {
                 }
                 self.keep();
             }
-            "cape" | "hat" | "wings" => {
+            "cape" | "hat" | "wings" | "shoulder" | "companion" => {
                 let mut look = self.look.clone();
-                let one = match what {
-                    "cape" => &mut look.cape,
-                    "hat" => &mut look.hat,
-                    _ => &mut look.wings,
-                };
-                *one = if *one == which { String::new() } else { id() };
-                if look.known() && self.on() {
+                if let Some(one) = look.part(what) {
+                    *one = if *one == which { String::new() } else { id() };
+                }
+                if self.on() && look.clone().without_others(Some(&self.owned.0)) == look {
                     self.look = look.clone();
                     self.send(Ask::Wear(look));
                 }
             }
             "emote" => {
                 if let Some(y) = self.you.clone().filter(|_| self.on())
-                    && talk::EMOTES.contains(&which)
+                    && talk::is_emote(which, Some(&self.owned.0))
                 {
                     let key = self.key(&y.id);
                     self.emotes.insert(key, (id(), self.now + long(which)));
@@ -499,6 +515,9 @@ impl Online {
             "me": me.map(|y| &y.name),
             "seen": k.seen, "place": k.place, "show": k.show, "open": k.open,
             "look": self.look,
+            // Of the store, what the player can use. Pictures have the name of the item.
+            "own": cosmetics::all().iter().filter(|c| c.is_of(&self.owned.0))
+                .map(|c| json!({"id": c.id, "name": c.name, "kind": c.kind})).collect::<Value>(),
             "friends": self.friends.iter().map(|f| json!({
                 "id": f.id, "name": f.name, "online": f.online, "party": f.party,
                 "place": place(&f.place), "with": in_party(&f.id),

@@ -44,6 +44,8 @@ struct Party {
 #[derive(Default)]
 pub struct Hall {
     pub all: BTreeMap<String, Kept>,
+    /// What the store sold, by Minecraft ID. It stays when somebody deletes the rest.
+    pub owned: BTreeMap<String, Vec<String>>,
     names: HashMap<String, String>,
     keys: BTreeMap<String, String>,
     here: HashMap<String, Here>,
@@ -54,7 +56,7 @@ pub struct Hall {
     pub new: bool,
 }
 impl Hall {
-    pub fn new(all: BTreeMap<String, Kept>) -> Self {
+    pub fn new(all: BTreeMap<String, Kept>, owned: BTreeMap<String, Vec<String>>) -> Self {
         let names = all
             .iter()
             .map(|(id, k)| (k.name.to_lowercase(), id.clone()));
@@ -62,6 +64,7 @@ impl Hall {
             names: names.collect(),
             keys: all.keys().map(|id| (key(id), id.clone())).collect(),
             all,
+            owned,
             ..Self::default()
         }
     }
@@ -167,10 +170,35 @@ impl Hall {
         self.gone.remove(id);
         let you = self.person(id);
         self.tell(id, Tell::In { you, look });
+        let items = self.bought(id).to_vec();
+        self.tell(id, Tell::Owned { items });
         self.people(id);
         self.tell_party(id);
         self.show(id);
         self.sessions
+    }
+    fn bought(&self, id: &str) -> &[String] {
+        self.owned.get(id).map_or(&[], |o| o)
+    }
+    /// The store says what belongs to this player now, which is less after a refund.
+    pub fn owns(&mut self, id: &str, items: Vec<String>) {
+        self.new = true;
+        if let Some(k) = self.all.get_mut(id) {
+            let look = k.look.clone().without_others(Some(&items));
+            if look != k.look {
+                k.look = look.clone();
+                self.wears(id, look);
+            }
+        }
+        let tell = Tell::Owned {
+            items: items.clone(),
+        };
+        self.tell(id, tell);
+        if items.is_empty() {
+            self.owned.remove(id);
+        } else {
+            self.owned.insert(id.into(), items);
+        }
     }
     pub fn go(&mut self, id: &str, session: u64, now: Instant) {
         if self.here.get(id).is_none_or(|h| h.session == session) {
@@ -252,7 +280,7 @@ impl Hall {
         }
         match ask {
             // Only once, and before the hall.
-            Ask::Login { .. } => {}
+            Ask::Login { .. } | Ask::Owns { .. } => {}
             Ask::Shows { seen, open } => {
                 if self.mine(me).open != open {
                     self.mine(me).open = open;
@@ -283,17 +311,19 @@ impl Hall {
                 }
             }
             Ask::Wear(look) => {
-                if look.known() && self.all.get(me).is_some_and(|k| k.look != look) {
+                let fits = look.clone().without_others(Some(self.bought(me))) == look;
+                if fits && self.all.get(me).is_some_and(|k| k.look != look) {
                     self.mine(me).look = look.clone();
                     self.wears(me, look);
                 }
             }
             Ask::Emote { name } => {
+                let has = is_emote(&name, Some(self.bought(me)));
                 let Some(h) = self.here.get_mut(me) else {
                     return;
                 };
                 let early = |at: Instant| now.duration_since(at) < Duration::from_millis(700);
-                if !EMOTES.contains(&&*name) || h.emoted.is_some_and(early) {
+                if !has || h.emoted.is_some_and(early) {
                     return;
                 }
                 h.emoted = Some(now);

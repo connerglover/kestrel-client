@@ -30,6 +30,10 @@ const RATE: f64 = 8.;
 pub struct Server {
     hall: Mutex<Hall>,
     file: PathBuf,
+    /// Who bought what, in a file beside it.
+    owned: PathBuf,
+    /// Whoever knows this is the store. Without one nobody is.
+    key: Option<String>,
     /// Held while writing, so that an older state never lands on a newer one.
     disk: Mutex<()>,
     /// How players reach it, exactly as Sparrow knows it.
@@ -42,17 +46,27 @@ type Socket = WebSocket<TcpStream>;
 fn held<T>(lock: &Mutex<T>) -> MutexGuard<'_, T> {
     lock.lock().unwrap_or_else(|e| e.into_inner())
 }
+/// Broken data stops the server instead of being written over.
+fn open<T: serde::de::DeserializeOwned>(file: &Path) -> io::Result<BTreeMap<String, T>> {
+    match fs::read(file) {
+        Ok(bytes) => Ok(serde_json::from_slice(&bytes)?),
+        Err(e) if e.kind() == ErrorKind::NotFound => Ok(BTreeMap::new()),
+        Err(e) => Err(e),
+    }
+}
 impl Server {
-    /// Broken data stops it instead of being written over.
-    pub fn new(file: &Path, address: &str, mojang: &str) -> io::Result<Arc<Self>> {
-        let all: BTreeMap<String, Kept> = match fs::read(file) {
-            Ok(bytes) => serde_json::from_slice(&bytes)?,
-            Err(e) if e.kind() == ErrorKind::NotFound => BTreeMap::new(),
-            Err(e) => return Err(e),
-        };
+    pub fn new(
+        file: &Path,
+        address: &str,
+        mojang: &str,
+        key: Option<String>,
+    ) -> io::Result<Arc<Self>> {
+        let owned = file.with_file_name("owned.json");
         Ok(Arc::new(Self {
-            hall: Mutex::new(Hall::new(all)),
+            hall: Mutex::new(Hall::new(open::<Kept>(file)?, open(&owned)?)),
             file: file.into(),
+            owned,
+            key: key.filter(|k| k.len() >= 32),
             disk: Mutex::new(()),
             address: address.into(),
             mojang: mojang.into(),
@@ -67,9 +81,11 @@ impl Server {
             return Ok(());
         }
         let bytes = serde_json::to_vec(&hall.all)?;
+        let owned = serde_json::to_vec(&hall.owned)?;
         hall.new = false;
         drop(hall);
-        let done = kestrel_store::write_whole(&self.file, &bytes);
+        let done = kestrel_store::write_whole(&self.file, &bytes)
+            .and_then(|()| kestrel_store::write_whole(&self.owned, &owned));
         if done.is_err() {
             held(&self.hall).new = true;
         }
@@ -126,6 +142,16 @@ impl Server {
         let (came, mut login) = (Instant::now(), None);
         while login.is_none() && came.elapsed().as_secs() < 45 {
             login = read(&mut socket)?;
+        }
+        if let Some(Ask::Owns { key, id, items }) = login {
+            // Compared as hashes, so that the time it takes says nothing about the key.
+            let known = self.key.as_ref().map(|k| talk::key(k));
+            if known != Some(talk::key(&key)) || !talk::is_id(&id) {
+                return None;
+            }
+            held(&self.hall).owns(&id, items.clone());
+            self.save().ok()?;
+            return write(&mut socket, &Tell::Owned { items });
         }
         let Some(Ask::Login {
             name,
