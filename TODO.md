@@ -26,6 +26,7 @@ The owner asked for this plan on 2026-12-22. New screens start as one clickable 
 - [x] The HUD editor took Now playing for a part of Minecraft, so it couldn't be turned off there.
 - [x] On a server, terrain is only kept and searched as far as the server sends it ([evidence](docs/real-game.md#the-servers-render-distance)). Open: the gain on a real graphics card and a real server.
 - [x] The F3 screen in groups with settings like BetterF3's.
+- [x] Tighten the grouped F3 lines and group breaks shown in the owner's 2026-12-31 screenshot. A headless layout test checks the spacing; visual confirmation in a live game remains open.
 - [x] What a server bans stays off there from the start, but the player can turn that off, and the plugin list says clearly that the server is the reason.
 - [x] Not Enough Animations for 1.8.9: what the first person shows, others see in the third person too.
 - [x] All of OptiFine's resource pack features: animated textures (Animatica), containers (OptiGUI), entity models (Entity Model Features), entity textures and skins (Entity Texture Features), items, colors, glowing parts and natural textures ([evidence](docs/real-game.md#optifine-resource-packs)). Open: a finished pack from the internet.

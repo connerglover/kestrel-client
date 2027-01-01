@@ -326,6 +326,8 @@ The Debug screen plugin sorts the lines into twelve groups, like [BetterF3](http
 
 Tried on 2026-12-26 in a world of one's own: the usual groups, sliding in, moved and recolored groups with both graphs, the crosshair instead of the axes, and Minecraft's own lines. Not tried: a server that asks for less information, and a graphics card.
 
+On 2026-12-31 the owner showed that grouped F3 lines and the blank rows between groups occupied too much height at 2000 × 1125. The Kestrel HUD theme now uses an 8-unit line pitch and a 3-unit group break in its non-Classic look, while Classic keeps its 9-unit pitch. `debug_lines_and_group_breaks_stay_compact` checks the measured text positions in a headless layout. The updated theme has not yet been checked in a live game.
+
 ### What a server's rules forbid
 
 `NO_AIM` in `crates/bridge/src/book.rs` lists the servers whose rules Kestrel knows, now only Hypixel. "Keep to servers' rules" on the page Every plugin is on from the start. There the game doesn't tell plugins what such rules forbid, their readouts are hidden, a message names them after joining, and the list of plugins says why each is off. The player can turn it off. The note says that a server may ban for it.

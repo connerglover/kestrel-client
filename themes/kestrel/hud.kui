@@ -598,21 +598,22 @@ part Facts(lines, far, back, s) {
   let own = plugins.debug.opt
   let dark = not back ? #00000000 : own.own_back ? alpha(own.back_color, own.back_strength) : classic ? #50505090 : look.back
   let shade = own.shadow ? s : 0
+  let row_h = classic ? 9 * s : 8 * s
   column {
     align: far ? end : start
     each l in lines {
       if l.wide > 0 {
         row {
-          height: 9 * s  align: center  fill: dark  padding: classic ? [0, s] : [0, 4 * s]
+          height: row_h  align: center  fill: dark  padding: classic ? [0, s] : [0, 4 * s]
           font: classic ? "Minecraft" : look.game ? look.font : look.word_font  size: (classic or look.game ? 8 : 6) * s  weight: classic or look.game ? 400 : 600
           if l.name {
-            text { text: l.name  line: 1.2  color: l.tint  shrink: 0  shadow: shade  shadow_tint: 0.247 }
-            text { text: ":"  line: 1.2  color: l.tint  margin: [0, 3 * s, 0, 0]  shrink: 0  shadow: shade  shadow_tint: 0.247 }
-            text { runs: l.value  line: 1.2  color: #ffffff  shrink: 0  shadow: shade  shadow_tint: 0.247 }
+            text { text: l.name  line: 1  color: l.tint  shrink: 0  shadow: shade  shadow_tint: 0.247 }
+            text { text: ":"  line: 1  color: l.tint  margin: [0, 3 * s, 0, 0]  shrink: 0  shadow: shade  shadow_tint: 0.247 }
+            text { runs: l.value  line: 1  color: #ffffff  shrink: 0  shadow: shade  shadow_tint: 0.247 }
           } else if classic { Flat(l.runs, s) }
-          else { text { runs: l.runs  line: 1.2  color: look.text  shrink: 0 } }
+          else { text { runs: l.runs  line: 1  color: look.text  shrink: 0 } }
         }
-      } else { box { height: 9 * s  width: 1 } }
+      } else { box { height: classic ? 9 * s : 3 * s  width: 1 } }
     }
   }
 }
@@ -813,7 +814,7 @@ screen hud {
       if game.debug.frames { box { label: "Debug screen, frames"  absolute: true  left: 2 * u  bottom: 2 * u  Frames(game.debug.frames, u) } }
       if game.debug.time { box { label: "Debug screen, time"  absolute: true  right: 2 * u  bottom: 2 * u  Time(game.debug.time, u) } }
       // Smaller when there are more lines than fit.
-      let tall = 9 * facts.set.size * max(1, max(len(game.debug.left), len(game.debug.right)))
+      let tall = (classic ? 9 : 8) * facts.set.size * max(1, max(len(game.debug.left), len(game.debug.right)))
       let small = u * facts.set.size * min(1, (gui.h - 2) / tall)
       box { label: "Debug screen, left"  absolute: true  left: u  top: u  FactsIn(facts.opt.slide, game.debug.left, false, facts.set.back == 1, small) }
       box { label: "Debug screen, right"  absolute: true  right: u  top: u  box { x: classic ? gui.w * u - width : 0  FactsIn(facts.opt.slide, game.debug.right, true, facts.set.back == 1, small) } }

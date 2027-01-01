@@ -812,6 +812,74 @@ impl Hud {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use kestrel_interface::ui::{Paint as DrawPaint, Shade};
+
+    #[test]
+    fn debug_lines_and_group_breaks_stay_compact() {
+        let (theme, problem) = load(None, "hud.kui", SCREEN, CONTRACT).unwrap();
+        assert!(problem.is_empty());
+        let line = |text| serde_json::json!({"wide": 1, "runs": [{"text": text}]});
+        let game = serde_json::json!({"debug": {"left": [
+            line("First"), line("Second"), {"wide": 0}, line("Third")
+        ], "right": []}});
+        let shown = Shown {
+            game: crate::menu::value(&game),
+            plugins: [(
+                "debug".into(),
+                vec![Row::Text {
+                    label: "size".into(),
+                    value: "1".into(),
+                    unit: String::new(),
+                    tint: None,
+                }],
+            )]
+            .into(),
+            ..Default::default()
+        };
+        let gui = Gui {
+            unit: 1.,
+            screen: [1280., 720.],
+            window: [1280., 720.],
+            scale: 1.,
+            ..Default::default()
+        };
+        let data = data(&shown, &gui);
+        assert!(data["plugins"].field("debug").field("on").truthy());
+        assert!(data["game"].field("debug").truthy());
+        let mut ui = Ui::new(Rc::new(theme), SCREEN, data, &Default::default());
+        for i in 0..5 {
+            ui.update(f64::from(i), [1280., 720.]);
+        }
+        if let Some(problem) = ui.take_problem() {
+            panic!("theme problem: {problem}");
+        }
+        let mut y: Vec<f32> = ui
+            .paint(1.)
+            .into_iter()
+            .filter_map(|mark| {
+                matches!(
+                    mark.paint,
+                    DrawPaint::Text {
+                        shade: Shade::Own,
+                        ..
+                    }
+                )
+                .then_some(mark.area.y)
+            })
+            .collect();
+        y.sort_by(f32::total_cmp);
+        assert_eq!(
+            y.len(),
+            3,
+            "one visible text mark per debug line; shown: {:?}",
+            ui.shown_text()
+        );
+        assert!((y[1] - y[0] - 8.).abs() < 0.5, "adjacent debug rows: {y:?}");
+        assert!(
+            (y[2] - y[1] - 11.).abs() < 0.5,
+            "compact group break: {y:?}"
+        );
+    }
 
     #[test]
     fn the_hud_rests_until_something_changes() {
