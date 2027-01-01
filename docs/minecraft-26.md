@@ -112,6 +112,12 @@ This found and fixed: pictures smaller than 64 pixels had the wrong colors or we
 
 Your own companion doesn't show in first person. In 1.8.9 only menu pets exist, because Online Play is only in 26.4.1. Not tried: the real server with the real store.
 
+### The bird by a name
+
+Whoever uses Online Play sees a small bird by the names of other players who are on Sparrow right now: above their heads and in the list of players. "A bird by your name" under Online Play hides your own. 1.8.9 has no Online Play, so it has no birds.
+
+Tried on 2026-12-31 with two made-up players on one computer: above heads in Classic and Enhanced, by day and night, in Sparrow's list of players, and the switch, which took the bird away at once. Not tried: the Familiar list, the game's own list, which gets a smaller bird, and a full lobby.
+
 ## Not tried
 
 Speed page: the time of the card with Horizon's part in it. Totems that others used up. Plugins: capes (no player had one), sparks and swirls, a selection from a real WorldEdit, skins of others, the free camera's second view, springs of the hotbar in motion.

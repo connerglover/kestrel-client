@@ -180,7 +180,9 @@ The owner wants 0.2.0 to come with the 1.8.9 Rust port and with 26.4.1 and its S
   - [x] [Online Play](server/online/README.md): server, sign-in through Mojang, looks, emotes, friends, parties and Delete everything, tried on one computer (2026-12-30, [what was tried](docs/minecraft-26.md#tried)). No build has an address, so it shows nowhere.
   - [x] The privacy promises say what Online Play keeps (README, PRIVACY.md, the launcher). The owner approved the text on 2026-12-31.
   - [x] The [store's cosmetics](docs/minecraft-26.md#the-stores-cosmetics) in the game, and [menu pets](docs/real-game.md#menu-pets) also in 1.8.9 and the launcher. Tried on one computer (2026-12-31).
-  - [ ] The store and the server for Online Play know each other: the new server on the VPS first, then the store. Needs the owner's OK, and new words for the privacy page and the promise that nothing is sold.
+  - [x] The store and the server for Online Play know each other (2026-12-31). The server refused a wrong key from the store's code, and took a gift of 14 items with the right one. Not tried: a payment that goes all the way to a game.
+  - [x] A [bird by the names](docs/minecraft-26.md#the-bird-by-a-name) of players who are on Sparrow, with a switch (2026-12-31, two made-up players). Needs the real server with two real players.
+  - [ ] New words for the privacy page and the promise that nothing is sold. Drafted, and the owner has to approve them.
   - [ ] Online Play in public: the owner asks the attorney about children, who is named as responsible and requests for deletion without the game. Until then only private test builds have the address.
   - [ ] Player profiles need Sparrow's own server: a key from Hypixel and an account to run server/profiles, both from the owner.
 - [x] wgpu 31 in the client (2026-12-28). Open: the private port still has wgpu 30, and the build on Mac and Linux wasn't run since.
