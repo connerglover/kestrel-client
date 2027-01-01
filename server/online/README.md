@@ -48,6 +48,8 @@ install -m 755 target/release/kestrel-online-server /usr/local/bin/sparrow-onlin
 systemctl restart sparrow-online
 ```
 
+The web server also answers `/name/NAME` with Mojang's public ID for a player's name, but only to whoever has the key in `/etc/caddy/store.env`. A drop-in for the Caddy service, `caddy.service.d/store.conf`, loads that file. It has nothing to do with Online Play and keeps nothing.
+
 There are no copies of the data yet. One internet address can hold many of the 4,000 places, so add a limit before many people use it.
 
 ## Try it on one computer

@@ -8,5 +8,29 @@
 }
 # No `log` here, so there is no list of who came.
 online.sparrowclient.com {
-	reverse_proxy 127.0.0.1:7625
+	# The store asks Mojang for a player's ID through here, since Mojang refuses Cloudflare's
+	# computers. Only with the key in /etc/caddy/store.env, and nothing but a name goes on.
+	@name {
+		method GET
+		path_regexp name ^/name/(\w{2,16})$
+		header X-Store-Key {$STORE_KEY:off}
+	}
+	handle @name {
+		rewrite * /minecraft/profile/lookup/name/{re.name.1}
+		# Over IPv4: Mojang turns away the whole IPv6 range of our host (429).
+		reverse_proxy tcp4/api.minecraftservices.com:443 {
+			transport http {
+				tls
+				tls_server_name api.minecraftservices.com
+			}
+			header_up Host api.minecraftservices.com
+			header_up User-Agent sparrow-store
+			header_up -X-Store-Key
+			header_up -X-Forwarded-For
+			header_up -X-Forwarded-Host
+		}
+	}
+	handle {
+		reverse_proxy 127.0.0.1:7625
+	}
 }
