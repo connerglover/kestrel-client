@@ -2,7 +2,7 @@
 
 Needs Python with fonttools, pillow and playwright. Run: python branding/source/make.py [folder for page pictures]
 """
-import json, sys
+import io, json, sys
 from pathlib import Path
 from fontTools.pens.svgPathPen import SVGPathPen
 from fontTools.ttLib import TTFont
@@ -86,6 +86,11 @@ with sync_playwright() as p:
     page.wait_for_function("window.READY", timeout=60000)
     (root / "logo").mkdir(exist_ok=True)
     files(page.evaluate("MARKS"))
+    # What both games show while they load, two pixels for each of the logo's.
+    start = browser.new_page()
+    start.set_content(f'<style>body{{margin:0}}svg{{display:block;width:232px}}</style>{(root / "logo/sparrow-on-dark.svg").read_text("utf8")}')
+    shot = Image.open(io.BytesIO(start.locator("svg").screenshot(omit_background=True))).convert("RGBA")
+    shot.crop(shot.getbbox()).save(root.parent / "mod/icon/logo.png", optimize=True)
     over = page.evaluate("""[...document.querySelectorAll('.page')].flatMap((p, i) => { const b = p.getBoundingClientRect();
       return [...p.querySelectorAll('.body *')].filter(e => { const r = e.getBoundingClientRect(); return !e.closest('.free') && r.width && (r.bottom > b.top + 628 || r.right > b.right - 30); })
         .slice(0, 1).map(e => `page ${i + 1}: ${e.className || e.tagName} "${e.textContent.slice(0, 40)}"`); })""")
