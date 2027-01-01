@@ -195,6 +195,10 @@ const BASIC: &[&str] = &[
     "read_speed",
     "menu_size",
     "creative_view",
+    "home_sounds",
+    "home_volume",
+    "home_time",
+    "home_bird",
     "adaptive",
     "adaptive_fps",
     "adaptive_may",
@@ -1389,6 +1393,19 @@ mod tests {
         assert_eq!(warns(&o).as_deref(), Some(""));
         o.blocked = [("soak", "A plugin hides the rain.".into())].into();
         assert_eq!(warns(&o).as_deref(), Some("A plugin hides the rain."));
+    }
+    #[test]
+    fn every_setting_can_be_seen() {
+        let news = include_str!("../../../mod/src/kestrel/News.java");
+        let dir = tempfile::tempdir().unwrap();
+        let (o, _) = Options::open(&dir.path().join("o.json"), 70.).unwrap();
+        for c in o.game.pages.iter().flat_map(|p| &p.controls) {
+            let id = &*c.id;
+            // The bridge says by itself whether these two are there.
+            let bridge = ["mc_menus", "raw_mouse"].contains(&id);
+            let sent = news.contains(&format!("\"{id}\""));
+            assert!(bridge || sent || BASIC.contains(&id), "{id}");
+        }
     }
     #[test]
     fn the_game_and_the_menu_share_settings() {

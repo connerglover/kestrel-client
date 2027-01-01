@@ -13,6 +13,7 @@ import net.minecraft.client.sound.SoundManager;
 import net.minecraft.client.sound.SoundSystem;
 import org.lwjgl.openal.AL;
 import org.lwjgl.openal.ALC10;
+import org.lwjgl.openal.OpenALException;
 
 /** Which of the computer's sound devices the game uses. It belongs to the computer, so no profile has it. */
 final class Speakers {
@@ -43,13 +44,19 @@ final class Speakers {
         String wanted = wanted();
         Set<String> names = new LinkedHashSet<String>();
         if (AL.isCreated()) {
-            boolean every = ALC10.alcIsExtensionPresent(null, "ALC_ENUMERATE_ALL_EXT");
-            String all = ALC10.alcGetString(null, every ? EVERY : SOME);
-            ALC10.alcGetError(AL.getDevice());
-            for (String name : all == null ? new String[0] : all.split("\0")) {
-                if (!name.trim().isEmpty()) {
-                    names.add(name);
+            try {
+                // An older error, perhaps of the game's sound thread, is thrown at whoever asks next.
+                ALC10.alcGetError(null);
+                boolean every = ALC10.alcIsExtensionPresent(null, "ALC_ENUMERATE_ALL_EXT");
+                String all = ALC10.alcGetString(null, every ? EVERY : SOME);
+                ALC10.alcGetError(AL.getDevice());
+                for (String name : all == null ? new String[0] : all.split("\0")) {
+                    if (!name.trim().isEmpty()) {
+                        names.add(name);
+                    }
                 }
+            } catch (OpenALException left) {
+                // One came in between. The list is short until it is read again; that must not stop Sparrow.
             }
         }
         if (!wanted.isEmpty()) {
